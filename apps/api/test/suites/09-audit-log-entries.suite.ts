@@ -331,4 +331,24 @@ export default defineSuite('audit log entries', function () {
       expect(entry?.group?.name).toBe(group.name);
     });
   });
+
+  describe('groups', () => {
+    it('should record who created a group, in that group', async () => {
+      const group = await createGroup();
+
+      const entries = await findAuditLogs({ action: 'CREATE', entity: 'GROUP' });
+      expect(entries.find((entry) => entry.group?.name === group.name)?.user?.username).toBe('admin');
+    });
+
+    it('should record which fields a group update changed', async () => {
+      const group = await createGroup();
+      const name = `Renamed ${group.name}`;
+      await request(adminHeaders, { method: 'PATCH', payload: { name }, url: `/v1/groups/${group.id}` }, 200);
+
+      const entries = await findAuditLogs({ action: 'UPDATE', entity: 'GROUP' });
+      expect(entries.filter((entry) => entry.group?.name === name).map(({ metadata }) => metadata?.fields)).toEqual([
+        'name'
+      ]);
+    });
+  });
 });
