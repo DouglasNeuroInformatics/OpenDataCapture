@@ -2,15 +2,22 @@ import { randomUUID } from 'node:crypto';
 
 import { AUDIT_LOGS_MAX_PAGE_SIZE } from '@opendatacapture/schemas/audit';
 import type { $AuditLog, $AuditLogsPage, AuditedAction, AuditedEntity } from '@opendatacapture/schemas/audit';
+import type { Group } from '@opendatacapture/schemas/group';
+import type { Session } from '@opendatacapture/schemas/session';
 import type { User } from '@opendatacapture/schemas/user';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { defineSuite } from '../helpers';
+import { GatewayService } from '@/gateway/gateway.service';
+import { InstrumentsService } from '@/instruments/instruments.service';
+
+import { defineSuite, scoreFormBundle } from '../helpers';
 
 const PASSWORD = 'DataCapture2025_Test';
 
 /** Logins come from an address of their own, so they spend none of the default address's throttle budget. */
 const LOGIN_ADDRESS = '192.0.2.90';
+
+const INSTRUMENT_NAME = 'AUDIT_LOG_ENTRIES_SCORE';
 
 type AuthHeaders = { authorization: string };
 
@@ -28,6 +35,7 @@ function entryNaming(entries: $AuditLog[], key: string, value: string) {
  */
 export default defineSuite('audit log entries', function () {
   let adminHeaders: AuthHeaders;
+  let instrumentId: string;
 
   const login = async (username: string): Promise<AuthHeaders> => {
     const response = await this.app.inject({
@@ -84,8 +92,37 @@ export default defineSuite('audit log entries', function () {
     return response.json<User>();
   };
 
+  /** Created after the suite's instrument, so the group is granted it. */
+  const createGroup = async (): Promise<Group> => {
+    const response = await request(
+      adminHeaders,
+      { method: 'POST', payload: { name: `Audit Log ${randomUUID()}`, type: 'RESEARCH' }, url: '/v1/groups' },
+      201
+    );
+    return response.json<Group>();
+  };
+
+  /** An in-person session for a new subject, which enrols that subject in the group. */
+  const createSession = async (groupId: string): Promise<Session> => {
+    const response = await request(
+      adminHeaders,
+      {
+        method: 'POST',
+        payload: { date: new Date(), groupId, subjectData: { id: `audit-log-${randomUUID()}` }, type: 'IN_PERSON' },
+        url: '/v1/sessions'
+      },
+      201
+    );
+    return response.json<Session>();
+  };
+
   beforeAll(async () => {
     adminHeaders = await login('admin');
+    instrumentId = (await this.app.get(InstrumentsService).create({ bundle: scoreFormBundle(INSTRUMENT_NAME) })).id;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   describe('users', () => {
@@ -165,6 +202,30 @@ export default defineSuite('audit log entries', function () {
       expect(
         entryNaming(await findAuditLogs({ action: 'UNARCHIVE', entity: 'USER' }), 'targetUserId', user.id)
       ).toBeDefined();
+    });
+  });
+
+  describe('assignments', () => {
+    it('should record each deleted assignment in its group', async () => {
+      const gatewayService = this.app.get(GatewayService);
+      vi.spyOn(gatewayService, 'createRemoteAssignment').mockResolvedValue({ success: true });
+      vi.spyOn(gatewayService, 'deleteRemoteAssignment').mockResolvedValue({ success: true });
+      const group = await createGroup();
+      const { subjectId } = await createSession(group.id);
+      const created = await request(
+        adminHeaders,
+        {
+          method: 'POST',
+          payload: { expiresAt: new Date(Date.now() + 86_400_000), groupId: group.id, instrumentId, subjectId },
+          url: '/v1/assignments'
+        },
+        201
+      );
+      const { id } = created.json<{ id: string }>();
+      await request(adminHeaders, { method: 'POST', payload: { ids: [id] }, url: '/v1/assignments/bulk/delete' }, 200);
+
+      const entries = await findAuditLogs({ action: 'DELETE', entity: 'ASSIGNMENT' });
+      expect(entryNaming(entries, 'assignmentId', id)?.group?.name).toBe(group.name);
     });
   });
 });
