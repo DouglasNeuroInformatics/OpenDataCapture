@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { PRISMA_CLIENT_TOKEN } from '@douglasneuroinformatics/libnest';
 import { AUDIT_LOGS_MAX_PAGE_SIZE } from '@opendatacapture/schemas/audit';
 import type { $AuditLog, $AuditLogsPage, AuditedAction, AuditedEntity } from '@opendatacapture/schemas/audit';
 import type { Group } from '@opendatacapture/schemas/group';
@@ -7,6 +8,7 @@ import type { Session } from '@opendatacapture/schemas/session';
 import type { User } from '@opendatacapture/schemas/user';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import type { RuntimePrismaClient } from '@/core/prisma';
 import { GatewayService } from '@/gateway/gateway.service';
 import { InstrumentsService } from '@/instruments/instruments.service';
 
@@ -226,6 +228,39 @@ export default defineSuite('audit log entries', function () {
 
       const entries = await findAuditLogs({ action: 'DELETE', entity: 'ASSIGNMENT' });
       expect(entryNaming(entries, 'assignmentId', id)?.group?.name).toBe(group.name);
+    });
+  });
+
+  describe('series', () => {
+    // Stored directly: `POST /v1/instruments/series` checks the new title against every stored
+    // instrument, and earlier suites store placeholder bundles it cannot read.
+    it('should record who deleted a series, in the group that owned it', async () => {
+      const group = await createGroup();
+      const title = `Audited Series ${randomUUID()}`;
+      const series = await this.app.get<RuntimePrismaClient>(PRISMA_CLIENT_TOKEN).instrument.create({
+        data: {
+          bundle: `(async () => ({
+            __runtimeVersion: 1,
+            content: [{ edition: 1, name: ${JSON.stringify(INSTRUMENT_NAME)} }],
+            details: { description: 'A series', license: 'Apache-2.0', title: ${JSON.stringify(title)} },
+            kind: 'SERIES',
+            language: 'en',
+            tags: []
+          }))()`,
+          groupIds: [group.id],
+          id: `audit-log-series-${randomUUID()}`,
+          seriesGroupId: group.id
+        }
+      });
+      await request(adminHeaders, { method: 'DELETE', url: `/v1/instruments/${series.id}` }, 200);
+
+      const entry = entryNaming(
+        await findAuditLogs({ action: 'DELETE', entity: 'INSTRUMENT' }),
+        'instrumentId',
+        series.id
+      );
+      expect(entry?.metadata?.title).toBe(title);
+      expect(entry?.group?.name).toBe(group.name);
     });
   });
 });
