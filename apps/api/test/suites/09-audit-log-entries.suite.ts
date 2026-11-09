@@ -4,6 +4,7 @@ import { PRISMA_CLIENT_TOKEN } from '@douglasneuroinformatics/libnest';
 import { AUDIT_LOGS_MAX_PAGE_SIZE } from '@opendatacapture/schemas/audit';
 import type { $AuditLog, $AuditLogsPage, AuditedAction, AuditedEntity } from '@opendatacapture/schemas/audit';
 import type { Group } from '@opendatacapture/schemas/group';
+import type { InstrumentRecord } from '@opendatacapture/schemas/instrument-records';
 import type { Session } from '@opendatacapture/schemas/session';
 import type { User } from '@opendatacapture/schemas/user';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -116,6 +117,19 @@ export default defineSuite('audit log entries', function () {
       201
     );
     return response.json<Session>();
+  };
+
+  const createRecord = async (groupId: string, { id: sessionId, subjectId }: Session): Promise<InstrumentRecord> => {
+    const response = await request(
+      adminHeaders,
+      {
+        method: 'POST',
+        payload: { data: { score: 1 }, date: new Date(), groupId, instrumentId, sessionId, subjectId },
+        url: '/v1/instrument-records'
+      },
+      201
+    );
+    return response.json<InstrumentRecord>();
   };
 
   beforeAll(async () => {
@@ -261,6 +275,25 @@ export default defineSuite('audit log entries', function () {
       );
       expect(entry?.metadata?.title).toBe(title);
       expect(entry?.group?.name).toBe(group.name);
+    });
+  });
+
+  describe('subjects', () => {
+    it('should record a forced delete once, with the number of records it removed', async () => {
+      const group = await createGroup();
+      const session = await createSession(group.id);
+      await createRecord(group.id, session);
+      await createRecord(group.id, session);
+      await request(
+        adminHeaders,
+        { method: 'DELETE', url: `/v1/subjects/${encodeURIComponent(session.subjectId)}?force=true` },
+        200
+      );
+
+      const entries = await findAuditLogs({ action: 'DELETE', entity: 'SUBJECT' });
+      const matching = entries.filter(({ metadata }) => metadata?.subjectId === session.subjectId);
+      expect(matching).toHaveLength(1);
+      expect(matching[0]?.metadata).toMatchObject({ force: 'true', recordCount: '2' });
     });
   });
 });
