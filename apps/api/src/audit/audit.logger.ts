@@ -3,6 +3,8 @@ import type { Model } from '@douglasneuroinformatics/libnest';
 import { Injectable } from '@nestjs/common';
 import type { AuditedAction, AuditedEntity } from '@opendatacapture/schemas/audit';
 
+type AuditLogParams = { groupId: null | string; metadata?: { [key: string]: string }; userId: string };
+
 /**
  * Inferred contravariantly, so the actions of a union of entities are the ones every member declares,
  * not those any one of them does.
@@ -13,6 +15,10 @@ type SharedAuditedAction<TEntity extends AuditedEntity> = (
   ? TAction
   : never;
 
+type UpdateAuditedEntity = {
+  [TEntity in AuditedEntity]: 'UPDATE' extends AuditedAction<TEntity> ? TEntity : never;
+}[AuditedEntity];
+
 @Injectable()
 export class AuditLogger {
   constructor(@InjectModel('AuditLog') private readonly auditLogModel: Model<'AuditLog'>) {}
@@ -20,7 +26,7 @@ export class AuditLogger {
   async log<TEntity extends AuditedEntity>(
     action: SharedAuditedAction<TEntity>,
     entity: TEntity,
-    params: { groupId: null | string; metadata?: { [key: string]: string }; userId: string }
+    params: AuditLogParams
   ): Promise<void> {
     await this.auditLogModel.create({
       data: {
@@ -35,6 +41,20 @@ export class AuditLogger {
           }
         }
       }
+    });
+  }
+
+  /**
+   * Record an update by the names of the fields it changed, never their values: every admin reads
+   * the log, and a record's values are clinical data. An update that changed nothing is not recorded.
+   */
+  async logUpdate(entity: UpdateAuditedEntity, fields: string[], params: AuditLogParams): Promise<void> {
+    if (fields.length === 0) {
+      return;
+    }
+    await this.log('UPDATE', entity, {
+      ...params,
+      metadata: { ...params.metadata, fields: fields.toSorted().join(',') }
     });
   }
 }
