@@ -296,4 +296,39 @@ export default defineSuite('audit log entries', function () {
       expect(matching[0]?.metadata).toMatchObject({ force: 'true', recordCount: '2' });
     });
   });
+
+  describe('records', () => {
+    it('should record which data fields an update changed, and none of their values', async () => {
+      const group = await createGroup();
+      const record = await createRecord(group.id, await createSession(group.id));
+      await request(
+        adminHeaders,
+        { method: 'PATCH', payload: { data: { score: 2 } }, url: `/v1/instrument-records/${record.id}` },
+        200
+      );
+
+      const entry = entryNaming(
+        await findAuditLogs({ action: 'UPDATE', entity: 'INSTRUMENT_RECORD' }),
+        'recordId',
+        record.id
+      );
+      expect(entry?.metadata).toStrictEqual({ fields: 'score', recordId: record.id });
+      expect(entry?.group?.name).toBe(group.name);
+    });
+
+    it('should record who deleted a record, in its group', async () => {
+      const group = await createGroup();
+      const session = await createSession(group.id);
+      const record = await createRecord(group.id, session);
+      await request(adminHeaders, { method: 'DELETE', url: `/v1/instrument-records/${record.id}` }, 204);
+
+      const entry = entryNaming(
+        await findAuditLogs({ action: 'DELETE', entity: 'INSTRUMENT_RECORD' }),
+        'recordId',
+        record.id
+      );
+      expect(entry?.metadata?.subjectId).toBe(session.subjectId);
+      expect(entry?.group?.name).toBe(group.name);
+    });
+  });
 });
