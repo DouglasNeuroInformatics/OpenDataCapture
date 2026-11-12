@@ -22,7 +22,7 @@ import type { Prisma } from '@prisma/client';
 import { pwnedPassword } from 'hibp';
 
 import { AuditLogger } from '@/audit/audit.logger';
-import { changedFields } from '@/audit/audit.utils';
+import { changedRowFields } from '@/audit/audit.utils';
 import { accessibleQuery } from '@/auth/ability.utils';
 import type { EntityOperationOptions } from '@/core/types';
 import { GroupsService } from '@/groups/groups.service';
@@ -415,7 +415,7 @@ export class UsersService {
       disabled: row.disabled ?? false,
       mustResetPassword: row.mustResetPassword ?? false
     });
-    const fields = changedFields(withUnsetFlagsFalse(before), withUnsetFlagsFalse(after));
+    const fields = changedRowFields(withUnsetFlagsFalse(before), withUnsetFlagsFalse(after), ['groupIds']);
     await this.auditLogger.logUpdate('USER', password ? [...fields, 'password'] : fields, {
       groupId: null,
       metadata: { targetUserId: after.id },
