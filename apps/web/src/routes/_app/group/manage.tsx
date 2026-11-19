@@ -19,7 +19,6 @@ import { $RegexString, toInstrumentAuthoringLanguage } from '@opendatacapture/sc
 import type { SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { $CreateSeriesInstrumentData } from '@opendatacapture/schemas/instrument';
 import { $SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
-import type { SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
 import { createFileRoute } from '@tanstack/react-router';
 import { EyeIcon, TrashIcon } from 'lucide-react';
 import { z } from 'zod/v4';
@@ -38,9 +37,14 @@ import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useSaveGroupRevision } from '@/hooks/useSaveGroupRevision';
 import type { RevisionPinnedUpdate, SaveGroupRevisionResult } from '@/hooks/useSaveGroupRevision';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
+import {
+  subjectIdentificationSettingsQueryOptions,
+  useSubjectIdentificationSettingsQuery
+} from '@/hooks/useSubjectIdentificationSettingsQuery';
 import { useAppStore } from '@/store';
 import { changedGroupSettings } from '@/utils/group-settings';
 import type { GroupSettingsUpdate } from '@/utils/group-settings';
+import { getValueForLanguage } from '@/utils/language';
 import { buildSeriesAvailability } from '@/utils/series-availability';
 
 /**
@@ -94,8 +98,13 @@ const storedSessionInstrumentId = (selected: string | undefined) => {
   return selected === NO_SESSION_INSTRUMENT ? null : selected;
 };
 
+// The select holds a string, since which methods it offers is known only at runtime.
+const storedIdentificationMethod = (selected: string | undefined) => {
+  return $SubjectIdentificationMethod.optional().parse(selected);
+};
+
 type SettingsValues = {
-  defaultIdentificationMethod?: SubjectIdentificationMethod;
+  defaultIdentificationMethod?: string;
   idValidationRegex?: null | string;
   idValidationRegexErrorMessageEn?: null | string;
   idValidationRegexErrorMessageFr?: null | string;
@@ -106,6 +115,8 @@ type SettingsValues = {
 };
 
 type ManageGroupFormProps = {
+  /** The admin's label for the custom fields, or null while none are defined, which leaves the method unavailable. */
+  customFieldsLabel: null | string;
   data: {
     // Every visible instrument the group can administer, as the API last reported it, and the
     // `updatedAt` of that same revision: the save replaces the whole list, so the server refuses one
@@ -590,7 +601,7 @@ const DeleteInstrumentDialog = ({
   );
 };
 
-const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => {
+const ManageGroupForm = ({ customFieldsLabel, data, onSubmit, readOnly }: ManageGroupFormProps) => {
   const {
     accessibleIds,
     existingTitles,
@@ -620,7 +631,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
   // The settings the fields below were seeded with. The libui `Form` seeds its values once, so this is
   // what a submitted value has to be compared against to say whether the user changed it.
   const [seededSettings, setSeededSettings] = useState<GroupSettingsUpdate>(() => ({
-    defaultIdentificationMethod: settingsInitialValues.defaultIdentificationMethod,
+    defaultIdentificationMethod: storedIdentificationMethod(settingsInitialValues.defaultIdentificationMethod),
     idValidationRegex: settingsInitialValues.idValidationRegex,
     idValidationRegexErrorMessage: {
       en: settingsInitialValues.idValidationRegexErrorMessageEn,
@@ -738,6 +749,12 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
     () => [...instruments.form, ...instruments.interactive, ...instruments.series],
     [instruments]
   );
+
+  const identificationMethodOptions: { [method: string]: string } = {
+    CUSTOM_ID: t('common.customIdentifier'),
+    PERSONAL_INFO: t('common.personalInfo'),
+    ...(customFieldsLabel === null ? {} : { CUSTOM_FIELDS: customFieldsLabel })
+  };
 
   // Only a form the group will be able to access may be required, so the options follow the selection.
   // The list holds the latest edition of each form, so a shared title is two forms, told apart by name.
@@ -895,10 +912,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
               defaultIdentificationMethod: {
                 kind: 'string',
                 label: t('group.manage.defaultSubjectIdMethod'),
-                options: {
-                  CUSTOM_ID: t('common.customIdentifier'),
-                  PERSONAL_INFO: t('common.personalInfo')
-                },
+                options: identificationMethodOptions,
                 variant: 'select'
               },
               idValidationRegex: {
@@ -979,7 +993,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
         readOnly={readOnly}
         validationSchema={z
           .object({
-            defaultIdentificationMethod: $SubjectIdentificationMethod.optional(),
+            defaultIdentificationMethod: z.enum(Object.keys(identificationMethodOptions)).optional(),
             idValidationRegex: $RegexString.optional(),
             idValidationRegexErrorMessageEn: z.string().optional(),
             idValidationRegexErrorMessageFr: z.string().optional(),
@@ -1022,7 +1036,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
           })}
         onSubmit={(formData) => {
           const submittedSettings: GroupSettingsUpdate = {
-            defaultIdentificationMethod: formData.defaultIdentificationMethod,
+            defaultIdentificationMethod: storedIdentificationMethod(formData.defaultIdentificationMethod),
             idValidationRegex: formData.idValidationRegex,
             idValidationRegexErrorMessage: {
               en: formData.idValidationRegexErrorMessageEn,
@@ -1084,6 +1098,8 @@ const RouteComponent = () => {
   // the group already on screen, since the boundary would throw away every edit the user has not saved.
   const groupQuery = useGroupQuery(currentGroupId, { throwOnError: (_, query) => query.state.data === undefined });
   const instanceAnimation = setupState.data.seriesCompletionAnimation;
+  const subjectIdentificationSettingsQuery = useSubjectIdentificationSettingsQuery();
+  const customFieldsDefinition = subjectIdentificationSettingsQuery.data.customFields;
 
   const availableInstruments = instrumentInfoQuery.data;
   const currentGroup = groupQuery.data;
@@ -1201,6 +1217,9 @@ const RouteComponent = () => {
         Component={ManageGroupForm}
         key={currentGroupId}
         props={{
+          customFieldsLabel: customFieldsDefinition
+            ? (getValueForLanguage(customFieldsDefinition.label, resolvedLanguage) ?? '')
+            : null,
           data,
           // The user's edit is held as a difference, so the group the save hook reads back after a
           // conflict is enough: saving again applies that same edit over the revision that refused it
@@ -1214,5 +1233,8 @@ const RouteComponent = () => {
 };
 
 export const Route = createFileRoute('/_app/group/manage')({
-  component: RouteComponent
+  component: RouteComponent,
+  loader: async ({ context }) => {
+    await context.queryClient.ensureQueryData(subjectIdentificationSettingsQueryOptions());
+  }
 });

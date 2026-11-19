@@ -1,7 +1,11 @@
 import { toBasicISOString, toLowerCase } from '@douglasneuroinformatics/libjs';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { cn } from '@douglasneuroinformatics/libui/utils';
-import { isSubjectWithPersonalInfo, removeSubjectIdScope } from '@opendatacapture/subject-utils';
+import {
+  inferSubjectIdentificationMethod,
+  isSubjectWithPersonalInfo,
+  removeSubjectIdScope
+} from '@opendatacapture/subject-utils';
 import { AnimatePresence, motion } from 'motion/react';
 
 import { useAppStore } from '@/store';
@@ -17,8 +21,16 @@ type CurrentSessionCardProps = {
 /** The subject of the session in progress, so the user can confirm who they are collecting data for. */
 export const CurrentSessionCard = ({ id, surface }: CurrentSessionCardProps) => {
   const currentSession = useAppStore((store) => store.currentSession);
+  const currentGroup = useAppStore((store) => store.currentGroup);
   const { t } = useTranslation();
   const classes = NAV_SURFACE_CLASSES[surface];
+
+  // A custom-fields id is a 67-character digest, shortened as the datahub shortens it.
+  const formatSubjectId = (subjectId: string) => {
+    return inferSubjectIdentificationMethod(subjectId) === 'CUSTOM_FIELDS'
+      ? subjectId.slice(0, currentGroup?.settings.subjectIdDisplayLength ?? 9)
+      : removeSubjectIdScope(subjectId);
+  };
 
   return (
     <AnimatePresence>
@@ -71,7 +83,7 @@ export const CurrentSessionCard = ({ id, surface }: CurrentSessionCardProps) => 
               <p>
                 {t(
                   { en: 'ID: {}', es: 'ID: {}', fr: 'ID : {}' },
-                  { args: [removeSubjectIdScope(currentSession.subject!.id)] }
+                  { args: [formatSubjectId(currentSession.subject!.id)] }
                 )}
               </p>
             </div>
