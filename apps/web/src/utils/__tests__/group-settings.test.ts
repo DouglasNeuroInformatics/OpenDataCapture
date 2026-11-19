@@ -63,6 +63,19 @@ describe('changedGroupSettings', () => {
     });
   });
 
+  it('should name a session instrument that was chosen', () => {
+    expect(changedGroupSettings({ ...SEEDED, sessionInstrumentId: 'form-1' }, SEEDED)).toEqual({
+      sessionInstrumentId: 'form-1'
+    });
+  });
+
+  it('should record a withdrawn session instrument as null, so the group stops requiring it', () => {
+    const seeded = { ...SEEDED, sessionInstrumentId: 'form-1' };
+    expect(changedGroupSettings({ ...seeded, sessionInstrumentId: null }, seeded)).toEqual({
+      sessionInstrumentId: null
+    });
+  });
+
   it('should read a setting the group never had, which submits as null, as unchanged', () => {
     const seeded = { ...SEEDED, idValidationRegex: undefined, minimumAge: undefined };
     expect(changedGroupSettings({ ...seeded, idValidationRegex: null, minimumAge: null }, seeded)).toBeUndefined();

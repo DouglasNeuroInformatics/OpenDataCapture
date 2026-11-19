@@ -46,6 +46,9 @@ function changedGroupSettings(
   if (differs(submitted.seriesCompletionAnimation, seeded.seriesCompletionAnimation)) {
     changed.seriesCompletionAnimation = submitted.seriesCompletionAnimation ?? null;
   }
+  if (differs(submitted.sessionInstrumentId, seeded.sessionInstrumentId)) {
+    changed.sessionInstrumentId = submitted.sessionInstrumentId ?? null;
+  }
   if (differs(submitted.subjectIdDisplayLength, seeded.subjectIdDisplayLength)) {
     changed.subjectIdDisplayLength = submitted.subjectIdDisplayLength ?? null;
   }

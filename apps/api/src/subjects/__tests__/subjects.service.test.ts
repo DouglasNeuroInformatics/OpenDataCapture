@@ -192,6 +192,30 @@ describe('SubjectsService', () => {
     });
   });
 
+  describe('findGroupIds', () => {
+    it('should look the id up in every group, so a subject the caller cannot read is still found', async () => {
+      subjectModel.findFirst.mockResolvedValueOnce({ groupIds: ['group-2'] });
+      await expect(subjectsService.findGroupIds('subject-1')).resolves.toStrictEqual(['group-2']);
+      expect(subjectModel.findFirst).toHaveBeenCalledWith({ select: { groupIds: true }, where: { id: 'subject-1' } });
+    });
+
+    it('should return null when no subject has the id', async () => {
+      subjectModel.findFirst.mockResolvedValueOnce(null);
+      await expect(subjectsService.findGroupIds('subject-1')).resolves.toBeNull();
+    });
+  });
+
+  describe('removeAddedGroup', () => {
+    // A concurrent request may have changed the list since, and setting it back would undo that change.
+    it('should set the groups back only while they are exactly what the push left', async () => {
+      await subjectsService.removeAddedGroup('subject-1', { groupId: 'group-1', groupIdsBefore: ['group-2'] });
+      expect(subjectModel.updateMany).toHaveBeenCalledWith({
+        data: { groupIds: { set: ['group-2'] } },
+        where: { groupIds: { equals: ['group-2', 'group-1'] }, id: 'subject-1' }
+      });
+    });
+  });
+
   describe('find', () => {
     it('should return the array returned by the subject model', async () => {
       subjectModel.findMany.mockResolvedValueOnce([{ id: '123' }]);
