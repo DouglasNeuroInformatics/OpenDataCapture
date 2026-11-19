@@ -4,7 +4,7 @@ import type {
   SubjectIdentificationSettings
 } from '@opendatacapture/schemas/subject-identification';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,10 +29,17 @@ const storedSettings = (overrides: Partial<SubjectIdentificationSettings> = {}):
     salt: SALT
   },
   isCustomFieldsLocked: false,
+  offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'],
   ...overrides
 });
 
-const unsetSettings: SubjectIdentificationSettings = { customFields: null, isCustomFieldsLocked: false };
+const unsetSettings: SubjectIdentificationSettings = {
+  customFields: null,
+  isCustomFieldsLocked: false,
+  offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO']
+};
+
+const BUILT_IN_METHODS = ['CUSTOM_ID', 'PERSONAL_INFO'];
 
 const conflictError = () => {
   return new AxiosError('Conflict', 'ERR_BAD_REQUEST', undefined, undefined, {
@@ -46,11 +53,13 @@ const conflictError = () => {
 
 const renderForm = (settings: SubjectIdentificationSettings) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const tree = (current: SubjectIdentificationSettings) => (
     <QueryClientProvider client={queryClient}>
-      <SubjectIdentificationSettingsForm activeLanguages={['en', 'fr']} settings={settings} />
+      <SubjectIdentificationSettingsForm activeLanguages={['en', 'fr']} settings={current} />
     </QueryClientProvider>
   );
+  const { rerender } = render(tree(settings));
+  return { rerenderWith: (next: SubjectIdentificationSettings) => rerender(tree(next)) };
 };
 
 const click = (testId: string) => fireEvent.click(screen.getByTestId(testId));
@@ -68,10 +77,13 @@ const defineOneField = () => {
 describe('SubjectIdentificationSettingsForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockAxios.put.mockImplementation((_url, { customFields }: $UpdateSubjectIdentificationSettingsData) => {
-      const saved = customFields && { ...customFields, iterations: 600_000, salt: SALT };
-      return Promise.resolve({ data: { customFields: saved, isCustomFieldsLocked: false } });
-    });
+    mockAxios.put.mockImplementation(
+      (_url, { customFields, offeredMethods }: $UpdateSubjectIdentificationSettingsData) => {
+        const saved = customFields && { ...customFields, iterations: 600_000, salt: SALT };
+        return Promise.resolve({ data: { customFields: saved, isCustomFieldsLocked: false, offeredMethods } });
+      }
+    );
+    mockAxios.get.mockResolvedValue({ data: { CUSTOM_FIELDS: 0, CUSTOM_ID: 4, PERSONAL_INFO: 7 } });
     useNotificationsStore.setState({ notifications: [] });
   });
 
@@ -96,8 +108,19 @@ describe('SubjectIdentificationSettingsForm', () => {
         customFields: {
           fields: [{ description: null, label: { en: 'Animal ID' }, pattern: '[0-9]+', patternErrorMessage: null }],
           label: { en: 'Animal information' }
-        }
+        },
+        expectedIsCustomFieldsLocked: false,
+        offeredMethods: BUILT_IN_METHODS
       });
+    });
+
+    it('should not save when the confirmation is dismissed', () => {
+      renderForm(unsetSettings);
+      defineOneField();
+      click('subject-identification-save');
+      fireEvent.keyDown(screen.getByTestId('subject-identification-confirm-dialog'), { key: 'Escape' });
+      expect(screen.queryByTestId('subject-identification-confirm-dialog')).toBeNull();
+      expect(mockAxios.put).not.toHaveBeenCalled();
     });
 
     it('should not save when the confirmation is cancelled', () => {
@@ -112,7 +135,13 @@ describe('SubjectIdentificationSettingsForm', () => {
     it('should save without confirmation while still no definition is drafted', async () => {
       renderForm(unsetSettings);
       click('subject-identification-save');
-      await waitFor(() => expect(lastPutBody()).toStrictEqual({ customFields: null }));
+      await waitFor(() => {
+        expect(lastPutBody()).toStrictEqual({
+          customFields: null,
+          expectedIsCustomFieldsLocked: false,
+          offeredMethods: BUILT_IN_METHODS
+        });
+      });
     });
   });
 
@@ -156,7 +185,51 @@ describe('SubjectIdentificationSettingsForm', () => {
       renderForm(storedSettings());
       click('custom-fields-remove');
       click('subject-identification-save');
-      await waitFor(() => expect(lastPutBody()).toStrictEqual({ customFields: null }));
+      await waitFor(() => {
+        expect(lastPutBody()).toStrictEqual({
+          customFields: null,
+          expectedIsCustomFieldsLocked: false,
+          offeredMethods: BUILT_IN_METHODS
+        });
+      });
+    });
+
+    // A refetch can show the lock after the fields were reordered; the server must still be told the
+    // draft was read unlocked, or it would accept the reorder.
+    it('should send the lock the fields were read under, even once a refetch shows them locked', async () => {
+      const { rerenderWith } = renderForm(storedSettings());
+      rerenderWith(storedSettings({ isCustomFieldsLocked: true }));
+      click('subject-identification-save');
+      await waitFor(() => expect(lastPutBody()).toMatchObject({ expectedIsCustomFieldsLocked: false }));
+    });
+
+    // A first definition saved beside a `cf_` subject that no stored definition derived comes back
+    // locked, and the next save would be refused as a conflict if it still claimed the old lock.
+    it('should send the lock its last save came back with, so the next save is not refused', async () => {
+      mockAxios.put.mockResolvedValueOnce({ data: storedSettings({ isCustomFieldsLocked: true }) });
+      renderForm(storedSettings());
+      click('subject-identification-save');
+      await waitFor(() => expect(lastNotification()?.type).toBe('success'));
+      click('subject-identification-save');
+      await waitFor(() => expect(mockAxios.put).toHaveBeenCalledTimes(2));
+      expect(lastPutBody()).toMatchObject({ expectedIsCustomFieldsLocked: true });
+    });
+
+    // The list was still editable while the save was in flight, and the lock that came back holds for
+    // the list sent, not for one changed since.
+    it('should keep the lock a field list was read under when the list changed while its save was in flight', async () => {
+      const inFlight = Promise.withResolvers<{ data: SubjectIdentificationSettings }>();
+      mockAxios.put.mockReturnValueOnce(inFlight.promise);
+      renderForm(storedSettings());
+      click('subject-identification-save');
+      click('custom-fields-add-field');
+      inFlight.resolve({ data: storedSettings({ isCustomFieldsLocked: true }) });
+      await waitFor(() => expect(lastNotification()?.type).toBe('success'));
+      type('custom-field-1-label-en', 'Cage');
+      type('custom-field-1-pattern', '[0-9]+');
+      click('subject-identification-save');
+      await waitFor(() => expect(mockAxios.put).toHaveBeenCalledTimes(2));
+      expect(lastPutBody()).toMatchObject({ expectedIsCustomFieldsLocked: false });
     });
 
     it('should not offer a second save while one is in flight', async () => {
@@ -166,6 +239,83 @@ describe('SubjectIdentificationSettingsForm', () => {
       click('subject-identification-save');
       await waitFor(() => {
         expect(screen.getByTestId<HTMLButtonElement>('subject-identification-save').disabled).toBe(true);
+      });
+    });
+  });
+
+  it('should list its sections by their translated label, as every settings tab orders its items', () => {
+    renderForm(storedSettings());
+    const titles = screen.getAllByRole('heading', { name: /^(Custom Identifying Fields|Offered Methods)$/ });
+    expect(titles.map((title) => title.textContent)).toStrictEqual(['Custom Identifying Fields', 'Offered Methods']);
+  });
+
+  describe('offered methods', () => {
+    it('should offer custom fields only once a definition is drafted, since only defined fields can be offered', () => {
+      renderForm(unsetSettings);
+      expect(screen.getByTestId<HTMLButtonElement>('offered-method-CUSTOM_FIELDS').disabled).toBe(true);
+      defineOneField();
+      expect(screen.getByTestId<HTMLButtonElement>('offered-method-CUSTOM_FIELDS').disabled).toBe(false);
+    });
+
+    it("should label custom fields with the drafted method's label", () => {
+      renderForm(storedSettings());
+      expect(screen.getByTestId('offered-methods').textContent).toContain('Animal information');
+    });
+
+    it('should list the methods by their translated label, as every settings tab orders its items', () => {
+      renderForm(storedSettings());
+      const labels = within(screen.getByTestId('offered-methods')).getAllByText(
+        /^(Animal information|Custom Identifier|Personal Information)$/
+      );
+      expect(labels.map((label) => label.textContent)).toStrictEqual([
+        'Animal information',
+        'Custom Identifier',
+        'Personal Information'
+      ]);
+    });
+
+    it('should send the ticked methods, with no confirmation when none is turned off', async () => {
+      renderForm(storedSettings());
+      click('offered-method-CUSTOM_FIELDS');
+      click('subject-identification-save');
+      await waitFor(() => expect(lastNotification()?.type).toBe('success'));
+      expect(lastPutBody()).toMatchObject({ offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'] });
+    });
+
+    it('should require at least one method, or no subject could be identified', () => {
+      renderForm(storedSettings());
+      click('offered-method-CUSTOM_ID');
+      click('offered-method-PERSONAL_INFO');
+      click('subject-identification-save');
+      expect(screen.getByTestId('offered-methods-error')).toBeTruthy();
+      expect(mockAxios.put).not.toHaveBeenCalled();
+    });
+
+    it('should show how many subjects a method identifies before turning it off, and save it once confirmed', async () => {
+      renderForm(storedSettings());
+      click('offered-method-PERSONAL_INFO');
+      click('subject-identification-save');
+      await waitFor(() => {
+        expect(screen.getByTestId('turn-off-count-PERSONAL_INFO').textContent).toBe('Personal Information: 7 subjects');
+      });
+      expect(mockAxios.get).toHaveBeenCalledWith('/v1/subjects/identification/counts');
+      expect(mockAxios.put).not.toHaveBeenCalled();
+      click('subject-identification-confirm-save');
+      await waitFor(() => expect(lastPutBody()).toMatchObject({ offeredMethods: ['CUSTOM_ID'] }));
+    });
+
+    it('should stop offering custom fields when their definition is removed', async () => {
+      renderForm(storedSettings({ offeredMethods: ['CUSTOM_ID', 'CUSTOM_FIELDS'] }));
+      click('custom-fields-remove');
+      click('subject-identification-save');
+      expect(screen.getByTestId('turn-off-count-CUSTOM_FIELDS')).toBeTruthy();
+      click('subject-identification-confirm-save');
+      await waitFor(() => {
+        expect(lastPutBody()).toStrictEqual({
+          customFields: null,
+          expectedIsCustomFieldsLocked: false,
+          offeredMethods: ['CUSTOM_ID']
+        });
       });
     });
   });

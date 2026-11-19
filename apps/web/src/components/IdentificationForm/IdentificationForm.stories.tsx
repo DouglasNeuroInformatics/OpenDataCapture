@@ -17,7 +17,8 @@ export default {
       const queryClient = new QueryClient();
       queryClient.setQueryData(subjectIdentificationSettingsQueryOptions().queryKey, {
         customFields: null,
-        isCustomFieldsLocked: false
+        isCustomFieldsLocked: false,
+        offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO']
       });
       return (
         <QueryClientProvider client={queryClient}>

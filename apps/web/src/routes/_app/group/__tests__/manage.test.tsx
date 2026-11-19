@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { Group } from '@opendatacapture/schemas/group';
 import type { CreateSeriesInstrumentResult, TranslatedInstrumentInfo } from '@opendatacapture/schemas/instrument';
+import type { SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
 import type { CustomFieldsDefinition } from '@opendatacapture/schemas/subject-identification';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -30,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   instanceAnimation: 'confetti' as SeriesCompletionAnimation,
   instruments: undefined as TranslatedInstrumentInfo[] | undefined,
   isDemo: false,
+  offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'] as [SubjectIdentificationMethod, ...SubjectIdentificationMethod[]],
   refreshCurrentGroup: vi.fn(),
   save: vi.fn<(data: RevisionPinnedUpdate) => Promise<SaveGroupRevisionResult>>(),
   store: { currentGroup: null as Group | null },
@@ -66,7 +68,9 @@ vi.mock('@/hooks/useGroupQuery', () => ({
 }));
 vi.mock('@/hooks/useSubjectIdentificationSettingsQuery', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useSubjectIdentificationSettingsQuery')>()),
-  useSubjectIdentificationSettingsQuery: () => ({ data: { customFields: mocks.customFields } })
+  useSubjectIdentificationSettingsQuery: () => ({
+    data: { customFields: mocks.customFields, offeredMethods: mocks.offeredMethods }
+  })
 }));
 vi.mock('@/store', () => ({
   useAppStore: (
@@ -218,6 +222,7 @@ describe('Route', () => {
     vi.clearAllMocks();
     mocks.customFields = null;
     mocks.instanceAnimation = 'confetti';
+    mocks.offeredMethods = ['CUSTOM_ID', 'PERSONAL_INFO'];
     mocks.instruments = defaultInstruments();
     mocks.isDemo = false;
     mocks.group = makeGroup();
@@ -966,6 +971,12 @@ describe('Route', () => {
   });
 
   describe('default identification method', () => {
+    /** Opens the select from the keyboard, since happy-dom dispatches no pointer capture. */
+    const chooseDefaultMethod = (method: string) => {
+      fireEvent.keyDown(screen.getByTestId('defaultIdentificationMethod-select-trigger'), { key: 'Enter' });
+      fireEvent.click(screen.getByTestId(`defaultIdentificationMethod-select-item-${method}`));
+    };
+
     const methodSelect = () => {
       return document.querySelector<HTMLSelectElement>('select[name="defaultIdentificationMethod"]')!;
     };
@@ -986,12 +997,31 @@ describe('Route', () => {
         label: { en: 'Animal information' },
         salt: '0f'.repeat(32)
       };
+      mocks.offeredMethods = ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'];
       renderPage();
       expect(methodOptions()).toEqual(['Custom Identifier', 'Personal Information', 'Animal information']);
-      fireEvent.change(methodSelect(), { target: { value: 'CUSTOM_FIELDS' } });
+      chooseDefaultMethod('CUSTOM_FIELDS');
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
       expect(mocks.save.mock.lastCall?.[0].settings).toEqual({ defaultIdentificationMethod: 'CUSTOM_FIELDS' });
+    });
+  });
+
+  describe('offered methods', () => {
+    it('should offer only the methods the instance offers as the default', () => {
+      mocks.offeredMethods = ['PERSONAL_INFO'];
+      mocks.group = makeGroup({ settings: { defaultIdentificationMethod: 'PERSONAL_INFO' } });
+      renderPage();
+      const select = document.querySelector<HTMLSelectElement>('select[name="defaultIdentificationMethod"]')!;
+      expect(Array.from(select.options, (option) => option.value).filter(Boolean)).toEqual(['PERSONAL_INFO']);
+    });
+
+    it('should keep a default the instance no longer offers when the manager leaves the select as it was', async () => {
+      mocks.offeredMethods = ['PERSONAL_INFO'];
+      renderPage();
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save.mock.lastCall?.[0].settings?.defaultIdentificationMethod).toBeUndefined();
     });
   });
 

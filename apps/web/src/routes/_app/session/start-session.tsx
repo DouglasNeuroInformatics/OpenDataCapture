@@ -15,6 +15,7 @@ import type { StartSessionFormData } from '@/components/StartSessionForm';
 import { useCreateSessionMutation } from '@/hooks/useCreateSessionMutation';
 import { groupQueryOptions, useGroupQuery } from '@/hooks/useGroupQuery';
 import { subjectCustomIdsQueryOptions, useSubjectCustomIdsQuery } from '@/hooks/useSubjectCustomIdsQuery';
+import { useSubjectIdentificationMethodOptions } from '@/hooks/useSubjectIdentificationMethodOptions';
 import {
   subjectIdentificationSettingsQueryOptions,
   useSubjectIdentificationSettingsQuery
@@ -34,9 +35,11 @@ const RouteComponent = () => {
   const startSession = useAppStore((store) => store.startSession);
   const currentUser = useAppStore((store) => store.currentUser);
   const location = useLocation();
+  const subjectIdentificationSettingsQuery = useSubjectIdentificationSettingsQuery();
+  const { preferMethod } = useSubjectIdentificationMethodOptions(subjectIdentificationSettingsQuery.data);
   const defaultInitialValues = {
     sessionType: 'IN_PERSON',
-    subjectIdentificationMethod: currentGroup?.settings.defaultIdentificationMethod ?? 'CUSTOM_ID'
+    subjectIdentificationMethod: preferMethod(currentGroup?.settings.defaultIdentificationMethod ?? 'CUSTOM_ID')
   } as const;
   const [initialValues, setInitialValues] = useState<FormTypes.PartialNullableData<StartSessionFormData>>(
     location.state?.initialValues ?? defaultInitialValues
@@ -50,7 +53,6 @@ const RouteComponent = () => {
   // Only a first read that fails reaches the error boundary: a background refetch that fails keeps the
   // group already on screen, since the boundary would throw away the details and answers entered.
   const groupQuery = useGroupQuery(currentGroup?.id, { throwOnError: (_, query) => query.state.data === undefined });
-  const subjectIdentificationSettingsQuery = useSubjectIdentificationSettingsQuery();
 
   const customSubjectIds = subjectCustomIdsQuery.data.map(removeSubjectIdScope);
 
@@ -91,10 +93,10 @@ const RouteComponent = () => {
         <div className={pendingSession && !pendingSession.isEditingDetails ? 'hidden' : undefined}>
           <StartSessionForm
             currentGroup={currentGroup}
-            customFieldsDefinition={subjectIdentificationSettingsQuery.data.customFields}
             customSubjectIds={customSubjectIds}
             initialValues={initialValues}
             readOnly={currentSession !== null || createSessionMutation.isPending}
+            subjectIdentificationSettings={subjectIdentificationSettingsQuery.data}
             username={currentUser?.username}
             onSubmit={async (details) => {
               const sessionInstrumentId = groupQuery.data?.settings.sessionInstrumentId;

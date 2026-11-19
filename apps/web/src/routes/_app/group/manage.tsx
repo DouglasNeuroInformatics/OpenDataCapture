@@ -37,6 +37,7 @@ import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useSaveGroupRevision } from '@/hooks/useSaveGroupRevision';
 import type { RevisionPinnedUpdate, SaveGroupRevisionResult } from '@/hooks/useSaveGroupRevision';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
+import { useSubjectIdentificationMethodOptions } from '@/hooks/useSubjectIdentificationMethodOptions';
 import {
   subjectIdentificationSettingsQueryOptions,
   useSubjectIdentificationSettingsQuery
@@ -44,7 +45,6 @@ import {
 import { useAppStore } from '@/store';
 import { changedGroupSettings } from '@/utils/group-settings';
 import type { GroupSettingsUpdate } from '@/utils/group-settings';
-import { getValueForLanguage } from '@/utils/language';
 import { buildSeriesAvailability } from '@/utils/series-availability';
 
 /**
@@ -115,8 +115,6 @@ type SettingsValues = {
 };
 
 type ManageGroupFormProps = {
-  /** The admin's label for the custom fields, or null while none are defined, which leaves the method unavailable. */
-  customFieldsLabel: null | string;
   data: {
     // Every visible instrument the group can administer, as the API last reported it, and the
     // `updatedAt` of that same revision: the save replaces the whole list, so the server refuses one
@@ -135,6 +133,7 @@ type ManageGroupFormProps = {
     seriesCompletionAnimation: null | SeriesCompletionAnimation;
     settingsInitialValues: SettingsValues;
   };
+  identificationMethodOptions: { [method: string]: string };
   // Reports what became of the save, so an edit that is now the group's own state stops being pending.
   onSubmit: (data: RevisionPinnedUpdate) => Promise<SaveGroupRevisionResult>;
   readOnly: boolean;
@@ -601,7 +600,7 @@ const DeleteInstrumentDialog = ({
   );
 };
 
-const ManageGroupForm = ({ customFieldsLabel, data, onSubmit, readOnly }: ManageGroupFormProps) => {
+const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly }: ManageGroupFormProps) => {
   const {
     accessibleIds,
     existingTitles,
@@ -749,12 +748,6 @@ const ManageGroupForm = ({ customFieldsLabel, data, onSubmit, readOnly }: Manage
     () => [...instruments.form, ...instruments.interactive, ...instruments.series],
     [instruments]
   );
-
-  const identificationMethodOptions: { [method: string]: string } = {
-    CUSTOM_ID: t('common.customIdentifier'),
-    PERSONAL_INFO: t('common.personalInfo'),
-    ...(customFieldsLabel === null ? {} : { CUSTOM_FIELDS: customFieldsLabel })
-  };
 
   // Only a form the group will be able to access may be required, so the options follow the selection.
   // The list holds the latest edition of each form, so a shared title is two forms, told apart by name.
@@ -1099,7 +1092,9 @@ const RouteComponent = () => {
   const groupQuery = useGroupQuery(currentGroupId, { throwOnError: (_, query) => query.state.data === undefined });
   const instanceAnimation = setupState.data.seriesCompletionAnimation;
   const subjectIdentificationSettingsQuery = useSubjectIdentificationSettingsQuery();
-  const customFieldsDefinition = subjectIdentificationSettingsQuery.data.customFields;
+  const { options: identificationMethodOptions, preferMethod } = useSubjectIdentificationMethodOptions(
+    subjectIdentificationSettingsQuery.data
+  );
 
   const availableInstruments = instrumentInfoQuery.data;
   const currentGroup = groupQuery.data;
@@ -1111,6 +1106,11 @@ const RouteComponent = () => {
       refreshCurrentGroup(currentGroup);
     }
   }, [currentGroup, refreshCurrentGroup]);
+
+  // A default the instance no longer offers would leave the select empty, so it shows the first offered.
+  // The form saves only the settings a manager changed, so that stand-in never replaces the group's
+  // own preference unless the manager picks another method.
+  const defaultIdentificationMethod = preferMethod(currentGroup?.settings.defaultIdentificationMethod);
 
   const data = useMemo(() => {
     if (!availableInstruments || !currentGroup) {
@@ -1177,7 +1177,7 @@ const RouteComponent = () => {
 
     const settings = currentGroup.settings;
     const settingsInitialValues: SettingsValues = {
-      defaultIdentificationMethod: settings.defaultIdentificationMethod,
+      defaultIdentificationMethod,
       idValidationRegex: settings.idValidationRegex,
       idValidationRegexErrorMessageEn: settings.idValidationRegexErrorMessage?.en,
       idValidationRegexErrorMessageFr: settings.idValidationRegexErrorMessage?.fr,
@@ -1202,7 +1202,7 @@ const RouteComponent = () => {
       seriesCompletionAnimation: settings.seriesCompletionAnimation ?? null,
       settingsInitialValues
     };
-  }, [availableInstruments, currentGroup, instanceAnimation, resolvedLanguage, t]);
+  }, [availableInstruments, currentGroup, defaultIdentificationMethod, instanceAnimation, resolvedLanguage, t]);
 
   return (
     <React.Fragment>
@@ -1217,10 +1217,8 @@ const RouteComponent = () => {
         Component={ManageGroupForm}
         key={currentGroupId}
         props={{
-          customFieldsLabel: customFieldsDefinition
-            ? (getValueForLanguage(customFieldsDefinition.label, resolvedLanguage) ?? '')
-            : null,
           data,
+          identificationMethodOptions,
           // The user's edit is held as a difference, so the group the save hook reads back after a
           // conflict is enough: saving again applies that same edit over the revision that refused it
           // instead of discarding what it conflicted with.

@@ -2,9 +2,15 @@ import { InjectModel, InjectPrismaClient, LoggingService } from '@douglasneuroin
 import type { Model } from '@douglasneuroinformatics/libnest';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
-import { $CreateSubjectData } from '@opendatacapture/schemas/subject';
-import { CUSTOM_FIELDS_SUBJECT_ID_PREFIX, encodeScopedSubjectId } from '@opendatacapture/subject-utils';
+import { $CreateSubjectData, $SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
+import type { SubjectIdentificationCounts } from '@opendatacapture/schemas/subject-identification';
+import {
+  DERIVED_SUBJECT_ID_PATTERNS,
+  encodeScopedSubjectId,
+  inferSubjectIdentificationMethod
+} from '@opendatacapture/subject-utils';
 import type { Prisma } from '@prisma/client';
+import { z } from 'zod/v4';
 
 import { accessibleQuery } from '@/auth/ability.utils';
 import type { AppAbility } from '@/auth/auth.types';
@@ -23,14 +29,8 @@ function idsWithPrefix(prefix: string): Prisma.StringFilter {
   return { gte: prefix, lt: prefix.slice(0, -1) + String.fromCharCode(lastCharCode + 1) };
 }
 
-const IDENTIFIED_BY_CUSTOM_FIELDS: Prisma.SubjectWhereInput = { id: idsWithPrefix(CUSTOM_FIELDS_SUBJECT_ID_PREFIX) };
-
-/**
- * A subject identified by personal information has every one of these fields set. A subject
- * identified by custom fields stores none of them either, so it is told apart by its id.
- */
-const IDENTIFIED_BY_CUSTOM_ID: Prisma.SubjectWhereInput = {
-  NOT: IDENTIFIED_BY_CUSTOM_FIELDS,
+/** A subject identified by personal information has every one of these fields set. */
+const WITHOUT_PERSONAL_INFO: Prisma.SubjectWhereInput = {
   OR: PERSONAL_INFO_FIELDS.flatMap((field) => [{ [field]: null }, { [field]: { isSet: false } }])
 };
 
@@ -65,6 +65,40 @@ export class SubjectsService {
     return this.subjectModel.count({
       where: { AND: [accessibleQuery(ability, 'read', 'Subject'), where] }
     });
+  }
+
+  /**
+   * How many subjects in the instance, in any group, each method identifies, read from the shape of
+   * their ids: a custom-fields subject stores no name, and a custom-id one may store every field a
+   * name hash is made from, so nothing but the id tells the three apart. Unscoped, for the
+   * administrator turning a method off for everyone.
+   */
+  async countByIdentificationMethod(): Promise<SubjectIdentificationCounts> {
+    const rows = await this.subjectModel.aggregateRaw({
+      pipeline: [
+        {
+          $group: {
+            _id: {
+              $switch: {
+                branches: Object.entries(DERIVED_SUBJECT_ID_PATTERNS).map(([method, pattern]) => ({
+                  case: { $regexMatch: { input: '$_id', regex: pattern.source } },
+                  then: method
+                })),
+                default: 'CUSTOM_ID'
+              }
+            },
+            count: { $sum: 1 }
+          }
+        }
+      ]
+    });
+    const counts = z.array(z.object({ _id: $SubjectIdentificationMethod, count: z.number() })).parse(rows);
+    return {
+      CUSTOM_FIELDS: 0,
+      CUSTOM_ID: 0,
+      PERSONAL_INFO: 0,
+      ...Object.fromEntries(counts.map(({ _id, count }) => [_id, count]))
+    };
   }
 
   async create({
@@ -210,8 +244,8 @@ export class SubjectsService {
   }
 
   /**
-   * The ids of a group's subjects that are identified by a custom id rather than by personal
-   * information, i.e. those missing at least one of the fields a personal-info id is hashed from.
+   * The ids of a group's subjects that are identified by a custom id: those missing at least one of
+   * the fields a personal-info id is hashed from, whose id has a custom id's shape.
    *
    * On MongoDB a Prisma `null` filter does not match a document where the field is absent, so each
    * field is matched on both `null` and `isSet: false`.
@@ -220,10 +254,11 @@ export class SubjectsService {
     const subjects = await this.subjectModel.findMany({
       select: { id: true },
       where: {
-        AND: [accessibleQuery(ability, 'read', 'Subject'), { groupIds: { has: groupId } }, IDENTIFIED_BY_CUSTOM_ID]
+        AND: [accessibleQuery(ability, 'read', 'Subject'), { groupIds: { has: groupId } }, WITHOUT_PERSONAL_INFO]
       }
     });
-    return subjects.map((subject) => subject.id);
+    // A custom-fields subject stores no name either, so only the shape of its id tells it apart.
+    return subjects.map((subject) => subject.id).filter((id) => inferSubjectIdentificationMethod(id) === 'CUSTOM_ID');
   }
 
   /**
@@ -238,7 +273,7 @@ export class SubjectsService {
         AND: [
           accessibleQuery(ability, 'read', 'Subject'),
           { id: idsWithPrefix(encodeScopedSubjectId('', { groupName: DEFAULT_GROUP_NAME })) },
-          IDENTIFIED_BY_CUSTOM_ID
+          WITHOUT_PERSONAL_INFO
         ]
       }
     });
@@ -260,7 +295,14 @@ export class SubjectsService {
    * is deliberately unscoped: the definition locks for everyone once anyone has used it.
    */
   async hasCustomFieldsSubjects(): Promise<boolean> {
-    return this.subjectModel.exists(IDENTIFIED_BY_CUSTOM_FIELDS);
+    // Prisma has no regex filter, and only the whole shape tells a custom-fields id from a custom id
+    // scoped to a group named, say, "cf lab". Anchored on a literal prefix, the pattern is read from
+    // the `_id` index.
+    const subjects = await this.subjectModel.findRaw({
+      filter: { _id: { $regex: DERIVED_SUBJECT_ID_PATTERNS.CUSTOM_FIELDS.source } },
+      options: { limit: 1, projection: { _id: 1 } }
+    });
+    return z.array(z.unknown()).parse(subjects).length > 0;
   }
 
   /**
