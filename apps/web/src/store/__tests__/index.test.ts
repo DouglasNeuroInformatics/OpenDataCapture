@@ -30,7 +30,7 @@ describe('useAppStore', () => {
 
   it('should compose every slice into one store', () => {
     expect(Object.keys(useAppStore.getState())).toEqual(
-      expect.arrayContaining(['accessToken', 'pendingRetries', 'isDisclaimerAccepted', 'preferredGroupId'])
+      expect.arrayContaining(['accessToken', 'pendingRetries', 'isDisclaimerAccepted', 'starredGroupId'])
     );
     expect(Object.keys(useAppStore.getState())).toEqual(
       expect.arrayContaining(['currentSession', 'isWalkthroughComplete'])
@@ -43,13 +43,13 @@ describe('useAppStore', () => {
       currentSession: session,
       isDisclaimerAccepted: true,
       isWalkthroughComplete: true,
-      preferredGroupId: 'group-1'
+      starredGroupId: 'group-1'
     });
     expect(readPersistedState()).toEqual({
       state: {
         isDisclaimerAccepted: true,
         isWalkthroughComplete: true,
-        preferredGroupId: 'group-1'
+        starredGroupId: 'group-1'
       },
       version: 2
     });
@@ -64,10 +64,10 @@ describe('useAppStore', () => {
   it('should carry preferences across a store version bump, so an upgrade does not reset them', async () => {
     localStorage.setItem(
       'app',
-      JSON.stringify({ state: { isWalkthroughComplete: true, preferredGroupId: 'group-1' }, version: 0 })
+      JSON.stringify({ state: { isWalkthroughComplete: true, starredGroupId: 'group-1' }, version: 0 })
     );
     const freshStore = await importFreshStore();
-    expect(freshStore.getState()).toMatchObject({ isWalkthroughComplete: true, preferredGroupId: 'group-1' });
+    expect(freshStore.getState()).toMatchObject({ isWalkthroughComplete: true, starredGroupId: 'group-1' });
   });
 
   it('should drop stale keys from an older store version, so they never leak back into the store', async () => {
@@ -84,5 +84,11 @@ describe('useAppStore', () => {
     const freshStore = await importFreshStore();
     expect(freshStore.getState()).toMatchObject({ isDisclaimerAccepted: true });
     expect(Object.keys(freshStore.getState())).not.toContain('groupSwitcherPosition');
+  });
+
+  it('should not star the group an earlier version remembered as last used, since the user never starred it', async () => {
+    localStorage.setItem('app', JSON.stringify({ state: { preferredGroupId: 'group-1' }, version: 2 }));
+    const freshStore = await importFreshStore();
+    expect(freshStore.getState().starredGroupId).toBeNull();
   });
 });

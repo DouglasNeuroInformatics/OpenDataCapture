@@ -63,8 +63,9 @@ export type SessionSlice = {
 };
 
 export type PreferencesSlice = {
-  /** The group last selected on this device, reselected at login when the user still belongs to it. */
-  preferredGroupId: null | string;
+  setStarredGroupId: (starredGroupId: null | string) => void;
+  /** The group starred on this device, selected at login when the user still belongs to it. */
+  starredGroupId: null | string;
 };
 
 export type WalkthroughSlice = {

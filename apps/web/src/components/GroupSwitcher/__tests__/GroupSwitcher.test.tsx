@@ -16,7 +16,9 @@ const store = vi.hoisted(() => ({
   currentUser: null as null | {
     ability: { can: (action: string, subject: string) => boolean };
     groups: { id: string; name: string }[];
-  }
+  },
+  setStarredGroupId: vi.fn(),
+  starredGroupId: null as null | string
 }));
 
 vi.mock('axios', () => ({ default: mockAxios }));
@@ -120,6 +122,58 @@ describe('GroupSwitcher', () => {
     render(<GroupSwitcher surface="drawer" />, { wrapper: Wrapper });
     const { classList } = screen.getByTestId('group-switcher');
     expect([classList.contains('bg-white'), classList.contains('dark:bg-slate-800')]).toEqual([true, true]);
+  });
+
+  it('should star the current group when it is not starred, so ODC opens it at the next login', () => {
+    const groups = [
+      { id: 'a', name: 'Group A' },
+      { id: 'b', name: 'Group B' }
+    ];
+    store.currentGroup = groups[1]!;
+    store.currentUser = asUser({ groups, isAdmin: false });
+    store.starredGroupId = 'a';
+    render(<GroupSwitcher surface="sidebar" />, { wrapper: Wrapper });
+    const toggle = screen.getByTestId('starred-group-toggle');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(toggle);
+    expect(store.setStarredGroupId).toHaveBeenCalledWith('b');
+  });
+
+  it('should unstar the current group when it is already starred', () => {
+    const groups = [
+      { id: 'a', name: 'Group A' },
+      { id: 'b', name: 'Group B' }
+    ];
+    store.currentGroup = groups[0]!;
+    store.currentUser = asUser({ groups, isAdmin: false });
+    store.starredGroupId = 'a';
+    render(<GroupSwitcher surface="sidebar" />, { wrapper: Wrapper });
+    const toggle = screen.getByTestId('starred-group-toggle');
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(toggle);
+    expect(store.setStarredGroupId).toHaveBeenCalledWith(null);
+  });
+
+  it('should offer no star while no group is selected, since there is nothing to star', () => {
+    store.currentGroup = null;
+    store.currentUser = asUser({ groups: [{ id: 'own', name: 'Own Group' }], isAdmin: false });
+    render(<GroupSwitcher surface="sidebar" />, { wrapper: Wrapper });
+    expect(screen.queryByTestId('starred-group-toggle')).toBeNull();
+  });
+
+  it('should offer an admin no star on a group they do not belong to, since login restores only their own', async () => {
+    store.currentGroup = platformGroup;
+    store.currentUser = asUser({ groups: [{ id: 'own', name: 'Own Group' }], isAdmin: true });
+    render(<GroupSwitcher surface="sidebar" />, { wrapper: Wrapper });
+    expect((await screen.findByTestId('group-switcher')).textContent).toContain('Platform Group');
+    expect(screen.queryByTestId('starred-group-toggle')).toBeNull();
+  });
+
+  it('should render nothing while signed out, since there is no user to switch groups for', () => {
+    store.currentGroup = null;
+    store.currentUser = null;
+    render(<GroupSwitcher surface="sidebar" />, { wrapper: Wrapper });
+    expect(screen.queryByTestId('group-switcher')).toBeNull();
   });
 
   it('should report the switcher as hidden when there is no group to switch to, so callers skip its chrome', () => {

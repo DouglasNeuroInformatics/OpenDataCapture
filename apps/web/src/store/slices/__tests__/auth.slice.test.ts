@@ -10,12 +10,12 @@ import type { AppStore } from '@/store/types';
 
 import { createAuthSlice } from '../auth.slice';
 
-const createGroup = (id: string): Group => ({
+const createGroup = (id: string, name = `Group ${id}`): Group => ({
   accessibleInstrumentIds: [],
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
   id,
   instrumentRepoIds: [],
-  name: `Group ${id}`,
+  name,
   settings: { defaultIdentificationMethod: 'CUSTOM_ID' },
   subjectIds: [],
   type: 'CLINICAL',
@@ -107,28 +107,34 @@ describe('createAuthSlice', () => {
     expect(ability?.can('delete', 'Subject')).toBe(false);
   });
 
-  it('should select the first group on the token when there is no preferred group', () => {
-    store.getState().login(createAccessToken(createPayload([createGroup('a'), createGroup('b')])));
+  it('should select the first group by name when no group is starred', () => {
+    store.getState().login(createAccessToken(createPayload([createGroup('b', 'Beta'), createGroup('a', 'Alpha')])));
     expect(store.getState().currentGroup?.id).toBe('a');
   });
 
-  it('should restore the group last used on this device when the user still belongs to it', () => {
-    store.setState({ preferredGroupId: 'b' });
+  it("should list the user's groups by name, so every group picker shows them alphabetically", () => {
+    store.getState().login(createAccessToken(createPayload([createGroup('b', 'Beta'), createGroup('a', 'Alpha')])));
+    expect(store.getState().currentUser?.groups.map((group) => group.id)).toEqual(['a', 'b']);
+  });
+
+  it('should restore the group starred on this device when the user still belongs to it', () => {
+    store.setState({ starredGroupId: 'b' });
     store.getState().login(createAccessToken(createPayload([createGroup('a'), createGroup('b')])));
     expect(store.getState().currentGroup?.id).toBe('b');
   });
 
-  it('should fall back to the first group when the preferred group belongs to another user', () => {
-    store.setState({ preferredGroupId: 'other' });
+  it('should fall back to the first group when the starred group belongs to another user', () => {
+    store.setState({ starredGroupId: 'other' });
     store.getState().login(createAccessToken(createPayload([createGroup('a'), createGroup('b')])));
     expect(store.getState().currentGroup?.id).toBe('a');
   });
 
-  it('should switch to the chosen group and remember it for the next login', () => {
+  it('should switch to the chosen group without changing the starred one, so only the star decides the login group', () => {
     const group = createGroup('b');
+    store.setState({ starredGroupId: 'a' });
     store.getState().changeGroup(group);
     expect(store.getState().currentGroup).toBe(group);
-    expect(store.getState().preferredGroupId).toBe('b');
+    expect(store.getState().starredGroupId).toBe('a');
   });
 
   it('should end the current session when the group changes, since a session belongs to one group', () => {
@@ -137,11 +143,10 @@ describe('createAuthSlice', () => {
     expect(store.getState().currentSession).toBeNull();
   });
 
-  it('should leave no group selected or remembered when the group is cleared', () => {
-    store.setState({ currentGroup: createGroup('a'), preferredGroupId: 'a' });
+  it('should leave no group selected when the group is cleared', () => {
+    store.setState({ currentGroup: createGroup('a') });
     store.getState().changeGroup(null);
     expect(store.getState().currentGroup).toBeNull();
-    expect(store.getState().preferredGroupId).toBeNull();
   });
 
   it('should reload the page on logout, so no in-memory state outlives the session', () => {

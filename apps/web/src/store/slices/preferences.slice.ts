@@ -1,6 +1,9 @@
 import type { PreferencesSlice, SliceCreator } from '../types';
 
-export const createPreferencesSlice: SliceCreator<PreferencesSlice> = () => ({
-  // Written by `changeGroup` in the auth slice, read back by `login`.
-  preferredGroupId: null
+export const createPreferencesSlice: SliceCreator<PreferencesSlice> = (set) => ({
+  setStarredGroupId: (starredGroupId) => {
+    set({ starredGroupId });
+  },
+  // Read back by `login` in the auth slice.
+  starredGroupId: null
 });
