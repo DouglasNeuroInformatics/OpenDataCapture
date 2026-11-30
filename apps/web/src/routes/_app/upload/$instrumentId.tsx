@@ -237,62 +237,70 @@ const RouteComponent = () => {
     });
   };
 
-  if (error) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-1 p-3 text-center">
-        <h3 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{t(error.title)}</h3>
-        {error.description && (
-          <p className="text-muted-foreground mt-2 max-w-prose text-sm sm:text-base">
-            {getValueForLanguage(error.description, resolvedLanguage)}
-          </p>
-        )}
-        <div className="mt-6 flex gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              void download('error.json', JSON.stringify(serializeError(error), null, 2));
-            }}
-          >
-            {t({
-              en: 'Error Report',
-              es: 'Informe de error',
-              fr: "Rapport d'erreur"
-            })}
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            onClick={() => {
-              void navigate({ to: '.' });
-            }}
-          >
-            {t({
-              en: 'Try Again',
-              es: 'Vuelva a intentarlo',
-              fr: 'Réessayer'
-            })}
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
   if (!instrument) {
     return null;
   }
 
+  const pageHeader = (
+    <PageHeader>
+      <Heading className="text-center" variant="h2">
+        {t({
+          en: `Upload Data for ${instrument.details.title}`,
+          es: `Cargar datos de ${instrument.details.title}`,
+          fr: `Téléverser les données pour l'instrument : ${instrument.details.title}`
+        })}
+      </Heading>
+    </PageHeader>
+  );
+
+  if (error) {
+    return (
+      <React.Fragment>
+        {pageHeader}
+        {/* Centred in the room the layout leaves it, beside the page header and above the footer. */}
+        <div className="flex grow flex-col items-center justify-center gap-1 p-3 text-center">
+          <h3 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{t(error.title)}</h3>
+          {error.description && (
+            <p className="text-muted-foreground mt-2 max-w-prose text-sm sm:text-base">
+              {getValueForLanguage(error.description, resolvedLanguage)}
+            </p>
+          )}
+          <div className="mt-6 flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                void download('error.json', JSON.stringify(serializeError(error), null, 2));
+              }}
+            >
+              {t({
+                en: 'Error Report',
+                es: 'Informe de error',
+                fr: "Rapport d'erreur"
+              })}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => {
+                void navigate({ to: '.' });
+              }}
+            >
+              {t({
+                en: 'Try Again',
+                es: 'Vuelva a intentarlo',
+                fr: 'Réessayer'
+              })}
+            </Button>
+          </div>
+        </div>
+      </React.Fragment>
+    );
+  }
+
   return (
     <React.Fragment>
-      <PageHeader>
-        <Heading className="text-center" variant="h2">
-          {t({
-            en: `Upload Data for ${instrument.details.title}`,
-            es: `Cargar datos de ${instrument.details.title}`,
-            fr: `Téléverser les données pour l'instrument : ${instrument.details.title}`
-          })}
-        </Heading>
-      </PageHeader>
+      {pageHeader}
       {!isLoading ? (
         <div className="mx-auto flex w-full max-w-3xl grow flex-col justify-center gap-2">
           <div className="space-y-4">

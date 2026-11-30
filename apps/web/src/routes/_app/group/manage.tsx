@@ -41,7 +41,7 @@ import { buildSeriesAvailability } from '@/utils/series-availability';
  * hung in padding of its own width plus the column gap, and the create-series button spans the date
  * and the eye. Written once because the four places that use them only line up while they agree.
  */
-const DATE_COLUMN_WIDTH = '5.5rem';
+const DATE_COLUMN_WIDTH = '6.25rem';
 const COLUMN_GAP = '0.75rem';
 const ACTION_WIDTH = '1.5rem';
 const ACTION_GUTTER = `calc(${ACTION_WIDTH} + ${COLUMN_GAP})`;
@@ -147,15 +147,16 @@ const InstrumentSection = ({
         </p>
       ) : (
         // The tracks live on the section, not the row: a row that is its own grid sizes its columns
-        // from its own content and lines up with nothing.
-        <div className="grid grid-cols-[auto_1fr_auto_auto_auto] gap-y-1">
+        // from its own content and lines up with nothing. On a phone the two tags move under the
+        // title, which would otherwise be left a few letters wide.
+        <div className="grid grid-cols-[auto_1fr_auto] gap-y-1 sm:grid-cols-[auto_1fr_auto_auto_auto]">
           {filtered.map((item) => (
             <div
               // The hover background is set explicitly, so pin the text against it rather than leaving it
               // to whatever `--foreground` the surface resolves to.
               // The trash is hung in the right padding, so the eye stops short of the section edge and
               // the trash lands on it.
-              className="hover:text-foreground relative col-span-5 grid grid-cols-subgrid items-center gap-x-3 rounded-md py-1.5 pl-2 hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="hover:text-foreground relative col-span-3 grid grid-cols-subgrid items-center gap-x-3 rounded-md py-1.5 pl-2 hover:bg-slate-50 sm:col-span-5 dark:hover:bg-slate-800"
               key={item.id}
               style={{ paddingRight: ACTION_GUTTER }}
             >
@@ -174,22 +175,30 @@ const InstrumentSection = ({
               >
                 {item.title}
               </button>
-              {/* Repo names vary in length, so only their right edge can form a column. */}
-              <div className="flex justify-end">
-                <Badge variant={item.source.kind === 'repo' ? 'secondary' : 'outline'}>
-                  {item.source.kind === 'repo'
-                    ? item.source.name
-                    : t({ en: 'No Repository', es: 'Sin repositorio', fr: 'Aucun dépôt' })}
-                </Badge>
-              </div>
-              {/* Fixed rather than content width, so a section whose rows have no date still reserves
-                  the column and its repo tags stay on the same line as every other section's. */}
-              <div className="flex justify-end" style={{ width: DATE_COLUMN_WIDTH }}>
-                {item.createdAt && (
-                  <Badge data-testid={`instrument-created-at-${item.title}`} variant="outline">
-                    {toBasicISOString(item.createdAt)}
+              {/* A line of its own under the title on a phone; from `sm` up, `contents` hands the two
+                  tags back to the section's grid as columns of their own. */}
+              <div className="col-start-2 row-start-2 flex gap-3 sm:contents">
+                {/* Repo names vary in length, so only their right edge can form a column. */}
+                <div className="flex justify-start sm:justify-end">
+                  <Badge variant={item.source.kind === 'repo' ? 'secondary' : 'outline'}>
+                    {item.source.kind === 'repo'
+                      ? item.source.name
+                      : t({ en: 'No Repository', es: 'Sin repositorio', fr: 'Aucun dépôt' })}
                   </Badge>
-                )}
+                </div>
+                {/* Fixed rather than content width, so a section whose rows have no date still reserves
+                    the column and its repo tags stay on the same line as every other section's. */}
+                <div className="flex justify-start sm:justify-end" style={{ width: DATE_COLUMN_WIDTH }}>
+                  {item.createdAt && (
+                    <Badge
+                      className="whitespace-nowrap"
+                      data-testid={`instrument-created-at-${item.title}`}
+                      variant="outline"
+                    >
+                      {toBasicISOString(item.createdAt)}
+                    </Badge>
+                  )}
+                </div>
               </div>
               {/* Lucide's eye leaves its iris `circle` unfilled; `fill-current` fills it with whatever
                   colour the hover rule above has already set. */}

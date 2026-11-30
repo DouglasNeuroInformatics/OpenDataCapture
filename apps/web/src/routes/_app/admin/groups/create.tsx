@@ -4,6 +4,7 @@ import { $CreateGroupData } from '@opendatacapture/schemas/group';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 
 import { PageHeader } from '@/components/PageHeader';
+import { ReturnLink } from '@/components/ReturnLink';
 import { useCreateGroupMutation } from '@/hooks/useCreateGroupMutation';
 import { getApiErrorMessage } from '@/utils/error';
 
@@ -41,6 +42,9 @@ const RouteComponent = () => {
           })}
         </Heading>
       </PageHeader>
+      <div className="mx-auto mb-6 flex max-w-3xl">
+        <ReturnLink data-testid="admin-group-create-back" to="/admin/groups" />
+      </div>
       <Form
         className="mx-auto max-w-3xl"
         content={{

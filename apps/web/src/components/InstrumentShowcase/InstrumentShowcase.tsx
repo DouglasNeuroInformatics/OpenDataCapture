@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ListboxDropdown, SearchBar } from '@douglasneuroinformatics/libui/components';
+import { Button, ListboxDropdown, SearchBar } from '@douglasneuroinformatics/libui/components';
 import type { ListboxDropdownOption } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { Language } from '@opendatacapture/schemas/core';
@@ -37,6 +37,14 @@ export const InstrumentShowcase: React.FC<{
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [chosenLanguages, setChosenLanguages] = useState<{ [instrumentId: string]: Language }>({});
   const listRef = useRef<HTMLUListElement>(null);
+  const isFiltered = searchTerm !== '' || selectedKinds.length + selectedLanguages.length + selectedTags.length > 0;
+
+  const handleClearFilters = () => {
+    setSearchTerm('');
+    setSelectedKinds([]);
+    setSelectedLanguages([]);
+    setSelectedTags([]);
+  };
 
   const languageChoice = useCallback(
     (instrument: TranslatedInstrumentInfo) => {
@@ -134,7 +142,9 @@ export const InstrumentShowcase: React.FC<{
           </div>
           <div className="grow lg:grow-0" data-testid="instrument-tag-filter">
             <ListboxDropdown
-              widthFull
+              // At least the button's width but as wide as the longest tag, and no taller than the
+              // room below the button, scrolling past that: there can be dozens of tags.
+              contentClassName="max-h-(--radix-dropdown-menu-content-available-height) min-w-(--radix-dropdown-menu-trigger-width) overflow-y-auto"
               options={tagOptions}
               selected={selectedTags}
               setSelected={setSelectedTags}
@@ -146,6 +156,36 @@ export const InstrumentShowcase: React.FC<{
           </div>
         </div>
       </div>
+      {filteredInstruments.length === 0 && (
+        <div className="flex flex-col items-center gap-3 py-12 text-center" data-testid="instrument-showcase-empty">
+          <p className="text-muted-foreground text-sm">
+            {isFiltered
+              ? t({
+                  en: 'No instruments match your search.',
+                  es: 'Ningún instrumento coincide con su búsqueda.',
+                  fr: 'Aucun instrument ne correspond à votre recherche.'
+                })
+              : t({
+                  en: 'No instruments are available.',
+                  es: 'No hay instrumentos disponibles.',
+                  fr: 'Aucun instrument n’est disponible.'
+                })}
+          </p>
+          {isFiltered && (
+            <Button
+              data-testid="instrument-showcase-clear-filters"
+              size="sm"
+              variant="outline"
+              onClick={handleClearFilters}
+              // The showcase takes Enter to open the highlighted instrument, which would swallow this
+              // button's own Enter.
+              onKeyDown={(event) => event.stopPropagation()}
+            >
+              {t({ en: 'Clear Filters', es: 'Borrar los filtros', fr: 'Effacer les filtres' })}
+            </Button>
+          )}
+        </div>
+      )}
       <ul className="flex flex-col gap-5" ref={listRef}>
         <AnimatePresence mode="popLayout">
           {filteredInstruments.map((instrument, i) => {

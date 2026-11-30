@@ -102,9 +102,12 @@ export const UpdateUserForm = ({ data, id, onError, onSubmit }: UpdateUserFormPr
 
   return (
     <div className="contents" key={JSON.stringify(initialValues)} ref={suppressPasswordAutofill}>
-      {/* libui always renders a boolean radio's `true` option first, so the row is reversed to lead with Enabled. */}
+      {/* libui always renders a boolean radio's `true` option first, so the row is reversed to lead with
+          Enabled. libui also rules off every section from what follows it, and nothing follows the last
+          one here: the form is saved by a button outside it, so that rule would divide the card from
+          nothing. */}
       <Form
-        className="[&_[role=radiogroup]:has(#disabled-true)]:flex [&_[role=radiogroup]:has(#disabled-true)]:flex-row-reverse [&_[role=radiogroup]:has(#disabled-true)]:justify-end [&_[role=radiogroup]:has(#disabled-true)]:gap-6 [&_[role=radiogroup]:has(#disabled-true)]:pt-2 [&>div:has(#disabled-true)]:gap-2"
+        className="[&_[role=radiogroup]:has(#disabled-true)]:flex [&_[role=radiogroup]:has(#disabled-true)]:flex-row-reverse [&_[role=radiogroup]:has(#disabled-true)]:justify-end [&_[role=radiogroup]:has(#disabled-true)]:gap-6 [&_[role=radiogroup]:has(#disabled-true)]:pt-2 [&>[data-testid=separator]:not(:has(~[data-testid=separator]))]:hidden [&>div:has(#disabled-true)]:gap-2"
         content={[
           {
             fields: {

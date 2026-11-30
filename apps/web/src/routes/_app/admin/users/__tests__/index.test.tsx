@@ -182,8 +182,8 @@ describe('Route', () => {
   });
 
   it('should show the date a user was archived on', () => {
-    renderTable([userFixture({ archivedAt: new Date('2026-10-01T00:00:00Z') })]);
-    expect(screen.getByTestId('user-status-archived').textContent).toBe('Archived on 2026-10-01');
+    renderTable([userFixture({ archivedAt: new Date('2026-10-01T12:00:00Z') })]);
+    expect(screen.getByTestId('user-status-archived').textContent).toBe('Archived on Oct 1, 2026');
   });
 
   it('should tag an active user with a green dot, so the status scans without tinting the label', () => {
@@ -193,7 +193,7 @@ describe('Route', () => {
   });
 
   it('should tag an archived user with a red dot, so the status scans without tinting the label', () => {
-    renderTable([userFixture({ archivedAt: new Date('2026-10-01T00:00:00Z') })]);
+    renderTable([userFixture({ archivedAt: new Date('2026-10-01T12:00:00Z') })]);
     const dot = within(screen.getByTestId('user-status-archived')).getByTestId('color-tag-dot');
     expect(dot.style.backgroundColor).toBe('#dc2626');
   });

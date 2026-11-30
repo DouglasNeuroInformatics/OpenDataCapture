@@ -98,7 +98,9 @@ export const RecordScatterChart = ({ measureLabel, series, trend, xLabel }: Reco
           tickSize={8}
           type="number"
           width={Y_AXIS_WIDTH}
-        />
+        >
+          <Label angle={-90} fill={inkColors[resolvedTheme]} position="insideLeft" value={measureLabel} />
+        </YAxis>
         <Tooltip
           contentStyle={tooltipStyles[resolvedTheme]}
           // A scatter's tooltip carries no label of its own, so the date is formatted in the row

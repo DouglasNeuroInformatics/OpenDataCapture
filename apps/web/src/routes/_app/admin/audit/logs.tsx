@@ -1,4 +1,4 @@
-import React, { Fragment, useCallback, useMemo, useState } from 'react';
+import React, { Fragment, useCallback, useState } from 'react';
 
 import { snakeToCamelCase, toLowerCase } from '@douglasneuroinformatics/libjs';
 import { Button, DropdownMenu, Heading } from '@douglasneuroinformatics/libui/components';
@@ -18,6 +18,7 @@ import { FilterMenu } from '@/components/FilterMenu';
 import { PageHeader } from '@/components/PageHeader';
 import { SortableHeader } from '@/components/SortableHeader';
 import { auditLogsQueryOptions, fetchAllAuditLogs, useAuditLogsQuery } from '@/hooks/useAuditLogsQuery';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { groupsQueryOptions, useGroupsQuery } from '@/hooks/useGroupsQuery';
 import { usersQueryOptions, useUsersQuery } from '@/hooks/useUsersQuery';
 import { resolveTheme } from '@/utils/chart-theme';
@@ -173,23 +174,17 @@ const AuditLogsTable: React.FC<{ search: AuditLogsSearchParams }> = ({ search })
   // is told its direction, or it would read as unsorted.
   const sortOrderOf = (sortBy: $AuditLogsSortBy) => (sort.sortBy === sortBy ? sort.sortOrder : undefined);
 
-  const { resolvedLanguage, t } = useTranslation();
+  const { t } = useTranslation();
   const [theme] = useTheme();
+  const { formatDateTime } = useDateFormatters();
 
   const [dateFormat, setDateFormat] = useState<DateFormat>('local');
 
-  const datetimeFormat = useMemo(() => {
-    return new Intl.DateTimeFormat(resolvedLanguage, {
-      dateStyle: 'medium',
-      timeStyle: 'medium'
-    });
-  }, [resolvedLanguage]);
-
   const formatTimestamp = useCallback(
     (value: number) => {
-      return dateFormat === 'iso' ? new Date(value).toISOString() : datetimeFormat.format(value);
+      return dateFormat === 'iso' ? new Date(value).toISOString() : formatDateTime(value);
     },
-    [dateFormat, datetimeFormat]
+    [dateFormat, formatDateTime]
   );
 
   return (
@@ -214,7 +209,7 @@ const AuditLogsTable: React.FC<{ search: AuditLogsSearchParams }> = ({ search })
               <DateFormatMenu value={dateFormat} onChange={setDateFormat} />
             </div>
           ),
-          size: 250,
+          minSize: 220,
           // The rows already arrive newest first, so the table's first toggle of its unsorted column
           // must go to ascending, or the first click would request the order already on screen.
           sortDescFirst: false

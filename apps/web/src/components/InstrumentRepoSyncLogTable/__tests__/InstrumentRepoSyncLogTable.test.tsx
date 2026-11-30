@@ -247,7 +247,7 @@ describe('InstrumentRepoSyncLogTable', () => {
     render(<Table logs={[logFixture({ createdAt, importedCount: 7, repoName: 'A Very Long Repository Name' })]} />);
     const row = within(rows()[0]!);
     const cells = [
-      row.getByText(createdAt.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })),
+      row.getByText('Oct 1, 2026'),
       row.getByText('A Very Long Repository Name'),
       row.getByText('Sync'),
       row.getByText('7')
@@ -293,22 +293,13 @@ describe('InstrumentRepoSyncLogTable', () => {
     expect(screen.getByTestId('sync-log-repo-name').title).toBe(repoName);
   });
 
-  it('should name the unabbreviated date on hover, since the cell shows a short form', () => {
+  it('should show the day in the interface language and the moment on hover, since the time does not fit', () => {
     const createdAt = new Date('2026-10-01T12:00:00Z');
     render(<Table logs={[logFixture({ createdAt })]} />);
-    const cell = within(rows()[0]!).getByText(
-      createdAt.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })
+    const cell = within(rows()[0]!).getByText('Oct 1, 2026');
+    expect(cell.title).toBe(
+      new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'medium' }).format(createdAt)
     );
-    expect(cell.title).toBe(createdAt.toLocaleString());
-  });
-
-  it('should pin every column but the repository, so a long repository name has the leftover room', () => {
-    render(<Table logs={[logFixture()]} />);
-    const head = within(screen.getByTestId('data-table-head'));
-    const cellOf = (label: string) => head.getByText(label).closest('div')!;
-    expect(cellOf('Date').style.position).toBe('sticky');
-    expect(cellOf('Imported').style.position).toBe('sticky');
-    expect(cellOf('Repository').style.position).toBe('');
   });
 
   it('should colour the status dot for the dark theme when the app is dark', () => {

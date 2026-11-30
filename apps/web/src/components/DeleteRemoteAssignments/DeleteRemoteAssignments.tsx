@@ -10,6 +10,7 @@ import { removeSubjectIdScope } from '@opendatacapture/subject-utils';
 import { ColorTagCell } from '@/components/ColorTagCell';
 import { DataTable } from '@/components/DataTable';
 import { SortableHeader } from '@/components/SortableHeader';
+import { TruncatedCell } from '@/components/TruncatedCell';
 import { useAssignmentsQuery } from '@/hooks/useAssignmentsQuery';
 import { useDeleteBulkAssignmentsMutation } from '@/hooks/useDeleteBulkAssignmentsMutation';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
@@ -164,13 +165,13 @@ export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLengt
                   );
                 },
                 id: 'select',
-                maxSize: 40,
                 size: 40
               },
               {
                 accessorKey: 'subject',
                 header: ({ column }) => <SortableHeader column={column} label={t('datahub.index.table.subject')} />,
-                id: 'subject'
+                id: 'subject',
+                minSize: 100
               },
               {
                 accessorKey: 'instrument',
@@ -189,26 +190,27 @@ export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLengt
                   />
                 ),
                 id: 'instrument',
-                minSize: 400,
-                size: 500
+                minSize: 200
               },
               {
                 accessorKey: 'createdAt',
+                cell: ({ getValue }) => <TruncatedCell title={getValue<string>()} value={getValue<string>()} />,
                 header: ({ column }) => (
                   <SortableHeader column={column} label={t({ en: 'Assigned', es: 'Asignado', fr: 'Attribué' })} />
                 ),
                 id: 'createdAt',
-                maxSize: 110,
-                size: 110
+                // An ISO date and the sort icon beside the longest translated header, on one line.
+                size: 130
               },
               {
                 accessorKey: 'expiresAt',
+                cell: ({ getValue }) => <TruncatedCell title={getValue<string>()} value={getValue<string>()} />,
                 header: ({ column }) => (
                   <SortableHeader column={column} label={t({ en: 'Expires', es: 'Expira', fr: 'Expire' })} />
                 ),
                 id: 'expiresAt',
-                maxSize: 110,
-                size: 110
+                // An ISO date and the sort icon beside the longest translated header, on one line.
+                size: 130
               },
               {
                 accessorKey: 'status',
@@ -217,11 +219,13 @@ export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLengt
                   <SortableHeader column={column} label={t({ en: 'Status', es: 'Estado', fr: 'Statut' })} />
                 ),
                 id: 'status',
-                maxSize: 130,
-                size: 130
+                size: 140
               }
             ]}
             data={rows}
+            // Every column but the subject and the instrument has a width of its own, so those two,
+            // which identify an assignment, share the rest.
+            initialState={{ columnPinning: { left: ['select'], right: ['createdAt', 'expiresAt', 'status'] } }}
             tableName={`delete-remote-assignments-${groupId}`}
             onRowClick={(row) => toggle(row.id)}
           />

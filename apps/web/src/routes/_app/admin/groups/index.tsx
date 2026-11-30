@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { Button, Checkbox, Dialog, Heading, Sheet } from '@douglasneuroinformatics/libui/components';
 import { useNotificationsStore, useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { $Group } from '@opendatacapture/schemas/group';
@@ -14,6 +13,7 @@ import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
 import { SortableHeader } from '@/components/SortableHeader';
 import { useArchiveGroupMutation } from '@/hooks/useArchiveGroupMutation';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { GROUPS_QUERY_KEY, groupsQueryOptions, useGroupsQuery } from '@/hooks/useGroupsQuery';
 import {
   INSTRUMENT_REPOS_QUERY_KEY,
@@ -28,6 +28,7 @@ import { getArchiveStatusColor, getGroupTypeColor } from '@/utils/tag-colors';
 
 const RouteComponent = () => {
   const { t } = useTranslation();
+  const { formatDate } = useDateFormatters();
   const tCount = usePluralTranslation();
   const [theme] = useTheme();
   const queryClient = useQueryClient();
@@ -170,7 +171,7 @@ const RouteComponent = () => {
             cell: (ctx) => {
               const { archivedAt } = ctx.row.original;
               if (archivedAt) {
-                const date = toBasicISOString(new Date(archivedAt));
+                const date = formatDate(new Date(archivedAt));
                 return (
                   <ColorTagCell
                     color={getArchiveStatusColor(true, resolveTheme(theme))}

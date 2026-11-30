@@ -17,6 +17,9 @@ import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useAppStore } from '@/store';
 
 const CURRENT_DATE = new Date();
+
+/** The least room left between the tutorial card and the edge of the viewport */
+const POPOVER_VIEWPORT_MARGIN = 16;
 const START_SESSION_DATA: FormTypes.PartialNullableData<StartSessionFormData> = {
   sessionType: 'IN_PERSON',
   subjectId: '123',
@@ -432,19 +435,17 @@ const Walkthrough = () => {
         const rect = targetRef.current.getBoundingClientRect();
         const popoverHeight = popoverRef.current?.clientHeight ?? 0;
         const popoverWidth = popoverRef.current?.clientWidth ?? 0;
+        // Aligned to the target, then held inside the viewport: a target near the right edge would
+        // otherwise push the card, and its close button, off the screen.
+        const placeAt = (x: number, y: number) => {
+          const maxX = window.innerWidth - popoverWidth - POPOVER_VIEWPORT_MARGIN;
+          setPopoverPosition({ x: Math.max(POPOVER_VIEWPORT_MARGIN, Math.min(x, maxX)), y });
+        };
         match(currentStep.position)
-          .with('bottom-left', () => {
-            setPopoverPosition({ x: rect.left, y: rect.bottom + 20 });
-          })
-          .with('bottom-right', () => {
-            setPopoverPosition({ x: rect.right - popoverWidth, y: rect.bottom + 20 });
-          })
-          .with('bottom-center', () => {
-            setPopoverPosition({ x: mean([rect.left, rect.right]) - popoverWidth / 2, y: rect.bottom + 20 });
-          })
-          .with('top-left', () => {
-            setPopoverPosition({ x: rect.left, y: rect.top - popoverHeight - 20 });
-          })
+          .with('bottom-left', () => placeAt(rect.left, rect.bottom + 20))
+          .with('bottom-right', () => placeAt(rect.right - popoverWidth, rect.bottom + 20))
+          .with('bottom-center', () => placeAt(mean([rect.left, rect.right]) - popoverWidth / 2, rect.bottom + 20))
+          .with('top-left', () => placeAt(rect.left, rect.top - popoverHeight - 20))
           .exhaustive();
       } else {
         console.error(`Failed to find element with query: ${currentStep.target}`);

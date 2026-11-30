@@ -411,7 +411,8 @@ const RouteComponent = () => {
                               <SortableHeader column={column} label={t({ en: 'Number', es: 'Número', fr: 'Nombre' })} />
                             ),
                             id: 'count',
-                            size: 110
+                            // The longest translated header in this table's large bold type, plus the sort icon.
+                            size: 140
                           }
                         ]}
                         data={recordCounter}

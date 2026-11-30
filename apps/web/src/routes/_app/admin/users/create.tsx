@@ -13,6 +13,7 @@ import { z } from 'zod/v4';
 
 import { LanguageSelect } from '@/components/LanguageSelect';
 import { PageHeader } from '@/components/PageHeader';
+import { ReturnLink } from '@/components/ReturnLink';
 import { useCreateUserMutation } from '@/hooks/useCreateUserMutation';
 import { groupsQueryOptions, useGroupsQuery } from '@/hooks/useGroupsQuery';
 import { useMailErrorMessage } from '@/hooks/useMailErrorMessage';
@@ -123,6 +124,9 @@ const RouteComponent = () => {
           })}
         </Heading>
       </PageHeader>
+      <div className="mx-auto mb-6 flex max-w-3xl">
+        <ReturnLink data-testid="admin-user-create-back" to="/admin/users" />
+      </div>
       {setupStateQuery.data.isMailEnabled && (
         <div className="mx-auto mb-6 flex max-w-3xl flex-col gap-1.5">
           <Label>

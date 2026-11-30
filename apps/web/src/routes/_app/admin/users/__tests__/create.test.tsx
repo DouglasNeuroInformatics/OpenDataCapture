@@ -1,3 +1,5 @@
+import type { PropsWithChildren } from 'react';
+
 import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
 import type { EmailDeliveryResult } from '@opendatacapture/schemas/mail';
 import { QueryClient } from '@tanstack/react-query';
@@ -29,6 +31,11 @@ vi.mock('axios', async (importOriginal) => {
 });
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  Link: ({ children, to, ...props }: PropsWithChildren<{ 'data-testid'?: string; to: string }>) => (
+    <a data-testid={props['data-testid']} href={to}>
+      {children}
+    </a>
+  ),
   useNavigate: () => mocks.navigate
 }));
 vi.mock('@/hooks/useCreateUserMutation', () => ({
@@ -141,6 +148,11 @@ describe('Route', () => {
     await runLoader(queryClient);
     expect(ensureQueryData).toHaveBeenCalledWith({ queryKey: ['groups'] });
     expect(ensureQueryData).toHaveBeenCalledWith({ queryKey: ['permission-sets'] });
+  });
+
+  it('should link back to the list, as the page that manages an entry does', () => {
+    renderPage();
+    expect(screen.getByTestId('admin-user-create-back').getAttribute('href')).toBe('/admin/users');
   });
 
   it('should escape the username in the existence check, so a slash cannot change the path', async () => {

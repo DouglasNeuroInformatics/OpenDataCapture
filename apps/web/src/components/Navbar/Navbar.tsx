@@ -10,6 +10,7 @@ import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useNavItems } from '@/hooks/useNavItems';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 
+import { CurrentSessionCard } from '../CurrentSessionCard';
 import { EndSessionButton } from '../EndSessionButton';
 import { GroupSwitcher, useIsGroupSwitcherVisible } from '../GroupSwitcher';
 import { NavButton } from '../NavButton';
@@ -110,6 +111,7 @@ export const Navbar = () => {
             </div>
           ))}
         </nav>
+        <CurrentSessionCard surface="drawer" />
         <Sheet.Footer className="mt-auto">
           <div className="flex w-full justify-between gap-2 md:justify-end">
             <UserDropup />

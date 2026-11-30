@@ -4,6 +4,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router';
 
 import { PageHeader } from '@/components/PageHeader';
 import { PermissionSetForm } from '@/components/PermissionSetForm';
+import { ReturnLink } from '@/components/ReturnLink';
 import { useCreatePermissionSetMutation } from '@/hooks/useCreatePermissionSetMutation';
 import { getApiErrorMessage } from '@/utils/error';
 
@@ -23,6 +24,9 @@ const RouteComponent = () => {
           })}
         </Heading>
       </PageHeader>
+      <div className="mx-auto mb-6 flex max-w-3xl">
+        <ReturnLink data-testid="admin-permission-set-create-back" to="/admin/permission-sets" />
+      </div>
       <PermissionSetForm
         submitLabel={t({
           en: 'Add Permission Set',
