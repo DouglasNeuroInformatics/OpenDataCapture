@@ -172,7 +172,7 @@ export const InstrumentCard = ({
           <InstrumentIcon className="rounded-full" kind={instrument.kind} style={{ height: 'auto', width: '32px' }} />
         </div>
       </div>
-      <div className="col-span-6 flex grow flex-col gap-2">
+      <div className="col-span-6 flex min-w-0 grow flex-col gap-2">
         <Heading variant="h4">{instrument.details.title}</Heading>
         <div className="flex flex-col gap-2 text-sm tracking-tight">
           {content.map((item) => {
@@ -183,7 +183,7 @@ export const InstrumentCard = ({
             }
             return (
               <div className="flex items-center gap-1" key={item.label}>
-                <p className="line-clamp-3 leading-tight">
+                <p className="line-clamp-3 min-w-0 leading-tight break-words">
                   <span className="font-medium">{item.label + t({ en: ': ', es: ': ', fr: ' : ' })}</span>
                   {item.kind === 'text' && <span className="text-muted-foreground">{item.text}</span>}
                   {item.kind === 'link' && (
