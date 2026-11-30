@@ -1,7 +1,15 @@
 /* eslint-disable @typescript-eslint/no-namespace -- Zod3 and Zod4 each export same-named helpers (createUploadTemplateCSV, processInstrumentCSV) for one zod major, and callers address them as Zod3.x and Zod4.x */
 
-import { isNumberLike, isObjectLike, isPlainObject, isZodType, parseNumber } from '@douglasneuroinformatics/libjs';
+import {
+  isNumberLike,
+  isObjectLike,
+  isPlainObject,
+  isZodType,
+  parseNumber,
+  replacer
+} from '@douglasneuroinformatics/libjs';
 import type { Language } from '@douglasneuroinformatics/libui/i18n';
+import { computeRecordFingerprint } from '@opendatacapture/instrument-utils';
 import type { AnyUnilingualFormInstrument, FormTypes, Json } from '@opendatacapture/runtime-core';
 import type { Group } from '@opendatacapture/schemas/group';
 import type { UnilingualInstrumentInfo } from '@opendatacapture/schemas/instrument';
@@ -1315,6 +1323,35 @@ export function reformatInstrumentData({
     username: currentUsername ?? undefined
   };
   return reformatForSending;
+}
+
+/**
+ * Positions of the rows that repeat an earlier row of the same upload, in subject, date and data. The
+ * first occurrence of each row is not listed, so dropping the listed rows keeps one copy of each.
+ */
+export function findRepeatedRowIndexes(records: UploadInstrumentRecordsData['records']): number[] {
+  const seenFingerprints = new Set<string>();
+  return records.flatMap((record, index) => {
+    const fingerprint = computeRecordFingerprint(record);
+    if (seenFingerprints.has(fingerprint)) {
+      return [index];
+    }
+    seenFingerprints.add(fingerprint);
+    return [];
+  });
+}
+
+/**
+ * The CSV page hands over parsed `Date`s and `Set`s that plain JSON would flatten. `replacer` tags
+ * them, so the API's reviver can restore them before validating.
+ */
+export function serializeUploadRecords(
+  records: UploadInstrumentRecordsData['records']
+): UploadInstrumentRecordsData['records'] {
+  return records.map((record) => ({
+    ...record,
+    data: JSON.parse(JSON.stringify(record.data, replacer)) as Json
+  }));
 }
 
 export { UploadError };

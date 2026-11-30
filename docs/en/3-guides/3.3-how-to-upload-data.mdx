@@ -45,6 +45,8 @@ Upload is an experimental feature. The **Upload Data** item appears in the navig
 
     Once a template is filled, it can be dragged and dropped into the file dropzone. After this, click the submit button to verify the data. If the data follows the correct syntax, it is submitted to the instrument's data table; otherwise, an error is displayed indicating which field is filled incorrectly.
 
+    Before anything is saved, the rows are checked for duplicates: a row that repeats an earlier row of the file, or a row that matches a record already in the current group (the same subject, date and answers). If any are found, a dialog lists them by row number, as upload errors do: row 1 is the first row of data, and neither the header nor the template's sample row, if you kept it, is counted. Choose **Upload Only New Rows** to skip them, **Upload All Rows** if the repeats are genuine separate measurements, or **Cancel** to correct the file first. Rows are compared with existing records only if your account can read the group's records; otherwise only repeats within the file are found, and the upload page says so.
+
 8.  **Uploading specific Zod Data**
 
     Some forms may have Zod field types that are challenging to represent in a standard CSV format. Therefore, specific notations must be used to ensure the upload feature can properly parse the data.

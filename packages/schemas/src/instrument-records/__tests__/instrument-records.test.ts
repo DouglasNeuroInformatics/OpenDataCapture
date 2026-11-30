@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   $CreateInstrumentRecordData,
+  $FindUploadDuplicatesData,
   $InstrumentRecord,
   $InstrumentRecordFile,
   $InstrumentRecordFiles,
   $InstrumentRecordSummary,
   $LinearRegressionResults,
   $UpdateInstrumentRecordData,
+  $UploadDuplicates,
   $UploadInstrumentRecordsData
 } from '../instrument-records.js';
 
@@ -77,6 +79,41 @@ describe('$UploadInstrumentRecordsData', () => {
         records: [{ data: { value: 1 }, date: '2024-01-01T00:00:00.000Z', subjectId: 'subject-1' }]
       }).success
     ).toBe(true);
+  });
+});
+
+describe('$FindUploadDuplicatesData', () => {
+  const upload = {
+    groupId: 'group-1',
+    instrumentId: 'instrument-1',
+    records: [{ data: { value: 1 }, date: '2024-01-01T00:00:00.000Z', subjectId: 'subject-1' }]
+  };
+
+  it('should accept the rows of an upload', () => {
+    expect($FindUploadDuplicatesData.safeParse(upload).success).toBe(true);
+  });
+
+  it('should strip the username, which names no part of a row', () => {
+    expect($FindUploadDuplicatesData.parse({ ...upload, username: 'jane' })).not.toHaveProperty('username');
+  });
+
+  it('should reject a row without a date', () => {
+    const records = [{ data: { value: 1 }, subjectId: 'subject-1' }];
+    expect($FindUploadDuplicatesData.safeParse({ ...upload, records }).success).toBe(false);
+  });
+});
+
+describe('$UploadDuplicates', () => {
+  it('should accept row positions', () => {
+    expect($UploadDuplicates.safeParse({ existingRowIndexes: [0, 4] }).success).toBe(true);
+  });
+
+  it('should accept null, which says the rows were not compared rather than that none matched', () => {
+    expect($UploadDuplicates.safeParse({ existingRowIndexes: null }).success).toBe(true);
+  });
+
+  it.each([[-1], [1.5]])('should reject %j as a row position', (index) => {
+    expect($UploadDuplicates.safeParse({ existingRowIndexes: [index] }).success).toBe(false);
   });
 });
 

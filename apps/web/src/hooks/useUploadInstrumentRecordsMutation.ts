@@ -1,9 +1,9 @@
-import { replacer } from '@douglasneuroinformatics/libjs';
 import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
-import type { Json } from '@opendatacapture/runtime-core';
 import type { UploadInstrumentRecordsData } from '@opendatacapture/schemas/instrument-records';
 import { useMutation } from '@tanstack/react-query';
 import axios from 'axios';
+
+import { serializeUploadRecords } from '@/utils/upload';
 
 export function useUploadInstrumentRecordsMutation() {
   const addNotification = useNotificationsStore((store) => store.addNotification);
@@ -11,13 +11,7 @@ export function useUploadInstrumentRecordsMutation() {
     mutationFn: async (data: UploadInstrumentRecordsData) => {
       await axios.post(
         '/v1/instrument-records/upload',
-        {
-          ...data,
-          records: data.records.map((record) => ({
-            ...record,
-            data: JSON.parse(JSON.stringify(record.data, replacer)) as Json
-          }))
-        } satisfies UploadInstrumentRecordsData,
+        { ...data, records: serializeUploadRecords(data.records) } satisfies UploadInstrumentRecordsData,
         {
           meta: {
             disableDefaultTimeout: true

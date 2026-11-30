@@ -662,6 +662,142 @@ describe('InstrumentRecordsService', () => {
     });
   });
 
+  describe('findUploadDuplicates', () => {
+    const date = new Date('2024-12-04T00:00:00.000Z');
+    const ability = createAppAbility([
+      { action: 'read', conditions: { groupId: { in: ['group-1'] } }, subject: 'InstrumentRecord' }
+    ]);
+    const mockInstrument = {
+      id: 'instrument-1',
+      kind: 'FORM',
+      validationSchema: { safeParse: (data: unknown) => ({ data, success: true }) }
+    };
+    const upload = {
+      groupId: 'group-1',
+      instrumentId: 'instrument-1',
+      records: [
+        { data: { score: 5, weight: 21.4 }, date, subjectId: 'Group$M001' },
+        { data: { score: 3, weight: 22.1 }, date, subjectId: 'Group$M002' }
+      ]
+    };
+
+    beforeEach(() => {
+      instrumentsService.findById.mockResolvedValue(mockInstrument as any);
+      instrumentRecordModel.findMany.mockResolvedValue([] as any);
+    });
+
+    it('should list the rows that match a stored record, whatever order its fields were stored in', async () => {
+      // Built from entries because the linter sorts the keys of an object literal.
+      const reversedData = Object.fromEntries([
+        ['weight', 22.1],
+        ['score', 3]
+      ]);
+      instrumentRecordModel.findMany.mockResolvedValueOnce([
+        { data: reversedData, date, subjectId: 'Group$M002' }
+      ] as any);
+
+      await expect(instrumentRecordsService.findUploadDuplicates(upload, { ability })).resolves.toStrictEqual({
+        existingRowIndexes: [1]
+      });
+    });
+
+    it('should not list a row whose subject has a record on that date with other data', async () => {
+      instrumentRecordModel.findMany.mockResolvedValueOnce([
+        { data: { score: 5, weight: 21.9 }, date, subjectId: 'Group$M001' }
+      ] as any);
+
+      await expect(instrumentRecordsService.findUploadDuplicates(upload, { ability })).resolves.toStrictEqual({
+        existingRowIndexes: []
+      });
+    });
+
+    it('should read only records the caller can read in the upload group, for the subjects and dates of its rows', async () => {
+      const later = new Date('2024-12-05T00:00:00.000Z');
+      const records = [...upload.records, { data: { score: 1, weight: 20 }, date: later, subjectId: 'Group$M001' }];
+
+      await instrumentRecordsService.findUploadDuplicates({ ...upload, records }, { ability });
+
+      expect(instrumentRecordModel.findMany).toHaveBeenCalledWith({
+        select: { data: true, date: true, subjectId: true },
+        where: {
+          AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), { groupId: 'group-1' }],
+          date: { in: [date, later] },
+          instrumentId: 'instrument-1',
+          subjectId: { in: ['Group$M001', 'Group$M002'] }
+        }
+      });
+    });
+
+    it('should compare an upload without a group with the ungrouped records, whose group key is null or absent', async () => {
+      const adminAbility = createAppAbility([{ action: 'manage', subject: 'all' }]);
+
+      await instrumentRecordsService.findUploadDuplicates({ ...upload, groupId: undefined }, { ability: adminAbility });
+
+      expect(instrumentRecordModel.findMany.mock.lastCall?.[0]?.where?.AND).toContainEqual({
+        OR: [{ groupId: null }, { groupId: { isSet: false } }]
+      });
+    });
+
+    it('should compare the data the upload would store, so a field its schema drops cannot hide a duplicate', async () => {
+      instrumentsService.findById.mockResolvedValue({
+        ...mockInstrument,
+        validationSchema: {
+          safeParse: ({ note: _, ...data }: { [key: string]: unknown }) => ({ data, success: true })
+        }
+      } as any);
+      instrumentRecordModel.findMany.mockResolvedValueOnce([
+        { data: { score: 5, weight: 21.4 }, date, subjectId: 'Group$M001' }
+      ] as any);
+      const records = [{ ...upload.records[0]!, data: { note: 'typed twice', score: 5, weight: 21.4 } }];
+
+      await expect(
+        instrumentRecordsService.findUploadDuplicates({ ...upload, records }, { ability })
+      ).resolves.toStrictEqual({ existingRowIndexes: [0] });
+    });
+
+    it('should reject a row the upload would reject, before reading any record', async () => {
+      instrumentsService.findById.mockResolvedValue({
+        ...mockInstrument,
+        validationSchema: { safeParse: () => ({ error: { issues: [] }, success: false }) }
+      } as any);
+
+      await expect(instrumentRecordsService.findUploadDuplicates(upload, { ability })).rejects.toBeInstanceOf(
+        UnprocessableEntityException
+      );
+      expect(instrumentRecordModel.findMany).not.toHaveBeenCalled();
+    });
+
+    it('should refuse an instrument the upload refuses, so it never compares rows that cannot be uploaded', async () => {
+      instrumentsService.findById.mockResolvedValue({ ...mockInstrument, kind: 'SERIES' } as any);
+
+      await expect(instrumentRecordsService.findUploadDuplicates(upload, { ability })).rejects.toBeInstanceOf(
+        UnprocessableEntityException
+      );
+      expect(instrumentRecordModel.findMany).not.toHaveBeenCalled();
+    });
+
+    it('should look the instrument up with the caller ability', async () => {
+      await instrumentRecordsService.findUploadDuplicates(upload, { ability });
+
+      expect(instrumentsService.findById).toHaveBeenCalledWith('instrument-1', { ability });
+    });
+
+    // The route guard checks the subject type only, which a read grant confined to another group
+    // passes; an empty list would then read as "no duplicates".
+    it('should answer that nothing was compared, reading no record, when the caller cannot read the upload group', async () => {
+      await expect(
+        instrumentRecordsService.findUploadDuplicates({ ...upload, groupId: 'group-2' }, { ability })
+      ).resolves.toStrictEqual({ existingRowIndexes: null });
+      expect(instrumentRecordModel.findMany).not.toHaveBeenCalled();
+    });
+
+    it('should answer that nothing was compared for an upload without a group when the caller reads only grouped records', async () => {
+      await expect(
+        instrumentRecordsService.findUploadDuplicates({ ...upload, groupId: undefined }, { ability })
+      ).resolves.toStrictEqual({ existingRowIndexes: null });
+    });
+  });
+
   describe('find', () => {
     beforeEach(() => {
       instrumentsService.find.mockResolvedValue([]);

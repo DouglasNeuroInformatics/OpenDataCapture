@@ -18,6 +18,7 @@ import type { InstrumentKind } from '@opendatacapture/runtime-core';
 import { $DateLike } from '@opendatacapture/schemas/core';
 import {
   $CreateInstrumentRecordData,
+  $FindUploadDuplicatesData,
   $UpdateInstrumentRecordData,
   $UploadInstrumentRecordsData
 } from '@opendatacapture/schemas/instrument-records';
@@ -44,6 +45,18 @@ export class InstrumentRecordsController {
   @RouteAccess({ action: 'create', subject: 'InstrumentRecord' })
   upload(@Body() data: $UploadInstrumentRecordsData, @CurrentUser('ability') ability: AppAbility) {
     return this.instrumentRecordsService.upload(data, { ability });
+  }
+
+  @ApiOperation({
+    description:
+      "Validates the rows of an upload as the upload would, then lists the rows that match a record already in the upload's group (same subject, date and data). When the caller cannot read that group's records, existingRowIndexes is null: nothing was compared. Nothing is written.",
+    summary: 'Find Upload Rows That Already Exist'
+  })
+  @HttpCode(HttpStatus.OK)
+  @Post('upload/duplicates')
+  @RouteAccess({ action: 'read', subject: 'InstrumentRecord' })
+  findUploadDuplicates(@Body() data: $FindUploadDuplicatesData, @CurrentUser('ability') ability: AppAbility) {
+    return this.instrumentRecordsService.findUploadDuplicates(data, { ability });
   }
 
   @ApiOperation({ summary: 'Get Records for Instrument ' })

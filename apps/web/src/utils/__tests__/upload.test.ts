@@ -1,5 +1,5 @@
 import { unilingualFormInstrument } from '@opendatacapture/instrument-stubs/forms';
-import type { AnyUnilingualFormInstrument } from '@opendatacapture/runtime-core';
+import type { AnyUnilingualFormInstrument, Json } from '@opendatacapture/runtime-core';
 import type { Group } from '@opendatacapture/schemas/group';
 import { unparse } from 'papaparse';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,8 +8,10 @@ import { z as z4 } from 'zod/v4';
 
 import {
   createUploadTemplateCSV,
+  findRepeatedRowIndexes,
   processInstrumentCSV,
   reformatInstrumentData,
+  serializeUploadRecords,
   UploadError,
   Zod3,
   Zod4
@@ -1548,5 +1550,44 @@ describe('reformatInstrumentData', () => {
       records: [{ subjectId: 'root$subject1' }],
       username: undefined
     });
+  });
+});
+
+describe('findRepeatedRowIndexes', () => {
+  const date = new Date('2024-12-04');
+  const row = { data: { weight: 21.4 }, date, subjectId: 'Group$M001' };
+
+  it('should list each later copy of a row and not its first occurrence, so dropping them keeps one copy', () => {
+    const other = { ...row, subjectId: 'Group$M002' };
+    expect(findRepeatedRowIndexes([row, other, row, { ...row }])).toStrictEqual([2, 3]);
+  });
+
+  it('should list nothing for rows that differ in subject, date or data', () => {
+    expect(
+      findRepeatedRowIndexes([
+        row,
+        { ...row, subjectId: 'Group$M002' },
+        { ...row, date: new Date('2024-12-05') },
+        { ...row, data: { weight: 21.5 } }
+      ])
+    ).toStrictEqual([]);
+  });
+});
+
+describe('serializeUploadRecords', () => {
+  it('should tag the dates and sets inside row data, so the API can revive them', () => {
+    const date = new Date('2024-12-04T00:00:00.000Z');
+    // The CSV page hands over parsed values the `Json` type does not admit.
+    const data = { seen: date, tags: new Set(['a']) } as unknown as Json;
+    expect(serializeUploadRecords([{ data, date, subjectId: 'subject-1' }])).toStrictEqual([
+      {
+        data: {
+          seen: { __deserializedType: 'Date', __isSerializedType: true, value: date.toISOString() },
+          tags: { __deserializedType: 'Set', __isSerializedType: true, value: ['a'] }
+        },
+        date,
+        subjectId: 'subject-1'
+      }
+    ]);
   });
 });

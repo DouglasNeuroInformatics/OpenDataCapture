@@ -1,9 +1,9 @@
 # packages/instrument-utils
 
 Pure helpers over instrument definitions: form-field flattening (`form.ts`), kind and language
-guards (`guards.ts`), measure computation (`measures.ts`), and multilingual → unilingual translation
-(`translate.ts`). Imported by `apps/api`, `apps/web` and `packages/react-core`. Source-only, no
-build.
+guards (`guards.ts`), measure computation (`measures.ts`), record fingerprints (`records.ts`), and
+multilingual → unilingual translation (`translate.ts`). Imported by `apps/api`, `apps/web` and
+`packages/react-core`. Source-only, no build.
 
 Read the root `AGENTS.md` first for the rules that apply everywhere.
 

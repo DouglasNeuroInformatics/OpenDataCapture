@@ -1,29 +1,140 @@
 import React, { useState } from 'react';
 
 import { serializeError } from '@douglasneuroinformatics/libjs';
-import { Button, FileDropzone, Heading, Select, Spinner } from '@douglasneuroinformatics/libui/components';
+import { Button, Dialog, FileDropzone, Heading, Select, Spinner } from '@douglasneuroinformatics/libui/components';
 import { useDownload, useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { AnyUnilingualFormInstrument } from '@opendatacapture/runtime-core';
+import type { UploadDuplicates, UploadInstrumentRecordsData } from '@opendatacapture/schemas/instrument-records';
 import { createFileRoute } from '@tanstack/react-router';
 import { BadgeHelpIcon, DownloadIcon } from 'lucide-react';
 import z from 'zod/v4';
 
 import { PageHeader } from '@/components/PageHeader';
+import { useFindUploadDuplicatesMutation } from '@/hooks/useFindUploadDuplicatesMutation';
 import { useInstrument } from '@/hooks/useInstrument';
 import { useUploadInstrumentRecordsMutation } from '@/hooks/useUploadInstrumentRecordsMutation';
 import { useUsersQuery } from '@/hooks/useUsersQuery';
 import { useAppStore } from '@/store';
 import { getValueForLanguage } from '@/utils/language';
-import { createUploadTemplateCSV, processInstrumentCSV, reformatInstrumentData, UploadError } from '@/utils/upload';
+import {
+  createUploadTemplateCSV,
+  findRepeatedRowIndexes,
+  processInstrumentCSV,
+  reformatInstrumentData,
+  UploadError
+} from '@/utils/upload';
+
+const MAX_LISTED_ROW_NUMBERS = 10;
+
+type DuplicateRows = UploadDuplicates & {
+  repeatedRowIndexes: number[];
+  upload: UploadInstrumentRecordsData;
+};
+
+/** One-based, as the CSV processor numbers data rows in its own errors */
+function formatRowNumbers(indexes: number[]) {
+  const listed = indexes
+    .slice(0, MAX_LISTED_ROW_NUMBERS)
+    .map((index) => index + 1)
+    .join(', ');
+  return indexes.length > MAX_LISTED_ROW_NUMBERS ? `${listed}, …` : listed;
+}
+
+type DuplicateRowsDialogProps = {
+  duplicateRows: DuplicateRows;
+  onCancel: () => void;
+  onUpload: (upload: UploadInstrumentRecordsData) => void;
+};
+
+const DuplicateRowsDialog = ({ duplicateRows, onCancel, onUpload }: DuplicateRowsDialogProps) => {
+  const { t } = useTranslation();
+  const { existingRowIndexes, repeatedRowIndexes, upload } = duplicateRows;
+  const duplicateRowIndexes = new Set([...(existingRowIndexes ?? []), ...repeatedRowIndexes]);
+  const newRecords = upload.records.filter((_, index) => !duplicateRowIndexes.has(index));
+
+  return (
+    // With no trigger, the only change the dialog reports is a dismissal: Escape or a click outside.
+    <Dialog open onOpenChange={onCancel}>
+      <Dialog.Content data-testid="duplicate-rows-dialog">
+        <Dialog.Header>
+          <Dialog.Title>
+            {t({ en: 'Possible Duplicate Rows', es: 'Posibles filas duplicadas', fr: 'Lignes possiblement en double' })}
+          </Dialog.Title>
+          <Dialog.Description>
+            {t({
+              en: 'Uploading every row could store the same measurement more than once.',
+              es: 'Si carga todas las filas, la misma medición podría guardarse más de una vez.',
+              fr: 'Téléverser toutes les lignes pourrait enregistrer la même mesure plus d’une fois.'
+            })}
+          </Dialog.Description>
+        </Dialog.Header>
+        {existingRowIndexes === null && (
+          <p className="text-sm" data-testid="not-compared-notice">
+            {t({
+              en: 'These rows were not compared with the records already in this group, because your account cannot read them.',
+              es: 'Estas filas no se compararon con los registros que ya existen en este grupo, porque su cuenta no puede leerlos.',
+              fr: 'Ces lignes n’ont pas été comparées aux entrées déjà présentes dans ce groupe, car votre compte ne peut pas les lire.'
+            })}
+          </p>
+        )}
+        {existingRowIndexes && existingRowIndexes.length > 0 && (
+          <p className="text-sm" data-testid="existing-rows">
+            {t({
+              en: `Rows that match a record already in this group (${existingRowIndexes.length}): ${formatRowNumbers(existingRowIndexes)}`,
+              es: `Filas que coinciden con un registro que ya existe en este grupo (${existingRowIndexes.length}): ${formatRowNumbers(existingRowIndexes)}`,
+              fr: `Lignes identiques à une entrée déjà présente dans ce groupe (${existingRowIndexes.length}) : ${formatRowNumbers(existingRowIndexes)}`
+            })}
+          </p>
+        )}
+        {repeatedRowIndexes.length > 0 && (
+          <p className="text-sm" data-testid="repeated-rows">
+            {t({
+              en: `Rows that repeat an earlier row of this file (${repeatedRowIndexes.length}): ${formatRowNumbers(repeatedRowIndexes)}`,
+              es: `Filas que repiten una fila anterior de este archivo (${repeatedRowIndexes.length}): ${formatRowNumbers(repeatedRowIndexes)}`,
+              fr: `Lignes qui répètent une ligne précédente de ce fichier (${repeatedRowIndexes.length}) : ${formatRowNumbers(repeatedRowIndexes)}`
+            })}
+          </p>
+        )}
+        <Dialog.Footer>
+          {duplicateRowIndexes.size > 0 && (
+            <Button
+              disabled={newRecords.length === 0}
+              type="button"
+              onClick={() => onUpload({ ...upload, records: newRecords })}
+            >
+              {t({
+                en: 'Upload Only New Rows',
+                es: 'Cargar solo las filas nuevas',
+                fr: 'Téléverser seulement les nouvelles lignes'
+              })}
+            </Button>
+          )}
+          <Button type="button" variant="outline" onClick={() => onUpload(upload)}>
+            {t({ en: 'Upload All Rows', es: 'Cargar todas las filas', fr: 'Téléverser toutes les lignes' })}
+          </Button>
+          <Button type="button" variant="outline" onClick={onCancel}>
+            {t('core.cancel')}
+          </Button>
+        </Dialog.Footer>
+      </Dialog.Content>
+    </Dialog>
+  );
+};
 
 const RouteComponent = () => {
   const [file, setFile] = useState<File | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [duplicateRows, setDuplicateRows] = useState<DuplicateRows | null>(null);
   const download = useDownload();
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const currentGroup = useAppStore((store) => store.currentGroup);
   const currentUser = useAppStore((store) => store.currentUser);
+  const findUploadDuplicatesMutation = useFindUploadDuplicatesMutation();
   const uploadInstrumentRecordsMutation = useUploadInstrumentRecordsMutation();
+  // With no read rule on records at all the route refuses the comparison, so only repeats within the
+  // file are found. A rule confined to other groups passes this check; the API answers that one with
+  // `existingRowIndexes: null`.
+  const canReadSomeRecords = currentUser?.ability.can('read', 'InstrumentRecord') ?? false;
   const [selectedGroupId, setSelectedGroupId] = useState<string | undefined>(currentGroup?.id);
   const [selectedUsername, setSelectedUsername] = useState<null | string | undefined>(undefined);
 
@@ -62,28 +173,10 @@ const RouteComponent = () => {
     }
   };
 
-  const handleInstrumentCSV = async () => {
+  const whileLoading = async (task: () => Promise<void>) => {
     try {
       setIsLoading(true);
-      const processedDataResult = await processInstrumentCSV(file!, instrument!);
-      const reformattedData = reformatInstrumentData({
-        currentGroup,
-        currentUsername: selectedUsername === 'N/A' ? undefined : (selectedUsername ?? currentUser?.username),
-        data: processedDataResult,
-        instrument: instrument!
-      });
-      if (reformattedData.records.length > 1000) {
-        addNotification({
-          message: t({
-            en: 'Lots of entries loading, please wait...',
-            es: 'Se están cargando muchas entradas, espere...',
-            fr: 'Beaucoup de données, veuillez patienter...'
-          }),
-          type: 'info'
-        });
-      }
-      await uploadInstrumentRecordsMutation.mutateAsync(reformattedData);
-      setFile(null);
+      await task();
     } catch (error) {
       console.error(error);
       void navigate({
@@ -102,6 +195,46 @@ const RouteComponent = () => {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const uploadRecords = async (upload: UploadInstrumentRecordsData) => {
+    if (upload.records.length > 1000) {
+      addNotification({
+        message: t({
+          en: 'Lots of entries loading, please wait...',
+          es: 'Se están cargando muchas entradas, espere...',
+          fr: 'Beaucoup de données, veuillez patienter...'
+        }),
+        type: 'info'
+      });
+    }
+    await uploadInstrumentRecordsMutation.mutateAsync(upload);
+    setFile(null);
+  };
+
+  const handleInstrumentCSV = () => {
+    return whileLoading(async () => {
+      const processedDataResult = await processInstrumentCSV(file!, instrument!);
+      const upload = reformatInstrumentData({
+        currentGroup,
+        currentUsername: selectedUsername === 'N/A' ? undefined : (selectedUsername ?? currentUser?.username),
+        data: processedDataResult,
+        instrument: instrument!
+      });
+      const repeatedRowIndexes = findRepeatedRowIndexes(upload.records);
+      const { existingRowIndexes } = canReadSomeRecords
+        ? await findUploadDuplicatesMutation.mutateAsync({
+            groupId: upload.groupId,
+            instrumentId: upload.instrumentId,
+            records: upload.records
+          })
+        : { existingRowIndexes: [] };
+      if (existingRowIndexes === null || existingRowIndexes.length > 0 || repeatedRowIndexes.length > 0) {
+        setDuplicateRows({ existingRowIndexes, repeatedRowIndexes, upload });
+        return;
+      }
+      await uploadRecords(upload);
+    });
   };
 
   if (error) {
@@ -169,6 +302,15 @@ const RouteComponent = () => {
               file={file}
               setFile={setFile}
             />
+            {!canReadSomeRecords && (
+              <p className="text-muted-foreground text-xs" data-testid="duplicate-check-notice">
+                {t({
+                  en: 'Rows are checked for repeats within the file only. Your account cannot read records, so rows are not compared with records already uploaded.',
+                  es: 'Solo se comprueba si hay filas repetidas dentro del archivo. Su cuenta no puede leer registros, por lo que las filas no se comparan con los registros ya cargados.',
+                  fr: 'Seules les lignes répétées dans le fichier sont détectées. Votre compte ne peut pas lire les entrées, donc les lignes ne sont pas comparées aux entrées déjà téléversées.'
+                })}
+              </p>
+            )}
           </div>
           <div className="bg-muted/30 border-muted rounded-lg border p-4 transition-colors">
             <div className="flex flex-col gap-4 sm:flex-row">
@@ -265,6 +407,16 @@ const RouteComponent = () => {
             })}
           </Heading>
         </div>
+      )}
+      {duplicateRows && (
+        <DuplicateRowsDialog
+          duplicateRows={duplicateRows}
+          onCancel={() => setDuplicateRows(null)}
+          onUpload={(upload) => {
+            setDuplicateRows(null);
+            void whileLoading(() => uploadRecords(upload));
+          }}
+        />
       )}
     </React.Fragment>
   );
