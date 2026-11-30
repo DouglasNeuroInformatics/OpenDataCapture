@@ -54,6 +54,14 @@ describe('NavGroup', () => {
     expect(screen.queryByTestId('nav-button-/datahub')).toBeNull();
   });
 
+  it('should keep its icon and chevron at a fixed size and truncate a long label, so a translation cannot squeeze them', () => {
+    renderGroup();
+    const svgs = toggle().querySelectorAll('svg');
+    expect([...svgs[0]!.classList]).toContain('shrink-0');
+    expect([...svgs[1]!.classList]).toContain('shrink-0');
+    expect([...toggle().querySelector('span')!.classList]).toContain('truncate');
+  });
+
   it('should start expanded when one of its items is the current page, so the active link is visible', () => {
     visit('/datahub');
     renderGroup();

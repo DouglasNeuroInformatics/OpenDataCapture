@@ -32,7 +32,7 @@ export const NavButton = ({
   return (
     <button
       className={cn(
-        'flex h-9 items-center justify-start rounded-md px-3 text-sm font-medium whitespace-nowrap text-slate-200 transition-colors hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-50',
+        'flex h-9 items-center justify-start gap-2 rounded-md px-3 text-sm font-medium whitespace-nowrap text-slate-200 transition-colors hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-50',
         isActive && 'bg-slate-800 text-slate-100',
         isActive && activeClassName,
         className
@@ -52,8 +52,8 @@ export const NavButton = ({
       }}
       {...props}
     >
-      <Icon className="mr-2" />
-      {label}
+      <Icon className="shrink-0" />
+      <span className="truncate">{label}</span>
     </button>
   );
 };

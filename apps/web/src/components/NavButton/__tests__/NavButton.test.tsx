@@ -26,6 +26,12 @@ describe('NavButton', () => {
     expect(button().getAttribute('data-nav-url')).toBe('/datahub');
   });
 
+  it('should keep its icon at a fixed size and truncate a long label, so a translation cannot squeeze the icon', () => {
+    render(<NavButton icon={HomeIcon} isActive={false} label="Terminer la session en cours" url="/datahub" />);
+    expect([...button().querySelector('svg')!.classList]).toContain('shrink-0');
+    expect([...button().querySelector('span')!.classList]).toContain('truncate');
+  });
+
   it('should navigate to its url with its search params when no click handler is given', () => {
     render(<NavButton icon={HomeIcon} isActive={false} label="Datahub" search={{ tab: 'all' }} url="/datahub" />);
     fireEvent.click(button());
