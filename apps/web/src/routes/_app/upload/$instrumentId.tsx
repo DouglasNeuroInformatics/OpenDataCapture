@@ -201,9 +201,9 @@ const RouteComponent = () => {
     if (upload.records.length > 1000) {
       addNotification({
         message: t({
-          en: 'Uploading a large number of entries...',
-          es: 'Cargando un gran número de entradas...',
-          fr: "Téléversement d'un grand nombre d'entrées en cours..."
+          en: 'Uploading a large number of entries…',
+          es: 'Cargando un gran número de entradas…',
+          fr: "Téléversement d'un grand nombre d'entrées en cours…"
         }),
         type: 'info'
       });
@@ -401,9 +401,9 @@ const RouteComponent = () => {
           <Spinner className="mx-auto size-24" />
           <Heading className="mt-4 text-center" variant="h3">
             {t({
-              en: 'Uploading Data...',
-              es: 'Cargando datos...',
-              fr: 'Téléversement des données en cours...'
+              en: 'Uploading Data…',
+              es: 'Cargando datos…',
+              fr: 'Téléversement des données en cours…'
             })}
           </Heading>
         </div>

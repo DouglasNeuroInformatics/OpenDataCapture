@@ -15,7 +15,7 @@ describe('useRecordFieldLabel', () => {
 
   afterEach(cleanup);
 
-  it('should snake-case a measure, so its header matches the exported column name', () => {
+  it('should head a measure with its key in upper snake case, since it names an instrument field', () => {
     expect(label('totalScore')).toBe('TOTAL_SCORE');
   });
 

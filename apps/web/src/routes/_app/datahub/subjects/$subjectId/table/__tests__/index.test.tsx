@@ -65,7 +65,7 @@ describe('Route', () => {
     vi.restoreAllMocks();
   });
 
-  it('should add a snake-cased column for each record field, so the headers match the exported column names', () => {
+  it('should add an upper-snake-cased column for each record field after the translated metadata columns', () => {
     renderTable([record()]);
     expect(headers()).toEqual(['Date Collected', 'Collection Method', 'Series', 'TOTAL_SCORE']);
   });

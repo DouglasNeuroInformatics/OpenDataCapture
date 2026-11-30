@@ -62,9 +62,7 @@ const Filters = ({ seriesOptions }: { seriesOptions: Map<string, null | string> 
         </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Content align="end" className="w-64">
-        <DropdownMenu.Label>
-          {t({ en: 'Collection Method', es: 'Método de recopilación', fr: 'Méthode de collecte' })}
-        </DropdownMenu.Label>
+        <DropdownMenu.Label>{t('datahub.records.collectionMethod')}</DropdownMenu.Label>
         <DropdownMenu.Group>
           {COLLECTION_METHODS.map((method) => (
             <DropdownMenu.CheckboxItem
@@ -257,12 +255,7 @@ const RouteComponent = () => {
                 const value = ctx.getValue();
                 return value instanceof Date ? toBasicISOString(value) : value;
               },
-              header: ({ column }) => (
-                <SortableHeader
-                  column={column}
-                  label={t({ en: 'Date Collected', es: 'Fecha de recopilación', fr: 'Date de collecte' })}
-                />
-              ),
+              header: ({ column }) => <SortableHeader column={column} label={t('datahub.records.dateCollected')} />,
               id: '__date__'
             },
             ...metadataColumns,

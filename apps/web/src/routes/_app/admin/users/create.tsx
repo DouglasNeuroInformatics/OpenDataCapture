@@ -205,20 +205,12 @@ const RouteComponent = () => {
                 variant: 'select'
               },
               disabled: {
-                description: t({
-                  en: 'This option should be set to Disabled if the user is not intended to sign in, for example, when the account is used solely to identify the author of uploaded data.',
-                  es: 'Esta opción debe establecerse en Desactivado si el usuario no debe iniciar sesión, por ejemplo, cuando la cuenta solo sirve para identificar al autor de los datos cargados.',
-                  fr: 'Cette option doit être réglée sur Désactivé si l’utilisateur n’a pas vocation à se connecter, par exemple lorsque le compte sert uniquement à identifier l’auteur de données téléversées.'
-                }),
+                description: t('user.status.description'),
                 kind: 'boolean',
-                label: t({
-                  en: 'Status',
-                  es: 'Estado',
-                  fr: 'Statut'
-                }),
+                label: t('user.status.label'),
                 options: {
-                  false: t({ en: 'Enabled', es: 'Activado', fr: 'Activé' }),
-                  true: t({ en: 'Disabled', es: 'Desactivado', fr: 'Désactivé' })
+                  false: t('user.status.enabled'),
+                  true: t('user.status.disabled')
                 },
                 variant: 'radio'
               },

@@ -80,12 +80,7 @@ const RouteComponent = () => {
                 }
                 return value;
               },
-              header: ({ column }) => (
-                <SortableHeader
-                  column={column}
-                  label={t({ en: 'Date Collected', es: 'Fecha de recopilación', fr: 'Date de collecte' })}
-                />
-              )
+              header: ({ column }) => <SortableHeader column={column} label={t('datahub.records.dateCollected')} />
             },
             ...metadataColumns,
             ...columns

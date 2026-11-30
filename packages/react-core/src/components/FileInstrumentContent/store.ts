@@ -37,7 +37,7 @@ export function createFileInstrumentContentStore(props: FileInstrumentContentPro
               errors[basename].push({
                 en: `You uploaded ${actual} file${actual === 1 ? '' : 's'}, but ${required} ${isPluralRequired ? 'are' : 'is'} required.`,
                 es: `Subió ${actual} archivo${actual === 1 ? '' : 's'}, pero ${isPluralRequired ? 'se requieren' : 'se requiere'} ${requiredEs}.`,
-                fr: `Vous avez téléversé ${actual} fichier${actual === 1 ? '' : 's'}, mais ${requiredFr} ${isPluralRequired ? 'sont' : 'est'} requis.`
+                fr: `Vous avez téléversé ${actual} fichier${new Intl.PluralRules('fr').select(actual) === 'one' ? '' : 's'}, mais ${requiredFr} ${isPluralRequired ? 'sont' : 'est'} requis.`
               });
             }
           });

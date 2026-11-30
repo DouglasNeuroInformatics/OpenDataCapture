@@ -7,17 +7,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSyncAllInstrumentReposMutation } from '../useSyncAllInstrumentReposMutation';
 
+import '@/services/i18n';
+
 const mockAxios = vi.hoisted(() => ({ isAxiosError: vi.fn(() => false), post: vi.fn() }));
 const addNotification = vi.hoisted(() => vi.fn());
 
 vi.mock('axios', () => ({ default: mockAxios }));
 
-vi.mock('@douglasneuroinformatics/libui/hooks', () => ({
-  useNotificationsStore: vi.fn((selector) => selector({ addNotification })),
-  useTranslation: vi.fn(() => ({
-    resolvedLanguage: 'en',
-    t: (value: string | { en: string }) => (typeof value === 'string' ? value : value.en)
-  }))
+// The real translator, since the counted messages are filled in through its `args`.
+vi.mock('@douglasneuroinformatics/libui/hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@douglasneuroinformatics/libui/hooks')>()),
+  useNotificationsStore: vi.fn((selector) => selector({ addNotification }))
 }));
 
 const syncLog = ({
@@ -82,7 +82,7 @@ describe('useSyncAllInstrumentReposMutation', () => {
     const { invalidateQueries, result } = renderSyncAllMutation();
     await result.current.mutateAsync();
     expect(addNotification).toHaveBeenLastCalledWith({
-      message: 'Repositories synced successfully (2).',
+      message: '2 repositories synced successfully.',
       type: 'success'
     });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['instrument-repos'] });

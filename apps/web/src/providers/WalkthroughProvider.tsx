@@ -335,7 +335,7 @@ const Walkthrough = () => {
         content: t({
           en: 'Here, you can view the records this subject has completed for a given instrument.',
           es: 'Aquí puede consultar los registros que este sujeto ha completado para un instrumento determinado.',
-          fr: 'Ici, vous pouvez voir les enregistrements que ce sujet a complété pour un instrument donné.'
+          fr: 'Ici, vous pouvez voir les enregistrements que ce sujet a complétés pour un instrument donné.'
         }),
         navigateOptions: {
           to: '/datahub/subjects/123/table'

@@ -3,6 +3,7 @@ import { $InstrumentRepoSyncLog } from '@opendatacapture/schemas/instrument-repo
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 
+import { usePluralTranslation } from '@/hooks/usePluralTranslation';
 import { getApiErrorMessage } from '@/utils/error';
 
 import { INSTRUMENT_REPOS_QUERY_KEY } from './useInstrumentReposQuery';
@@ -12,6 +13,7 @@ export function useSyncAllInstrumentReposMutation() {
   const queryClient = useQueryClient();
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const { t } = useTranslation();
+  const tCount = usePluralTranslation();
   return useMutation({
     mutationFn: async () => {
       const response = await axios.post('/v1/instrument-repos/sync/all', undefined, {
@@ -51,10 +53,17 @@ export function useSyncAllInstrumentReposMutation() {
       const problemCount = logs.filter((log) => log.failures.length > 0 || Boolean(log.message)).length;
       if (problemCount === 0) {
         addNotification({
-          message: t({
-            en: `Repositories synced successfully (${logs.length}).`,
-            es: `Repositorios sincronizados correctamente (${logs.length}).`,
-            fr: `Dépôts synchronisés avec succès (${logs.length}).`
+          message: tCount(logs.length, {
+            one: {
+              en: '{} repository synced successfully.',
+              es: '{} repositorio sincronizado correctamente.',
+              fr: '{} dépôt synchronisé avec succès.'
+            },
+            other: {
+              en: '{} repositories synced successfully.',
+              es: '{} repositorios sincronizados correctamente.',
+              fr: '{} dépôts synchronisés avec succès.'
+            }
           }),
           type: 'success'
         });

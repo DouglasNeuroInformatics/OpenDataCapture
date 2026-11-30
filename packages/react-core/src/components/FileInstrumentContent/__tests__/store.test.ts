@@ -117,6 +117,20 @@ describe('createFileInstrumentContentStore', () => {
     ]);
   });
 
+  // French reads zero as singular, so only two or more uploads take the plural there.
+  it('should count two uploaded files in the plural in every language', async () => {
+    const store = createFileInstrumentContentStore(createProps());
+    store.getState().actions.setFiles('document', [createFile('a.pdf'), createFile('b.pdf')]);
+    await store.getState().actions.submit();
+    expect(store.getState().errors.document).toEqual([
+      {
+        en: 'You uploaded 2 files, but 1 is required.',
+        es: 'Subió 2 archivos, pero se requiere 1.',
+        fr: 'Vous avez téléversé 2 fichiers, mais 1 est requis.'
+      }
+    ]);
+  });
+
   it('should ask for a single required file in the singular', async () => {
     const store = createFileInstrumentContentStore(createProps());
     await store.getState().actions.submit();
@@ -124,7 +138,7 @@ describe('createFileInstrumentContentStore', () => {
       {
         en: 'You uploaded 0 files, but 1 is required.',
         es: 'Subió 0 archivos, pero se requiere 1.',
-        fr: 'Vous avez téléversé 0 fichiers, mais 1 est requis.'
+        fr: 'Vous avez téléversé 0 fichier, mais 1 est requis.'
       }
     ]);
   });

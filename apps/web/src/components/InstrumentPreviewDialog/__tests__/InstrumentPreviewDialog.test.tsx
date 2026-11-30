@@ -163,17 +163,17 @@ describe('InstrumentPreviewDialog', () => {
 
   it('should say a series without an owner is available to all groups', () => {
     renderDialog(seriesItem);
-    expect(screen.getByTestId('instrument-availability').textContent).toBe('Available To: All groups');
+    expect(screen.getByTestId('instrument-availability').textContent).toBe('Available to: All groups');
   });
 
   it('should name the group that owns a series', () => {
     renderDialog({ ...seriesItem, availability: { kind: 'group', name: 'Clinic A' } });
-    expect(screen.getByTestId('instrument-availability').textContent).toBe('Available To: Clinic A');
+    expect(screen.getByTestId('instrument-availability').textContent).toBe('Available to: Clinic A');
   });
 
   it('should say a series is owned by another group when that group is not named', () => {
     renderDialog({ ...seriesItem, availability: { kind: 'group', name: null } });
-    expect(screen.getByTestId('instrument-availability').textContent).toBe('Available To: Another group');
+    expect(screen.getByTestId('instrument-availability').textContent).toBe('Available to: Another group');
   });
 
   it('should list the series items in order by title, numbering any whose title is unknown', () => {

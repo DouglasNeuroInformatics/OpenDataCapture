@@ -3,6 +3,7 @@ import { $InstrumentRepoSyncLog } from '@opendatacapture/schemas/instrument-repo
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 
+import { usePluralTranslation } from '@/hooks/usePluralTranslation';
 import { getApiErrorMessage } from '@/utils/error';
 
 import { INSTRUMENT_REPOS_QUERY_KEY } from './useInstrumentReposQuery';
@@ -12,6 +13,7 @@ export function useSyncInstrumentRepoMutation() {
   const queryClient = useQueryClient();
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const { t } = useTranslation();
+  const tCount = usePluralTranslation();
   return useMutation({
     mutationFn: async ({ id }: { id: string }) => {
       const response = await axios.post(`/v1/instrument-repos/${id}/sync`, undefined, {
@@ -52,10 +54,17 @@ export function useSyncInstrumentRepoMutation() {
       addNotification(
         failedCount
           ? {
-              message: t({
-                en: `Repository synced, but some instruments failed (${failedCount}). See the activity log.`,
-                es: `Repositorio sincronizado, pero fallaron algunos instrumentos (${failedCount}). Consulte el registro de actividad.`,
-                fr: `Dépôt synchronisé, mais certains instruments ont échoué (${failedCount}). Consultez le journal d'activité.`
+              message: tCount(failedCount, {
+                one: {
+                  en: 'Repository synced, but {} instrument failed. See the activity log.',
+                  es: 'Repositorio sincronizado, pero {} instrumento falló. Consulte el registro de actividad.',
+                  fr: "Dépôt synchronisé, mais {} instrument a échoué. Consultez le journal d'activité."
+                },
+                other: {
+                  en: 'Repository synced, but {} instruments failed. See the activity log.',
+                  es: 'Repositorio sincronizado, pero {} instrumentos fallaron. Consulte el registro de actividad.',
+                  fr: "Dépôt synchronisé, mais {} instruments ont échoué. Consultez le journal d'activité."
+                }
               }),
               type: 'warning'
             }

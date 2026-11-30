@@ -222,7 +222,7 @@ describe('Route', () => {
     renderPage();
     await chooseFile();
     submit();
-    expect(await screen.findByText('Uploading Data...')).toBeTruthy();
+    expect(await screen.findByText('Uploading Data…')).toBeTruthy();
     expect(screen.queryByTestId('dropzone')).toBeNull();
   });
 
@@ -233,7 +233,7 @@ describe('Route', () => {
     submit();
     await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalled());
     expect(useNotificationsStore.getState().notifications).toMatchObject([
-      { message: 'Uploading a large number of entries...', type: 'info' }
+      { message: 'Uploading a large number of entries…', type: 'info' }
     ]);
   });
 

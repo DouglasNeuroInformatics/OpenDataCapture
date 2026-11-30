@@ -480,7 +480,7 @@ describe('Route', () => {
       renderDataHub();
       exportAs('JSON');
       await settleExport();
-      expect(mocks.addNotification.mock.calls[0]).toEqual([{ message: 'Exporting entries...', type: 'info' }]);
+      expect(mocks.addNotification.mock.calls[0]).toEqual([{ message: 'Exporting entries…', type: 'info' }]);
     });
 
     it('should export only the entries of subjects the table lists', async () => {

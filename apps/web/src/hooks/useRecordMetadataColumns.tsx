@@ -34,12 +34,7 @@ export function useRecordMetadataColumns({
           return <TruncatedCell data-testid="record-cell-collection-method" title={label} value={label} />;
         },
         filterFn: (row, id, filter: SessionType[]) => filter.includes(row.getValue(id)),
-        header: ({ column }) => (
-          <SortableHeader
-            column={column}
-            label={t({ en: 'Collection Method', es: 'Método de recopilación', fr: 'Méthode de collecte' })}
-          />
-        ),
+        header: ({ column }) => <SortableHeader column={column} label={t('datahub.records.collectionMethod')} />,
         id: '__method__'
       }
     ];

@@ -140,6 +140,18 @@
       }
     }
   },
+  "records": {
+    "collectionMethod": {
+      "en": "Collection Method",
+      "es": "Método de recopilación",
+      "fr": "Méthode de collecte"
+    },
+    "dateCollected": {
+      "en": "Date Collected",
+      "es": "Fecha de recopilación",
+      "fr": "Date de collecte"
+    }
+  },
   "visualization": {
     "measures": {
       "en": "Measures",

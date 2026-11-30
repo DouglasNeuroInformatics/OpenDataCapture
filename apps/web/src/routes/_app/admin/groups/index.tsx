@@ -28,7 +28,7 @@ import { getArchiveStatusColor, getGroupTypeColor } from '@/utils/tag-colors';
 
 const RouteComponent = () => {
   const { t } = useTranslation();
-  const translatePlural = usePluralTranslation();
+  const tCount = usePluralTranslation();
   const [theme] = useTheme();
   const queryClient = useQueryClient();
   const addNotification = useNotificationsStore((store) => store.addNotification);
@@ -78,13 +78,6 @@ const RouteComponent = () => {
       setSelectedRepoIds(new Set(selectedGroup.instrumentRepoIds));
     }
   }, [selectedGroup?.id]);
-
-  const formatInstrumentCount = (count: number) => {
-    return translatePlural(count, {
-      one: { en: '{} instrument', es: '{} instrumento', fr: '{} instrument' },
-      other: { en: '{} instruments', es: '{} instrumentos', fr: '{} instruments' }
-    });
-  };
 
   const handleToggleRepo = (repoId: string) => {
     setSelectedRepoIds((prev) => {
@@ -275,7 +268,12 @@ const RouteComponent = () => {
                       <div>
                         <span className="text-sm font-medium">{repo.name}</span>
                         <span className="text-muted-foreground ml-2 text-xs">
-                          ({formatInstrumentCount(repo.instrumentIds.length)})
+                          (
+                          {tCount(repo.instrumentIds.length, {
+                            one: { en: '{} instrument', es: '{} instrumento', fr: '{} instrument' },
+                            other: { en: '{} instruments', es: '{} instrumentos', fr: '{} instruments' }
+                          })}
+                          )
                         </span>
                       </div>
                     </div>

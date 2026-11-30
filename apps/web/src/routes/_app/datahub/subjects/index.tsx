@@ -116,7 +116,7 @@ const Filters: React.FC<{
             }}
             onSelect={(e) => e.preventDefault()}
           >
-            {t({ en: 'Not Recorded', es: 'No registrado', fr: 'Non renseigné' })}
+            {t('common.notRecorded')}
           </DropdownMenu.CheckboxItem>
         </DropdownMenu.Group>
         <DropdownMenu.Label>{t('core.identificationData.dateOfBirth.label')}</DropdownMenu.Label>
@@ -165,7 +165,7 @@ const Filters: React.FC<{
             }}
             onSelect={(e) => e.preventDefault()}
           >
-            {t({ en: 'Not Recorded', es: 'No registrado', fr: 'Non renseigné' })}
+            {t('common.notRecorded')}
           </DropdownMenu.CheckboxItem>
         </DropdownMenu.Group>
         <DropdownMenu.Label>{t({ en: 'Records', es: 'Registros', fr: 'Enregistrements' })}</DropdownMenu.Label>
@@ -245,9 +245,9 @@ const Toggles: React.FC<{
     const baseFilename = `${currentUser!.username}_${new Date().toISOString()}`;
     addNotification({
       message: t({
-        en: 'Exporting entries...',
-        es: 'Exportando entradas...',
-        fr: 'Exportation des entrées en cours...'
+        en: 'Exporting entries…',
+        es: 'Exportando entradas…',
+        fr: 'Exportation des entrées en cours…'
       }),
       type: 'info'
     });
@@ -437,9 +437,7 @@ const MasterDataTable: React.FC<{
             accessorKey: 'dateOfBirth',
             cell: (ctx) => {
               const value = ctx.getValue() as Date | null | undefined;
-              return value
-                ? toBasicISOString(value)
-                : t({ en: 'Not Recorded', es: 'No registrado', fr: 'Non renseigné' });
+              return value ? toBasicISOString(value) : t('common.notRecorded');
             },
             filterFn: (row, id, filter: DateFilter) => {
               const value = row.getValue(id);
@@ -464,7 +462,7 @@ const MasterDataTable: React.FC<{
                 FEMALE: t('core.identificationData.sex.female'),
                 MALE: t('core.identificationData.sex.male')
               };
-              const label = sex ? sexLabels[sex] : t({ en: 'Not Recorded', es: 'No registrado', fr: 'Non renseigné' });
+              const label = sex ? sexLabels[sex] : t('common.notRecorded');
               return (
                 <ColorTagCell
                   color={getSexColor(sex, theme === 'dark' ? 'dark' : 'light')}

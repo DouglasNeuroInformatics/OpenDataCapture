@@ -171,6 +171,11 @@
     "es": "Gestionar",
     "fr": "Gérer"
   },
+  "notRecorded": {
+    "en": "Not Recorded",
+    "es": "No registrado",
+    "fr": "Non renseigné"
+  },
   "password": {
     "en": "Password",
     "es": "Contraseña",

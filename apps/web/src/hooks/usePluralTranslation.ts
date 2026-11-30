@@ -7,8 +7,6 @@ type PluralForms = {
 };
 
 /**
- * Translates whichever form of a message agrees with a count, filling the count in as its first `{}`.
- *
  * The form is chosen by `Intl.PluralRules` against the interface language, not by comparing the count
  * to one: French reads zero as singular, where English and Spanish read it as plural.
  */

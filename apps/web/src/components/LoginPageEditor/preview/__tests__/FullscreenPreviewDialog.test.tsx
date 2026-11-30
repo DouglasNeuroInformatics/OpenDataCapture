@@ -50,8 +50,9 @@ const BRANDED: BrandingConfig = {
   instanceName: { en: 'Acme Clinic', fr: 'Clinique Acme' }
 };
 
-const getLoginFormSide = () =>
-  screen.getByRole('heading', { name: 'Sign In' }).closest<HTMLElement>('.overflow-y-auto')!;
+const getLoginFormSide = () => {
+  return screen.getByRole('heading', { name: 'Sign In' }).closest<HTMLElement>('.overflow-y-auto')!;
+};
 
 const getPreviewDialog = () => screen.getByRole('dialog', { name: 'Login Page Fullscreen Preview' });
 

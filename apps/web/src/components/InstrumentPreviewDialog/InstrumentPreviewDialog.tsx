@@ -172,7 +172,7 @@ export const InstrumentPreviewDialog = ({ item, items, onClose }: InstrumentPrev
               {item.availability && (
                 <div data-testid="instrument-availability">
                   <span className="font-medium">
-                    {t({ en: 'Available To', es: 'Disponible para', fr: 'Disponible pour' })}:{' '}
+                    {t({ en: 'Available to', es: 'Disponible para', fr: 'Disponible pour' })}:{' '}
                   </span>
                   <span className="text-muted-foreground">
                     {item.availability.kind === 'all'
