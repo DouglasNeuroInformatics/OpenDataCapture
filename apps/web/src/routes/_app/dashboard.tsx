@@ -444,8 +444,8 @@ const RouteComponent = () => {
                   <DocumentTextIcon className="h-6 w-6 text-blue-600 dark:text-blue-400" />
                 </div>
                 <div className="grow">
-                  {/* The window picker shares the title row so its label lines up with the title. */}
-                  <div className="-mr-4 flex items-center justify-between gap-4">
+                  {/* The window picker sits on its own row under the title, so both cards keep level headers at any width. */}
+                  <div className="flex flex-col items-start gap-2">
                     <Heading className="text-slate-800 dark:text-slate-200" variant="h4">
                       {t({
                         en: 'Records & Sessions Trend',
@@ -574,8 +574,8 @@ const RouteComponent = () => {
                   <UserIcon className="h-6 w-6 text-amber-600 dark:text-amber-400" />
                 </div>
                 <div className="grow">
-                  {/* The window picker shares the title row so its label lines up with the title. */}
-                  <div className="-mr-4 flex items-center justify-between gap-4">
+                  {/* The window picker sits on its own row under the title, so both cards keep level headers at any width. */}
+                  <div className="flex flex-col items-start gap-2">
                     <Heading className="text-slate-800 dark:text-slate-200" variant="h4">
                       {t({
                         en: 'Subjects Growth',
