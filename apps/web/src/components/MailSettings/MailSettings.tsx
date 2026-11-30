@@ -128,7 +128,9 @@ export const MailSettings = ({ activeLanguages, config, newUserEmailTemplate }: 
   const save = async (data: Parameters<typeof updateMutation.mutateAsync>[0], successMessage?: string) => {
     try {
       const next = await updateMutation.mutateAsync(data);
-      setValues(initialValues(next.config));
+      if (data.config) {
+        setValues(initialValues(next.config));
+      }
       addNotification({
         ...(successMessage ? { message: successMessage } : {}),
         type: 'success'
