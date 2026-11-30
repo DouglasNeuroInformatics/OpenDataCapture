@@ -31,7 +31,7 @@ vi.mock('@/store', () => ({
 }));
 
 const openMenu = () => {
-  render(<UserDropup />);
+  render(<UserDropup surface="sidebar" />);
   fireEvent.keyDown(screen.getByTestId('user-dropup-trigger'), { key: 'Enter' });
 };
 
@@ -47,12 +47,12 @@ describe('UserDropup', () => {
   afterEach(cleanup);
 
   it('should name the signed-in user on the trigger, so they can tell whose account is open', () => {
-    render(<UserDropup />);
+    render(<UserDropup surface="sidebar" />);
     expect(screen.getByTestId('user-dropup-trigger').textContent).toContain('jane.doe');
   });
 
   it('should keep the menu closed until the trigger is activated', () => {
-    render(<UserDropup />);
+    render(<UserDropup surface="sidebar" />);
     expect(screen.queryByTestId('user-dropup-menu')).toBeNull();
   });
 
@@ -63,7 +63,7 @@ describe('UserDropup', () => {
 
   it('should render no username while no user is signed in', () => {
     mocks.store.currentUser = null;
-    render(<UserDropup />);
+    render(<UserDropup surface="sidebar" />);
     expect(screen.getByTestId('user-dropup-trigger').textContent).toBe('');
   });
 
@@ -94,6 +94,13 @@ describe('UserDropup', () => {
   it('should leave the tutorial enabled outside a session', () => {
     openMenu();
     expect(screen.getByTestId('user-dropup-tutorial').hasAttribute('data-disabled')).toBe(false);
+  });
+
+  it('should draw the drawer menu light with dark variants, so it follows the theme the sidebar ignores', () => {
+    render(<UserDropup surface="drawer" />);
+    fireEvent.keyDown(screen.getByTestId('user-dropup-trigger'), { key: 'Enter' });
+    const { classList } = screen.getByTestId('user-dropup-menu');
+    expect([classList.contains('bg-white'), classList.contains('dark:bg-slate-800')]).toEqual([true, true]);
   });
 
   it('should log the user out', () => {

@@ -4,40 +4,51 @@ import { cn } from '@douglasneuroinformatics/libui/utils';
 
 import { useSwitchableGroups } from '@/hooks/useSwitchableGroups';
 import { useAppStore } from '@/store';
+import { NAV_SURFACE_CLASSES } from '@/utils/nav-surface';
+import type { NavSurface } from '@/utils/nav-surface';
 
 /**
  * Shared by both variants below, so a single-group user sees the same control as a multi-group one.
  * The `before:` pseudo-element is the sky accent bar down the left edge.
  */
-const SURFACE_CLASSNAME =
-  "relative h-auto w-full overflow-hidden border border-sky-700 bg-slate-800 py-1.5 font-semibold text-white before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-sky-400 before:content-['']";
+const BASE_CLASSNAME =
+  "relative h-auto w-full overflow-hidden border py-1.5 font-semibold before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-sky-400 before:content-['']";
 
-/**
- * Whether the switcher will render anything. Call sites that draw chrome around it — a separator, a
- * padded container — need the same answer before laying that chrome out, otherwise they leave an
- * empty container behind for a user with no group to switch to.
- */
-export function useIsGroupSwitcherVisible() {
-  return useSwitchableGroups().length > 0;
-}
+/** The switcher's sky accent, which no other control on the surface carries. */
+const ACCENT_CLASSES: { [K in NavSurface]: { control: string; label: string } } = {
+  drawer: {
+    control:
+      'border-sky-300 bg-white text-slate-900 dark:border-sky-700 dark:bg-slate-800 dark:text-white [&>svg]:text-slate-900 dark:[&>svg]:text-white',
+    label: 'text-sky-700 dark:text-sky-400'
+  },
+  sidebar: {
+    control: 'border-sky-700 bg-slate-800 text-white [&>svg]:text-white',
+    label: 'text-sky-400'
+  }
+};
+
+type GroupSwitcherProps = {
+  surface: NavSurface;
+};
 
 /**
  * The current group, and (when there is more than one to choose from) a control to switch between them.
  * Renders the control alone with no surrounding layout: the sidebar and the mobile nav sheet each place
  * it differently, so spacing belongs to the caller.
  */
-export const GroupSwitcher = () => {
+export const GroupSwitcher = ({ surface }: GroupSwitcherProps) => {
   const changeGroup = useAppStore((store) => store.changeGroup);
   const currentGroup = useAppStore((store) => store.currentGroup);
   const groups = useSwitchableGroups();
   const { t } = useTranslation();
+  const classes = ACCENT_CLASSES[surface];
 
   if (groups.length === 0) {
     return null;
   }
 
   const label = (
-    <span className="text-[10px] font-medium tracking-tight text-sky-400">
+    <span className={cn('text-[10px] font-medium tracking-tight', classes.label)}>
       {t({ en: 'Group', es: 'Grupo', fr: 'Groupe' })}
     </span>
   );
@@ -46,7 +57,10 @@ export const GroupSwitcher = () => {
   // static text styled to match the trigger, rather than a select whose only option is the current value.
   if (groups.length === 1 && currentGroup) {
     return (
-      <div className={cn(SURFACE_CLASSNAME, 'flex flex-col items-start rounded-md px-3')} data-testid="group-switcher">
+      <div
+        className={cn(BASE_CLASSNAME, classes.control, 'flex flex-col items-start rounded-md px-3')}
+        data-testid="group-switcher"
+      >
         {label}
         <span className="text-[14px]">{currentGroup.name}</span>
       </div>
@@ -61,7 +75,12 @@ export const GroupSwitcher = () => {
       onValueChange={(id) => changeGroup(groups.find((group) => group.id === id)!)}
     >
       <Select.Trigger
-        className={cn(SURFACE_CLASSNAME, 'text-[14px] hover:bg-slate-700 [&>svg]:text-white [&>svg]:opacity-100')}
+        className={cn(
+          BASE_CLASSNAME,
+          classes.control,
+          NAV_SURFACE_CLASSES[surface].hover,
+          'text-[14px] [&>svg]:opacity-100'
+        )}
         data-testid="group-switcher"
       >
         <div className="flex flex-col items-start leading-tight">
@@ -83,3 +102,12 @@ export const GroupSwitcher = () => {
     </Select>
   );
 };
+
+/**
+ * Whether the switcher will render anything. Call sites that draw chrome around it — a separator, a
+ * padded container — need the same answer before laying that chrome out, otherwise they leave an
+ * empty container behind for a user with no group to switch to.
+ */
+export function useIsGroupSwitcherVisible() {
+  return useSwitchableGroups().length > 0;
+}

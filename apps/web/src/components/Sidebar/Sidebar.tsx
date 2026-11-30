@@ -29,7 +29,7 @@ export const Sidebar = () => {
       <hr className="my-2 h-px border-none bg-slate-700" />
       {isGroupSwitcherVisible && (
         <div className="mb-2">
-          <GroupSwitcher />
+          <GroupSwitcher surface="sidebar" />
           <hr className="mt-2 h-px border-none bg-slate-700" />
         </div>
       )}
@@ -56,7 +56,7 @@ export const Sidebar = () => {
       <CurrentSessionCard id="current-session-card" surface="sidebar" />
       <hr className="my-1 h-px border-none bg-slate-700" />
       <div className="flex items-center justify-between py-2">
-        <UserDropup />
+        <UserDropup surface="sidebar" />
         <div className="flex h-full items-center gap-2">
           <LanguageToggle
             activeLanguages={activeLanguages}

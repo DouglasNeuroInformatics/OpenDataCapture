@@ -61,14 +61,14 @@ describe('GroupSwitcher', () => {
   it('should prompt an admin who belongs to no group to select one, so they can reach any group on the platform', async () => {
     store.currentGroup = null;
     store.currentUser = asUser({ groups: [], isAdmin: true });
-    render(<GroupSwitcher />, { wrapper: Wrapper });
+    render(<GroupSwitcher surface="sidebar" />, { wrapper: Wrapper });
     expect((await screen.findByTestId('group-switcher')).textContent).toContain('Select a group');
   });
 
   it('should render nothing for a non-admin who belongs to no group, since there is nothing to switch to', () => {
     store.currentGroup = null;
     store.currentUser = asUser({ groups: [], isAdmin: false });
-    render(<GroupSwitcher />, { wrapper: Wrapper });
+    render(<GroupSwitcher surface="sidebar" />, { wrapper: Wrapper });
     expect(screen.queryByTestId('group-switcher')).toBeNull();
   });
 
@@ -76,7 +76,7 @@ describe('GroupSwitcher', () => {
     const group = { id: 'own', name: 'Own Group' };
     store.currentGroup = group;
     store.currentUser = asUser({ groups: [group], isAdmin: false });
-    render(<GroupSwitcher />, { wrapper: Wrapper });
+    render(<GroupSwitcher surface="sidebar" />, { wrapper: Wrapper });
     const switcher = screen.getByTestId('group-switcher');
     expect(switcher.tagName).toBe('DIV');
     expect(switcher.textContent).toContain('Own Group');
@@ -85,7 +85,7 @@ describe('GroupSwitcher', () => {
   it('should offer a select to a non-admin with one group but none selected, so they can pick it', () => {
     store.currentGroup = null;
     store.currentUser = asUser({ groups: [{ id: 'own', name: 'Own Group' }], isAdmin: false });
-    render(<GroupSwitcher />, { wrapper: Wrapper });
+    render(<GroupSwitcher surface="sidebar" />, { wrapper: Wrapper });
     expect(screen.getByTestId('group-switcher').textContent).toContain('Select a group');
   });
 
@@ -96,7 +96,7 @@ describe('GroupSwitcher', () => {
     ];
     store.currentGroup = groups[1]!;
     store.currentUser = asUser({ groups, isAdmin: false });
-    render(<GroupSwitcher />, { wrapper: Wrapper });
+    render(<GroupSwitcher surface="sidebar" />, { wrapper: Wrapper });
     expect(screen.getByTestId('group-switcher').textContent).toContain('Group B');
   });
 
@@ -107,10 +107,19 @@ describe('GroupSwitcher', () => {
     ];
     store.currentGroup = groups[0]!;
     store.currentUser = asUser({ groups, isAdmin: false });
-    render(<GroupSwitcher />, { wrapper: Wrapper });
+    render(<GroupSwitcher surface="sidebar" />, { wrapper: Wrapper });
     fireEvent.click(screen.getByTestId('group-switcher'));
     fireEvent.click(screen.getByRole('option', { name: 'Group B' }));
     expect(store.changeGroup).toHaveBeenCalledWith(groups[1]);
+  });
+
+  it('should draw the drawer switcher light with dark variants, so it follows the theme the sidebar ignores', () => {
+    const group = { id: 'own', name: 'Own Group' };
+    store.currentGroup = group;
+    store.currentUser = asUser({ groups: [group], isAdmin: false });
+    render(<GroupSwitcher surface="drawer" />, { wrapper: Wrapper });
+    const { classList } = screen.getByTestId('group-switcher');
+    expect([classList.contains('bg-white'), classList.contains('dark:bg-slate-800')]).toEqual([true, true]);
   });
 
   it('should report the switcher as hidden when there is no group to switch to, so callers skip its chrome', () => {
