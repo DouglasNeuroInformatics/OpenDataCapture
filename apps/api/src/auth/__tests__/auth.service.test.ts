@@ -151,6 +151,12 @@ describe('AuthService', () => {
       );
     });
 
+    it('should verify the password against a dummy hash when the username does not exist, so response time does not reveal which usernames exist', async () => {
+      usersService.findByUsername.mockRejectedValue(new NotFoundException());
+      await expect(authService.login(credentials, PLAIN)).rejects.toThrow(UnauthorizedException);
+      expect(cryptoService.comparePassword).toHaveBeenCalledExactlyOnceWith('guess', expect.any(String));
+    });
+
     it('should let an unexpected lookup failure propagate rather than disguise it as bad credentials', async () => {
       const failure = new Error('database unreachable');
       usersService.findByUsername.mockRejectedValue(failure);
