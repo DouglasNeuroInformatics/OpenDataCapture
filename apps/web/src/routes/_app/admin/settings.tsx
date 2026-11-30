@@ -311,7 +311,7 @@ const RouteComponent = () => {
             <SettingSection
               title={t({ en: 'UI Preferences', es: 'Preferencias de la interfaz', fr: "Préférences de l'interface" })}
             >
-              <div className="flex items-center gap-10">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-10">
                 <p className="text-sm font-medium whitespace-nowrap">
                   {t({
                     en: 'Coloured Text In Tables',

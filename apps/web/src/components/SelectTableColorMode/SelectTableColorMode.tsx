@@ -26,7 +26,7 @@ export const SelectTableColorMode = ({ onSelect, value }: SelectTableColorModePr
 
   return (
     <Select value={value} onValueChange={(selected) => onSelect($TableColorMode.parse(selected))}>
-      <Select.Trigger className="w-80 shrink-0" data-testid="table-color-mode-select">
+      <Select.Trigger className="w-full max-w-80" data-testid="table-color-mode-select">
         <Select.Value />
       </Select.Trigger>
       <Select.Content>
