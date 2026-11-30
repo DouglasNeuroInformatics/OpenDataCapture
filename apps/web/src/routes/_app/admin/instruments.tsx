@@ -158,14 +158,18 @@ const FormInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
             cell: (ctx) => <CellText text={ctx.getValue<string>()} />,
             header: ({ column }) => (
               <SortableHeader column={column} label={t({ en: 'Name', es: 'Nombre', fr: 'Nom' })} />
-            )
+            ),
+            // Unpinned columns share the slack in proportion to their minimums: the name, which tells
+            // instruments apart, gets the most, and the groups enough for their longest header.
+            minSize: 190
           },
           {
             accessorKey: 'sourceLabel',
             cell: (ctx) => <CellText text={ctx.getValue<string>()} />,
             header: ({ column }) => (
               <SortableHeader column={column} label={t({ en: 'Source', es: 'Origen', fr: 'Source' })} />
-            )
+            ),
+            minSize: 90
           },
           {
             accessorFn: (row: InstrumentRow) => {
@@ -180,7 +184,8 @@ const FormInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
                 label={t({ en: 'Groups Using It', es: 'Grupos que lo usan', fr: 'Groupes qui l’utilisent' })}
               />
             ),
-            id: 'groups'
+            id: 'groups',
+            minSize: 160
           },
           {
             accessorFn: (row: InstrumentRow) => kindLabels[row.kind],
@@ -197,7 +202,7 @@ const FormInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
             header: ({ column }) => (
               <SortableHeader column={column} label={t({ en: 'Edition', es: 'Edición', fr: 'Édition' })} />
             ),
-            size: 100
+            size: 110
           },
           {
             accessorFn: (row: InstrumentRow) => (row.createdAt ? toBasicISOString(row.createdAt) : '-'),
@@ -217,8 +222,8 @@ const FormInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
             fr: 'Aucun instrument n’a encore été ajouté'
           })
         }}
-        // libui shares the width evenly between unpinned columns and honours `size` only on pinned ones,
-        // so the short columns are pinned to leave the name the most room.
+        // `size` is honoured only on a pinned column, so the short columns are pinned to leave the rest
+        // to the name, the source and the groups.
         initialState={{ columnPinning: { right: ['kind', 'edition', 'createdAt'] } }}
         rowActions={[
           {
@@ -348,8 +353,8 @@ const SeriesInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
             fr: 'Aucun instrument en série n’a encore été créé'
           })
         }}
-        // libui shares the width evenly between unpinned columns and honours `size` only on pinned ones,
-        // so the two short columns are pinned to leave the name the most room.
+        // `size` is honoured only on a pinned column, so the two short columns are pinned to leave the rest
+        // to the name and the group.
         initialState={{ columnPinning: { right: ['createdAt', 'status'] } }}
         rowActions={[
           {

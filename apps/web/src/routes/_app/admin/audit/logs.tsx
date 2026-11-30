@@ -214,7 +214,7 @@ const AuditLogsTable: React.FC<{ search: AuditLogsSearchParams }> = ({ search })
               <DateFormatMenu value={dateFormat} onChange={setDateFormat} />
             </div>
           ),
-          size: 250,
+          minSize: 220,
           // The rows already arrive newest first, so the table's first toggle of its unsorted column
           // must go to ascending, or the first click would request the order already on screen.
           sortDescFirst: false

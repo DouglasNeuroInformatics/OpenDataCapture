@@ -66,7 +66,9 @@ const RouteComponent = () => {
                 </span>
               );
             },
-            header: ({ column }) => <SortableHeader column={column} label={t('common.username')} />
+            header: ({ column }) => <SortableHeader column={column} label={t('common.username')} />,
+            // Each column's share of the width follows its minimum, which fits its English header.
+            minSize: 120
           },
           {
             accessorKey: 'basePermissionLevel',
@@ -81,7 +83,8 @@ const RouteComponent = () => {
               }
               return t(`common.${snakeToCamelCase(basePermissionLevel)}`);
             },
-            header: ({ column }) => <SortableHeader column={column} label={t('common.basePermissionLevel')} />
+            header: ({ column }) => <SortableHeader column={column} label={t('common.basePermissionLevel')} />,
+            minSize: 190
           },
           {
             accessorFn: (user) => getGroupNames(user).join(', '),
@@ -132,7 +135,8 @@ const RouteComponent = () => {
                 label={t({ en: 'Enabled / Disabled', es: 'Activado / Desactivado', fr: 'Activé / Désactivé' })}
               />
             ),
-            id: 'disabled'
+            id: 'disabled',
+            minSize: 170
           },
           {
             accessorKey: 'archivedAt',

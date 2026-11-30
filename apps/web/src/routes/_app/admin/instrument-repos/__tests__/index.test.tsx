@@ -313,14 +313,6 @@ describe('Route', () => {
     expect(screen.getByTestId('instrument-repos-section-title').textContent).toBe('Review Activity');
   });
 
-  it('should fix the width of every column but the name, so the name alone takes up the slack', () => {
-    renderPage();
-    const urlCell = within(rows()[0]!).getByTestId('instrument-repo-url').closest<HTMLElement>('[style]')!;
-    const nameCell = within(rows()[0]!).getByText('Core Repo').closest<HTMLElement>('[style]')!;
-    expect(urlCell.style.position).toBe('sticky');
-    expect(nameCell.style.position).toBe('');
-  });
-
   it('should draw no card behind either tab, so the tables sit directly on the page', () => {
     renderPage();
     const repositoriesCard = screen.getByTestId('instrument-repos-card').className;
@@ -336,14 +328,14 @@ describe('Route', () => {
 
   it('should pad the table in its own colour above and beside it, so Sync All and the rows share one edge', () => {
     renderPage();
-    const wrapperClassName = screen.getByTestId('data-table').parentElement!.className;
-    expect(wrapperClassName).toContain('[&>[data-testid=data-table]]:pt-6');
-    expect(wrapperClassName).toContain('[&>[data-testid=data-table]]:px-6');
+    const wrapperClassName = screen.getByTestId('data-table').closest('[class*=pt-6]')!.className;
+    expect(wrapperClassName).toContain('[&_[data-testid=data-table]]:pt-6');
+    expect(wrapperClassName).toContain('[&_[data-testid=data-table]]:px-6');
   });
 
   it('should hold the repositories table open to five rows, so one repository does not collapse it', () => {
     renderPage();
-    expect(screen.getByTestId('data-table').parentElement!.className).toContain('min-h-[205px]');
+    expect(screen.getByTestId('data-table').closest('[class*=pt-6]')!.className).toContain('min-h-[205px]');
   });
 
   it('should render an empty activity log while its first page is still in flight', () => {

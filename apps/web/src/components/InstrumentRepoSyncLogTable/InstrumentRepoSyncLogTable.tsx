@@ -154,7 +154,9 @@ const InstrumentRepoSyncLogTable = ({
                   label={t({ en: 'Repository', es: 'Repositorio', fr: 'Dépôt' })}
                   sortOrder={sortOrderOf('repoName')}
                 />
-              )
+              ),
+              // What the pinned columns leave it at the admin pages' 1280px width, so the log fits there.
+              minSize: 90
             },
             {
               accessorKey: 'action',
@@ -250,9 +252,8 @@ const InstrumentRepoSyncLogTable = ({
             }
           ]}
           data={logs}
-          // libui honours `size` only on a pinned column and splits what is left evenly between the
-          // rest, so pinning every column but the repository leaves the repository the room a long
-          // owner/name needs.
+          // `size` is honoured only on a pinned column, so pinning every column but the repository leaves
+          // the repository all the room that is left, which a long owner/name needs.
           initialState={{
             columnPinning: {
               left: ['createdAt'],

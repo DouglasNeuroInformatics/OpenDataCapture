@@ -297,7 +297,7 @@ const RouteComponent = () => {
       </PageHeader>
       <Card
         // Invisible for now: the Card stays so a configurable card colour has an element to tint.
-        className="flex flex-col gap-5 border-transparent bg-transparent px-8 py-7 shadow-none dark:bg-transparent"
+        className="flex flex-col gap-5 border-transparent bg-transparent px-0 py-7 shadow-none sm:px-8 dark:bg-transparent"
         data-section={section}
         data-testid="instrument-repos-card"
       >
@@ -321,7 +321,11 @@ const RouteComponent = () => {
         />
         {section === 'REPOSITORIES' && (
           <div
-            className={cn('[&>[data-testid=data-table]]:px-6 [&>[data-testid=data-table]]:pt-6', MIN_TABLE_BODY_HEIGHT)}
+            // The inset is dropped on a phone, where the table needs every pixel the page has.
+            className={cn(
+              'sm:[&_[data-testid=data-table]]:px-6 [&_[data-testid=data-table]]:pt-6',
+              MIN_TABLE_BODY_HEIGHT
+            )}
           >
             <DataTable
               columns={[
@@ -345,7 +349,8 @@ const RouteComponent = () => {
                         fr: 'Nom du dépôt'
                       })}
                     />
-                  )
+                  ),
+                  minSize: 170
                 },
                 {
                   accessorKey: 'url',
@@ -357,7 +362,7 @@ const RouteComponent = () => {
                     />
                   ),
                   header: ({ column }) => <SortableHeader column={column} label="URL" />,
-                  size: 165
+                  minSize: 110
                 },
                 {
                   accessorKey: 'instrumentCount',
@@ -375,7 +380,7 @@ const RouteComponent = () => {
                     />
                   ),
                   id: 'instrumentCount',
-                  size: 135
+                  size: 145
                 },
                 {
                   accessorKey: 'failedCount',
@@ -390,7 +395,7 @@ const RouteComponent = () => {
                     <SortableHeader column={column} label={t({ en: 'Failed', es: 'Fallidos', fr: 'Échoués' })} />
                   ),
                   id: 'failedCount',
-                  size: 100,
+                  size: 115,
                   sortUndefined: 'last'
                 },
                 {
@@ -406,20 +411,20 @@ const RouteComponent = () => {
                       column={column}
                       label={t({
                         en: 'Last Synced',
-                        es: 'Última sincronización',
-                        fr: 'Dernière synchronisation'
+                        es: 'Sincronizado el',
+                        fr: 'Synchronisé le'
                       })}
                     />
                   ),
                   id: 'lastSynced',
-                  size: 130,
+                  size: 160,
                   sortUndefined: 'last'
                 }
               ]}
               data={repoRows}
-              // libui shares the width evenly between unpinned columns and honours `size` only on pinned
-              // ones, so every column but the name is pinned, leaving the name the room the table has left.
-              initialState={{ columnPinning: { right: ['url', 'instrumentCount', 'failedCount', 'lastSynced'] } }}
+              // `size` is honoured only on a pinned column, so the short columns are pinned and the name
+              // and URL, which identify a repository, share the room the table has left.
+              initialState={{ columnPinning: { right: ['instrumentCount', 'failedCount', 'lastSynced'] } }}
               rowActions={[
                 {
                   label: t({

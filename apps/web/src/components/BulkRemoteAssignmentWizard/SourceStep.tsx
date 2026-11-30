@@ -281,7 +281,6 @@ export const SourceStep = ({
                           );
                         },
                         id: 'select',
-                        maxSize: 40,
                         size: 40
                       },
                       {
@@ -341,6 +340,8 @@ export const SourceStep = ({
                         : [])
                     ]}
                     data={rows}
+                    // Pinned, so the checkbox keeps its own width while the other columns share the rest.
+                    initialState={{ columnPinning: { left: ['select'] } }}
                     tableName={`bulk-assignment-subjects-${groupName}`}
                     onRowClick={(row) => toggle(row.id)}
                   />

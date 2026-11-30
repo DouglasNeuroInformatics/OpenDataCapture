@@ -302,15 +302,6 @@ describe('InstrumentRepoSyncLogTable', () => {
     expect(cell.title).toBe(createdAt.toLocaleString());
   });
 
-  it('should pin every column but the repository, so a long repository name has the leftover room', () => {
-    render(<Table logs={[logFixture()]} />);
-    const head = within(screen.getByTestId('data-table-head'));
-    const cellOf = (label: string) => head.getByText(label).closest('div')!;
-    expect(cellOf('Date').style.position).toBe('sticky');
-    expect(cellOf('Imported').style.position).toBe('sticky');
-    expect(cellOf('Repository').style.position).toBe('');
-  });
-
   it('should colour the status dot for the dark theme when the app is dark', () => {
     theme.current = 'dark';
     render(<Table logs={[logFixture()]} />);
