@@ -59,7 +59,8 @@ describe('NavGroup', () => {
     const svgs = toggle().querySelectorAll('svg');
     expect([...svgs[0]!.classList]).toContain('shrink-0');
     expect([...svgs[1]!.classList]).toContain('shrink-0');
-    expect([...toggle().querySelector('span')!.classList]).toContain('truncate');
+    expect(toggle().querySelector('span')!.textContent).toBe('Tools');
+    expect([...toggle().classList]).toContain('gap-2');
   });
 
   it('should start expanded when one of its items is the current page, so the active link is visible', () => {

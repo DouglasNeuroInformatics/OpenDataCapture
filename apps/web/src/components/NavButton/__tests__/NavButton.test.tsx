@@ -29,7 +29,9 @@ describe('NavButton', () => {
   it('should keep its icon at a fixed size and truncate a long label, so a translation cannot squeeze the icon', () => {
     render(<NavButton icon={HomeIcon} isActive={false} label="Terminer la session en cours" url="/datahub" />);
     expect([...button().querySelector('svg')!.classList]).toContain('shrink-0');
+    expect(button().querySelector('span')!.textContent).toBe('Terminer la session en cours');
     expect([...button().querySelector('span')!.classList]).toContain('truncate');
+    expect(classes()).toContain('gap-2');
   });
 
   it('should navigate to its url with its search params when no click handler is given', () => {
