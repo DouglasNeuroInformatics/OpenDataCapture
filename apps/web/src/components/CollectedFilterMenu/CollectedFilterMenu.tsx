@@ -33,13 +33,13 @@ export const CollectedFilterMenu = ({ onChange, testIdPrefix, value }: Collected
           value={value.preset}
           onChange={(event) => onChange(selectCollectedPreset(event.target.value as CollectedPreset, value))}
         >
-          <option value="all">{t({ en: 'Any time', es: 'Cualquier fecha', fr: 'Toute période' })}</option>
-          <option value="pastWeek">{t({ en: 'This week', es: 'Esta semana', fr: 'Cette semaine' })}</option>
-          <option value="pastMonth">{t({ en: 'This month', es: 'Este mes', fr: 'Ce mois-ci' })}</option>
-          <option value="pastThreeMonths">{t({ en: '3 months', es: '3 meses', fr: '3 mois' })}</option>
-          <option value="pastSixMonths">{t({ en: '6 months', es: '6 meses', fr: '6 mois' })}</option>
-          <option value="pastYear">{t({ en: 'This year', es: 'Este año', fr: 'Cette année' })}</option>
-          <option value="pastTwoYears">{t({ en: '2 years', es: '2 años', fr: '2 ans' })}</option>
+          <option value="all">{t({ en: 'Any Time', es: 'Cualquier fecha', fr: 'Toute période' })}</option>
+          <option value="pastWeek">{t({ en: 'This Week', es: 'Esta semana', fr: 'Cette semaine' })}</option>
+          <option value="pastMonth">{t({ en: 'This Month', es: 'Este mes', fr: 'Ce mois-ci' })}</option>
+          <option value="pastThreeMonths">{t({ en: '3 Months', es: '3 meses', fr: '3 mois' })}</option>
+          <option value="pastSixMonths">{t({ en: '6 Months', es: '6 meses', fr: '6 mois' })}</option>
+          <option value="pastYear">{t({ en: 'This Year', es: 'Este año', fr: 'Cette année' })}</option>
+          <option value="pastTwoYears">{t({ en: '2 Years', es: '2 años', fr: '2 ans' })}</option>
           <option value="custom">{t({ en: 'Custom', es: 'Personalizado', fr: 'Personnalisé' })}</option>
         </select>
       </div>

@@ -50,7 +50,7 @@ export const AssignmentEmailForm = ({ assignment, initialLanguage, instrumentLan
   // ternary chain it replaces, so the result does not depend on the sort's visiting order.
   const templateOptions = [
     {
-      label: t({ en: 'Built-in default', es: 'Predeterminada integrada', fr: 'Modèle par défaut' }),
+      label: t({ en: 'Built-In Default', es: 'Predeterminada integrada', fr: 'Modèle par défaut' }),
       value: DEFAULT_TEMPLATE_OPTION
     },
     ...templates.map((template) => ({ label: template.name, value: template.id }))
@@ -87,7 +87,7 @@ export const AssignmentEmailForm = ({ assignment, initialLanguage, instrumentLan
       setFeedback({ message, tone: 'error' });
       addNotification({
         message,
-        title: t({ en: 'Email failed', es: 'Error al enviar el correo', fr: 'Échec du courriel' }),
+        title: t({ en: 'Email Failed', es: 'Error al enviar el correo', fr: "Échec de l'envoi du courriel" }),
         type: 'error'
       });
     };
@@ -102,9 +102,9 @@ export const AssignmentEmailForm = ({ assignment, initialLanguage, instrumentLan
         onError: () => {
           fail(
             t({
-              en: 'The email could not be sent',
-              es: 'No se pudo enviar el correo',
-              fr: "Le courriel n'a pas pu être envoyé"
+              en: 'The email could not be sent.',
+              es: 'No se pudo enviar el correo.',
+              fr: "Le courriel n'a pas pu être envoyé."
             })
           );
         },
@@ -115,16 +115,16 @@ export const AssignmentEmailForm = ({ assignment, initialLanguage, instrumentLan
           }
           const message = t(
             {
-              en: 'Assignment link sent to {}',
-              es: 'Enlace de la tarea enviado a {}',
-              fr: "Lien d'évaluation envoyé à {}"
+              en: 'Assignment link sent to {}.',
+              es: 'Enlace de la tarea enviado a {}.',
+              fr: 'Lien de la tâche envoyé à {}.'
             },
             { args: [recipient] }
           );
           setFeedback({ message, tone: 'success' });
           addNotification({
             message,
-            title: t({ en: 'Email sent', es: 'Correo enviado', fr: 'Courriel envoyé' }),
+            title: t({ en: 'Email Sent', es: 'Correo enviado', fr: 'Courriel envoyé' }),
             type: 'success'
           });
           setRecipient('');
@@ -142,7 +142,7 @@ export const AssignmentEmailForm = ({ assignment, initialLanguage, instrumentLan
       {templates.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="assignment-template">
-            {t({ en: 'Email template', es: 'Plantilla de correo', fr: 'Modèle de courriel' })}
+            {t({ en: 'Email Template', es: 'Plantilla de correo', fr: 'Modèle de courriel' })}
           </Label>
           <Select value={selectedTemplate} onValueChange={setTemplateChoice}>
             <Select.Trigger className="w-full" data-testid="assignment-template" id="assignment-template">
@@ -161,7 +161,7 @@ export const AssignmentEmailForm = ({ assignment, initialLanguage, instrumentLan
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-1.5">
           <Label htmlFor="assignment-language">
-            {t({ en: 'Email language', es: 'Idioma del correo', fr: 'Langue du courriel' })}
+            {t({ en: 'Email Language', es: 'Idioma del correo', fr: 'Langue du courriel' })}
           </Label>
           <Tooltip>
             <Tooltip.Trigger className="p-0 hover:bg-transparent" size="icon" variant="ghost">
@@ -188,7 +188,7 @@ export const AssignmentEmailForm = ({ assignment, initialLanguage, instrumentLan
       </div>
       <Label htmlFor="assignment-email">
         {t({
-          en: 'Email link to participant',
+          en: 'Email Link to Participant',
           es: 'Enviar el enlace al participante por correo',
           fr: 'Envoyer le lien au participant par courriel'
         })}
@@ -227,7 +227,7 @@ export const AssignmentEmailForm = ({ assignment, initialLanguage, instrumentLan
         >
           {sendEmailMutation.isPending
             ? t({ en: 'Sending…', es: 'Enviando…', fr: 'Envoi en cours…' })
-            : t({ en: 'Email assignment', es: 'Enviar la tarea por correo', fr: 'Envoyer par courriel' })}
+            : t({ en: 'Email Assignment', es: 'Enviar la tarea por correo', fr: 'Envoyer par courriel' })}
         </Button>
       </div>
       {feedback && (

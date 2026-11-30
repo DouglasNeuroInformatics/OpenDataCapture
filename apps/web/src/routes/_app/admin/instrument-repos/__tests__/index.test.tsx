@@ -178,7 +178,7 @@ const openAddDialog = () => fireEvent.click(screen.getByRole('button', { name: '
 
 const submitAddForm = ({ accessToken = '', url }: { accessToken?: string; url: string }) => {
   fireEvent.change(screen.getByLabelText('GitHub URL'), { target: { value: url } });
-  fireEvent.change(screen.getByLabelText('Personal Access Token (optional*)'), { target: { value: accessToken } });
+  fireEvent.change(screen.getByLabelText('Personal Access Token (Optional*)'), { target: { value: accessToken } });
   fireEvent.click(screen.getByRole('button', { name: 'Import' }));
 };
 
@@ -434,7 +434,7 @@ describe('Route', () => {
     renderPage();
     fireEvent.click(rowAction('Logs'));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText('Activity log of "Core Repo"')).toBeTruthy();
+    expect(within(dialog).getByText('Activity Log of "Core Repo"')).toBeTruthy();
     expect(within(dialog).queryByText('Other Repo')).toBeNull();
   });
 
@@ -496,7 +496,7 @@ describe('Route', () => {
     renderPage();
     openAddDialog();
     submitAddForm({ url: 'https://gitlab.com/owner/repository' });
-    expect(screen.getByText('Please enter a valid GitHub repository URL.')).toBeTruthy();
+    expect(screen.getByText('Enter a valid GitHub repository URL.')).toBeTruthy();
     expect(mocks.createRepo).not.toHaveBeenCalled();
   });
 

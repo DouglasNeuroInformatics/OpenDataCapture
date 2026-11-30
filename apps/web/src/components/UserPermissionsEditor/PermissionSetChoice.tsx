@@ -43,7 +43,7 @@ export const PermissionSetChoice = ({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
-        <Label>{t({ en: 'Permission set', es: 'Conjunto de permisos', fr: "Ensemble d'autorisations" })}</Label>
+        <Label>{t({ en: 'Permission Set', es: 'Conjunto de permisos', fr: "Ensemble d'autorisations" })}</Label>
         <Select disabled={isSaving} value={permissionSetId ?? ''} onValueChange={onPermissionSetIdChange}>
           <Select.Trigger
             aria-invalid={(highlightIncomplete && !chosen) || undefined}

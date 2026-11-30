@@ -52,9 +52,9 @@ export const InactivityWarning = () => {
         <span>
           {accessTokenValidity.isRenewable
             ? t({
-                en: 'You will be signed out for inactivity in',
+                en: 'You will be signed out due to inactivity in',
                 es: 'Su sesión se cerrará por inactividad en',
-                fr: 'Vous serez déconnecté pour inactivité dans'
+                fr: "Vous serez déconnecté en raison d'une inactivité dans"
               })
             : t({
                 en: 'You will need to enter your password again in',
@@ -73,7 +73,7 @@ export const InactivityWarning = () => {
             variant="outline"
             onClick={() => void renewAccessToken()}
           >
-            {t({ en: 'Stay signed in', es: 'Mantener la sesión', fr: 'Rester connecté' })}
+            {t({ en: 'Stay Signed In', es: 'Mantener la sesión', fr: 'Rester connecté' })}
           </Button>
         ) : (
           <Button
@@ -83,7 +83,7 @@ export const InactivityWarning = () => {
             variant="outline"
             onClick={requireReauthentication}
           >
-            {t({ en: 'Sign in again now', es: 'Iniciar sesión de nuevo ahora', fr: 'Se reconnecter maintenant' })}
+            {t({ en: 'Sign In Again Now', es: 'Iniciar sesión de nuevo ahora', fr: 'Se reconnecter maintenant' })}
           </Button>
         )}
       </div>

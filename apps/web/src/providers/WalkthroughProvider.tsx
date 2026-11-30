@@ -79,13 +79,13 @@ const Walkthrough = () => {
             })}{' '}
             <span className="font-bold">
               {t({
-                en: 'Please complete it before asking any questions about the platform.',
+                en: 'Complete it before asking any questions about the platform.',
                 es: 'Complételo antes de hacer cualquier pregunta sobre la plataforma.',
-                fr: 'Veuillez le compléter avant de poser des questions sur la plateforme.'
+                fr: 'Complétez-le avant de poser des questions sur la plateforme.'
               })}
             </span>{' '}
             {t({
-              en: 'After completing the tutorial, this popup will no longer appear when you log in to Open Data Capture.',
+              en: 'After completing the tutorial, this popup will no longer appear when you sign in to Open Data Capture.',
               es: 'Una vez completado el tutorial, esta ventana dejará de aparecer al iniciar sesión en Open Data Capture.',
               fr: "Après avoir suivi le tutoriel, cette fenêtre ne s'affichera plus lorsque vous vous connecterez à la plateforme."
             })}
@@ -148,8 +148,8 @@ const Walkthrough = () => {
         content: (
           <p>
             {t({
-              en: 'Here, you can search for subjects in the database. To begin, type in the search bar to find matching subject IDs',
-              es: 'Aquí puede buscar sujetos en la base de datos. Para empezar, escriba en la barra de búsqueda para encontrar los identificadores de sujeto que coincidan',
+              en: 'Here, you can search for subjects in the database. To begin, type in the search bar to find matching subject IDs.',
+              es: 'Aquí puede buscar sujetos en la base de datos. Para empezar, escriba en la barra de búsqueda para encontrar los identificadores de sujeto que coincidan.',
               fr: 'Ici, vous pouvez rechercher des sujets dans la base de données. Pour commencer, saisissez votre recherche dans la barre de recherche afin de trouver les identifiants de sujets correspondants.'
             })}
           </p>
@@ -162,7 +162,7 @@ const Walkthrough = () => {
         title: t({
           en: 'Subject Search Bar',
           es: 'Barra de búsqueda de sujetos',
-          fr: 'Barre de recherche de client'
+          fr: 'Barre de recherche de sujets'
         })
       },
       {
@@ -171,7 +171,7 @@ const Walkthrough = () => {
             {t({
               en: 'Here, you can search for subjects in the database. To begin, click on the Subject Lookup button, and a popup will appear where you can enter the search query.',
               es: 'Aquí puede buscar sujetos en la base de datos. Para empezar, haga clic en el botón Buscar sujeto y aparecerá una ventana donde podrá introducir la consulta.',
-              fr: "Ici, vous pouvez rechercher des clients dans la base de données. Pour commencer, cliquez sur le bouton de recherche et une fenêtre contextuelle s'affichera pour vous permettre de saisir la requête de recherche."
+              fr: "Ici, vous pouvez rechercher des sujets dans la base de données. Pour commencer, cliquez sur le bouton de recherche et une fenêtre contextuelle s'affichera pour vous permettre de saisir la requête de recherche."
             })}
           </p>
         ),
@@ -183,7 +183,7 @@ const Walkthrough = () => {
         title: t({
           en: 'Subject Lookup',
           es: 'Buscar sujeto',
-          fr: 'Recherche de client'
+          fr: 'Recherche de sujet'
         })
       },
       {
@@ -207,7 +207,7 @@ const Walkthrough = () => {
         content: t({
           en: 'On this page, you can start a new session for a subject. Various options are available based on the identification method you choose and the type of session.',
           es: 'En esta página puede iniciar una nueva sesión para un sujeto. Hay varias opciones disponibles según el método de identificación que elija y el tipo de sesión.',
-          fr: "Sur cette page, vous pouvez démarrer une nouvelle session pour un client. Différentes options sont disponibles en fonction de la méthode d'identification choisie et du type de session."
+          fr: "Sur cette page, vous pouvez démarrer une nouvelle session pour un sujet. Différentes options sont disponibles en fonction de la méthode d'identification choisie et du type de session."
         }),
         navigateOptions: {
           state: {
@@ -227,7 +227,7 @@ const Walkthrough = () => {
         content: t({
           en: "You can start a session with a custom ID or let the system create one using the subject's personal information. If you choose the auto-generate option, the ID is created in your browser, so the subject's first and last names are never sent to our server.",
           es: 'Puede iniciar una sesión con un identificador personalizado o dejar que el sistema cree uno a partir de los datos personales del sujeto. Si elige la opción de generación automática, el identificador se crea en su navegador, de modo que el nombre y el apellido del sujeto nunca se envían a nuestro servidor.',
-          fr: "Vous pouvez démarrer une session avec un identifiant personnalisé ou laisser le système en créer un à l'aide des informations personnelles du client. Si vous choisissez l'option de génération automatique, l'identifiant est créé dans votre navigateur, de sorte que les nom et prénom du client ne sont jamais envoyés à notre serveur."
+          fr: "Vous pouvez démarrer une session avec un identifiant personnalisé ou laisser le système en créer un à l'aide des informations personnelles du sujet. Si vous choisissez l'option de génération automatique, l'identifiant est créé dans votre navigateur, de sorte que les nom et prénom du sujet ne sont jamais envoyés à notre serveur."
         }),
         navigateOptions: {
           to: '/session/start-session'
@@ -254,7 +254,7 @@ const Walkthrough = () => {
         title: t({
           en: 'Identifier',
           es: 'Identificador',
-          fr: 'Identification du client'
+          fr: 'Identifiant'
         })
       },
       {
@@ -318,7 +318,7 @@ const Walkthrough = () => {
         content: t({
           en: 'On this page, you can view the data for the subject of the current session. To access data for other subjects, use the lookup button on the Data Hub page.',
           es: 'En esta página puede consultar los datos del sujeto de la sesión actual. Para acceder a los datos de otros sujetos, use el botón de búsqueda en la página Centro de datos.',
-          fr: "Sur cette page, vous pouvez consulter les données du client pour lequel la session est en cours. Pour accéder aux données d'autres clients, utilisez le bouton de recherche sur la page du centre de données."
+          fr: "Sur cette page, vous pouvez consulter les données du sujet pour lequel la session est en cours. Pour accéder aux données d'autres sujets, utilisez le bouton de recherche sur la page du centre de données."
         }),
         navigateOptions: {
           to: '/datahub/subjects/123/table'
@@ -328,14 +328,14 @@ const Walkthrough = () => {
         title: t({
           en: 'View Subject',
           es: 'Ver el sujeto',
-          fr: 'Voir le client'
+          fr: 'Voir le sujet'
         })
       },
       {
         content: t({
           en: 'Here, you can view the records this subject has completed for a given instrument.',
           es: 'Aquí puede consultar los registros que este sujeto ha completado para un instrumento determinado.',
-          fr: 'Ici, vous pouvez voir les enregistrements que ce client a complétés pour un instrument donné'
+          fr: 'Ici, vous pouvez voir les enregistrements que ce sujet a complété pour un instrument donné.'
         }),
         navigateOptions: {
           to: '/datahub/subjects/123/table'
@@ -369,7 +369,7 @@ const Walkthrough = () => {
         content: t({
           en: 'Here, you can create custom graphs to visualize longitudinal data for a given subject.',
           es: 'Aquí puede crear gráficos personalizados para visualizar los datos longitudinales de un sujeto determinado.',
-          fr: "Ici, vous pouvez créer des graphiques personnalisés pour visualiser les données longitudinales d'un client donné."
+          fr: "Ici, vous pouvez créer des graphiques personnalisés pour visualiser les données longitudinales d'un sujet donné."
         }),
         navigateOptions: {
           to: '/datahub/subjects/123/graph'
@@ -388,7 +388,7 @@ const Walkthrough = () => {
               content: t({
                 en: 'Here, you can create and view assignments, which are instruments for a subject to complete at home.',
                 es: 'Aquí puede crear y consultar las tareas, que son instrumentos que el sujeto completa en casa.',
-                fr: 'Ici, vous pouvez créer et visualiser des assignations, qui sont des instruments que le client doit compléter à la maison.'
+                fr: 'Ici, vous pouvez créer et visualiser des tâches, qui sont des instruments que le sujet doit compléter à la maison.'
               }),
               navigateOptions: {
                 to: '/datahub/subjects/123/assignments'
@@ -397,8 +397,8 @@ const Walkthrough = () => {
               target: 'a[data-nav-url="/datahub/subjects/123/assignments"]',
               title: t({
                 en: 'Assignments',
-                es: 'Asignaciones',
-                fr: 'Assignations'
+                es: 'Tareas',
+                fr: 'Tâches'
               })
             } satisfies WalkthroughStep
           ]
@@ -517,7 +517,7 @@ const Walkthrough = () => {
                 ? t({
                     en: 'Done',
                     es: 'Listo',
-                    fr: 'Fin'
+                    fr: 'Terminer'
                   })
                 : t({
                     en: 'Next',

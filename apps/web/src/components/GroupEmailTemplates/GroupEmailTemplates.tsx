@@ -72,16 +72,16 @@ export const GroupEmailTemplates = () => {
     const issue = checkTemplateIssue(template.subject, template.body, ASSIGNMENT_TEMPLATE_VARS);
     if (issue === 'incomplete') {
       return t({
-        en: 'Fill in the subject and body in each language you have started.',
-        es: 'Complete el asunto y el cuerpo en cada idioma que haya empezado.',
-        fr: "Remplissez l'objet et le corps dans chaque langue commencée."
+        en: 'Fill in the subject and body in each language you have started',
+        es: 'Complete el asunto y el cuerpo en cada idioma que haya empezado',
+        fr: "Remplissez l'objet et le corps dans chaque langue commencée"
       });
     }
     if (issue === 'missing-vars') {
       return t({
-        en: 'The body must include {{url}} and {{expiresAt}}.',
-        es: 'El cuerpo debe incluir {{url}} y {{expiresAt}}.',
-        fr: 'Le corps doit inclure {{url}} et {{expiresAt}}.'
+        en: 'The body must include {{url}} and {{expiresAt}}',
+        es: 'El cuerpo debe incluir {{url}} y {{expiresAt}}',
+        fr: 'Le corps doit inclure {{url}} et {{expiresAt}}'
       });
     }
     return undefined;
@@ -152,7 +152,7 @@ export const GroupEmailTemplates = () => {
               es: 'Sus cambios no se guardaron. Compruebe su conexión e inténtelo de nuevo.',
               fr: "Vos modifications n'ont pas été enregistrées. Vérifiez votre connexion et réessayez."
             }),
-        title: t({ en: 'Save failed', es: 'Error al guardar', fr: "Échec de l'enregistrement" }),
+        title: t({ en: 'Save Failed', es: 'Error al guardar', fr: "Échec de l'enregistrement" }),
         type: 'error'
       });
       if (isConflict) {
@@ -204,14 +204,14 @@ export const GroupEmailTemplates = () => {
           {t({
             en: 'Remote Assignment Templates',
             es: 'Plantillas de tareas remotas',
-            fr: "Modèles d'évaluation à distance"
+            fr: 'Modèles de tâches à distance'
           })}
         </Heading>
         <p className="text-muted-foreground mb-3 text-sm">
           {t({
             en: 'Used when emailing a remote assignment link.',
             es: 'Se usa al enviar por correo el enlace de una tarea remota.',
-            fr: "Utilisés lors de l'envoi d'un lien d'évaluation à distance."
+            fr: "Utilisés lors de l'envoi par courriel du lien d'une tâche à distance."
           })}
         </p>
         <div className="flex flex-col gap-2">
@@ -231,9 +231,9 @@ export const GroupEmailTemplates = () => {
             isActive={activeId === null}
             isPending={updateGroupMutation.isPending}
             label={t({
-              en: 'Your Open Data Capture Assignment (built-in)',
+              en: 'Your Open Data Capture Assignment (Built-In)',
               es: 'Su tarea de Open Data Capture (integrada)',
-              fr: 'Votre évaluation Open Data Capture (intégré)'
+              fr: 'Votre tâche Open Data Capture (intégrée)'
             })}
             rowId="builtin"
             onSetActive={() => void persist(templates, null)}

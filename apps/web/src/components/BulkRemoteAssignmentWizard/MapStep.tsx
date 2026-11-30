@@ -4,6 +4,7 @@ import { Badge, Button, Checkbox, Table } from '@douglasneuroinformatics/libui/c
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { BULK_ASSIGNMENT_MAX_SUBJECTS } from '@opendatacapture/schemas/assignment';
 
+import { usePluralTranslation } from '@/hooks/usePluralTranslation';
 import { BulkParseFailure, detectMode, resolveSubjectIds } from '@/utils/bulk-assignments';
 import type {
   BulkParseError,
@@ -34,6 +35,7 @@ type MapStepProps = {
 
 export const MapStep = ({ groupName, knownSubjectIds, onBack, onResolved, onStepChange, parsed }: MapStepProps) => {
   const { t } = useTranslation();
+  const tCount = usePluralTranslation();
   const [errors, setErrors] = useState<BulkParseError[]>([]);
   const [mapping, setMapping] = useState<Partial<{ [key: string]: CanonicalField }>>(parsed.mapping);
   // The rows this group cannot place, once a resolve has found some, and whether the user has said
@@ -71,20 +73,34 @@ export const MapStep = ({ groupName, knownSubjectIds, onBack, onResolved, onStep
     if (unknownRows.length > 0) {
       warnings.push({
         items: unknownRows.map(rowLabel),
-        message: t({
-          en: `${unknownRows.length} row(s) name a subject this group does not have:`,
-          es: `${unknownRows.length} fila(s) nombran a un sujeto que este grupo no tiene:`,
-          fr: `${unknownRows.length} ligne(s) nomment un sujet que ce groupe n’a pas :`
+        message: tCount(unknownRows.length, {
+          one: {
+            en: '{} row names a subject this group does not have:',
+            es: '{} fila nombra a un sujeto que este grupo no tiene:',
+            fr: '{} ligne nomme un sujet que ce groupe n’a pas :'
+          },
+          other: {
+            en: '{} rows name a subject this group does not have:',
+            es: '{} filas nombran a un sujeto que este grupo no tiene:',
+            fr: '{} lignes nomment un sujet que ce groupe n’a pas :'
+          }
         })
       });
     }
     if (ambiguousRows.length > 0) {
       warnings.push({
         items: ambiguousRows.map(rowLabel),
-        message: t({
-          en: `${ambiguousRows.length} row(s) hold an identifier matching more than one subject in this group:`,
-          es: `${ambiguousRows.length} fila(s) tienen un identificador que coincide con más de un sujeto de este grupo:`,
-          fr: `${ambiguousRows.length} ligne(s) portent un identifiant correspondant à plus d’un sujet de ce groupe :`
+        message: tCount(ambiguousRows.length, {
+          one: {
+            en: '{} row holds an identifier matching more than one subject in this group:',
+            es: '{} fila tiene un identificador que coincide con más de un sujeto de este grupo:',
+            fr: '{} ligne porte un identifiant correspondant à plus d’un sujet de ce groupe :'
+          },
+          other: {
+            en: '{} rows hold an identifier matching more than one subject in this group:',
+            es: '{} filas tienen un identificador que coincide con más de un sujeto de este grupo:',
+            fr: '{} lignes portent un identifiant correspondant à plus d’un sujet de ce groupe :'
+          }
         })
       });
     }
@@ -144,10 +160,17 @@ export const MapStep = ({ groupName, knownSubjectIds, onBack, onResolved, onStep
           </Badge>
         ) : null
       }
-      description={t({
-        en: `Check that the columns were read correctly. ${parsed.rows.length} rows found.`,
-        es: `Compruebe que las columnas se leyeron correctamente. Se encontraron ${parsed.rows.length} filas.`,
-        fr: `Vérifiez que les colonnes ont été lues correctement. ${parsed.rows.length} lignes trouvées.`
+      description={tCount(parsed.rows.length, {
+        one: {
+          en: 'Check that the columns were read correctly. {} row found.',
+          es: 'Compruebe que las columnas se leyeron correctamente. Se encontró {} fila.',
+          fr: 'Vérifiez que les colonnes ont été lues correctement. {} ligne trouvée.'
+        },
+        other: {
+          en: 'Check that the columns were read correctly. {} rows found.',
+          es: 'Compruebe que las columnas se leyeron correctamente. Se encontraron {} filas.',
+          fr: 'Vérifiez que les colonnes ont été lues correctement. {} lignes trouvées.'
+        }
       })}
       footer={
         <React.Fragment>
@@ -217,10 +240,17 @@ export const MapStep = ({ groupName, knownSubjectIds, onBack, onResolved, onStep
 
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">
-            {t({
-              en: `Preview of the first ${parsed.preview.length} rows`,
-              es: `Vista previa de las primeras ${parsed.preview.length} filas`,
-              fr: `Aperçu des ${parsed.preview.length} premières lignes`
+            {tCount(parsed.preview.length, {
+              one: {
+                en: 'Preview of the first row',
+                es: 'Vista previa de la primera fila',
+                fr: 'Aperçu de la première ligne'
+              },
+              other: {
+                en: 'Preview of the first {} rows',
+                es: 'Vista previa de las primeras {} filas',
+                fr: 'Aperçu des {} premières lignes'
+              }
             })}
           </h3>
           <WizardTable
@@ -250,10 +280,17 @@ export const MapStep = ({ groupName, knownSubjectIds, onBack, onResolved, onStep
               data-testid="bulk-skip-unplaceable"
               onCheckedChange={(checked) => setSkipUnplaceable(checked === true)}
             />
-            {t({
-              en: `Leave out the ${unplaceableRowCount} row(s) this group cannot place and continue with the rest`,
-              es: `Omitir las ${unplaceableRowCount} fila(s) que este grupo no puede ubicar y continuar con el resto`,
-              fr: `Laisser de côté les ${unplaceableRowCount} ligne(s) que ce groupe ne peut pas placer et continuer avec le reste`
+            {tCount(unplaceableRowCount, {
+              one: {
+                en: 'Leave out the row this group cannot place and continue with the rest',
+                es: 'Omitir la fila que este grupo no puede ubicar y continuar con el resto',
+                fr: 'Laisser de côté la ligne que ce groupe ne peut pas placer et continuer avec le reste'
+              },
+              other: {
+                en: 'Leave out the {} rows this group cannot place and continue with the rest',
+                es: 'Omitir las {} filas que este grupo no puede ubicar y continuar con el resto',
+                fr: 'Laisser de côté les {} lignes que ce groupe ne peut pas placer et continuer avec le reste'
+              }
             })}
           </label>
         )}

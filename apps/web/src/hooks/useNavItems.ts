@@ -79,7 +79,7 @@ export function useNavItems() {
     if (ability?.can('read', 'Subject') && ability.can('read', 'InstrumentRecord')) {
       datahubItems.push({
         icon: UsersIcon,
-        label: t({ en: 'Subjects', es: 'Sujetos', fr: 'Clients' }),
+        label: t({ en: 'Subjects', es: 'Sujetos', fr: 'Sujets' }),
         url: '/datahub/subjects'
       });
       if (ability.can('read', 'Instrument')) {

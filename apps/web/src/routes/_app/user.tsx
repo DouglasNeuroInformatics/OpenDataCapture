@@ -44,7 +44,7 @@ const RouteComponent = () => {
   const [isPasswordDialogOpen, setIsPasswordDialogOpen] = useState(false);
 
   const permissionLabels: { [K in BasePermissionLevel]: string } = {
-    ADMIN: t({ en: 'Admin', es: 'Administrador', fr: 'Admin' }),
+    ADMIN: t({ en: 'Admin', es: 'Administrador', fr: 'Administrateur' }),
     GROUP_MANAGER: t({ en: 'Group Manager', es: 'Administrador de grupo', fr: 'Responsable de groupe' }),
     STANDARD: t({ en: 'Standard User', es: 'Usuario estándar', fr: 'Utilisateur standard' })
   };

@@ -140,7 +140,7 @@ export const MailSettings = ({ activeLanguages, config, newUserEmailTemplate }: 
           es: 'Sus cambios no se guardaron. Compruebe su conexión e inténtelo de nuevo.',
           fr: "Vos modifications n'ont pas été enregistrées. Vérifiez votre connexion et réessayez."
         }),
-        title: t({ en: 'Save failed', es: 'Error al guardar', fr: "Échec de l'enregistrement" }),
+        title: t({ en: 'Save Failed', es: 'Error al guardar', fr: "Échec de l'enregistrement" }),
         type: 'error'
       });
     }
@@ -162,9 +162,9 @@ export const MailSettings = ({ activeLanguages, config, newUserEmailTemplate }: 
       await save(
         { config: { ...config, enabled: checked, senderName: config.senderName ?? undefined } },
         t({
-          en: 'Settings saved',
-          es: 'Configuración guardada',
-          fr: 'Paramètres enregistrés'
+          en: 'Settings saved.',
+          es: 'Configuración guardada.',
+          fr: 'Paramètres enregistrés.'
         })
       );
     }
@@ -191,7 +191,7 @@ export const MailSettings = ({ activeLanguages, config, newUserEmailTemplate }: 
             onCheckedChange={(checked) => void handleToggleEnabled(checked === true)}
           />
           <span className="text-sm font-medium">
-            {t({ en: 'Enable email sending', es: 'Activar el envío de correo', fr: "Activer l'envoi de courriels" })}
+            {t({ en: 'Enable Email Sending', es: 'Activar el envío de correo', fr: "Activer l'envoi de courriels" })}
           </span>
         </label>
       </SectionCard>

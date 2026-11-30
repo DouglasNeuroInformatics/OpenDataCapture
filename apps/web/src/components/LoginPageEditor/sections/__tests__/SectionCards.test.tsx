@@ -82,7 +82,7 @@ describe('SectionCard', () => {
 
     it('should set the details font size', async () => {
       const { form } = await renderSectionCard('details');
-      chooseOption('Font size', '18 px');
+      chooseOption('Font Size', '18 px');
       expect(form().detailsFontSize).toBe(18);
     });
   });
@@ -139,7 +139,7 @@ describe('SectionCard', () => {
       const text = new File(['hello'], 'notes.txt', { type: 'text/plain' });
       fireEvent.change(fileInput(), { target: { files: [text] } });
       expect(useNotificationsStore.getState().notifications).toMatchObject([
-        { title: 'Unsupported file type', type: 'error' }
+        { title: 'Unsupported File Type', type: 'error' }
       ]);
     });
 
@@ -204,12 +204,12 @@ describe('SectionCard', () => {
 
     it('should warn when a custom size has no positive dimension', async () => {
       await renderSectionCard('logo', { logoSize: 'custom' });
-      expect(screen.getByText('Enter at least one positive value (1–5000).')).toBeTruthy();
+      expect(screen.getByText('Enter at least one positive value (1–5000)')).toBeTruthy();
     });
 
     it('should not warn when a custom size has a valid dimension', async () => {
       await renderSectionCard('logo', { customLogoWidth: 200, logoSize: 'custom' });
-      expect(screen.queryByText('Enter at least one positive value (1–5000).')).toBeNull();
+      expect(screen.queryByText('Enter at least one positive value (1–5000)')).toBeNull();
     });
   });
 
@@ -235,7 +235,7 @@ describe('SectionCard', () => {
 
     it('should set the name font size', async () => {
       const { form } = await renderSectionCard('name');
-      chooseOption('Font size', '32 px');
+      chooseOption('Font Size', '32 px');
       expect(form().nameFontSize).toBe(32);
     });
   });
@@ -248,7 +248,7 @@ describe('SectionCard', () => {
 
     it('should hide the links while the section is not shown', async () => {
       await renderSectionCard('resources', { showResourceLinks: false });
-      expect(screen.queryByRole('button', { name: 'Add link' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Add Link' })).toBeNull();
     });
 
     it('should toggle whether the section is shown', async () => {
@@ -270,7 +270,7 @@ describe('SectionCard', () => {
 
     it('should add an empty link', async () => {
       await renderSectionCard('resources', { showResourceLinks: true });
-      fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add Link' }));
       expect([screen.getByText('Link 1'), screen.queryByText('No links yet. Add one to get started.')]).toEqual([
         expect.anything(),
         null
@@ -321,7 +321,7 @@ describe('SectionCard', () => {
 
     it('should set the links font size', async () => {
       const { form } = await renderSectionCard('resources', { showResourceLinks: true });
-      chooseOption('Font size', '12 px');
+      chooseOption('Font Size', '12 px');
       expect(form().resourceLinksFontSize).toBe(12);
     });
   });
@@ -353,7 +353,7 @@ describe('SectionCard', () => {
 
     it('should set the tagline font size', async () => {
       const { form } = await renderSectionCard('tagline');
-      chooseOption('Font size', '24 px');
+      chooseOption('Font Size', '24 px');
       expect(form().taglineFontSize).toBe(24);
     });
   });

@@ -24,7 +24,7 @@ describe('TimeDropdown', () => {
 
   it('should default to all time', () => {
     render(<TimeDropdown onSelect={vi.fn()} />);
-    expect(trigger().textContent).toBe('All-Time');
+    expect(trigger().textContent).toBe('All Time');
   });
 
   // The dropdown reports the timeframe rather than a date, so the bound is computed once, where it
@@ -43,7 +43,7 @@ describe('TimeDropdown', () => {
     const onSelect = vi.fn();
     render(<TimeDropdown onSelect={onSelect} />);
     choose('Past Year');
-    choose('All-Time');
+    choose('All Time');
     expect(onSelect).toHaveBeenLastCalledWith('all');
   });
 

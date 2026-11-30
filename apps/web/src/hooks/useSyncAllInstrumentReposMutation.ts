@@ -24,9 +24,9 @@ export function useSyncAllInstrumentReposMutation() {
         message: getApiErrorMessage(
           err,
           t({
-            en: 'Failed to sync repositories',
-            es: 'Error al sincronizar los repositorios',
-            fr: 'Échec de la synchronisation des dépôts'
+            en: 'Failed to sync repositories.',
+            es: 'Error al sincronizar los repositorios.',
+            fr: 'Échec de la synchronisation des dépôts.'
           })
         ),
         type: 'error'
@@ -35,9 +35,9 @@ export function useSyncAllInstrumentReposMutation() {
     onMutate() {
       addNotification({
         message: t({
-          en: 'Syncing every repository...',
-          es: 'Sincronizando todos los repositorios...',
-          fr: 'Synchronisation de tous les dépôts...'
+          en: 'Syncing every repository…',
+          es: 'Sincronizando todos los repositorios…',
+          fr: 'Synchronisation de tous les dépôts…'
         }),
         type: 'info'
       });
@@ -52,9 +52,9 @@ export function useSyncAllInstrumentReposMutation() {
       if (problemCount === 0) {
         addNotification({
           message: t({
-            en: `Synced ${logs.length} repositories successfully`,
-            es: `${logs.length} repositorios sincronizados correctamente`,
-            fr: `${logs.length} dépôts synchronisés avec succès`
+            en: `Repositories synced successfully (${logs.length}).`,
+            es: `Repositorios sincronizados correctamente (${logs.length}).`,
+            fr: `Dépôts synchronisés avec succès (${logs.length}).`
           }),
           type: 'success'
         });
@@ -62,9 +62,9 @@ export function useSyncAllInstrumentReposMutation() {
       }
       addNotification({
         message: t({
-          en: `${problemCount} of ${logs.length} repositories had problems. See the activity log.`,
-          es: `${problemCount} de ${logs.length} repositorios tuvieron problemas. Consulte el registro de actividad.`,
-          fr: `${problemCount} dépôts sur ${logs.length} ont rencontré des problèmes. Consultez le journal d'activité.`
+          en: `Repositories with problems: ${problemCount} of ${logs.length}. See the activity log.`,
+          es: `Repositorios con problemas: ${problemCount} de ${logs.length}. Consulte el registro de actividad.`,
+          fr: `Dépôts avec problèmes : ${problemCount} sur ${logs.length}. Consultez le journal d'activité.`
         }),
         type: 'warning'
       });

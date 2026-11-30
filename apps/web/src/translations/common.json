@@ -21,8 +21,8 @@
   },
   "assignment": {
     "en": "Assignment",
-    "es": "Asignación",
-    "fr": "Assignation"
+    "es": "Tarea",
+    "fr": "Tâche"
   },
   "auditLogs": {
     "en": "Audit Logs",
@@ -52,7 +52,7 @@
   "customIdentifier": {
     "en": "Custom Identifier",
     "es": "Identificador personalizado",
-    "fr": "Identifiant unique"
+    "fr": "Identifiant personnalisé"
   },
   "dateFormat": {
     "en": "Date Format",
@@ -78,7 +78,7 @@
     "noDataToExport": {
       "en": "No Data to Export",
       "es": "No hay datos para exportar",
-      "fr": "Pas de données à exporter"
+      "fr": "Aucune donnée à exporter"
     },
     "noInstrumentSelected": {
       "en": "No Instrument Selected",
@@ -132,9 +132,9 @@
     "fr": "Méthode d'identification"
   },
   "identificationMethodDesc": {
-    "en": "Please select the method by which a subject will be identified for this session.",
+    "en": "Select the method by which a subject will be identified for this session.",
     "es": "Seleccione el método por el cual se identificará al sujeto para esta sesión.",
-    "fr": "Veuillez sélectionner la méthode par laquelle un sujet sera identifié pour cette session."
+    "fr": "Sélectionnez la méthode par laquelle un sujet sera identifié pour cette session."
   },
   "identifier": {
     "en": "Identifier",
@@ -149,7 +149,7 @@
   "instrumentRecord": {
     "en": "Instrument Record",
     "es": "Registro del instrumento",
-    "fr": "Enregistrement"
+    "fr": "Enregistrement de l'instrument"
   },
   "insufficientPasswordStrength": {
     "en": "Insufficient password strength",
@@ -162,7 +162,7 @@
     "fr": "Local"
   },
   "login": {
-    "en": "Login",
+    "en": "Sign In",
     "es": "Iniciar sesión",
     "fr": "Se connecter"
   },
@@ -192,7 +192,7 @@
     "fr": "Le mot de passe ne doit pas être identique au nom d'utilisateur"
   },
   "passwordsMustMatch": {
-    "en": "Passwords Must Match",
+    "en": "Passwords must match",
     "es": "Las contraseñas deben coincidir",
     "fr": "Les mots de passe doivent correspondre"
   },
@@ -234,14 +234,14 @@
   "subject": {
     "en": "Subject",
     "es": "Sujeto",
-    "fr": "Client"
+    "fr": "Sujet"
   },
   "subjectIdentification": {
     "firstName": {
       "description": {
-        "en": "The subject's first name, as provided by their birth certificate. For the purpose of identification, white space, special characters, and accents are removed, with accented characters treated as a fixed ASCII transliteration.",
-        "es": "El nombre del sujeto, según su certificado de nacimiento. A efectos de identificación, se eliminan los espacios en blanco, los caracteres especiales y los acentos, y los caracteres acentuados se tratan como una transliteración ASCII fija.",
-        "fr": "Le prénom du sujet, tel qu'il figure dans son acte de naissance. Pour les besoins de l'identification, les espaces blancs, les caractères spéciaux et les accents sont supprimés, les caractères accentués étant traités comme une translittération ASCII fixe."
+        "en": "The subject's first name, as provided by their birth certificate. For the purpose of identification, white space, special characters, and accents are removed, with accented characters treated as their ASCII equivalents.",
+        "es": "El nombre del sujeto, según su certificado de nacimiento. A efectos de identificación, se eliminan los espacios en blanco, los caracteres especiales y los acentos, y los caracteres acentuados se tratan como sus equivalentes ASCII.",
+        "fr": "Le prénom du sujet, tel qu'il figure dans son acte de naissance. Pour les besoins de l'identification, les espaces blancs, les caractères spéciaux et les accents sont supprimés, les caractères accentués étant traités comme leurs équivalents ASCII."
       },
       "label": {
         "en": "First Name",
@@ -264,7 +264,7 @@
     "title": {
       "en": "Subject Identification",
       "es": "Identificación del sujeto",
-      "fr": "Identification du client"
+      "fr": "Identification du sujet"
     }
   },
   "time": {
@@ -280,7 +280,7 @@
   "update": {
     "en": "Update",
     "es": "Actualizar",
-    "fr": "Mise à jour"
+    "fr": "Mettre à jour"
   },
   "user": {
     "en": "User",

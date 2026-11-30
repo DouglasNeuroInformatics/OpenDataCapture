@@ -68,8 +68,8 @@ describe('PermissionSetRulesEditor', () => {
     render(<Editor />);
     expect(screen.getAllByTestId('permission-set-rule-row')).toHaveLength(2);
     expect(screen.getAllByTestId('permission-set-rule-scope').map((cell) => cell.textContent)).toEqual([
-      "Holder's groups",
-      'Every group'
+      "Holder's Groups",
+      'Every Group'
     ]);
   });
 
@@ -97,7 +97,7 @@ describe('PermissionSetRulesEditor', () => {
     render(<Editor />);
     choose('subject', 'Instrument');
     expect(screen.queryByTestId('rule-scope-select-trigger')).toBeNull();
-    expect(screen.getByTestId('rule-scope-fixed').textContent).toBe('Every group');
+    expect(screen.getByTestId('rule-scope-fixed').textContent).toBe('Every Group');
   });
 
   it('should never offer manage on all, which would make every holder an administrator', () => {

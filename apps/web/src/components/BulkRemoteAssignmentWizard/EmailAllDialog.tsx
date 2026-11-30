@@ -5,6 +5,7 @@ import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
 import { LanguageSelect } from '@/components/LanguageSelect';
 import type { BulkAssignmentEmail } from '@/hooks/useBulkAssignmentEmail';
+import { usePluralTranslation } from '@/hooks/usePluralTranslation';
 
 type EmailAllDialogProps = {
   /**
@@ -16,6 +17,7 @@ type EmailAllDialogProps = {
 
 export const EmailAllDialog = ({ bulkEmail }: EmailAllDialogProps) => {
   const { t } = useTranslation();
+  const tCount = usePluralTranslation();
   const [isOpen, setIsOpen] = useState(false);
   // What a send would write to now: everyone on a fresh batch, only the failures after a send.
   const pendingCount = bulkEmail.pending.length;
@@ -71,28 +73,36 @@ export const EmailAllDialog = ({ bulkEmail }: EmailAllDialogProps) => {
         </Dialog.Header>
         <Dialog.Description>
           {isRetry
-            ? t(
-                {
-                  en: 'Send again to the {} subjects whose email did not go out. Nobody who already received their links is written to twice.',
+            ? tCount(pendingCount, {
+                one: {
+                  en: 'Send again to the subject whose email did not go out. Anyone who already received their links is not emailed again.',
+                  es: 'Volver a enviar al sujeto cuyo correo no salió. Nadie que ya haya recibido sus enlaces recibe un segundo correo.',
+                  fr: "Renvoyer au sujet dont le courriel n'est pas parti. Personne ayant déjà reçu ses liens ne recevra de second courriel."
+                },
+                other: {
+                  en: 'Send again to the {} subjects whose email did not go out. Anyone who already received their links is not emailed again.',
                   es: 'Volver a enviar a los {} sujetos cuyo correo no salió. Nadie que ya haya recibido sus enlaces recibe un segundo correo.',
-                  fr: "Renvoyer aux {} sujets dont le courriel n'est pas parti. Personne ayant déjà reçu ses liens n'est écrit une deuxième fois."
+                  fr: "Renvoyer aux {} sujets dont le courriel n'est pas parti. Personne ayant déjà reçu ses liens ne recevra de second courriel."
+                }
+              })
+            : tCount(pendingCount, {
+                one: {
+                  en: 'Send one email to the subject, listing every link assigned to them. A subject who has received their links is not emailed again.',
+                  es: 'Enviar un correo al sujeto, con todos los enlaces asignados. Un sujeto que reciba sus enlaces no recibe otro correo.',
+                  fr: 'Envoyer un courriel au sujet, avec tous les liens qui lui sont attribués. Un sujet qui a reçu ses liens ne reçoit pas de nouveau courriel.'
                 },
-                { args: [String(pendingCount)] }
-              )
-            : t(
-                {
-                  en: 'Send one email to each of {} subjects, listing every link assigned to them. A subject who receives their links is not written to again.',
+                other: {
+                  en: 'Send one email to each of {} subjects, listing every link assigned to them. A subject who has received their links is not emailed again.',
                   es: 'Enviar un correo a cada uno de {} sujetos, con todos los enlaces asignados. Un sujeto que reciba sus enlaces no recibe otro correo.',
-                  fr: "Envoyer un courriel à chacun des {} sujets, avec tous les liens qui leur sont attribués. Un sujet qui reçoit ses liens n'est pas réécrit."
-                },
-                { args: [String(pendingCount)] }
-              )}
+                  fr: 'Envoyer un courriel à chacun des {} sujets, avec tous les liens qui leur sont attribués. Un sujet qui a reçu ses liens ne reçoit pas de nouveau courriel.'
+                }
+              })}
         </Dialog.Description>
         <Dialog.Body className="flex flex-col gap-4">
           {bulkEmail.templates.length > 0 && (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="bulk-email-template">
-                {t({ en: 'Email template', es: 'Plantilla de correo', fr: 'Modèle de courriel' })}
+                {t({ en: 'Email Template', es: 'Plantilla de correo', fr: 'Modèle de courriel' })}
               </Label>
               <Select value={bulkEmail.selectedTemplate} onValueChange={bulkEmail.setTemplateChoice}>
                 <Select.Trigger data-testid="bulk-email-template" id="bulk-email-template">
@@ -110,7 +120,7 @@ export const EmailAllDialog = ({ bulkEmail }: EmailAllDialogProps) => {
           )}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="bulk-email-language">
-              {t({ en: 'Email language', es: 'Idioma del correo', fr: 'Langue du courriel' })}
+              {t({ en: 'Email Language', es: 'Idioma del correo', fr: 'Langue du courriel' })}
             </Label>
             <LanguageSelect
               data-testid="bulk-email-language"

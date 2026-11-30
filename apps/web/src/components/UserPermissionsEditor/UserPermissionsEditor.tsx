@@ -118,7 +118,7 @@ export const UserPermissionsEditor = ({
         >
           <Tabs.List data-testid="user-permissions-source">
             <Tabs.Trigger data-testid="user-permissions-source-permissionSet" disabled={isSaving} value="permissionSet">
-              {t({ en: 'Permission set', es: 'Conjunto de permisos', fr: "Ensemble d'autorisations" })}
+              {t({ en: 'Permission Set', es: 'Conjunto de permisos', fr: "Ensemble d'autorisations" })}
             </Tabs.Trigger>
             <Tabs.Trigger data-testid="user-permissions-source-custom" disabled={isSaving} value="custom">
               {t({ en: 'Custom', es: 'Personalizados', fr: 'Personnalisées' })}
@@ -139,7 +139,7 @@ export const UserPermissionsEditor = ({
             {hasIneffectiveGrants && (
               <p className="text-muted-foreground mb-3 text-sm" data-testid="user-permissions-ineffective-note">
                 {t({
-                  en: 'Only an administrator can create, modify or delete users, so grants marked "No effect" do nothing. They are removed the next time this user\'s permissions are changed.',
+                  en: 'Only an administrator can create, modify or delete users, so grants marked "No Effect" do nothing. They are removed the next time this user\'s permissions are changed.',
                   es: 'Solo un administrador puede crear, modificar o eliminar usuarios, por lo que los permisos marcados como «Sin efecto» no hacen nada. Se retiran la próxima vez que se modifiquen los permisos de este usuario.',
                   fr: 'Seul un administrateur peut créer, modifier ou supprimer des utilisateurs : les autorisations marquées « Sans effet » ne font donc rien. Elles sont retirées à la prochaine modification des autorisations de cet utilisateur.'
                 })}
@@ -167,7 +167,7 @@ export const UserPermissionsEditor = ({
                           {subjectLabels[permission.subject]}
                           {!isGrantablePermission(permission) && (
                             <Chip data-testid="user-permission-ineffective" variant="warning">
-                              {t({ en: 'No effect', es: 'Sin efecto', fr: 'Sans effet' })}
+                              {t({ en: 'No Effect', es: 'Sin efecto', fr: 'Sans effet' })}
                             </Chip>
                           )}
                         </div>
@@ -182,7 +182,7 @@ export const UserPermissionsEditor = ({
                       <Table.Cell className="py-1.5 text-right">
                         <Button
                           aria-label={t({
-                            en: 'Remove permission',
+                            en: 'Remove Permission',
                             es: 'Retirar el permiso',
                             fr: "Retirer l'autorisation"
                           })}
@@ -253,7 +253,7 @@ export const UserPermissionsEditor = ({
                         <Table.Cell className="py-1.5 text-right">
                           <Button
                             aria-label={t({
-                              en: 'Remove permission',
+                              en: 'Remove Permission',
                               es: 'Retirar el permiso',
                               fr: "Retirer l'autorisation"
                             })}
@@ -325,7 +325,7 @@ export const UserPermissionsEditor = ({
                 {t({
                   en: "Manage (All) makes this user an administrator: they can read and change every group's data, manage every user's account and permissions, and create instruments, which can run code on the server.",
                   es: 'Gestionar (todo) convierte a este usuario en administrador: puede consultar y modificar los datos de todos los grupos, gestionar la cuenta y los permisos de cada usuario, y crear instrumentos, los cuales pueden ejecutar código en el servidor.',
-                  fr: 'Gérer (Tout) fait de cet utilisateur un administrateur, qui peut consulter et modifier les données de tous les groupes, gérer le compte et les autorisations de chaque utilisateur, et créer des instruments, lesquels peuvent exécuter du code sur le serveur.'
+                  fr: 'Gérer (tout) fait de cet utilisateur un administrateur, qui peut consulter et modifier les données de tous les groupes, gérer le compte et les autorisations de chaque utilisateur, et créer des instruments, lesquels peuvent exécuter du code sur le serveur.'
                 })}
               </WarningCallout>
             )}

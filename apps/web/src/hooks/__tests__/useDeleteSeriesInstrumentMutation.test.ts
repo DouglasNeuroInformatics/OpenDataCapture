@@ -90,6 +90,6 @@ describe('useDeleteSeriesInstrumentMutation', () => {
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(onSettled).toHaveBeenCalledOnce();
     expect(onSuccess).not.toHaveBeenCalled();
-    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to delete instrument', type: 'error' });
+    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to delete instrument.', type: 'error' });
   });
 });

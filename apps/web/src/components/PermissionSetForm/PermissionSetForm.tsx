@@ -50,7 +50,7 @@ export const PermissionSetForm = ({
           <h4 className="text-sm font-medium">{t({ en: 'Rules', es: 'Reglas', fr: 'Règles' })}</h4>
           <p className="text-muted-foreground mb-1.5 text-sm">
             {t({
-              en: "Each rule adds to a holder's base permission level from their next sign-in. Holder's groups means the groups they belong to at that time.",
+              en: "Each rule adds to a holder's base permission level from their next sign-in. Holder's Groups means the groups they belong to at that time.",
               es: 'Cada regla se suma al nivel de permisos de base del titular a partir de su próximo inicio de sesión. Grupos del titular son los grupos a los que pertenece en ese momento.',
               fr: "Chaque règle s'ajoute au niveau de base du titulaire à partir de sa prochaine connexion. Les groupes du titulaire sont ceux auxquels il appartient à ce moment-là."
             })}

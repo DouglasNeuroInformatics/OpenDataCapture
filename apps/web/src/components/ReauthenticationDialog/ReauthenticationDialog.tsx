@@ -85,7 +85,7 @@ const ReauthenticationForm = ({ username }: ReauthenticationFormProps) => {
   return (
     <div className="flex w-full max-w-sm flex-col gap-4">
       <Dialog.Header>
-        <Dialog.Title>{t({ en: 'Sign in again', es: 'Inicie sesión de nuevo', fr: 'Reconnectez-vous' })}</Dialog.Title>
+        <Dialog.Title>{t({ en: 'Sign In Again', es: 'Inicie sesión de nuevo', fr: 'Reconnectez-vous' })}</Dialog.Title>
         <Dialog.Description>
           {t({
             en: 'Enter your password to continue where you left off.',

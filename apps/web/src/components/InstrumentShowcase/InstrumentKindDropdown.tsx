@@ -37,7 +37,11 @@ export const InstrumentKindDropdown: React.FC<{
           },
           {
             key: 'SERIES',
-            label: 'Series'
+            label: t({
+              en: 'Series',
+              es: 'Serie',
+              fr: 'Série'
+            })
           }
         ] satisfies InstrumentShowcaseKindOption[]
       }

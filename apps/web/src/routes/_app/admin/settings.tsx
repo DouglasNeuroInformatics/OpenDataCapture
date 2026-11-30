@@ -279,7 +279,7 @@ const RouteComponent = () => {
               <div className="flex items-center gap-2">
                 <p className="text-muted-foreground text-sm">
                   {t({
-                    en: 'The languages users of this instance can read the interface in.',
+                    en: 'The languages in which users of this instance can read the interface.',
                     es: 'Los idiomas en los que los usuarios de esta instancia pueden leer la interfaz.',
                     fr: "Les langues dans lesquelles les utilisateurs de cette instance peuvent lire l'interface."
                   })}
@@ -314,7 +314,7 @@ const RouteComponent = () => {
               <div className="flex items-center gap-10">
                 <p className="text-sm font-medium whitespace-nowrap">
                   {t({
-                    en: 'Coloured Text In Tables',
+                    en: 'Colored Text in Tables',
                     es: 'Texto de color en las tablas',
                     fr: 'Texte coloré dans les tableaux'
                   })}

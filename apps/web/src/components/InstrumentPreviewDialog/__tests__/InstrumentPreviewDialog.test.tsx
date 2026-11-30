@@ -143,7 +143,7 @@ describe('InstrumentPreviewDialog', () => {
 
   it('should say a manually uploaded instrument has no repository', () => {
     renderDialog(scalarItem);
-    expect(detailText('Source')).toBe('Source: No repo; it was manually added to the platform');
+    expect(detailText('Source')).toBe('Source: No repository; added manually to the platform');
   });
 
   it('should show the date the instrument was added', () => {
@@ -163,17 +163,17 @@ describe('InstrumentPreviewDialog', () => {
 
   it('should say a series without an owner is available to all groups', () => {
     renderDialog(seriesItem);
-    expect(screen.getByTestId('instrument-availability').textContent).toBe('Available to: All groups');
+    expect(screen.getByTestId('instrument-availability').textContent).toBe('Available To: All groups');
   });
 
   it('should name the group that owns a series', () => {
     renderDialog({ ...seriesItem, availability: { kind: 'group', name: 'Clinic A' } });
-    expect(screen.getByTestId('instrument-availability').textContent).toBe('Available to: Clinic A');
+    expect(screen.getByTestId('instrument-availability').textContent).toBe('Available To: Clinic A');
   });
 
   it('should say a series is owned by another group when that group is not named', () => {
     renderDialog({ ...seriesItem, availability: { kind: 'group', name: null } });
-    expect(screen.getByTestId('instrument-availability').textContent).toBe('Available to: Another group');
+    expect(screen.getByTestId('instrument-availability').textContent).toBe('Available To: Another group');
   });
 
   it('should list the series items in order by title, numbering any whose title is unknown', () => {
@@ -186,22 +186,22 @@ describe('InstrumentPreviewDialog', () => {
 
   it('should count the series items in the series order label', () => {
     renderDialog(seriesItem);
-    expect(detailText('Series order')).toMatch(/^Series order \(2\):/);
+    expect(detailText('Series Order')).toMatch(/^Series Order \(2\):/);
   });
 
   it('should say a series without items is empty', () => {
     renderDialog({ ...seriesItem, seriesItems: [] });
-    expect(detailText('Series order')).toBe('Series order: No items in this series.');
+    expect(detailText('Series Order')).toBe('Series Order: No items in this series.');
   });
 
   it('should treat a series whose items are not provided as empty', () => {
     renderDialog({ ...seriesItem, seriesItems: undefined });
-    expect(detailText('Series order')).toBe('Series order: No items in this series.');
+    expect(detailText('Series Order')).toBe('Series Order: No items in this series.');
   });
 
   it('should omit the series order row for a scalar instrument', () => {
     renderDialog(scalarItem);
-    expect(detailText('Series order')).toBeUndefined();
+    expect(detailText('Series Order')).toBeUndefined();
   });
 
   it('should fetch the bundle of the instrument once the form is previewed', () => {

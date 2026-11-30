@@ -12,12 +12,12 @@ describe('TextColorCard', () => {
 
   it('should prefill the default light text color when none is saved, so an admin only has to tweak it', async () => {
     await renderWithBrandingEditor((editor) => <TextColorCard editor={editor} />);
-    expect(screen.getByLabelText<HTMLInputElement>('Text color').value).toBe(DEFAULT_PANEL_TEXT_COLOR);
+    expect(screen.getByLabelText<HTMLInputElement>('Text Color').value).toBe(DEFAULT_PANEL_TEXT_COLOR);
   });
 
   it('should show the saved text color', async () => {
     await renderWithBrandingEditor((editor) => <TextColorCard editor={editor} />, { panelTextColor: '#123456' });
-    expect(screen.getByLabelText<HTMLInputElement>('Text color').value).toBe('#123456');
+    expect(screen.getByLabelText<HTMLInputElement>('Text Color').value).toBe('#123456');
   });
 
   it('should write a typed color back to the editor form, so the preview and save pick it up', async () => {
@@ -26,7 +26,7 @@ describe('TextColorCard', () => {
       panelTextColor = editor.form.panelTextColor;
       return <TextColorCard editor={editor} />;
     });
-    fireEvent.change(screen.getByLabelText('Text color'), { target: { value: '#abcdef' } });
+    fireEvent.change(screen.getByLabelText('Text Color'), { target: { value: '#abcdef' } });
     expect(panelTextColor).toBe('#abcdef');
   });
 });

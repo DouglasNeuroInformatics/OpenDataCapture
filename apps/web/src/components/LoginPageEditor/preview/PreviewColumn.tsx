@@ -47,7 +47,7 @@ export const PreviewColumn = ({ editor, onOpenFullscreen, onPreviewLangChange, p
           </Tabs>
           <Button
             aria-label={t({
-              en: 'Fullscreen preview',
+              en: 'Fullscreen Preview',
               es: 'Vista previa a pantalla completa',
               fr: 'Aperçu plein écran'
             })}

@@ -37,11 +37,11 @@ export const PermissionSetRulesEditor = (props: PermissionSetRulesEditorProps) =
   const editor = props.readOnly ? null : props;
 
   const scopeLabels: { [K in PermissionSetScope]: string } = {
-    ALL_GROUPS: t({ en: 'Every group', es: 'Todos los grupos', fr: 'Tous les groupes' }),
-    HOLDER_GROUPS: t({ en: "Holder's groups", es: 'Grupos del titular', fr: 'Groupes du titulaire' })
+    ALL_GROUPS: t({ en: 'Every Group', es: 'Todos los grupos', fr: 'Tous les groupes' }),
+    HOLDER_GROUPS: t({ en: "Holder's Groups", es: 'Grupos del titular', fr: 'Groupes du titulaire' })
   };
   const placeholder = t({ en: 'Choose…', es: 'Elija…', fr: 'Choisir…' });
-  const removeLabel = t({ en: 'Remove rule', es: 'Retirar la regla', fr: 'Retirer la règle' });
+  const removeLabel = t({ en: 'Remove Rule', es: 'Retirar la regla', fr: 'Retirer la règle' });
   const addLabel = t({ en: 'Add Rule', es: 'Agregar una regla', fr: 'Ajouter une règle' });
 
   const updateDraft = (index: number, changes: Partial<PermissionSetRuleDraft>) => {

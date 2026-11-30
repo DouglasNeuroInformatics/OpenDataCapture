@@ -104,9 +104,9 @@
     "fr": "Non"
   },
   "notFound": {
-    "en": "Not Found",
-    "es": "No encontrado",
-    "fr": "Pas trouvé"
+    "en": "No subject was found with that ID.",
+    "es": "No se encontró ningún sujeto con ese ID.",
+    "fr": "Aucun sujet n'a été trouvé avec cet identifiant."
   },
   "save": {
     "en": "Save",
@@ -121,7 +121,7 @@
   "tags": {
     "en": "Tags",
     "es": "Etiquetas",
-    "fr": "Tags"
+    "fr": "Étiquettes"
   },
   "yes": {
     "en": "Yes",

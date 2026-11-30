@@ -217,16 +217,16 @@ describe('Route', () => {
       expect(listedSubjects()).toEqual(['ali', 'bob', 'car']);
     });
 
-    it('should show each date of birth as an ISO date, or NULL when it is unknown', () => {
+    it('should show each date of birth as an ISO date, or Not Recorded when it is unknown', () => {
       renderDataHub();
       const dates = screen.getAllByTestId('data-table-row').map((row) => row.children[1]!.textContent);
-      expect(dates).toEqual(['1990-05-01', '2005-01-01', 'NULL']);
+      expect(dates).toEqual(['1990-05-01', '2005-01-01', 'Not Recorded']);
     });
 
-    it('should show each sex by name, or NULL when it is unknown', () => {
+    it('should show each sex by name, or Not Recorded when it is unknown', () => {
       renderDataHub();
       const sexes = screen.getAllByTestId('data-table-row').map((row) => row.children[2]!.textContent);
-      expect(sexes).toEqual(['Male', 'Female', 'NULL']);
+      expect(sexes).toEqual(['Male', 'Female', 'Not Recorded']);
     });
 
     // The unrecorded-sex tag is the one grey that has to change with the surface it sits on, since a
@@ -264,7 +264,7 @@ describe('Route', () => {
     it.each([
       ['Male', ['bob', 'carol']],
       ['Female', ['alice-123', 'carol']],
-      ['NULL', ['alice-123', 'bob']]
+      ['Not Recorded', ['alice-123', 'bob']]
     ])('should hide subjects whose sex is %s when that option is unchecked', (option, expected) => {
       renderDataHub();
       openFilters();
@@ -272,14 +272,17 @@ describe('Route', () => {
       expect(listedSubjects()).toEqual(expected);
     });
 
-    it.each(['Male', 'Female', 'NULL'])('should list %s subjects again when that option is rechecked', (option) => {
-      renderDataHub();
-      openFilters();
-      fireEvent.click(sexFilter(option));
-      reopenFilters();
-      fireEvent.click(sexFilter(option));
-      expect(listedSubjects()).toEqual(['alice-123', 'bob', 'carol']);
-    });
+    it.each(['Male', 'Female', 'Not Recorded'])(
+      'should list %s subjects again when that option is rechecked',
+      (option) => {
+        renderDataHub();
+        openFilters();
+        fireEvent.click(sexFilter(option));
+        reopenFilters();
+        fireEvent.click(sexFilter(option));
+        expect(listedSubjects()).toEqual(['alice-123', 'bob', 'carol']);
+      }
+    );
 
     it('should hide subjects born before the minimum date of birth', () => {
       renderDataHub();
@@ -306,10 +309,10 @@ describe('Route', () => {
       expect(filterGroup(1).getByDisplayValue('2010-01-01')).toBeTruthy();
     });
 
-    it('should hide subjects with no date of birth when the date of birth NULL option is unchecked', () => {
+    it('should hide subjects with no date of birth when the date of birth Not Recorded option is unchecked', () => {
       renderDataHub();
       openFilters();
-      fireEvent.click(filterGroup(1).getByRole('menuitemcheckbox', { name: 'NULL' }));
+      fireEvent.click(filterGroup(1).getByRole('menuitemcheckbox', { name: 'Not Recorded' }));
       expect(listedSubjects()).toEqual(['alice-123', 'bob']);
     });
 
@@ -434,7 +437,10 @@ describe('Route', () => {
       renderDataHub();
       lookUp();
       await waitFor(() => expect(screen.queryByTestId('datahub-subject-lookup-dialog')).toBeNull());
-      expect(mocks.addNotification).toHaveBeenCalledWith({ message: 'Not Found', type: 'warning' });
+      expect(mocks.addNotification).toHaveBeenCalledWith({
+        message: 'No subject was found with that ID.',
+        type: 'warning'
+      });
     });
 
     it('should open the subject table of a subject that is found', async () => {
@@ -474,9 +480,7 @@ describe('Route', () => {
       renderDataHub();
       exportAs('JSON');
       await settleExport();
-      expect(mocks.addNotification.mock.calls[0]).toEqual([
-        { message: 'Exporting entries, please wait...', type: 'info' }
-      ]);
+      expect(mocks.addNotification.mock.calls[0]).toEqual([{ message: 'Exporting entries...', type: 'info' }]);
     });
 
     it('should export only the entries of subjects the table lists', async () => {
@@ -519,7 +523,7 @@ describe('Route', () => {
       renderDataHub();
       exportAs('JSON');
       await settleExport();
-      expect(mocks.addNotification).toHaveBeenCalledWith({ message: 'Export successful', type: 'success' });
+      expect(mocks.addNotification).toHaveBeenCalledWith({ message: 'Export successful.', type: 'success' });
     });
 
     it('should fail the export when none of its entries belong to a listed subject', async () => {
@@ -528,7 +532,7 @@ describe('Route', () => {
       exportAs('JSON');
       await settleExport();
       expect(mocks.addNotification).toHaveBeenCalledWith({
-        message: 'Export failed: No entries to export',
+        message: 'There are no entries to export.',
         type: 'error'
       });
       expect(mocks.download).not.toHaveBeenCalled();
@@ -539,7 +543,7 @@ describe('Route', () => {
       renderDataHub();
       exportAs('JSON');
       await settleExport();
-      expect(mocks.addNotification).toHaveBeenCalledWith({ message: 'Export failed', type: 'error' });
+      expect(mocks.addNotification).toHaveBeenCalledWith({ message: 'Export failed.', type: 'error' });
       expect(console.error).toHaveBeenCalledWith('network down');
     });
   });

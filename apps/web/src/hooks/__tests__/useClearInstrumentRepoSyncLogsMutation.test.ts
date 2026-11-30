@@ -46,7 +46,7 @@ describe('useClearInstrumentRepoSyncLogsMutation', () => {
   it('should announce the history was cleared and refresh it', async () => {
     const { invalidateQueries, result } = renderClearMutation();
     await result.current.mutateAsync();
-    expect(addNotification).toHaveBeenLastCalledWith({ message: 'Activity log cleared', type: 'success' });
+    expect(addNotification).toHaveBeenLastCalledWith({ message: 'Activity log cleared.', type: 'success' });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['instrument-repo-sync-logs'] });
   });
 
@@ -55,6 +55,6 @@ describe('useClearInstrumentRepoSyncLogsMutation', () => {
     const { result } = renderClearMutation();
     result.current.mutate();
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(addNotification).toHaveBeenLastCalledWith({ message: 'Failed to clear the activity log', type: 'error' });
+    expect(addNotification).toHaveBeenLastCalledWith({ message: 'Failed to clear the activity log.', type: 'error' });
   });
 });

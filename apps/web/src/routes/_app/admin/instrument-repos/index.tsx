@@ -95,9 +95,9 @@ const AddRepoForm = ({
     if (!result.success) {
       setError(
         t({
-          en: 'Please enter a valid GitHub repository URL.',
+          en: 'Enter a valid GitHub repository URL.',
           es: 'Introduzca una URL de repositorio de GitHub válida.',
-          fr: 'Veuillez entrer une URL de dépôt GitHub valide.'
+          fr: 'Entrez une URL de dépôt GitHub valide.'
         })
       );
       return;
@@ -123,7 +123,7 @@ const AddRepoForm = ({
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="instrument-repo-token">
           {t({
-            en: 'Personal Access Token (optional*)',
+            en: 'Personal Access Token (Optional*)',
             es: 'Token de acceso personal (opcional*)',
             fr: "Jeton d'accès personnel (facultatif*)"
           })}
@@ -242,13 +242,13 @@ const RouteComponent = () => {
       description: t({
         en: 'Every import and sync, newest first. Select View on an entry to see why its instruments failed.',
         es: 'Todas las importaciones y sincronizaciones, las más recientes primero. Seleccione Ver en una entrada para saber por qué fallaron sus instrumentos.',
-        fr: "Tous les imports et synchronisations, les plus récents d'abord. Sélectionnez Voir sur une entrée pour savoir pourquoi ses instruments ont échoué."
+        fr: "Toutes les importations et synchronisations, les plus récentes d'abord. Sélectionnez Voir sur une entrée pour savoir pourquoi ses instruments ont échoué."
       }),
       title: t({ en: 'Review Activity', es: 'Revisar la actividad', fr: "Consulter l'activité" })
     },
     REPOSITORIES: {
       description: t({
-        en: 'The GitHub repositories instruments are imported from. Sync a repository to pull its latest instruments, or view the instruments it provides.',
+        en: 'The GitHub repositories that instruments are imported from. Sync a repository to pull its latest instruments, or view the instruments it provides.',
         es: 'Los repositorios de GitHub desde los que se importan los instrumentos. Sincronice un repositorio para obtener sus instrumentos más recientes, o vea los instrumentos que proporciona.',
         fr: "Les dépôts GitHub d'où les instruments sont importés. Synchronisez un dépôt pour récupérer ses instruments les plus récents, ou consultez les instruments qu'il fournit."
       }),
@@ -543,7 +543,7 @@ const RouteComponent = () => {
           <Dialog.Header>
             <Dialog.Title>
               {t({
-                en: `Activity log of "${repoToShowLogs.name}"`,
+                en: `Activity Log of "${repoToShowLogs.name}"`,
                 es: `Registro de actividad de "${repoToShowLogs.name}"`,
                 fr: `Journal d'activité de « ${repoToShowLogs.name} »`
               })}
@@ -552,7 +552,7 @@ const RouteComponent = () => {
               {t({
                 en: 'Every import and sync of this repository, newest first.',
                 es: 'Todas las importaciones y sincronizaciones de este repositorio, las más recientes primero.',
-                fr: "Tous les imports et synchronisations de ce dépôt, les plus récents d'abord."
+                fr: "Toutes les importations et synchronisations de ce dépôt, les plus récentes d'abord."
               })}
             </Dialog.Description>
           </Dialog.Header>
@@ -693,7 +693,7 @@ const RouteComponent = () => {
             <Dialog.Title>
               {t({
                 en: 'Are you absolutely sure?',
-                es: '¿Está completamente seguro?',
+                es: '¿Está absolutamente seguro?',
                 fr: 'Êtes-vous absolument sûr ?'
               })}
             </Dialog.Title>

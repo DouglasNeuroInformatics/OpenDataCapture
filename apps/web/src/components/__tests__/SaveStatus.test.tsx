@@ -20,13 +20,13 @@ describe('SaveStatus', () => {
 
   it('should report a failure rather than a save, so a rejected autosave is never read as stored', () => {
     render(<SaveStatus state="error" />);
-    expect(screen.getByText('Could not save changes')).toBeTruthy();
-    expect(screen.queryByText('All changes saved')).toBeNull();
+    expect(screen.getByText('Could Not Save Changes')).toBeTruthy();
+    expect(screen.queryByText('All Changes Saved')).toBeNull();
   });
 
   it('should confirm the save only once it has succeeded', () => {
     render(<SaveStatus state="saved" />);
-    expect(screen.getByText('All changes saved')).toBeTruthy();
+    expect(screen.getByText('All Changes Saved')).toBeTruthy();
   });
 
   it('should show progress while an autosave is in flight, so the user knows it has not finished', () => {

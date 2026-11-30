@@ -233,6 +233,13 @@ describe('Route', () => {
     expect(within(sheet).getByText('Core Instruments').nextElementSibling!.textContent).toBe('(2 instruments)');
   });
 
+  it('should use the singular for a repository that provides one instrument', () => {
+    mocks.repos = [repoFixture({ instrumentIds: ['instrument-1'] })];
+    renderPage();
+    const sheet = openSheet();
+    expect(within(sheet).getByText('Core Instruments').nextElementSibling!.textContent).toBe('(1 instrument)');
+  });
+
   it('should check the repositories the group already has access to', () => {
     mocks.groups = [groupFixture({ instrumentRepoIds: ['repo-2'] })];
     mocks.repos = [repoFixture(), repoFixture({ id: 'repo-2', name: 'Extra Instruments' })];

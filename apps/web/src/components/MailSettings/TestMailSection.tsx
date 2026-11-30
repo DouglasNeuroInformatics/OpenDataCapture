@@ -45,7 +45,7 @@ export const TestMailSection = ({ buildConfig, onInvalid }: TestMailSectionProps
               es: 'No se pudo completar la prueba (puede que el servidor no esté accesible o que la solicitud haya expirado). Compruebe el servidor, el puerto y las credenciales.',
               fr: "Le test n'a pas pu être effectué (serveur injoignable ou délai dépassé). Vérifiez l'hôte, le port et les identifiants."
             }),
-            title: t({ en: 'Mail test failed', es: 'La prueba de correo falló', fr: 'Échec du test de courriel' }),
+            title: t({ en: 'Mail Test Failed', es: 'La prueba de correo falló', fr: 'Échec du test de courriel' }),
             type: 'error'
           });
         },
@@ -54,7 +54,7 @@ export const TestMailSection = ({ buildConfig, onInvalid }: TestMailSectionProps
           if (!outcome.success) {
             addNotification({
               message: mailErrorMessage(outcome.error),
-              title: t({ en: 'Mail test failed', es: 'La prueba de correo falló', fr: 'Échec du test de courriel' }),
+              title: t({ en: 'Mail Test Failed', es: 'La prueba de correo falló', fr: 'Échec du test de courriel' }),
               type: 'error'
             });
             return;
@@ -63,19 +63,19 @@ export const TestMailSection = ({ buildConfig, onInvalid }: TestMailSectionProps
             message: withRecipient
               ? t(
                   {
-                    en: 'Test email sent to {}',
-                    es: 'Correo de prueba enviado a {}',
-                    fr: 'Courriel de test envoyé à {}'
+                    en: 'Test email sent to {}.',
+                    es: 'Correo de prueba enviado a {}.',
+                    fr: 'Courriel de test envoyé à {}.'
                   },
                   { args: [recipient] }
                 )
               : t({
-                  en: 'Connected to the mail server successfully',
-                  es: 'Conexión con el servidor de correo establecida correctamente',
-                  fr: 'Connexion au serveur de courriel réussie'
+                  en: 'Connected to the mail server successfully.',
+                  es: 'Conexión con el servidor de correo establecida correctamente.',
+                  fr: 'Connexion au serveur de courriel réussie.'
                 }),
             title: t({
-              en: 'Mail test succeeded',
+              en: 'Mail Test Succeeded',
               es: 'La prueba de correo se realizó correctamente',
               fr: 'Test de courriel réussi'
             }),
@@ -113,7 +113,7 @@ export const TestMailSection = ({ buildConfig, onInvalid }: TestMailSectionProps
             {testingMode === 'connection' && <Loader2Icon className="mr-2 h-4 w-4 animate-spin" />}
             {testingMode === 'connection'
               ? t({ en: 'Testing…', es: 'Probando…', fr: 'Test en cours…' })
-              : t({ en: 'Test connection', es: 'Probar la conexión', fr: 'Tester la connexion' })}
+              : t({ en: 'Test Connection', es: 'Probar la conexión', fr: 'Tester la connexion' })}
           </Button>
         </div>
 
@@ -122,7 +122,7 @@ export const TestMailSection = ({ buildConfig, onInvalid }: TestMailSectionProps
         <div className="flex flex-col items-start gap-2">
           <div>
             <p className="text-sm font-medium">
-              {t({ en: 'Send test email', es: 'Enviar correo de prueba', fr: 'Envoyer un courriel de test' })}
+              {t({ en: 'Send Test Email', es: 'Enviar correo de prueba', fr: 'Envoyer un courriel de test' })}
             </p>
             <p className="text-muted-foreground text-xs">
               {t({
@@ -157,7 +157,7 @@ export const TestMailSection = ({ buildConfig, onInvalid }: TestMailSectionProps
             {testingMode === 'email' && <Loader2Icon className="mr-2 h-4 w-4 animate-spin" />}
             {testingMode === 'email'
               ? t({ en: 'Sending…', es: 'Enviando…', fr: 'Envoi en cours…' })
-              : t({ en: 'Send test email', es: 'Enviar correo de prueba', fr: 'Envoyer un courriel de test' })}
+              : t({ en: 'Send Test Email', es: 'Enviar correo de prueba', fr: 'Envoyer un courriel de test' })}
           </Button>
         </div>
       </div>

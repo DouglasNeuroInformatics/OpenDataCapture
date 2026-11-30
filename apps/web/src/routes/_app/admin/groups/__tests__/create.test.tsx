@@ -53,6 +53,11 @@ describe('Route', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Add Group' })).toBeTruthy();
   });
 
+  it('should label the submit button with the action the page is titled for', () => {
+    render(<CreateGroupPage />);
+    expect(screen.getByLabelText('Submit').textContent).toBe('Add Group');
+  });
+
   it('should create the group with the entered name and chosen type', async () => {
     fillAndSubmit({ name: 'Depression Clinic', type: 'RESEARCH' });
     await waitFor(() => {

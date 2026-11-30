@@ -74,7 +74,7 @@ describe('useSyncAllInstrumentReposMutation', () => {
     const { result } = renderSyncAllMutation();
     result.current.mutate();
     await waitFor(() => {
-      expect(addNotification).toHaveBeenCalledExactlyOnceWith({ message: 'Syncing every repository...', type: 'info' });
+      expect(addNotification).toHaveBeenCalledExactlyOnceWith({ message: 'Syncing every repository…', type: 'info' });
     });
   });
 
@@ -82,7 +82,7 @@ describe('useSyncAllInstrumentReposMutation', () => {
     const { invalidateQueries, result } = renderSyncAllMutation();
     await result.current.mutateAsync();
     expect(addNotification).toHaveBeenLastCalledWith({
-      message: 'Synced 2 repositories successfully',
+      message: 'Repositories synced successfully (2).',
       type: 'success'
     });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['instrument-repos'] });
@@ -101,7 +101,7 @@ describe('useSyncAllInstrumentReposMutation', () => {
     const { result } = renderSyncAllMutation();
     await result.current.mutateAsync();
     expect(addNotification).toHaveBeenLastCalledWith({
-      message: '2 of 3 repositories had problems. See the activity log.',
+      message: 'Repositories with problems: 2 of 3. See the activity log.',
       type: 'warning'
     });
   });
@@ -120,6 +120,6 @@ describe('useSyncAllInstrumentReposMutation', () => {
     const { result } = renderSyncAllMutation();
     result.current.mutate();
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(addNotification).toHaveBeenLastCalledWith({ message: 'Failed to sync repositories', type: 'error' });
+    expect(addNotification).toHaveBeenLastCalledWith({ message: 'Failed to sync repositories.', type: 'error' });
   });
 });

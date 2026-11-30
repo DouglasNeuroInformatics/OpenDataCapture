@@ -286,8 +286,8 @@ describe('Route', () => {
     fillAndSubmit();
     await waitFor(() => {
       expect(lastNotification()).toMatchObject({
-        message: 'A welcome email was sent to jdoe@example.org',
-        title: 'Welcome email sent',
+        message: 'A welcome email was sent to jdoe@example.org.',
+        title: 'Welcome Email Sent',
         type: 'success'
       });
     });
@@ -298,7 +298,7 @@ describe('Route', () => {
     mocks.isMailEnabled = true;
     mocks.mutateAsync.mockResolvedValue({ welcomeEmail: welcomeEmail({ recipient: null }) });
     fillAndSubmit();
-    await waitFor(() => expect(lastNotification()?.message).toBe('A welcome email was sent to '));
+    await waitFor(() => expect(lastNotification()?.message).toBe('A welcome email was sent.'));
   });
 
   it('should explain why a welcome email failed', async () => {
@@ -310,7 +310,7 @@ describe('Route', () => {
     await waitFor(() => {
       expect(lastNotification()).toMatchObject({
         message: 'The mail server could not be found — check the host name.',
-        title: 'Welcome email failed',
+        title: 'Welcome Email Failed',
         type: 'error'
       });
     });
@@ -408,7 +408,7 @@ describe('Route', () => {
 
   it('should reject a confirmation that does not match the password', async () => {
     fillAndSubmit({ confirmPassword: `${STRONG_PASSWORD}x` });
-    await waitFor(() => expect(errorMessages()).toContain('Passwords Must Match'));
+    await waitFor(() => expect(errorMessages()).toContain('Passwords must match'));
     expect(mocks.get).not.toHaveBeenCalled();
   });
 
@@ -458,6 +458,19 @@ describe('Route', () => {
     await waitFor(() => {
       expect(errorMessages()).toContain('A user who is not an administrator must belong to at least one group');
     });
+  });
+
+  it('should label the submit button with the action the page is titled for', () => {
+    renderPage();
+    expect(screen.getByLabelText('Submit').textContent).toBe('Add User');
+  });
+
+  it('should word the login status as Enabled or Disabled under one Status label, as when managing a user', () => {
+    const form = renderPage();
+    const labelFor = (id: string) => form.querySelector(`label[for="${id}"]`)?.textContent;
+    expect(labelFor('disabled-false')).toBe('Enabled');
+    expect(labelFor('disabled-true')).toBe('Disabled');
+    expect(screen.getByText('Status')).toBeTruthy();
   });
 
   it('should create a disabled user below administrator with no group, since such an account only attributes uploaded data', async () => {

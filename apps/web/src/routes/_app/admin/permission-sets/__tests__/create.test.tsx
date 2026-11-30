@@ -56,6 +56,11 @@ describe('Route', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Add Permission Set' })).toBeTruthy();
   });
 
+  it('should label the submit button with the action the page is titled for', () => {
+    render(<CreatePermissionSetPage />);
+    expect(screen.getByLabelText('Submit').textContent).toBe('Add Permission Set');
+  });
+
   it('should create the set with its name and rules', async () => {
     fillAndSubmit('Research Assistant');
     await waitFor(() => {

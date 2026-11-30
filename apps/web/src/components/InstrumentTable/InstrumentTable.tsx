@@ -99,9 +99,9 @@ const Toolbar = ({
     if (listed.length === 0) {
       addNotification({
         message: t({
-          en: 'There is nothing to export',
-          es: 'No hay nada que exportar',
-          fr: "Il n'y a rien à exporter"
+          en: 'There is nothing to export.',
+          es: 'No hay nada que exportar.',
+          fr: "Il n'y a rien à exporter."
         }),
         type: 'error'
       });
@@ -170,7 +170,7 @@ const Toolbar = ({
           <DropdownMenu.Label>{t({ en: 'Records', es: 'Registros', fr: 'Enregistrements' })}</DropdownMenu.Label>
           <DropdownMenu.Group>
             <div className="relative flex items-center justify-between gap-1 rounded-xs px-2 pt-1.5 pb-1 text-sm transition-colors">
-              <span className="pb-1">{t({ en: 'At least:', es: 'Al menos:', fr: 'Au moins :' })}</span>
+              <span className="pb-1">{t({ en: 'At Least:', es: 'Al menos:', fr: 'Au moins :' })}</span>
               <input
                 className="bg-popover text-foreground pointer-events-auto w-16 rounded-sm border-b pb-0.5"
                 data-testid="instrument-table-filter-min-records"
@@ -210,7 +210,7 @@ const Toolbar = ({
               first; over one list of formats it says nothing the button did not already say. */}
           {recordExport && (
             <DropdownMenu.Label>
-              {t({ en: 'Instrument list', es: 'Lista de instrumentos', fr: 'Liste des instruments' })}
+              {t({ en: 'Instrument List', es: 'Lista de instrumentos', fr: 'Liste des instruments' })}
             </DropdownMenu.Label>
           )}
           <DropdownMenu.Group>
@@ -228,7 +228,7 @@ const Toolbar = ({
             <React.Fragment>
               <DropdownMenu.Separator />
               <DropdownMenu.Label>
-                {t({ en: 'Subject data', es: 'Datos de sujetos', fr: 'Données des clients' })}
+                {t({ en: 'Subject Data', es: 'Datos de sujetos', fr: 'Données des sujets' })}
               </DropdownMenu.Label>
               <DropdownMenu.Group>
                 {RECORD_FORMATS.map(({ label, option }) => (
@@ -363,7 +363,7 @@ export const InstrumentTable = ({
           {
             accessorKey: 'subjectCount',
             header: ({ column }) => (
-              <SortableHeader column={column} label={t({ en: 'Subjects', es: 'Sujetos', fr: 'Clients' })} />
+              <SortableHeader column={column} label={t({ en: 'Subjects', es: 'Sujetos', fr: 'Sujets' })} />
             )
           },
           {

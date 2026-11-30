@@ -4,6 +4,7 @@ import { Button, Checkbox } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { BulkAssignmentFailure, BulkAssignmentIssue } from '@opendatacapture/schemas/assignment';
 
+import { usePluralTranslation } from '@/hooks/usePluralTranslation';
 import { unavailableSubjectIds } from '@/utils/bulk-assignments';
 import type { BulkParseError } from '@/utils/bulk-assignments';
 
@@ -35,23 +36,31 @@ type ReviewStepProps = {
  */
 const useIssueMessages = (describeSubject: (subjectId: string) => string) => {
   const { t } = useTranslation();
+  const tCount = usePluralTranslation();
   return (issues: BulkAssignmentIssue[]): BulkParseError[] => {
     return issues.map((issue) => {
       switch (issue.kind) {
         case 'CONFLICT':
           return {
             items: issue.conflicts.map(({ subjectId }) => describeSubject(subjectId)),
-            message: t({
-              en: `${issue.conflicts.length} subject(s) already have an outstanding assignment for one of these instruments:`,
-              es: `${issue.conflicts.length} sujeto(s) ya tienen una tarea pendiente para uno de estos instrumentos:`,
-              fr: `${issue.conflicts.length} sujet(s) ont déjà une tâche en cours pour l’un de ces instruments :`
+            message: tCount(issue.conflicts.length, {
+              one: {
+                en: '{} subject already has an outstanding assignment for one of these instruments:',
+                es: '{} sujeto ya tiene una tarea pendiente para uno de estos instrumentos:',
+                fr: '{} sujet a déjà une tâche en cours pour l’un de ces instruments :'
+              },
+              other: {
+                en: '{} subjects already have an outstanding assignment for one of these instruments:',
+                es: '{} sujetos ya tienen una tarea pendiente para uno de estos instrumentos:',
+                fr: '{} sujets ont déjà une tâche en cours pour l’un de ces instruments :'
+              }
             })
           };
         case 'INSTRUMENT_UNAVAILABLE':
           return {
             items: issue.instrumentIds,
             message: t({
-              en: `This group cannot assign ${issue.instrumentIds.length} of the selected instrument(s):`,
+              en: `This group cannot assign ${issue.instrumentIds.length} of the selected instruments:`,
               es: `Este grupo no puede asignar ${issue.instrumentIds.length} de los instrumentos seleccionados:`,
               fr: `Ce groupe ne peut pas attribuer ${issue.instrumentIds.length} des instruments sélectionnés :`
             })
@@ -59,10 +68,17 @@ const useIssueMessages = (describeSubject: (subjectId: string) => string) => {
         case 'SUBJECT_UNAVAILABLE':
           return {
             items: issue.subjectIds.map((subjectId) => describeSubject(subjectId)),
-            message: t({
-              en: `${issue.subjectIds.length} subject(s) are not available in this group:`,
-              es: `${issue.subjectIds.length} sujeto(s) no están disponibles en este grupo:`,
-              fr: `${issue.subjectIds.length} sujet(s) ne sont pas disponibles dans ce groupe :`
+            message: tCount(issue.subjectIds.length, {
+              one: {
+                en: '{} subject is not available in this group:',
+                es: '{} sujeto no está disponible en este grupo:',
+                fr: '{} sujet n’est pas disponible dans ce groupe :'
+              },
+              other: {
+                en: '{} subjects are not available in this group:',
+                es: '{} sujetos no están disponibles en este grupo:',
+                fr: '{} sujets ne sont pas disponibles dans ce groupe :'
+              }
             })
           };
       }
@@ -83,6 +99,7 @@ export const ReviewStep = ({
   transportError
 }: ReviewStepProps) => {
   const { t } = useTranslation();
+  const tCount = usePluralTranslation();
   const [allowDuplicates, setAllowDuplicates] = useState(false);
   const [skipUnavailable, setSkipUnavailable] = useState(false);
   const toMessages = useIssueMessages(describeSubject);
@@ -95,6 +112,18 @@ export const ReviewStep = ({
     (hasUnavailableSubjects && !skipUnavailable);
   const effectiveSubjectCount = skipUnavailable ? subjectCount - unavailableCount : subjectCount;
   const messages = failure ? toMessages(failure.issues) : [];
+  const subjectsLabel = tCount(effectiveSubjectCount, {
+    one: { en: '{} subject', es: '{} sujeto', fr: '{} sujet' },
+    other: { en: '{} subjects', es: '{} sujetos', fr: '{} sujets' }
+  });
+  const instrumentsLabel = tCount(timepoints.length, {
+    one: { en: '{} instrument', es: '{} instrumento', fr: '{} instrument' },
+    other: { en: '{} instruments', es: '{} instrumentos', fr: '{} instruments' }
+  });
+  const assignmentsLabel = tCount(effectiveSubjectCount * timepoints.length, {
+    one: { en: '{} assignment', es: '{} tarea', fr: '{} tâche' },
+    other: { en: '{} assignments', es: '{} tareas', fr: '{} tâches' }
+  });
   if (transportError) {
     messages.push({
       message: t({
@@ -107,11 +136,7 @@ export const ReviewStep = ({
 
   return (
     <StepLayout
-      description={t({
-        en: `${effectiveSubjectCount} subjects × ${timepoints.length} instruments = ${effectiveSubjectCount * timepoints.length} assignments`,
-        es: `${effectiveSubjectCount} sujetos × ${timepoints.length} instrumentos = ${effectiveSubjectCount * timepoints.length} tareas`,
-        fr: `${effectiveSubjectCount} sujets × ${timepoints.length} instruments = ${effectiveSubjectCount * timepoints.length} tâches`
-      })}
+      description={`${subjectsLabel} × ${instrumentsLabel} = ${assignmentsLabel}`}
       footer={
         <React.Fragment>
           <Button disabled={isSubmitting} type="button" variant="outline" onClick={onBack}>
@@ -170,10 +195,17 @@ export const ReviewStep = ({
               data-testid="bulk-skip-unavailable"
               onCheckedChange={(checked) => setSkipUnavailable(checked === true)}
             />
-            {t({
-              en: 'Create assignments anyway, skipping the unavailable subject(s)',
-              es: 'Crear las tareas de todos modos, omitiendo los sujetos no disponibles',
-              fr: 'Créer les tâches quand même, en ignorant les sujets non disponibles'
+            {tCount(unavailableCount, {
+              one: {
+                en: 'Create assignments anyway, skipping the unavailable subject',
+                es: 'Crear las tareas de todos modos, omitiendo el sujeto no disponible',
+                fr: 'Créer les tâches quand même, en ignorant le sujet non disponible'
+              },
+              other: {
+                en: 'Create assignments anyway, skipping the unavailable subjects',
+                es: 'Crear las tareas de todos modos, omitiendo los sujetos no disponibles',
+                fr: 'Créer les tâches quand même, en ignorant les sujets non disponibles'
+              }
             })}
           </label>
         )}

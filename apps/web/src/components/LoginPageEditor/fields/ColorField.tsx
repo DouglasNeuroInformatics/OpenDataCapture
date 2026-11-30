@@ -45,9 +45,9 @@ export const ColorField = ({
       {isInvalid && (
         <p className="text-destructive text-xs">
           {t({
-            en: 'Enter a valid hex color.',
-            es: 'Introduzca un color hexadecimal válido.',
-            fr: 'Entrez une couleur hexadécimale valide.'
+            en: 'Enter a valid hex color',
+            es: 'Introduzca un color hexadecimal válido',
+            fr: 'Entrez une couleur hexadécimale valide'
           })}
         </p>
       )}

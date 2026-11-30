@@ -212,9 +212,9 @@ const FormInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
         data={rows}
         emptyStateProps={{
           title: t({
-            en: 'No instruments have been added yet.',
-            es: 'Aún no se ha agregado ningún instrumento.',
-            fr: 'Aucun instrument n’a encore été ajouté.'
+            en: 'No Instruments Added Yet',
+            es: 'Aún no se ha agregado ningún instrumento',
+            fr: 'Aucun instrument n’a encore été ajouté'
           })
         }}
         // libui shares the width evenly between unpinned columns and honours `size` only on pinned ones,
@@ -343,9 +343,9 @@ const SeriesInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
         data={rows}
         emptyStateProps={{
           title: t({
-            en: 'No series instruments have been created yet.',
-            es: 'Aún no se ha creado ninguna serie de instrumentos.',
-            fr: 'Aucun instrument en série n’a encore été créé.'
+            en: 'No Series Instruments Created Yet',
+            es: 'Aún no se ha creado ninguna serie de instrumentos',
+            fr: 'Aucun instrument en série n’a encore été créé'
           })
         }}
         // libui shares the width evenly between unpinned columns and honours `size` only on pinned ones,

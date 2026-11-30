@@ -5,6 +5,7 @@ import { Button, Input, Select } from '@douglasneuroinformatics/libui/components
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { PlusIcon } from 'lucide-react';
 
+import { usePluralTranslation } from '@/hooks/usePluralTranslation';
 import { findRedirectUrlError } from '@/utils/validation';
 
 import { StepLayout } from './StepLayout';
@@ -49,6 +50,7 @@ export const TimepointsStep = ({
   timepoints
 }: TimepointsStepProps) => {
   const { t } = useTranslation();
+  const tCount = usePluralTranslation();
   const [instrumentId, setInstrumentId] = useState('');
   const [expiresAt, setExpiresAt] = useState(defaultExpiresAt);
   // Shown once the user leaves the field, so a URL is not called invalid while it is still being typed.
@@ -75,10 +77,17 @@ export const TimepointsStep = ({
 
   return (
     <StepLayout
-      description={t({
-        en: `Each instrument is assigned to all ${subjectCount} selected subjects, with its own expiry.`,
-        es: `Cada instrumento se asigna a los ${subjectCount} sujetos seleccionados, con su propia fecha de vencimiento.`,
-        fr: `Chaque instrument est attribué aux ${subjectCount} sujets sélectionnés, avec sa propre date d’expiration.`
+      description={tCount(subjectCount, {
+        one: {
+          en: 'Each instrument is assigned to the selected subject, with its own expiry.',
+          es: 'Cada instrumento se asigna al sujeto seleccionado, con su propia fecha de vencimiento.',
+          fr: 'Chaque instrument est attribué au sujet sélectionné, avec sa propre date d’expiration.'
+        },
+        other: {
+          en: 'Each instrument is assigned to all {} selected subjects, with its own expiry.',
+          es: 'Cada instrumento se asigna a los {} sujetos seleccionados, con su propia fecha de vencimiento.',
+          fr: 'Chaque instrument est attribué aux {} sujets sélectionnés, avec sa propre date d’expiration.'
+        }
       })}
       footer={
         <React.Fragment>
@@ -113,7 +122,7 @@ export const TimepointsStep = ({
                 <span className="truncate">
                   <Select.Value
                     placeholder={t({
-                      en: 'Choose an Instrument',
+                      en: 'Choose an instrument',
                       es: 'Elegir un instrumento',
                       fr: 'Choisir un instrument'
                     })}

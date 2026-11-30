@@ -67,12 +67,12 @@ describe('Route', () => {
 
   it('should add a snake-cased column for each record field, so the headers match the exported column names', () => {
     renderTable([record()]);
-    expect(headers()).toEqual(['DATE_COLLECTED', 'COLLECTION_METHOD', 'SERIES', 'TOTAL_SCORE']);
+    expect(headers()).toEqual(['Date Collected', 'Collection Method', 'Series', 'TOTAL_SCORE']);
   });
 
   it('should add a column for a field absent from the first record but present in a later one', () => {
     renderTable([record({ __id__: 'record-1' }), record({ __id__: 'record-2', comments: 'Felt rested' })]);
-    expect(headers()).toEqual(['DATE_COLLECTED', 'COLLECTION_METHOD', 'SERIES', 'TOTAL_SCORE', 'COMMENTS']);
+    expect(headers()).toEqual(['Date Collected', 'Collection Method', 'Series', 'TOTAL_SCORE', 'COMMENTS']);
     expect(screen.getAllByTestId('subject-table-cell-comments').map((cell) => cell.textContent)).toEqual([
       '',
       'Felt rested'
@@ -91,7 +91,7 @@ describe('Route', () => {
   // are fixed rather than derived from the records — they stand even with nothing to describe.
   it('should show the date and provenance columns when there are no records', () => {
     renderTable([]);
-    expect(headers()).toEqual(['DATE_COLLECTED', 'COLLECTION_METHOD', 'SERIES']);
+    expect(headers()).toEqual(['Date Collected', 'Collection Method', 'Series']);
   });
 
   // `subject-table` once named the Table tab link as well, so a selector for the record table found

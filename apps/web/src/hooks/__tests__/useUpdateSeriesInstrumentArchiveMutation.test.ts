@@ -70,7 +70,7 @@ describe('useUpdateSeriesInstrumentArchiveMutation', () => {
     result.current.mutate({ id: 'series-1', isArchived: false });
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(addNotification).toHaveBeenCalledWith({
-      message: 'Failed to update the series instrument',
+      message: 'Failed to update the series instrument.',
       type: 'error'
     });
   });

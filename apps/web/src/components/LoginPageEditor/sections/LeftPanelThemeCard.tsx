@@ -22,7 +22,7 @@ export const LeftPanelThemeCard = ({ editor }: { editor: BrandingEditor }) => {
           {t({
             en: 'Background Theme - Left Panel',
             es: 'Tema de fondo: panel izquierdo',
-            fr: "Thème d'arrière-plan - Panneau gauche"
+            fr: "Thème d'arrière-plan - panneau gauche"
           })}
         </Card.Title>
         <Card.Description>

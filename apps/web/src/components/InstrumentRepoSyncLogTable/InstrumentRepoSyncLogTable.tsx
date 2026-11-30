@@ -47,7 +47,7 @@ const InstrumentRepoSyncLogTable = ({
 
   const statusLabels = {
     FAILED: t({ en: 'Failed', es: 'Fallido', fr: 'Échec' }),
-    PARTIAL: t({ en: 'Partial success', es: 'Éxito parcial', fr: 'Succès partiel' }),
+    PARTIAL: t({ en: 'Partial Success', es: 'Éxito parcial', fr: 'Succès partiel' }),
     SUCCESS: t({ en: 'Success', es: 'Éxito', fr: 'Succès' })
   } satisfies { [K in InstrumentRepoSyncStatus]: string };
 

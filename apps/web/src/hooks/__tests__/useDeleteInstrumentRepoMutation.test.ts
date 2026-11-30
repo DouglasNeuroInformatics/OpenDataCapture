@@ -70,7 +70,7 @@ describe('useDeleteInstrumentRepoMutation', () => {
     mockAxios.delete.mockRejectedValue(new Error('Network Error'));
     const { result } = renderDeleteMutation();
     await expect(result.current.mutateAsync({ id: 'repo-1' })).rejects.toThrow('Network Error');
-    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to delete repository', type: 'error' });
+    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to delete repository.', type: 'error' });
   });
 
   it('should report a rejection through its own notification without escaping to the route error boundary', async () => {
@@ -78,6 +78,6 @@ describe('useDeleteInstrumentRepoMutation', () => {
     const { result } = renderDeleteMutation();
     result.current.mutate({ id: 'repo-1' });
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to delete repository', type: 'error' });
+    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to delete repository.', type: 'error' });
   });
 });

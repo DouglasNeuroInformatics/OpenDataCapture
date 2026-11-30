@@ -21,7 +21,7 @@ export const DisclaimerProvider: React.FC<{ children: React.ReactElement }> = ({
               {t({
                 en: 'Disclaimer',
                 es: 'Aviso legal',
-                fr: 'Avis'
+                fr: 'Avis de non-responsabilité'
               })}
             </Dialog.Title>
             <Dialog.Description>

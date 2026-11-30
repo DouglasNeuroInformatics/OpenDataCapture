@@ -5,14 +5,14 @@ const CONTENT = {
   error: {
     icon: <CircleAlertIcon className="text-destructive h-3.5 w-3.5" />,
     label: {
-      en: 'Could not save changes',
+      en: 'Could Not Save Changes',
       es: 'No se pudieron guardar los cambios',
       fr: "Échec de l'enregistrement"
     }
   },
   saved: {
     icon: <CheckIcon className="h-3.5 w-3.5 text-green-600" />,
-    label: { en: 'All changes saved', es: 'Todos los cambios guardados', fr: 'Modifications enregistrées' }
+    label: { en: 'All Changes Saved', es: 'Todos los cambios guardados', fr: 'Modifications enregistrées' }
   },
   saving: {
     icon: <Loader2Icon className="text-muted-foreground h-3.5 w-3.5 animate-spin" />,

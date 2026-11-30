@@ -72,14 +72,14 @@ describe('useSyncInstrumentRepoMutation', () => {
     const { result } = renderSyncMutation();
     result.current.mutate({ id: 'repo-1' });
     await waitFor(() => {
-      expect(addNotification).toHaveBeenCalledExactlyOnceWith({ message: 'Syncing repository...', type: 'info' });
+      expect(addNotification).toHaveBeenCalledExactlyOnceWith({ message: 'Syncing repository…', type: 'info' });
     });
   });
 
   it('should announce success and refresh the repositories and the instruments a sync may have added', async () => {
     const { invalidateQueries, result } = renderSyncMutation();
     await result.current.mutateAsync({ id: 'repo-1' });
-    expect(addNotification).toHaveBeenLastCalledWith({ message: 'Repository synced successfully', type: 'success' });
+    expect(addNotification).toHaveBeenLastCalledWith({ message: 'Repository synced successfully.', type: 'success' });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['instrument-repos'] });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['instrument-info'] });
   });
@@ -91,7 +91,7 @@ describe('useSyncInstrumentRepoMutation', () => {
     const { result } = renderSyncMutation();
     await result.current.mutateAsync({ id: 'repo-1' });
     expect(addNotification).toHaveBeenLastCalledWith({
-      message: 'Repository synced, but 1 instruments failed. See the activity log.',
+      message: 'Repository synced, but some instruments failed (1). See the activity log.',
       type: 'warning'
     });
   });
@@ -118,7 +118,7 @@ describe('useSyncInstrumentRepoMutation', () => {
     const { result } = renderSyncMutation();
     result.current.mutate({ id: 'repo-1' });
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(addNotification).toHaveBeenLastCalledWith({ message: 'Failed to sync repository', type: 'error' });
+    expect(addNotification).toHaveBeenLastCalledWith({ message: 'Failed to sync repository.', type: 'error' });
   });
 
   it('should report a rejection through its own notification without escaping to the route error boundary', async () => {
@@ -126,6 +126,6 @@ describe('useSyncInstrumentRepoMutation', () => {
     const { result } = renderSyncMutation();
     result.current.mutate({ id: 'repo-1' });
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to sync repository', type: 'error' });
+    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to sync repository.', type: 'error' });
   });
 });

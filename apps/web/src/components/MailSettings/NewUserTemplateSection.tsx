@@ -42,14 +42,14 @@ export const NewUserTemplateSection = ({
   const issue = checkTemplateIssue(template.subject, template.body, REQUIRED_NEW_USER_TEMPLATE_VARS, activeLanguages);
   const issueMessages = {
     incomplete: t({
-      en: 'Fill in the subject and body for each language.',
-      es: 'Complete el asunto y el cuerpo para cada idioma.',
-      fr: "Remplissez l'objet et le corps pour chaque langue."
+      en: 'Fill in the subject and body for each language',
+      es: 'Complete el asunto y el cuerpo para cada idioma',
+      fr: "Remplissez l'objet et le corps pour chaque langue"
     }),
     'missing-vars': t({
-      en: 'The body must include {{username}}.',
-      es: 'El cuerpo debe incluir {{username}}.',
-      fr: 'Le corps doit inclure {{username}}.'
+      en: 'The body must include {{username}}',
+      es: 'El cuerpo debe incluir {{username}}',
+      fr: 'Le corps doit inclure {{username}}'
     })
   };
   const error = issue ? issueMessages[issue] : undefined;

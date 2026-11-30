@@ -23,9 +23,9 @@ export function useCreateInstrumentRepoMutation() {
         message: getApiErrorMessage(
           err,
           t({
-            en: 'Failed to import repository',
-            es: 'Error al importar el repositorio',
-            fr: "Échec de l'importation du dépôt"
+            en: 'Failed to import repository.',
+            es: 'Error al importar el repositorio.',
+            fr: "Échec de l'importation du dépôt."
           })
         ),
         type: 'error'
@@ -38,9 +38,9 @@ export function useCreateInstrumentRepoMutation() {
     onSuccess() {
       addNotification({
         message: t({
-          en: 'Repository imported successfully',
-          es: 'Repositorio importado correctamente',
-          fr: 'Dépôt importé avec succès'
+          en: 'Repository imported successfully.',
+          es: 'Repositorio importado correctamente.',
+          fr: 'Dépôt importé avec succès.'
         }),
         type: 'success'
       });
