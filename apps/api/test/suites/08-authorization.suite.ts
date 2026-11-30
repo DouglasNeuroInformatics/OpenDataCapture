@@ -542,6 +542,61 @@ export default defineSuite('authorization', function () {
     expect(response.json<InstrumentRecord[]>().map(({ subjectId }) => subjectId)).toStrictEqual([ownSubjectId]);
   });
 
+  // The check tells its caller whether a row with exactly these values is stored, so a caller who
+  // could ask about rows they cannot read would learn those rows by guessing their values.
+  describe('POST /v1/instrument-records/upload/duplicates', () => {
+    const date = new Date('2024-12-04T00:00:00.000Z');
+
+    /** Stores one record for a new subject in the group, and returns the row an upload would repeat it with. */
+    const storeRow = async (groupId: string) => {
+      const row = { data: { score: 1 }, date, subjectId: `authorization-duplicate-${randomUUID()}` };
+      const response = await request(adminHeaders, {
+        method: 'POST',
+        payload: { groupId, instrumentId, records: [row] },
+        url: '/v1/instrument-records/upload'
+      });
+      expect(response.statusCode).toBe(201);
+      return row;
+    };
+
+    const findDuplicates = (headers: AuthHeaders, groupId: string, row: object) => {
+      return request(headers, {
+        method: 'POST',
+        payload: { groupId, instrumentId, records: [row] },
+        url: '/v1/instrument-records/upload/duplicates'
+      });
+    };
+
+    it("should find a row the caller's group already holds", async () => {
+      const row = await storeRow(ownGroup.id);
+
+      const response = await findDuplicates(managerHeaders, ownGroup.id, row);
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toStrictEqual({ existingRowIndexes: [0] });
+    });
+
+    // A group manager's read rule is conditioned on their groups, so it passes the guard's subject-type
+    // check for any group; an empty list would read as "no duplicates".
+    it('should answer that nothing was compared for a group whose records the caller cannot read', async () => {
+      const row = await storeRow(foreignGroup.id);
+
+      const managerResponse = await findDuplicates(managerHeaders, foreignGroup.id, row);
+      const adminResponse = await findDuplicates(adminHeaders, foreignGroup.id, row);
+
+      expect(managerResponse.json()).toStrictEqual({ existingRowIndexes: null });
+      expect(adminResponse.json()).toStrictEqual({ existingRowIndexes: [0] });
+    });
+
+    it('should refuse a standard user, who holds no read on records', async () => {
+      const row = await storeRow(ownGroup.id);
+
+      const response = await findDuplicates(standardHeaders, ownGroup.id, row);
+
+      expect(response.statusCode).toBe(403);
+    });
+  });
+
   // The token a user who must reset their password is issued carries no permission but to read
   // themselves, so a client that ignores the web app's redirect to the reset page still reaches nothing.
   describe('a user who must reset their password', () => {

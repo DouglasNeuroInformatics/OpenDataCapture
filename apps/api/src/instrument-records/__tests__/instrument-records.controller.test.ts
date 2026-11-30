@@ -53,6 +53,12 @@ describe('InstrumentRecordsController', () => {
     expect(instrumentRecordsService.upload).toHaveBeenCalledWith(data, { ability });
   });
 
+  it('should find the duplicate rows of an upload scoped to the caller ability', async () => {
+    const data = { groupId: 'group-1', instrumentId: 'instrument-1', records: [] };
+    await instrumentRecordsController.findUploadDuplicates(data, ability);
+    expect(instrumentRecordsService.findUploadDuplicates).toHaveBeenCalledWith(data, { ability });
+  });
+
   // The caller's groups are forwarded alongside the ability because a series lookup cannot be
   // confined by `read Instrument`, which carries no group condition.
   it('should pass every query filter to find, scoped to the caller ability and their groups', async () => {

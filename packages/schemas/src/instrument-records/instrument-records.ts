@@ -38,6 +38,18 @@ export const $UploadInstrumentRecordsData = z.object({
   username: z.string().optional()
 });
 
+export type $FindUploadDuplicatesData = z.infer<typeof $FindUploadDuplicatesData>;
+export const $FindUploadDuplicatesData = $UploadInstrumentRecordsData.omit({ username: true });
+
+export type UploadDuplicates = z.infer<typeof $UploadDuplicates>;
+export const $UploadDuplicates = z.object({
+  /**
+   * Positions in the upload's `records` of the rows that match a record its group already holds, or
+   * null when the caller cannot read that group's records and so nothing was compared
+   */
+  existingRowIndexes: z.array(z.int().nonnegative()).nullable()
+});
+
 export type CreateInstrumentRecordData = z.infer<typeof $CreateInstrumentRecordData>;
 
 export type UploadInstrumentRecordsData = z.infer<typeof $UploadInstrumentRecordsData>;

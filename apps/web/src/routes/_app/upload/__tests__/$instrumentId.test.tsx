@@ -13,11 +13,17 @@ type SearchError = {
   title: { en: string; es: string; fr: string };
 };
 
-type StoreUser = { groups: { id: string; name: string }[]; username: string };
+type StoreUser = {
+  ability: { can: (action: string, subject: string) => boolean };
+  groups: { id: string; name: string }[];
+  username: string;
+};
 
 const mocks = vi.hoisted(() => ({
   createUploadTemplateCSV: vi.fn(),
   download: vi.fn(),
+  findDuplicates: vi.fn(),
+  findRepeatedRowIndexes: vi.fn<() => number[]>(),
   instrument: null as null | object,
   mutateAsync: vi.fn(),
   navigate: vi.fn<(options: { search?: { error: SearchError }; to: string }) => void>(),
@@ -53,6 +59,9 @@ vi.mock('@/hooks/useInstrument', () => ({
     return mocks.instrument;
   }
 }));
+vi.mock('@/hooks/useFindUploadDuplicatesMutation', () => ({
+  useFindUploadDuplicatesMutation: () => ({ mutateAsync: mocks.findDuplicates })
+}));
 vi.mock('@/hooks/useUploadInstrumentRecordsMutation', () => ({
   useUploadInstrumentRecordsMutation: () => ({ mutateAsync: mocks.mutateAsync })
 }));
@@ -68,6 +77,7 @@ vi.mock('@/store', () => ({
 vi.mock('@/utils/upload', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/utils/upload')>()),
   createUploadTemplateCSV: mocks.createUploadTemplateCSV,
+  findRepeatedRowIndexes: mocks.findRepeatedRowIndexes,
   processInstrumentCSV: mocks.processInstrumentCSV,
   reformatInstrumentData: mocks.reformatInstrumentData
 }));
@@ -107,10 +117,16 @@ describe('Route', () => {
     mocks.instrument = instrument;
     mocks.search = {};
     mocks.store.currentGroup = group;
-    mocks.store.currentUser = { groups: [group, { id: 'group-2', name: 'Group Two' }], username: 'jane' };
+    mocks.store.currentUser = {
+      ability: { can: () => false },
+      groups: [group, { id: 'group-2', name: 'Group Two' }],
+      username: 'jane'
+    };
     mocks.processInstrumentCSV.mockResolvedValue([{ subjectID: 'S1' }]);
     mocks.reformatInstrumentData.mockReturnValue({ instrumentId: instrument.id, records: [{}] });
     mocks.mutateAsync.mockResolvedValue(undefined);
+    mocks.findRepeatedRowIndexes.mockReturnValue([]);
+    mocks.findDuplicates.mockResolvedValue({ existingRowIndexes: [] });
   });
 
   afterEach(() => {
@@ -271,7 +287,7 @@ describe('Route', () => {
   });
 
   it('should hide the group filter from a user who belongs to no group', () => {
-    mocks.store.currentUser = { groups: [], username: 'jane' };
+    mocks.store.currentUser = { ability: { can: () => false }, groups: [], username: 'jane' };
     renderPage();
     expect(screen.queryByText('Filter users by group.')).toBeNull();
     expect(screen.getAllByRole('combobox')).toHaveLength(1);
@@ -355,5 +371,166 @@ describe('Route', () => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Help' }));
     expect(open).toHaveBeenCalledWith('https://opendatacapture.org/en/docs/guides/how-to-upload-data/');
+  });
+
+  describe('duplicate rows', () => {
+    const rows = ['M001', 'M002', 'M003'].map((subjectId) => ({ data: {}, date: new Date(), subjectId }));
+    const upload = { groupId: group.id, instrumentId: instrument.id, records: rows, username: 'jane' };
+
+    const allowReadingRecords = () => {
+      mocks.store.currentUser!.ability = {
+        can: (action, subject) => action === 'read' && subject === 'InstrumentRecord'
+      };
+    };
+
+    const submitFile = async () => {
+      renderPage();
+      await chooseFile();
+      submit();
+    };
+
+    const openDialog = async ({ existing = [] as number[], repeated = [] as number[] } = {}) => {
+      allowReadingRecords();
+      mocks.findDuplicates.mockResolvedValue({ existingRowIndexes: existing });
+      mocks.findRepeatedRowIndexes.mockReturnValue(repeated);
+      await submitFile();
+      return screen.findByTestId('duplicate-rows-dialog');
+    };
+
+    beforeEach(() => {
+      mocks.reformatInstrumentData.mockReturnValue(upload);
+    });
+
+    it('should compare the rows with the stored records of their group when the user can read records', async () => {
+      allowReadingRecords();
+      await submitFile();
+      await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledWith(upload));
+      expect(mocks.findDuplicates).toHaveBeenCalledWith({
+        groupId: group.id,
+        instrumentId: instrument.id,
+        records: rows
+      });
+    });
+
+    it('should skip the comparison for a user who cannot read records, since the API holds nothing they may compare with', async () => {
+      await submitFile();
+      await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledWith(upload));
+      expect(mocks.findDuplicates).not.toHaveBeenCalled();
+    });
+
+    it('should tell a user who cannot read records that only repeats within the file are found', () => {
+      renderPage();
+      expect(screen.getByTestId('duplicate-check-notice')).toBeTruthy();
+    });
+
+    it('should not show that notice to a user whose rows are compared with stored records', () => {
+      allowReadingRecords();
+      renderPage();
+      expect(screen.queryByTestId('duplicate-check-notice')).toBeNull();
+    });
+
+    it('should hold the upload and list, by CSV row number, the rows already stored and those repeated in the file', async () => {
+      await openDialog({ existing: [0], repeated: [2] });
+      expect(screen.getByTestId('existing-rows').textContent).toBe(
+        'Rows that match a record already in this group (1): 1'
+      );
+      expect(screen.getByTestId('repeated-rows').textContent).toBe(
+        'Rows that repeat an earlier row of this file (1): 3'
+      );
+      expect(mocks.mutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('should warn about repeats within the file even when the rows cannot be compared with stored records', async () => {
+      mocks.findRepeatedRowIndexes.mockReturnValue([1]);
+      await submitFile();
+      expect(await screen.findByTestId('repeated-rows')).toBeTruthy();
+      expect(screen.queryByTestId('existing-rows')).toBeNull();
+    });
+
+    it('should list only the first rows of a long list, so the dialog stays readable', async () => {
+      await openDialog({ existing: Array.from({ length: 12 }, (_, index) => index) });
+      expect(screen.getByTestId('existing-rows').textContent).toBe(
+        'Rows that match a record already in this group (12): 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, …'
+      );
+    });
+
+    it('should upload only the rows that are neither stored nor repeated when asked to', async () => {
+      await openDialog({ existing: [0], repeated: [2] });
+      fireEvent.click(screen.getByRole('button', { name: 'Upload Only New Rows' }));
+      await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledWith({ ...upload, records: [rows[1]] }));
+      expect(screen.queryByTestId('duplicate-rows-dialog')).toBeNull();
+    });
+
+    it('should upload every row when asked to, since a repeat can be a genuine second measurement', async () => {
+      await openDialog({ existing: [0] });
+      fireEvent.click(screen.getByRole('button', { name: 'Upload All Rows' }));
+      await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledWith(upload));
+    });
+
+    it('should offer no partial upload when every row is a duplicate', async () => {
+      await openDialog({ existing: [0, 1], repeated: [2] });
+      expect(screen.getByRole('button', { name: 'Upload Only New Rows' }).hasAttribute('disabled')).toBe(true);
+    });
+
+    it('should upload nothing on cancel and keep the file, so it can be corrected and submitted again', async () => {
+      await openDialog({ existing: [0] });
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByTestId('duplicate-rows-dialog')).toBeNull());
+      expect(mocks.mutateAsync).not.toHaveBeenCalled();
+      expect(screen.getByText('records.csv')).toBeTruthy();
+    });
+
+    it('should stop to say the rows were not compared when the API could not read the group, rather than upload as though none matched', async () => {
+      allowReadingRecords();
+      mocks.findDuplicates.mockResolvedValue({ existingRowIndexes: null });
+      await submitFile();
+      expect(await screen.findByTestId('not-compared-notice')).toBeTruthy();
+      expect(screen.queryByTestId('existing-rows')).toBeNull();
+      expect(mocks.mutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('should offer only uploading every row or cancelling when no row is known to be a duplicate', async () => {
+      allowReadingRecords();
+      mocks.findDuplicates.mockResolvedValue({ existingRowIndexes: null });
+      await submitFile();
+      await screen.findByTestId('duplicate-rows-dialog');
+      expect(screen.queryByRole('button', { name: 'Upload Only New Rows' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Upload All Rows' }));
+      await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledWith(upload));
+    });
+
+    it('should drop repeats within the file even when the rows could not be compared with stored records', async () => {
+      allowReadingRecords();
+      mocks.findDuplicates.mockResolvedValue({ existingRowIndexes: null });
+      mocks.findRepeatedRowIndexes.mockReturnValue([2]);
+      await submitFile();
+      fireEvent.click(await screen.findByRole('button', { name: 'Upload Only New Rows' }));
+      await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledWith({ ...upload, records: rows.slice(0, 2) }));
+    });
+
+    it('should treat dismissing the dialog with Escape as a cancel', async () => {
+      const dialog = await openDialog({ existing: [0] });
+      fireEvent.keyDown(dialog, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByTestId('duplicate-rows-dialog')).toBeNull());
+      expect(mocks.mutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('should report a failed comparison instead of uploading without it', async () => {
+      allowReadingRecords();
+      mocks.findDuplicates.mockRejectedValue(new Error('Network Error'));
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await submitFile();
+      await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
+      expect(lastNavigatedError()?.title.en).toBe('An error has happened within the request');
+      expect(mocks.mutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('should report a failed upload started from the dialog', async () => {
+      mocks.mutateAsync.mockRejectedValue(new Error('Network Error'));
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      await openDialog({ existing: [0] });
+      fireEvent.click(screen.getByRole('button', { name: 'Upload All Rows' }));
+      await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
+    });
   });
 });

@@ -14,9 +14,10 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException
 } from '@nestjs/common';
-import { translateInstrument } from '@opendatacapture/instrument-utils';
-import type { Json, ScalarInstrument } from '@opendatacapture/runtime-core';
+import { computeRecordFingerprint, translateInstrument } from '@opendatacapture/instrument-utils';
+import type { AnyInstrument, Json, ScalarInstrument } from '@opendatacapture/runtime-core';
 import type {
+  $FindUploadDuplicatesData,
   CreateInstrumentRecordData,
   InstrumentRecord,
   InstrumentRecordQueryParams,
@@ -24,11 +25,12 @@ import type {
   InstrumentRecordSummary,
   LinearRegressionResults,
   SubjectRecordSummary,
+  UploadDuplicates,
   UploadInstrumentRecordsData
 } from '@opendatacapture/schemas/instrument-records';
 import { Prisma } from '@prisma/client';
 import type { InstrumentRecord as PrismaInstrumentRecord } from '@prisma/client';
-import { isNumber, mergeWith, pickBy } from 'lodash-es';
+import { isNumber, mergeWith, pickBy, uniqBy } from 'lodash-es';
 
 import { accessibleQuery, forcedAppSubject } from '@/auth/ability.utils';
 import type { AppAbility } from '@/auth/auth.types';
@@ -362,6 +364,50 @@ export class InstrumentRecordsService {
     return record;
   }
 
+  /**
+   * The ability is required: the answer depends on what the caller may read, so a call without one
+   * would compare against every group.
+   */
+  async findUploadDuplicates(
+    { groupId, instrumentId, records }: $FindUploadDuplicatesData,
+    { ability }: Required<EntityOperationOptions>
+  ): Promise<UploadDuplicates> {
+    // A read grant confined to other groups passes the route guard, which checks the subject type
+    // only. An empty list would then read as "no duplicates", so say that nothing was compared.
+    if (!ability.can('read', forcedAppSubject('InstrumentRecord', { groupId: groupId ?? null }))) {
+      return { existingRowIndexes: null };
+    }
+    const instrument = await this.findUploadableInstrument(instrumentId, { ability });
+    const uploadedRecords = this.parseUploadedRecords(instrument, records);
+
+    // Only records the caller may read are compared, so the answer never reveals a record they could
+    // not see by reading the group themselves. An upload without a group writes no `groupId` key at
+    // all, and Prisma's `null` filter does not match an absent key.
+    const storedRecords = await this.instrumentRecordModel.findMany({
+      select: { data: true, date: true, subjectId: true },
+      where: {
+        AND: [
+          accessibleQuery(ability, 'read', 'InstrumentRecord'),
+          groupId ? { groupId } : { OR: [{ groupId: null }, { groupId: { isSet: false } }] }
+        ],
+        date: {
+          in: uniqBy(
+            uploadedRecords.map(({ date }) => date),
+            (date) => date.getTime()
+          )
+        },
+        instrumentId,
+        subjectId: { in: Array.from(new Set(uploadedRecords.map(({ subjectId }) => subjectId))) }
+      }
+    });
+    const storedFingerprints = new Set(storedRecords.map((record) => computeRecordFingerprint(record)));
+    return {
+      existingRowIndexes: uploadedRecords.flatMap((record, index) => {
+        return storedFingerprints.has(computeRecordFingerprint(record)) ? [index] : [];
+      })
+    };
+  }
+
   async linearModel(
     { groupId, instrumentId }: { groupId?: string; instrumentId: string },
     { ability }: EntityOperationOptions = {}
@@ -498,20 +544,7 @@ export class InstrumentRecordsService {
       await this.groupsService.findById(groupId, options);
     }
 
-    const instrument = await this.instrumentsService.findById(instrumentId, options);
-    if (instrument.kind === 'SERIES') {
-      throw new UnprocessableEntityException(
-        `Cannot create instrument record for series instrument '${instrument.id}'`
-      );
-    }
-    // A bulk-uploaded file record could never be completed: the payload schema has nowhere to carry a
-    // file, this path never attaches one, and the response ids the client would need to attach one
-    // afterwards are discarded. Refuse it rather than write a record that can only ever be pending.
-    if (instrument.kind === 'FILE') {
-      throw new UnprocessableEntityException(
-        `Cannot create instrument record for file instrument '${instrument.id}': files cannot be attached to a bulk upload`
-      );
-    }
+    const instrument = await this.findUploadableInstrument(instrumentId, options);
 
     if (username) {
       const user = await this.usersService.findByUsername(username, options);
@@ -525,18 +558,7 @@ export class InstrumentRecordsService {
 
     // Every record is validated before anything is written, so a malformed record in the middle of a
     // batch rejects the request without first creating sessions that then have to be rolled back.
-    const validatedRecords = records.map((record, index) => {
-      const parseResult = instrument.validationSchema.safeParse(this.parseJson(record.data));
-      if (!parseResult.success) {
-        throw new UnprocessableEntityException({
-          error: 'Unprocessable Entity',
-          issues: parseResult.error.issues,
-          message: `Data received for record at index ${index} does not pass validation schema of instrument '${instrument.id}'`,
-          statusCode: 422
-        });
-      }
-      return { data: parseResult.data, date: record.date, subjectId: record.subjectId };
-    });
+    const validatedRecords = this.parseUploadedRecords(instrument, records);
 
     // One batched call rather than one session creation per record, which cost several queries each.
     // Returned in input order, so each record can be paired with its session by index.
@@ -585,6 +607,24 @@ export class InstrumentRecordsService {
     });
   }
 
+  private async findUploadableInstrument(instrumentId: string, options?: EntityOperationOptions) {
+    const instrument = await this.instrumentsService.findById(instrumentId, options);
+    if (instrument.kind === 'SERIES') {
+      throw new UnprocessableEntityException(
+        `Cannot create instrument record for series instrument '${instrument.id}'`
+      );
+    }
+    // A bulk-uploaded file record could never be completed: the payload schema has nowhere to carry a
+    // file, this path never attaches one, and the response ids the client would need to attach one
+    // afterwards are discarded. Refuse it rather than write a record that can only ever be pending.
+    if (instrument.kind === 'FILE') {
+      throw new UnprocessableEntityException(
+        `Cannot create instrument record for file instrument '${instrument.id}': files cannot be attached to a bulk upload`
+      );
+    }
+    return instrument;
+  }
+
   private getInstrumentById(instrumentId: string) {
     return this.instrumentsService
       .findById(instrumentId)
@@ -593,6 +633,24 @@ export class InstrumentRecordsService {
 
   private parseJson(data: unknown) {
     return JSON.parse(JSON.stringify(data), reviver) as unknown;
+  }
+
+  private parseUploadedRecords(
+    instrument: Extract<AnyInstrument, { kind: 'FORM' | 'INTERACTIVE' }> & { id: string },
+    records: UploadInstrumentRecordsData['records']
+  ) {
+    return records.map((record, index) => {
+      const parseResult = instrument.validationSchema.safeParse(this.parseJson(record.data));
+      if (!parseResult.success) {
+        throw new UnprocessableEntityException({
+          error: 'Unprocessable Entity',
+          issues: parseResult.error.issues,
+          message: `Data received for record at index ${index} does not pass validation schema of instrument '${instrument.id}'`,
+          statusCode: 422
+        });
+      }
+      return { data: parseResult.data, date: record.date, subjectId: record.subjectId };
+    });
   }
 
   private async queryRecordsRaw(appAbility: AppAbility, groupId?: string) {

@@ -49,6 +49,51 @@ test.describe('upload', () => {
     await expect(page.getByTestId('data-table-row').filter({ hasText: subjectId.slice(0, 9) })).toBeVisible();
   });
 
+  test('should warn about rows repeated in the file or already uploaded, so a re-upload adds nothing unless asked', async ({
+    adminToken,
+    apiRequestContext,
+    isolatedGroupManager,
+    page,
+    uniqueId
+  }) => {
+    const group = await isolatedGroupManager();
+    const uploadPage = new UploadPage(page);
+    await uploadPage.goto('/upload');
+    await uploadPage.selectInstrument(INSTRUMENT_TITLE);
+    await page.waitForURL('**/upload/**');
+
+    const repeatedRow = `Repeated${uniqueId},2024-01-15,8,7,true,,`;
+    const file = {
+      buffer: Buffer.from(
+        [HAPPINESS_HEADER, repeatedRow, repeatedRow, `Single${uniqueId},2024-01-15,5,6,true,,`].join('\n')
+      ),
+      mimeType: 'text/csv',
+      name: 'happiness.csv'
+    };
+    const uploadInstrumentPage = new UploadInstrumentPage(page);
+
+    await uploadInstrumentPage.uploadFile(file);
+    await uploadInstrumentPage.submitButton.click();
+    await expect(uploadInstrumentPage.repeatedRows).toHaveText('Rows that repeat an earlier row of this file (1): 2');
+    await expect(uploadInstrumentPage.existingRows).toBeHidden();
+    await uploadInstrumentPage.uploadOnlyNewRowsButton.click();
+    await expect(page.getByText('Success')).toBeVisible();
+
+    await uploadInstrumentPage.uploadFile(file);
+    await uploadInstrumentPage.submitButton.click();
+    await expect(uploadInstrumentPage.existingRows).toHaveText(
+      'Rows that match a record already in this group (3): 1, 2, 3'
+    );
+    await expect(uploadInstrumentPage.uploadOnlyNewRowsButton).toBeDisabled();
+    await uploadInstrumentPage.cancelDuplicateRows();
+    await expect(uploadInstrumentPage.duplicateRowsDialog).toBeHidden();
+
+    const records = await apiRequestContext.get(`/api/v1/instrument-records?groupId=${group.id}`, {
+      headers: { Authorization: `Bearer ${adminToken}` }
+    });
+    expect(await records.json()).toHaveLength(2);
+  });
+
   // Instruments reach the page built against either zod major, each through its own path, so one
   // instrument per major carries every field kind that once failed the template or the import: a
   // union of literals, a native enum, and a record keyed by an enum (the instrument guide's
