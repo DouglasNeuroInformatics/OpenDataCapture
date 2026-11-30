@@ -85,7 +85,12 @@ describe('RecordScatterChart', () => {
 
   it('should label the x axis with what the dates are', () => {
     const labels = [...renderChart().querySelectorAll('.recharts-label')].map((label) => label.textContent);
-    expect(labels).toStrictEqual(['Date Collected']);
+    expect(labels).toContain('Date Collected');
+  });
+
+  it('should label the y axis with the selected measure, so its numbers are named as they are in the distribution view', () => {
+    const labels = [...renderChart().querySelectorAll('.recharts-label')].map((label) => label.textContent);
+    expect(labels).toContain('Total Score');
   });
 
   // The regression is computed group-wide, so it is drawn rather than recomputed per selection.
