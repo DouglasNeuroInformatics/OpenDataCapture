@@ -7,7 +7,7 @@ export class UploadPage extends AppPage {
 
   constructor(page: Page) {
     super(page);
-    this.searchInput = page.getByPlaceholder('Search by Instrument Title');
+    this.searchInput = page.getByPlaceholder('Search by instrument title');
   }
 
   /**

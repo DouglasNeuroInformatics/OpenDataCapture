@@ -43,7 +43,7 @@ test.describe('group manage', () => {
     // group.
     const dialog = groupManagePage.$ref.getByRole('dialog');
     await groupManagePage.instrumentPreviewButton(SERIES_INSTRUMENT_TITLE).click();
-    await expect(dialog.getByTestId('instrument-availability')).toHaveText('Available to: All groups');
+    await expect(dialog.getByTestId('instrument-availability')).toHaveText('Available To: All groups');
     // A plain date: the preview reports the day, not the minute the record happens to carry.
     await expect(dialog.getByTestId('instrument-created-at')).toHaveText(/^Added: \d{4}-\d{2}-\d{2}$/);
     await page.keyboard.press('Escape');
