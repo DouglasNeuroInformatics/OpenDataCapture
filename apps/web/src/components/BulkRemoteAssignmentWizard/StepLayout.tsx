@@ -89,7 +89,8 @@ const StepLayout = ({ aside, children, description, footer, onStepChange, step, 
                       className={cn(
                         'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold',
                         isCurrent && 'border-primary bg-primary text-primary-foreground',
-                        isComplete && 'border-primary/40 bg-primary/10 text-primary',
+                        isComplete &&
+                          'border-primary/40 bg-primary/10 text-primary dark:border-sky-400/50 dark:bg-sky-400/10 dark:text-sky-400',
                         !isCurrent && !isComplete && 'border-border text-muted-foreground'
                       )}
                     >
