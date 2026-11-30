@@ -1,3 +1,5 @@
+import type { PropsWithChildren } from 'react';
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +15,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  Link: ({ children, to, ...props }: PropsWithChildren<{ 'data-testid'?: string; to: string }>) => (
+    <a data-testid={props['data-testid']} href={to}>
+      {children}
+    </a>
+  ),
   useNavigate: () => mocks.navigate
 }));
 vi.mock('@/hooks/useCreateGroupMutation', () => ({
@@ -47,6 +54,11 @@ describe('Route', () => {
   });
 
   afterEach(cleanup);
+
+  it('should link back to the list, as the page that manages an entry does', () => {
+    render(<CreateGroupPage />);
+    expect(screen.getByTestId('admin-group-create-back').getAttribute('href')).toBe('/admin/groups');
+  });
 
   it('should title the page as adding a group', () => {
     render(<CreateGroupPage />);
