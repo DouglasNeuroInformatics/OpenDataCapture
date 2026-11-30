@@ -63,7 +63,10 @@ export const Navbar = () => {
         {/* The mobile layout has no sidebar, so the nav sheet is the only place the control can live. */}
         {isGroupSwitcherVisible && (
           <div className="py-2">
-            <GroupSwitcher />
+            <GroupSwitcher
+              className="border-sky-300 bg-white text-slate-900 hover:bg-slate-200 dark:border-sky-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700 [&>svg]:text-slate-900 dark:[&>svg]:text-white"
+              labelClassName="text-sky-700 dark:text-sky-400"
+            />
           </div>
         )}
         <Separator />
@@ -112,7 +115,13 @@ export const Navbar = () => {
         </nav>
         <Sheet.Footer className="mt-auto">
           <div className="flex w-full justify-between gap-2 md:justify-end">
-            <UserDropup />
+            <UserDropup
+              className="hover:bg-slate-200 hover:text-slate-900 dark:hover:bg-slate-700 dark:hover:text-slate-100"
+              contentClassName="border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+              itemClassName="hover:bg-slate-200 hover:text-slate-900 focus:bg-slate-200 focus:text-slate-900 dark:hover:bg-slate-700 dark:hover:text-slate-100 dark:focus:bg-slate-700 dark:focus:text-slate-100"
+              labelClassName="text-slate-700 dark:text-slate-300"
+              separatorClassName="bg-slate-200 dark:bg-slate-700"
+            />
             <div className="flex gap-2">
               <LanguageToggle activeLanguages={activeLanguages} variant="outline" />
               <ThemeToggle variant="outline" />
