@@ -1,4 +1,4 @@
-FROM node:lts-krypton AS base
+FROM node:24-bookworm AS base
 WORKDIR /app
 ARG RELEASE_VERSION
 ENV GATEWAY_DATABASE_URL=file:/app/sqlite/gateway.db
