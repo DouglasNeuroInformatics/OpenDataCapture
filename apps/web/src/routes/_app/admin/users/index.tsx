@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-import { snakeToCamelCase, toBasicISOString } from '@douglasneuroinformatics/libjs';
+import { snakeToCamelCase } from '@douglasneuroinformatics/libjs';
 import { Button, Dialog, Heading, Tooltip } from '@douglasneuroinformatics/libui/components';
 import { useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { User } from '@opendatacapture/schemas/user';
@@ -11,6 +11,7 @@ import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
 import { SortableHeader } from '@/components/SortableHeader';
 import { useArchiveUserMutation } from '@/hooks/useArchiveUserMutation';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { groupsQueryOptions, useGroupsQuery } from '@/hooks/useGroupsQuery';
 import { useUnarchiveUserMutation } from '@/hooks/useUnarchiveUserMutation';
 import { usersQueryOptions, useUsersQuery } from '@/hooks/useUsersQuery';
@@ -22,6 +23,7 @@ type ArchiveAction = { kind: 'archive'; user: User };
 
 const RouteComponent = () => {
   const { t } = useTranslation();
+  const { formatDate } = useDateFormatters();
   const [theme] = useTheme();
   const navigate = useNavigate();
   const usersQuery = useUsersQuery();
@@ -148,9 +150,9 @@ const RouteComponent = () => {
                     color={getArchiveStatusColor(true, resolveTheme(theme))}
                     data-testid="user-status-archived"
                     label={t({
-                      en: `Archived on ${toBasicISOString(new Date(user.archivedAt))}`,
-                      es: `Archivado el ${toBasicISOString(new Date(user.archivedAt))}`,
-                      fr: `Archivé le ${toBasicISOString(new Date(user.archivedAt))}`
+                      en: `Archived on ${formatDate(new Date(user.archivedAt))}`,
+                      es: `Archivado el ${formatDate(new Date(user.archivedAt))}`,
+                      fr: `Archivé le ${formatDate(new Date(user.archivedAt))}`
                     })}
                   />
                 );

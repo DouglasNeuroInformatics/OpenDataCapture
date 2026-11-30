@@ -237,7 +237,14 @@ describe('Route', () => {
         })
       ];
       renderPage();
-      expect(cellTexts()).toEqual(['Reaction Task', 'Core Repo', 'Group A, Group B', 'Interactive', '1', '2026-03-04']);
+      expect(cellTexts()).toEqual([
+        'Reaction Task',
+        'Core Repo',
+        'Group A, Group B',
+        'Interactive',
+        '1',
+        'Mar 4, 2026'
+      ]);
     });
 
     it('should label a file instrument from a repository whose name was never stored', () => {
@@ -307,6 +314,31 @@ describe('Route', () => {
     });
   });
 
+  describe('admin instruments forms view date', () => {
+    const datedInstruments = () => [
+      scalarFixture({ createdAt: new Date('2026-02-01T12:00:00Z'), id: 'form-1', title: 'Anxiety' }),
+      scalarFixture({ createdAt: new Date('2025-03-04T12:00:00Z'), id: 'form-2', title: 'Breakfast' })
+    ];
+
+    it('should find an instrument by the date it shows, not by the timestamp behind it', async () => {
+      mocks.instrumentInfo = datedInstruments();
+      renderPage('forms');
+      const search = within(screen.getByTestId('data-table-search-bar')).getByRole('searchbox');
+      fireEvent.change(search, { target: { value: 'Mar 4' } });
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      expect(cellTexts()[0]).toBe('Breakfast');
+      fireEvent.change(search, { target: { value: String(new Date('2026-02-01T12:00:00Z').getTime()) } });
+      await waitFor(() => expect(screen.queryAllByTestId('data-table-row')).toHaveLength(0));
+    });
+
+    it('should sort by the date added in time order, not in the alphabetical order of the shown dates', () => {
+      mocks.instrumentInfo = datedInstruments();
+      renderPage('forms');
+      fireEvent.click(headerButton('Added'));
+      expect(rows().map((row) => row.querySelector('span[title]')!.textContent)).toEqual(['Breakfast', 'Anxiety']);
+    });
+  });
+
   describe('admin instruments series view', () => {
     it.each(['Name', 'Group', 'Created', 'Status'])('should sort by %s when its header is clicked', (name) => {
       mocks.seriesOverview = [overviewFixture()];
@@ -314,6 +346,16 @@ describe('Route', () => {
       expect(headerButton(name).querySelector('.lucide-chevrons-up-down')).toBeTruthy();
       fireEvent.click(headerButton(name));
       expect(headerButton(name).querySelector('.lucide-chevrons-up-down')).toBeNull();
+    });
+
+    it('should sort by the date created in time order, not in the alphabetical order of the shown dates', () => {
+      mocks.seriesOverview = [
+        overviewFixture({ createdAt: new Date('2026-02-01T12:00:00Z'), id: 'series-1', title: 'Alpha' }),
+        overviewFixture({ createdAt: new Date('2025-03-04T12:00:00Z'), id: 'series-2', title: 'Beta' })
+      ];
+      renderPage('series');
+      fireEvent.click(headerButton('Created'));
+      expect(rows().map((row) => row.querySelector('span[title]')!.textContent)).toEqual(['Beta', 'Alpha']);
     });
 
     it('should describe an active series shared across every group', () => {
@@ -332,7 +374,7 @@ describe('Route', () => {
         })
       ];
       renderPage('series');
-      expect(cellTexts()).toEqual(['Baseline Battery', 'Group One', '2026-02-01', 'Archived on 2026-09-02']);
+      expect(cellTexts()).toEqual(['Baseline Battery', 'Group One', 'Feb 1, 2026', 'Archived on Sep 2, 2026']);
       expect(screen.getByTestId('series-status').getAttribute('data-archived')).toBe('true');
     });
 

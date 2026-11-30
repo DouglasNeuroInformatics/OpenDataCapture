@@ -1,6 +1,5 @@
 import { useState } from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { Button, Dialog, Heading } from '@douglasneuroinformatics/libui/components';
 import { useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { translateInstrumentInfo } from '@opendatacapture/instrument-utils';
@@ -15,6 +14,7 @@ import { InstrumentPreviewDialog } from '@/components/InstrumentPreviewDialog';
 import type { InstrumentPreviewItem, InstrumentSource } from '@/components/InstrumentPreviewDialog';
 import { PageHeader } from '@/components/PageHeader';
 import { SortableHeader } from '@/components/SortableHeader';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { groupsQueryOptions, useGroupsQuery } from '@/hooks/useGroupsQuery';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useInstrumentKindLabels } from '@/hooks/useInstrumentKindLabels';
@@ -116,6 +116,7 @@ const useInstrumentSource = () => {
 
 const FormInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
   const { t } = useTranslation();
+  const { formatDate } = useDateFormatters();
   const groupsQuery = useGroupsQuery();
   const toSource = useInstrumentSource();
   const kindLabels = useInstrumentKindLabels();
@@ -205,13 +206,17 @@ const FormInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
             size: 110
           },
           {
-            accessorFn: (row: InstrumentRow) => (row.createdAt ? toBasicISOString(row.createdAt) : '-'),
-            cell: (ctx) => <CellText text={ctx.getValue<string>()} />,
+            // The value is the day as the cell shows it, so the search finds what the reader sees, and the
+            // order is still that of the moment.
+            accessorFn: (row: InstrumentRow) => (row.createdAt ? formatDate(row.createdAt) : undefined),
+            cell: (ctx) => <CellText text={ctx.getValue<string | undefined>() ?? '-'} />,
             header: ({ column }) => (
               <SortableHeader column={column} label={t({ en: 'Added', es: 'Agregado', fr: 'Ajouté' })} />
             ),
             id: 'createdAt',
-            size: 130
+            size: 130,
+            sortingFn: (a, b) => Number(a.original.createdAt) - Number(b.original.createdAt),
+            sortUndefined: 'last'
           }
         ]}
         data={rows}
@@ -249,6 +254,7 @@ const FormInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
 
 const SeriesInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
   const { resolvedLanguage, t } = useTranslation();
+  const { formatDate } = useDateFormatters();
   const [theme] = useTheme();
   const overviewQuery = useSeriesInstrumentsOverviewQuery();
   const unarchiveMutation = useUpdateSeriesInstrumentArchiveMutation();
@@ -261,7 +267,7 @@ const SeriesInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
     if (!archivedAt) {
       return t({ en: 'Active', es: 'Activo', fr: 'Actif' });
     }
-    const date = toBasicISOString(archivedAt);
+    const date = formatDate(archivedAt);
     return t({ en: `Archived on ${date}`, es: `Archivado el ${date}`, fr: `Archivé le ${date}` });
   };
   const toggleArchive = (row: SeriesRow) => {
@@ -317,13 +323,17 @@ const SeriesInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
             id: 'group'
           },
           {
-            accessorFn: (row: SeriesRow) => (row.createdAt ? toBasicISOString(row.createdAt) : '-'),
-            cell: (ctx) => <CellText text={ctx.getValue<string>()} />,
+            // The value is the day as the cell shows it, so the search finds what the reader sees, and the
+            // order is still that of the moment.
+            accessorFn: (row: SeriesRow) => (row.createdAt ? formatDate(row.createdAt) : undefined),
+            cell: (ctx) => <CellText text={ctx.getValue<string | undefined>() ?? '-'} />,
             header: ({ column }) => (
               <SortableHeader column={column} label={t({ en: 'Created', es: 'Creado', fr: 'Créé' })} />
             ),
             id: 'createdAt',
-            size: 130
+            size: 130,
+            sortingFn: (a, b) => Number(a.original.createdAt) - Number(b.original.createdAt),
+            sortUndefined: 'last'
           },
           {
             accessorFn: formatStatus,

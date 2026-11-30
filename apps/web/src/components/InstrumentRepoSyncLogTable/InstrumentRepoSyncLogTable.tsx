@@ -13,6 +13,7 @@ import { ColorTagCell } from '@/components/ColorTagCell';
 import { DataTable } from '@/components/DataTable';
 import { SortableHeader } from '@/components/SortableHeader';
 import { TruncatedCell } from '@/components/TruncatedCell';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { MIN_TABLE_BODY_HEIGHT, readServerSort } from '@/utils/data-table';
 import { getSyncStatus } from '@/utils/instrument-repo-sync';
 import type { InstrumentRepoSyncStatus } from '@/utils/instrument-repo-sync';
@@ -40,6 +41,7 @@ const InstrumentRepoSyncLogTable = ({
 }: InstrumentRepoSyncLogTableProps) => {
   const { t } = useTranslation();
   const [theme] = useTheme();
+  const { formatDate, formatDateTime } = useDateFormatters();
   const [logToView, setLogToView] = useState<InstrumentRepoSyncLog | null>(null);
   // In server mode the table mounts with no sorting state of its own, so the column it is ordered by
   // is told its direction, or it would read as unsorted.
@@ -119,12 +121,11 @@ const InstrumentRepoSyncLogTable = ({
             {
               accessorKey: 'createdAt',
               cell: (ctx) => (
+                // The day, with the moment on hover: the time does not fit beside the other columns at
+                // the admin pages' width, and the rows already arrive in order.
                 <TruncatedCell
-                  title={ctx.row.original.createdAt.toLocaleString()}
-                  value={ctx.row.original.createdAt.toLocaleString(undefined, {
-                    dateStyle: 'short',
-                    timeStyle: 'short'
-                  })}
+                  title={formatDateTime(ctx.row.original.createdAt)}
+                  value={formatDate(ctx.row.original.createdAt)}
                 />
               ),
               header: ({ column }) => (
@@ -134,7 +135,7 @@ const InstrumentRepoSyncLogTable = ({
                   sortOrder={sortOrderOf('createdAt')}
                 />
               ),
-              size: 150,
+              size: 130,
               // The rows already arrive newest first, so the table's first toggle of its unsorted
               // column must go to ascending, or the first click would request what is on screen.
               sortDescFirst: false

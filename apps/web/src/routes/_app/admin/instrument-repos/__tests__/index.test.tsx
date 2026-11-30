@@ -454,7 +454,7 @@ describe('Route', () => {
   it('should show the date a repository was last synced', () => {
     const lastSyncedAt = new Date('2026-09-01T12:00:00Z');
     renderPage([repoFixture({ lastSyncedAt })]);
-    expect(within(rows()[0]!).getByText(lastSyncedAt.toLocaleDateString())).toBeTruthy();
+    expect(within(rows()[0]!).getByText('Sep 1, 2026')).toBeTruthy();
   });
 
   it('should highlight the row that was clicked', () => {

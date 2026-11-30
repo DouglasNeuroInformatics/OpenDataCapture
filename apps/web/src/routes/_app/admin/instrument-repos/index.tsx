@@ -28,6 +28,7 @@ import { SortableHeader } from '@/components/SortableHeader';
 import { TruncatedCell } from '@/components/TruncatedCell';
 import { useClearInstrumentRepoSyncLogsMutation } from '@/hooks/useClearInstrumentRepoSyncLogsMutation';
 import { useCreateInstrumentRepoMutation } from '@/hooks/useCreateInstrumentRepoMutation';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useDeleteInstrumentRepoMutation } from '@/hooks/useDeleteInstrumentRepoMutation';
 import { groupsQueryOptions, useGroupsQuery } from '@/hooks/useGroupsQuery';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
@@ -193,6 +194,7 @@ const SyncLogTable = ({ repoId }: { repoId?: string }) => {
 
 const RouteComponent = () => {
   const { t } = useTranslation();
+  const { formatDate } = useDateFormatters();
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const reposQuery = useInstrumentReposQuery();
   const groupsQuery = useGroupsQuery();
@@ -404,7 +406,7 @@ const RouteComponent = () => {
                   },
                   cell: (ctx) => {
                     const lastSyncedAt = ctx.getValue<null | number | undefined>();
-                    return lastSyncedAt ? new Date(lastSyncedAt).toLocaleDateString() : '-';
+                    return lastSyncedAt ? formatDate(lastSyncedAt) : '-';
                   },
                   header: ({ column }) => (
                     <SortableHeader
