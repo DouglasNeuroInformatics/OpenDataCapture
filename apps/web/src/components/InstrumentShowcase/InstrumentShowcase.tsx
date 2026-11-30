@@ -142,7 +142,9 @@ export const InstrumentShowcase: React.FC<{
           </div>
           <div className="grow lg:grow-0" data-testid="instrument-tag-filter">
             <ListboxDropdown
-              widthFull
+              // At least the button's width but as wide as the longest tag, and no taller than the
+              // room below the button, scrolling past that: there can be dozens of tags.
+              contentClassName="max-h-(--radix-dropdown-menu-content-available-height) min-w-(--radix-dropdown-menu-trigger-width) overflow-y-auto"
               options={tagOptions}
               selected={selectedTags}
               setSelected={setSelectedTags}
