@@ -100,7 +100,6 @@ const RouteComponent = () => {
                   <Tooltip.Trigger
                     className="h-auto max-w-full p-0 font-normal hover:bg-transparent"
                     data-testid="user-groups"
-                    size="sm"
                     variant="ghost"
                   >
                     <span className="truncate">
