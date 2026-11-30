@@ -93,7 +93,7 @@ const RouteComponent = () => {
               return (
                 <Tooltip>
                   <Tooltip.Trigger
-                    className="h-auto max-w-full p-0 font-normal hover:bg-transparent"
+                    className="h-auto max-w-full p-0 text-sm font-normal hover:bg-transparent"
                     data-testid="user-groups"
                     size="sm"
                     variant="ghost"

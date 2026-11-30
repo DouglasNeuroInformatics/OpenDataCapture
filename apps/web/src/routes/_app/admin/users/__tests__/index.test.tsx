@@ -145,6 +145,11 @@ describe('Route', () => {
     expect(screen.getByTestId('user-groups').textContent).toBe('Beta');
   });
 
+  it('should use the same text size as the other cells, so the Groups column does not read as a caption', () => {
+    renderTable([userFixture({ groupIds: ['group-c'] })]);
+    expect([...screen.getByTestId('user-groups').classList]).toContain('text-sm');
+  });
+
   it('should leave out a group missing from the groups list, rather than showing its raw id', () => {
     renderTable([userFixture({ groupIds: ['group-unknown', 'group-c'] })]);
     expect(screen.getByTestId('user-groups').textContent).toBe('Beta');
