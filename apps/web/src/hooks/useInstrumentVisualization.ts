@@ -319,9 +319,9 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
       console.error(error);
       notifications.addNotification({
         message: t({
-          en: 'Error occurred finding records',
-          es: 'Se produjo un error al buscar los registros',
-          fr: "Une erreur s'est produite lors de la recherche des enregistrements."
+          en: 'Could not load the records.',
+          es: 'No se pudieron cargar los registros.',
+          fr: 'Impossible de charger les enregistrements.'
         }),
         type: 'error'
       });

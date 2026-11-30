@@ -120,8 +120,8 @@ export const UpdateUserForm = ({ data, id, onError, onSubmit }: UpdateUserFormPr
               }
             },
             title: t({
-              en: 'Contact',
-              es: 'Contacto',
+              en: 'Contact Information',
+              es: 'Información de contacto',
               fr: 'Coordonnées'
             })
           },
@@ -144,20 +144,12 @@ export const UpdateUserForm = ({ data, id, onError, onSubmit }: UpdateUserFormPr
           {
             fields: {
               disabled: {
-                description: t({
-                  en: 'This option should be set to Disabled if the user is not intended to log in, for example, when the account is used solely to identify the author of uploaded data.',
-                  es: 'Esta opción debe establecerse en Desactivado si el usuario no debe iniciar sesión, por ejemplo, cuando la cuenta solo sirve para identificar al autor de los datos cargados.',
-                  fr: 'Cette option doit être réglée sur Désactivé si l’utilisateur n’a pas vocation à se connecter, par exemple lorsque le compte sert uniquement à identifier l’auteur de données téléversées.'
-                }),
+                description: t('user.status.description'),
                 kind: 'boolean',
-                label: t({
-                  en: 'Status',
-                  es: 'Estado',
-                  fr: 'Statut'
-                }),
+                label: t('user.status.label'),
                 options: {
-                  false: t({ en: 'Enabled', es: 'Activado', fr: 'Activé' }),
-                  true: t({ en: 'Disabled', es: 'Desactivado', fr: 'Désactivé' })
+                  false: t('user.status.enabled'),
+                  true: t('user.status.disabled')
                 },
                 variant: 'radio'
               }
@@ -178,7 +170,7 @@ export const UpdateUserForm = ({ data, id, onError, onSubmit }: UpdateUserFormPr
                 generatePassword,
                 kind: 'string',
                 label: t({
-                  en: 'Set new password',
+                  en: 'Set New Password',
                   es: 'Definir una nueva contraseña',
                   fr: 'Définir un nouveau mot de passe'
                 }),
@@ -188,7 +180,7 @@ export const UpdateUserForm = ({ data, id, onError, onSubmit }: UpdateUserFormPr
               confirmPassword: {
                 kind: 'string',
                 label: t({
-                  en: 'Confirm new password',
+                  en: 'Confirm New Password',
                   es: 'Confirmar la nueva contraseña',
                   fr: 'Confirmer le nouveau mot de passe'
                 }),

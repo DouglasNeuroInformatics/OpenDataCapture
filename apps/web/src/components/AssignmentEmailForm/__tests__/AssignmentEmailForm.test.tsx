@@ -192,7 +192,7 @@ describe('AssignmentEmailForm', () => {
     render(<AssignmentEmailForm assignment={assignment} />);
     openTemplates();
     const labels = screen.getAllByRole('option').map((option) => option.textContent);
-    expect(labels).toEqual(['Reminder', 'Built-in default', 'Rappel']);
+    expect(labels).toEqual(['Reminder', 'Built-In Default', 'Rappel']);
   });
 
   it('should post the template the user chose instead of the active one', () => {
@@ -206,7 +206,7 @@ describe('AssignmentEmailForm', () => {
   it('should post no template id when the built-in default is chosen over an active group template', () => {
     mockGroup('tpl-en', [englishTemplate]);
     render(<AssignmentEmailForm assignment={assignment} />);
-    chooseTemplate('Built-in default');
+    chooseTemplate('Built-In Default');
     submit('p@x.org');
     expect(mocks.sendEmail.mock.lastCall?.[0]).toMatchObject({ templateId: null });
   });
@@ -256,7 +256,7 @@ describe('AssignmentEmailForm', () => {
     respondToSend(({ onSuccess }) => onSuccess({ message: 'ok', status: 'SENT' }));
     render(<AssignmentEmailForm assignment={assignment} />);
     submit('p@x.org');
-    expect(screen.getByTestId('assignment-email-feedback').textContent).toBe('Assignment link sent to p@x.org');
+    expect(screen.getByTestId('assignment-email-feedback').textContent).toBe('Assignment link sent to p@x.org.');
   });
 
   it('should not style a sent confirmation as an error, so success is not mistaken for failure', () => {
@@ -270,7 +270,7 @@ describe('AssignmentEmailForm', () => {
     respondToSend(({ onSuccess }) => onSuccess({ message: 'ok', status: 'SENT' }));
     render(<AssignmentEmailForm assignment={assignment} />);
     submit('p@x.org');
-    expect(lastNotification()).toMatchObject({ title: 'Email sent', type: 'success' });
+    expect(lastNotification()).toMatchObject({ title: 'Email Sent', type: 'success' });
   });
 
   it('should clear the recipient once the email is sent, so the next participant starts from a blank field', () => {
@@ -300,7 +300,7 @@ describe('AssignmentEmailForm', () => {
     respondToSend(({ onError }) => onError());
     render(<AssignmentEmailForm assignment={assignment} />);
     submit('p@x.org');
-    expect(screen.getByTestId('assignment-email-feedback').textContent).toBe('The email could not be sent');
+    expect(screen.getByTestId('assignment-email-feedback').textContent).toBe('The email could not be sent.');
   });
 
   it('should style a failed request as an error, so it is not mistaken for a confirmation', () => {
@@ -315,8 +315,8 @@ describe('AssignmentEmailForm', () => {
     render(<AssignmentEmailForm assignment={assignment} />);
     submit('p@x.org');
     expect(lastNotification()).toMatchObject({
-      message: 'The email could not be sent',
-      title: 'Email failed',
+      message: 'The email could not be sent.',
+      title: 'Email Failed',
       type: 'error'
     });
   });

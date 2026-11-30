@@ -30,7 +30,7 @@ const OrderButtons = ({ editor, section }: { editor: BrandingEditor; section: Pa
   return (
     <div className="flex shrink-0 gap-0.5">
       <Button
-        aria-label={t({ en: 'Move up', es: 'Mover hacia arriba', fr: 'Haut' })}
+        aria-label={t({ en: 'Move Up', es: 'Mover hacia arriba', fr: 'Déplacer vers le haut' })}
         disabled={idx <= 0}
         size="sm"
         type="button"
@@ -40,7 +40,7 @@ const OrderButtons = ({ editor, section }: { editor: BrandingEditor; section: Pa
         <ChevronUpIcon className="h-4 w-4" />
       </Button>
       <Button
-        aria-label={t({ en: 'Move down', es: 'Mover hacia abajo', fr: 'Bas' })}
+        aria-label={t({ en: 'Move Down', es: 'Mover hacia abajo', fr: 'Déplacer vers le bas' })}
         disabled={idx >= form.sectionsOrder.length - 1}
         size="sm"
         type="button"

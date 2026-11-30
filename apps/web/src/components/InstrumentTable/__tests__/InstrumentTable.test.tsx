@@ -285,7 +285,7 @@ describe('InstrumentTable', () => {
   it('should offer only the listing formats when no record export is supplied', () => {
     renderTable([row()]);
     openExport();
-    expect(screen.queryByText('Subject data')).toBeNull();
+    expect(screen.queryByText('Subject Data')).toBeNull();
     expect(exportItems()).toStrictEqual(['CSV', 'JSON', 'Excel']);
   });
 
@@ -293,7 +293,7 @@ describe('InstrumentTable', () => {
   it('should leave the menu unheaded when it holds a single section', () => {
     renderTable([row()]);
     openExport();
-    expect(screen.queryByText('Instrument list')).toBeNull();
+    expect(screen.queryByText('Instrument List')).toBeNull();
   });
 
   it('should hand the listing to the spreadsheet writer rather than downloading it as text', () => {
@@ -325,7 +325,7 @@ describe('InstrumentTable', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     openExport();
     fireEvent.click(screen.getByTestId('instrument-table-export-listing-CSV'));
-    expect(mocks.addNotification).toHaveBeenCalledWith({ message: 'There is nothing to export', type: 'error' });
+    expect(mocks.addNotification).toHaveBeenCalledWith({ message: 'There is nothing to export.', type: 'error' });
     expect(mocks.download).not.toHaveBeenCalled();
   });
 
@@ -447,8 +447,8 @@ describe('InstrumentTable', () => {
     it('should split the menu into a listing section and a subject-data section', () => {
       renderTableWithRecordExport([row()]);
       openExport();
-      expect(screen.getByText('Instrument list')).toBeTruthy();
-      expect(screen.getByText('Subject data')).toBeTruthy();
+      expect(screen.getByText('Instrument List')).toBeTruthy();
+      expect(screen.getByText('Subject Data')).toBeTruthy();
     });
 
     // Both shapes of every format: wide spreads each instrument's measures across columns, long

@@ -136,7 +136,7 @@ describe('InstrumentRepoSyncLogTable', () => {
         ]}
       />
     );
-    expect(statuses()).toEqual(['Partial success']);
+    expect(statuses()).toEqual(['Partial Success']);
   });
 
   it('should mark a sync that imported nothing as failed, since failing every instrument is no part success', () => {

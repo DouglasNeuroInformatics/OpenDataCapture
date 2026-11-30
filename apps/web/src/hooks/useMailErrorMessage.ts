@@ -39,9 +39,9 @@ export function useMailErrorMessage(): (code: MailErrorCode | null | undefined) 
       fr: "L'adresse d'expéditeur a été refusée — vérifiez l'adresse d'expéditeur."
     }),
     UNKNOWN: t({
-      en: 'Please check and reconfigure your mail settings and try again.',
+      en: 'Check and reconfigure your mail settings, then try again.',
       es: 'Revise y vuelva a configurar los ajustes de correo e inténtelo de nuevo.',
-      fr: 'Veuillez vérifier et reconfigurer vos paramètres de courriel, puis réessayer.'
+      fr: 'Vérifiez et reconfigurez vos paramètres de courriel, puis réessayez.'
     })
   };
   return (code) => messages[code ?? 'UNKNOWN'];

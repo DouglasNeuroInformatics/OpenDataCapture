@@ -56,13 +56,13 @@ describe('NewUserTemplateSection', () => {
 
   it('should require every active language, since the admin may send the message in any of them', () => {
     renderSection({ body: { en: 'Hello {{username}}', es: '' }, subject: { en: 'Welcome', es: '' } });
-    expect(errorText()).toBe('Fill in the subject and body for each language.');
+    expect(errorText()).toBe('Fill in the subject and body for each language');
     expect(saveButton().hasAttribute('disabled')).toBe(true);
   });
 
   it('should require the username placeholder, since the message is useless without it', () => {
     renderSection({ body: { es: 'Hola' }, subject: { es: 'Su cuenta' } });
-    expect(errorText()).toBe('The body must include {{username}}.');
+    expect(errorText()).toBe('The body must include {{username}}');
     expect(saveButton().hasAttribute('disabled')).toBe(true);
   });
 

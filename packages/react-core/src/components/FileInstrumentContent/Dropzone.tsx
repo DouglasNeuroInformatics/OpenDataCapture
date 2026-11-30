@@ -99,7 +99,7 @@ export const Dropzone = memo<{ index: number }>(function Dropzone({ index }) {
       return t({
         en: 'Drag and Drop or Click to Upload',
         es: 'Arrastre y suelte, o haga clic para subir',
-        fr: 'Glissez-déposez ou cliquez pour télécharger'
+        fr: 'Glissez-déposez ou cliquez pour téléverser'
       });
     } else if (fileCount <= 2) {
       return filenames.join(', ');
@@ -109,9 +109,9 @@ export const Dropzone = memo<{ index: number }>(function Dropzone({ index }) {
     const remaining = fileCount - 2;
 
     return t({
-      en: `${displayed}, and ${remaining} more files...`,
-      es: `${displayed}, y ${remaining} archivos más...`,
-      fr: `${displayed} et ${remaining} autres fichiers...`
+      en: `${displayed}, and ${remaining} more ${remaining === 1 ? 'file' : 'files'}`,
+      es: `${displayed}, y ${remaining} ${remaining === 1 ? 'archivo más' : 'archivos más'}`,
+      fr: `${displayed} et ${remaining} ${remaining === 1 ? 'autre fichier' : 'autres fichiers'}`
     });
   }, [files, t]);
 
@@ -119,7 +119,7 @@ export const Dropzone = memo<{ index: number }>(function Dropzone({ index }) {
     if (type === null) {
       return {
         icon: FileIcon,
-        label: t({ en: 'Any file type', es: 'Cualquier tipo de archivo', fr: 'Tout type de fichier' })
+        label: t({ en: 'Any File Type', es: 'Cualquier tipo de archivo', fr: 'Tout type de fichier' })
       };
     }
     return FILE_TYPE_DESCRIPTORS[type];
@@ -177,7 +177,7 @@ export const Dropzone = memo<{ index: number }>(function Dropzone({ index }) {
           <p className="text-[13px] text-slate-500 dark:text-slate-400">
             {hasFiles
               ? t({
-                  en: files.length === 1 ? '1 file selected' : `${files.length} files selected`,
+                  en: files.length === 1 ? '1 File Selected' : `${files.length} Files Selected`,
                   es: files.length === 1 ? '1 archivo seleccionado' : `${files.length} archivos seleccionados`,
                   fr: files.length === 1 ? '1 fichier sélectionné' : `${files.length} fichiers sélectionnés`
                 })
@@ -190,13 +190,13 @@ export const Dropzone = memo<{ index: number }>(function Dropzone({ index }) {
         <ErrorBox
           issues={rejectedNames.map((name) => {
             return t({
-              en: `"${name}" was rejected — only ${typeDescriptor.label} files are accepted`,
-              es: `Se rechazó "${name}": solo se aceptan archivos ${typeDescriptor.label}`,
-              fr: `« ${name} » a été rejeté — seuls les fichiers ${typeDescriptor.label} sont acceptés`
+              en: `"${name}" was rejected because only ${typeDescriptor.label} files are accepted.`,
+              es: `Se rechazó "${name}": solo se aceptan archivos ${typeDescriptor.label}.`,
+              fr: `« ${name} » a été rejeté, car seuls les fichiers ${typeDescriptor.label} sont acceptés.`
             });
           })}
           title={t({
-            en: 'Unsupported file type',
+            en: 'Unsupported File Type',
             es: 'Tipo de archivo no admitido',
             fr: 'Type de fichier non pris en charge'
           })}
@@ -208,19 +208,19 @@ export const Dropzone = memo<{ index: number }>(function Dropzone({ index }) {
             t({
               en:
                 count.max === 1
-                  ? `Only 1 file can be uploaded here; you selected ${overLimitSelectionCount}`
-                  : `Up to ${count.max} files can be uploaded here; you selected ${overLimitSelectionCount}`,
+                  ? `Only 1 file can be uploaded here, but you selected ${overLimitSelectionCount}.`
+                  : `Up to ${count.max} files can be uploaded here, but you selected ${overLimitSelectionCount}.`,
               es:
                 count.max === 1
-                  ? `Solo se puede subir 1 archivo aquí; seleccionó ${overLimitSelectionCount}`
-                  : `Se pueden subir hasta ${count.max} archivos aquí; seleccionó ${overLimitSelectionCount}`,
+                  ? `Solo se puede subir 1 archivo aquí; seleccionó ${overLimitSelectionCount}.`
+                  : `Se pueden subir hasta ${count.max} archivos aquí; seleccionó ${overLimitSelectionCount}.`,
               fr:
                 count.max === 1
-                  ? `Un seul fichier peut être téléchargé ici ; vous en avez sélectionné ${overLimitSelectionCount}`
-                  : `Jusqu'à ${count.max} fichiers peuvent être téléchargés ici ; vous en avez sélectionné ${overLimitSelectionCount}`
+                  ? `Un seul fichier peut être téléversé ici ; vous en avez sélectionné ${overLimitSelectionCount}.`
+                  : `Jusqu'à ${count.max} fichiers peuvent être téléversés ici ; vous en avez sélectionné ${overLimitSelectionCount}.`
             })
           ]}
-          title={t({ en: 'Too many files', es: 'Demasiados archivos', fr: 'Trop de fichiers' })}
+          title={t({ en: 'Too Many Files', es: 'Demasiados archivos', fr: 'Trop de fichiers' })}
         />
       )}
       {issues && (

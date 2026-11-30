@@ -117,14 +117,14 @@ export const InstrumentCard = ({
             <p>
               {license?.isOpenSource
                 ? t({
-                    en: 'This is a free and open-source license',
-                    es: 'Esta es una licencia libre y de código abierto',
-                    fr: "Il s'agit d'une licence libre"
+                    en: 'This is a free and open-source license.',
+                    es: 'Esta es una licencia libre y de código abierto.',
+                    fr: "Il s'agit d'une licence libre."
                   })
                 : t({
-                    en: 'This is not a free and open source license',
-                    es: 'Esta no es una licencia libre y de código abierto',
-                    fr: "Il ne s'agit pas d'une licence libre"
+                    en: 'This is not a free and open-source license.',
+                    es: 'Esta no es una licencia libre y de código abierto.',
+                    fr: "Il ne s'agit pas d'une licence libre."
                   })}
             </p>
           </Tooltip.Content>
@@ -151,7 +151,7 @@ export const InstrumentCard = ({
     },
     {
       kind: 'text',
-      label: 'Tags',
+      label: t('core.tags'),
       text: instrument.tags.join(', ')
     }
   ];

@@ -7,17 +7,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSyncInstrumentRepoMutation } from '../useSyncInstrumentRepoMutation';
 
+import '@/services/i18n';
+
 const mockAxios = vi.hoisted(() => ({ isAxiosError: vi.fn(() => false), post: vi.fn() }));
 const addNotification = vi.hoisted(() => vi.fn());
 
 vi.mock('axios', () => ({ default: mockAxios }));
 
-vi.mock('@douglasneuroinformatics/libui/hooks', () => ({
-  useNotificationsStore: vi.fn((selector) => selector({ addNotification })),
-  useTranslation: vi.fn(() => ({
-    resolvedLanguage: 'en',
-    t: (value: string | { en: string }) => (typeof value === 'string' ? value : value.en)
-  }))
+// The real translator, since the counted messages are filled in through its `args`.
+vi.mock('@douglasneuroinformatics/libui/hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@douglasneuroinformatics/libui/hooks')>()),
+  useNotificationsStore: vi.fn((selector) => selector({ addNotification }))
 }));
 
 const syncLog = (failures: { instrumentDir: string; message: string; stage: 'BUNDLE' | 'LOAD' }[] = []) => ({
@@ -72,14 +72,14 @@ describe('useSyncInstrumentRepoMutation', () => {
     const { result } = renderSyncMutation();
     result.current.mutate({ id: 'repo-1' });
     await waitFor(() => {
-      expect(addNotification).toHaveBeenCalledExactlyOnceWith({ message: 'Syncing repository...', type: 'info' });
+      expect(addNotification).toHaveBeenCalledExactlyOnceWith({ message: 'Syncing repository…', type: 'info' });
     });
   });
 
   it('should announce success and refresh the repositories and the instruments a sync may have added', async () => {
     const { invalidateQueries, result } = renderSyncMutation();
     await result.current.mutateAsync({ id: 'repo-1' });
-    expect(addNotification).toHaveBeenLastCalledWith({ message: 'Repository synced successfully', type: 'success' });
+    expect(addNotification).toHaveBeenLastCalledWith({ message: 'Repository synced successfully.', type: 'success' });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['instrument-repos'] });
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['instrument-info'] });
   });
@@ -91,7 +91,7 @@ describe('useSyncInstrumentRepoMutation', () => {
     const { result } = renderSyncMutation();
     await result.current.mutateAsync({ id: 'repo-1' });
     expect(addNotification).toHaveBeenLastCalledWith({
-      message: 'Repository synced, but 1 instruments failed. See the activity log.',
+      message: 'Repository synced, but 1 instrument failed. See the activity log.',
       type: 'warning'
     });
   });
@@ -118,7 +118,7 @@ describe('useSyncInstrumentRepoMutation', () => {
     const { result } = renderSyncMutation();
     result.current.mutate({ id: 'repo-1' });
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(addNotification).toHaveBeenLastCalledWith({ message: 'Failed to sync repository', type: 'error' });
+    expect(addNotification).toHaveBeenLastCalledWith({ message: 'Failed to sync repository.', type: 'error' });
   });
 
   it('should report a rejection through its own notification without escaping to the route error boundary', async () => {
@@ -126,6 +126,6 @@ describe('useSyncInstrumentRepoMutation', () => {
     const { result } = renderSyncMutation();
     result.current.mutate({ id: 'repo-1' });
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to sync repository', type: 'error' });
+    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to sync repository.', type: 'error' });
   });
 });

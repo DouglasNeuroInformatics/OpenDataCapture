@@ -61,14 +61,14 @@ const RouteComponent = () => {
           {t({
             en: 'Select Instrument (Experimental Feature)',
             es: 'Seleccionar instrumento (funcionalidad experimental)',
-            fr: 'Sélectionnez un instrument (Fonctionnalité expérimentale)'
+            fr: 'Sélectionnez un instrument (fonctionnalité expérimentale)'
           })}
         </Heading>
       </PageHeader>
       <SearchBar
         className="mb-3"
         placeholder={t({
-          en: 'Search by Instrument Title',
+          en: 'Search by instrument title',
           es: 'Buscar por título del instrumento',
           fr: "Rechercher par titre de l'instrument"
         })}

@@ -38,7 +38,7 @@ describe('DemoBanner', () => {
   it('should reopen the demo information from the banner after it was dismissed', () => {
     render(<DemoBanner onLogin={vi.fn()} />);
     dismiss();
-    fireEvent.click(screen.getByRole('button', { name: 'How to Use?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'How to Use This Demo' }));
     expect(screen.getByRole('dialog', { name: 'Demo Information' })).toBeTruthy();
   });
 

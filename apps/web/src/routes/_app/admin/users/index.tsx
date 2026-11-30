@@ -76,7 +76,7 @@ const RouteComponent = () => {
                 return t({
                   en: 'None',
                   es: 'Ninguno',
-                  fr: 'Aucune'
+                  fr: 'Aucun'
                 });
               }
               return t(`common.${snakeToCamelCase(basePermissionLevel)}`);

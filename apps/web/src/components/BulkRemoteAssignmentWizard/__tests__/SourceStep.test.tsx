@@ -149,7 +149,7 @@ describe('SourceStep', () => {
     it('should show missing demographics as null rather than blank', () => {
       renderSourceStep();
       expect(pickerRow('c'.repeat(64)).textContent).toContain('ccccccccc');
-      expect(pickerRow('c'.repeat(64)).textContent).toContain('NULL');
+      expect(pickerRow('c'.repeat(64)).textContent).toContain('Not Recorded');
     });
 
     it('should say so when the group has no subjects instead of rendering an empty table', () => {

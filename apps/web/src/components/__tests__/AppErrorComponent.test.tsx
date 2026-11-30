@@ -67,7 +67,7 @@ describe('AppErrorComponent', () => {
 
   it('should reset the failed queries and the error boundary when retried, so the page refetches its data', () => {
     const { reset, resetQueries } = renderErrorComponent(networkError);
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
     expect(resetQueries).toHaveBeenCalledOnce();
     expect(reset).toHaveBeenCalledOnce();
   });

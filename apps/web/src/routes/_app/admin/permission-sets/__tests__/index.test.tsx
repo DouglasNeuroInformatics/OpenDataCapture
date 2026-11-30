@@ -162,6 +162,6 @@ describe('Route', () => {
 
   it('should explain what a permission set is while none exists', () => {
     renderPage([]);
-    expect(screen.getByTestId('data-table-empty-state').textContent).toContain('No permission sets yet');
+    expect(screen.getByTestId('data-table-empty-state').textContent).toContain('No Permission Sets Yet');
   });
 });

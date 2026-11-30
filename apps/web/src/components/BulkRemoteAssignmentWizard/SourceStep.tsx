@@ -143,7 +143,7 @@ export const SourceStep = ({
   // rendered the way the rest of the app renders them - group scope removed, truncated to the group's
   // display length - with date of birth and sex alongside, since a digest identifies nobody on sight.
   const rows: PickerRow[] = subjects.map((subject) => ({
-    dateOfBirth: subject.dateOfBirth ? toBasicISOString(subject.dateOfBirth) : t({ en: 'NULL', es: 'NULO', fr: 'NUL' }),
+    dateOfBirth: subject.dateOfBirth ? toBasicISOString(subject.dateOfBirth) : t('common.notRecorded'),
     id: subject.id,
     sex: subject.sex ?? '',
     subject: removeSubjectIdScope(subject.id).slice(0, subjectIdDisplayLength)
@@ -212,7 +212,7 @@ export const SourceStep = ({
     <StepLayout
       description={t({
         en: 'Assign one or more instruments to many subjects at once. Every assignment is created together.',
-        es: 'Asigne uno o varios instrumentos a muchos sujetos a la vez. Todas las tareas remotas se crean juntas.',
+        es: 'Asigne uno o varios instrumentos a muchos sujetos a la vez. Todas las tareas se crean juntas.',
         fr: 'Attribuez un ou plusieurs instruments à plusieurs sujets à la fois. Toutes les tâches sont créées ensemble.'
       })}
       footer={footers[mode]}
@@ -308,7 +308,7 @@ export const SourceStep = ({
                           if (value === 'MALE') {
                             return t('core.identificationData.sex.male');
                           }
-                          return t({ en: 'NULL', es: 'NULO', fr: 'NUL' });
+                          return t('common.notRecorded');
                         },
                         header: ({ column }) => (
                           <SortableHeader column={column} label={t('core.identificationData.sex.label')} />

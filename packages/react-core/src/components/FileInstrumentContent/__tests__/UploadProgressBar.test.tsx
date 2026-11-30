@@ -39,11 +39,11 @@ describe('UploadProgressBar', () => {
 
   it('should report how many files of the total have completed', () => {
     renderWithStore({ loadedFiles: 1, totalFiles: 3, totalProgress: 40 });
-    expect(screen.getByText('Uploading files... (1/3 complete)')).toBeTruthy();
+    expect(screen.getByText('Uploading files… (1/3 complete)')).toBeTruthy();
   });
 
   it('should render at zero progress without error', () => {
     renderWithStore({ loadedFiles: 0, totalFiles: 1, totalProgress: 0 });
-    expect(screen.getByText('Uploading files... (0/1 complete)')).toBeTruthy();
+    expect(screen.getByText('Uploading files… (0/1 complete)')).toBeTruthy();
   });
 });

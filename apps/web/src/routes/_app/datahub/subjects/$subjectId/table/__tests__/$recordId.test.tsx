@@ -167,7 +167,7 @@ describe('Route', () => {
     it('should show that the upload is pending instead of the files of a pending record', () => {
       files = { file: [scan] };
       renderRecord({ record: createRecord({ pending: true }) });
-      expect(screen.getByText('Upload pending')).toBeTruthy();
+      expect(screen.getByText('Upload Pending')).toBeTruthy();
       expect(screen.queryByText('scan.nii')).toBeNull();
     });
 
@@ -179,7 +179,7 @@ describe('Route', () => {
     it('should show that a file group has no files when none were uploaded to it', () => {
       renderRecord();
       expect(screen.getByRole('heading', { level: 5 }).textContent).toBe('File');
-      expect(screen.getByText('No files')).toBeTruthy();
+      expect(screen.getByText('No Files')).toBeTruthy();
     });
 
     it('should list the name and size of each file uploaded to a file group', () => {
@@ -216,7 +216,7 @@ describe('Route', () => {
       clickDownload();
       await waitFor(() => {
         expect(useNotificationsStore.getState().notifications).toMatchObject([
-          { message: 'An unexpected error occurred', title: 'Error', type: 'error' }
+          { message: 'An unexpected error occurred.', title: 'Error', type: 'error' }
         ]);
       });
       expect(consoleError).toHaveBeenCalledWith(new Error('Failed to download (404)'));

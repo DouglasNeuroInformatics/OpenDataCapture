@@ -1,9 +1,9 @@
 {
   "manage": {
     "accessibleInstrumentDemoNote": {
-      "en": "Please note that this feature is disabled in demo mode to avoid disrupting other users.",
-      "es": "Tenga en cuenta que esta funcionalidad está desactivada en modo de demostración para evitar interrumpir a otros usuarios.",
-      "fr": "Veuillez noter que cette fonctionnalité est désactivée en mode démo, afin d'éviter de perturber les autres utilisateurs."
+      "en": "This feature is disabled in demo mode to avoid disrupting other users.",
+      "es": "Esta funcionalidad está desactivada en modo de demostración para evitar interrumpir a otros usuarios.",
+      "fr": "Cette fonctionnalité est désactivée en mode démo, afin d'éviter de perturber les autres utilisateurs."
     },
     "accessibleInstruments": {
       "en": "Accessible Instruments",
@@ -35,15 +35,15 @@
       "es": "Tareas interactivas",
       "fr": "Tâches interactives"
     },
-    "series": {
-      "en": "Series",
-      "es": "Series",
-      "fr": "Séries"
-    },
     "pageTitle": {
       "en": "Manage Group",
       "es": "Gestionar grupo",
       "fr": "Gérer le groupe"
+    },
+    "series": {
+      "en": "Series",
+      "es": "Series",
+      "fr": "Séries"
     }
   }
 }

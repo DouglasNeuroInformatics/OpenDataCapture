@@ -199,7 +199,7 @@ export const useBrandingForm = () => {
           fr: 'Le fichier sélectionné doit être une image SVG, PNG, JPEG ou WebP.'
         }),
         title: t({
-          en: 'Unsupported file type',
+          en: 'Unsupported File Type',
           es: 'Tipo de archivo no admitido',
           fr: 'Type de fichier non pris en charge'
         }),
@@ -215,7 +215,7 @@ export const useBrandingForm = () => {
           es: 'La imagen seleccionada supera los 2 MB.',
           fr: "L'image sélectionnée dépasse 2 Mo."
         }),
-        title: t({ en: 'File too large', es: 'Archivo demasiado grande', fr: 'Fichier trop volumineux' }),
+        title: t({ en: 'File Too Large', es: 'Archivo demasiado grande', fr: 'Fichier trop volumineux' }),
         type: 'error'
       });
       return;
@@ -230,7 +230,7 @@ export const useBrandingForm = () => {
             es: 'No se pudo leer el archivo seleccionado como imagen.',
             fr: "Le fichier sélectionné n'a pas pu être lu comme une image."
           }),
-          title: t({ en: 'Invalid image', es: 'Imagen no válida', fr: 'Image invalide' }),
+          title: t({ en: 'Invalid Image', es: 'Imagen no válida', fr: 'Image invalide' }),
           type: 'error'
         });
       });

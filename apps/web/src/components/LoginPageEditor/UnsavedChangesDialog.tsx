@@ -17,9 +17,9 @@ export const UnsavedChangesDialog = ({ blocker }: { blocker: BrandingEditor['blo
         </Dialog.Title>
         <Dialog.Description>
           {t({
-            en: 'You have unsaved changes. Are you sure you want to leave? Your changes will be lost. Select "No" and click the X in the top-right corner to keep your changes.',
-            es: 'Tiene cambios sin guardar. ¿Seguro que desea salir? Se perderán sus cambios. Seleccione "No" y haga clic en la X de la esquina superior derecha para conservarlos.',
-            fr: 'Vous avez des modifications non enregistrées. Voulez-vous vraiment quitter ? Vos modifications seront perdues. Sélectionnez « Non » et cliquez sur le X en haut à droite pour conserver vos modifications.'
+            en: 'You have unsaved changes, which will be lost if you leave this page. Do you want to leave?',
+            es: 'Tiene cambios sin guardar que se perderán si abandona esta página. ¿Desea salir?',
+            fr: 'Vous avez des modifications non enregistrées, qui seront perdues si vous quittez cette page. Voulez-vous quitter ?'
           })}
         </Dialog.Description>
         <div className="mt-4 flex justify-end gap-3">

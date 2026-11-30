@@ -4,6 +4,10 @@ import { ListboxDropdown } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { InstrumentKind } from '@opendatacapture/runtime-core';
 
+import { useInstrumentKindLabels } from '@/hooks/useInstrumentKindLabels';
+
+const SHOWCASE_KINDS: InstrumentKind[] = ['FORM', 'INTERACTIVE', 'SERIES'];
+
 export type InstrumentShowcaseKindOption = {
   key: InstrumentKind;
   label: string;
@@ -14,33 +18,11 @@ export const InstrumentKindDropdown: React.FC<{
   setSelected: React.Dispatch<React.SetStateAction<InstrumentShowcaseKindOption[]>>;
 }> = ({ selected, setSelected }) => {
   const { t } = useTranslation();
+  const kindLabels = useInstrumentKindLabels();
   return (
     <ListboxDropdown
       widthFull
-      options={
-        [
-          {
-            key: 'FORM',
-            label: t({
-              en: 'Form',
-              es: 'Formulario',
-              fr: 'Formulaire'
-            })
-          },
-          {
-            key: 'INTERACTIVE',
-            label: t({
-              en: 'Interactive',
-              es: 'Interactivo',
-              fr: 'Interactif'
-            })
-          },
-          {
-            key: 'SERIES',
-            label: 'Series'
-          }
-        ] satisfies InstrumentShowcaseKindOption[]
-      }
+      options={SHOWCASE_KINDS.map((key): InstrumentShowcaseKindOption => ({ key, label: kindLabels[key] }))}
       selected={selected}
       setSelected={setSelected}
       title={t({

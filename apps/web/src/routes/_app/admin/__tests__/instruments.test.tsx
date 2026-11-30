@@ -189,13 +189,13 @@ describe('Route', () => {
     it('should open the forms view when no view is requested', () => {
       renderPage();
       expect(screen.getByRole('heading', { name: 'Form & Interactive Instruments' })).toBeTruthy();
-      expect(screen.getByText('No instruments have been added yet.')).toBeTruthy();
+      expect(screen.getByText('No Instruments Added Yet')).toBeTruthy();
     });
 
     it('should open the series view when it is requested', () => {
       renderPage('series');
       expect(screen.getByRole('heading', { name: 'Series Instruments' })).toBeTruthy();
-      expect(screen.getByText('No series instruments have been created yet.')).toBeTruthy();
+      expect(screen.getByText('No Series Instruments Created Yet')).toBeTruthy();
     });
   });
 

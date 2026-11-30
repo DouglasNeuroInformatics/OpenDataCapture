@@ -57,7 +57,7 @@ export const UserDropup = () => {
             {t({
               en: 'About',
               es: 'Acerca de',
-              fr: 'Information'
+              fr: 'À propos'
             })}
           </DropdownMenu.Item>
           <DropdownMenu.Item
@@ -92,7 +92,7 @@ export const UserDropup = () => {
           >
             <LogOutIcon />
             {t({
-              en: 'Logout',
+              en: 'Sign Out',
               es: 'Cerrar sesión',
               fr: 'Se déconnecter'
             })}

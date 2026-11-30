@@ -27,7 +27,7 @@ export const IdentificationForm = ({ onSubmit }: IdentificationFormProps) => {
           fields: {
             identificationMethod: {
               kind: 'string',
-              label: 'Method',
+              label: t({ en: 'Method', es: 'Método', fr: 'Méthode' }),
               options: {
                 CUSTOM_ID: t('common.customIdentifier'),
                 PERSONAL_INFO: t('common.personalInfo')

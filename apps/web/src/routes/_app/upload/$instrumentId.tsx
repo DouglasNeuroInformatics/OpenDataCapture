@@ -162,9 +162,9 @@ const RouteComponent = () => {
           error: {
             description: error instanceof UploadError ? error.description : undefined,
             title: {
-              en: `Error Occurred Downloading Sample Template`,
+              en: 'Sample Template Download Failed',
               es: `Error al descargar la plantilla de ejemplo`,
-              fr: `Une erreur s'est produite lors du téléchargement du modèle`
+              fr: 'Échec du téléchargement du modèle'
             }
           }
         },
@@ -184,9 +184,9 @@ const RouteComponent = () => {
           error: {
             description: error instanceof UploadError ? error.description : undefined,
             title: {
-              en: `An error has happened within the request`,
-              es: `Se ha producido un error en la solicitud`,
-              fr: `Une erreur s'est produite lors du téléversement`
+              en: 'Request Failed',
+              es: 'Solicitud fallida',
+              fr: 'Échec de la requête'
             }
           }
         },
@@ -201,9 +201,9 @@ const RouteComponent = () => {
     if (upload.records.length > 1000) {
       addNotification({
         message: t({
-          en: 'Lots of entries loading, please wait...',
-          es: 'Se están cargando muchas entradas, espere...',
-          fr: 'Beaucoup de données, veuillez patienter...'
+          en: 'Uploading a large number of entries…',
+          es: 'Cargando un gran número de entradas…',
+          fr: "Téléversement d'un grand nombre d'entrées en cours…"
         }),
         type: 'info'
       });
@@ -287,7 +287,7 @@ const RouteComponent = () => {
       <PageHeader>
         <Heading className="text-center" variant="h2">
           {t({
-            en: `Upload Data For ${instrument.details.title}`,
+            en: `Upload Data for ${instrument.details.title}`,
             es: `Cargar datos de ${instrument.details.title}`,
             fr: `Téléverser les données pour l'instrument : ${instrument.details.title}`
           })}
@@ -401,9 +401,9 @@ const RouteComponent = () => {
           <Spinner className="mx-auto size-24" />
           <Heading className="mt-4 text-center" variant="h3">
             {t({
-              en: 'Data currently uploading...',
-              es: 'Cargando datos...',
-              fr: 'Données en cours de téléversement...'
+              en: 'Uploading Data…',
+              es: 'Cargando datos…',
+              fr: 'Téléversement des données en cours…'
             })}
           </Heading>
         </div>

@@ -74,7 +74,7 @@ describe('Route', () => {
 
   it('should narrow the list to instruments whose title matches the search term', () => {
     renderPage();
-    fireEvent.change(screen.getByPlaceholderText('Search by Instrument Title'), { target: { value: 'sleep' } });
+    fireEvent.change(screen.getByPlaceholderText('Search by instrument title'), { target: { value: 'sleep' } });
     expect(screen.queryByText('Happiness Questionnaire')).toBeNull();
     expect(screen.getByText('Sleep Diary')).toBeTruthy();
   });

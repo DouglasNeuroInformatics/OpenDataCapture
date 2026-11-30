@@ -24,7 +24,11 @@ const RouteComponent = () => {
         </Heading>
       </PageHeader>
       <PermissionSetForm
-        submitLabel={t({ en: 'Create', es: 'Crear', fr: 'Créer' })}
+        submitLabel={t({
+          en: 'Add Permission Set',
+          es: 'Agregar un conjunto de permisos',
+          fr: "Ajouter un ensemble d'autorisations"
+        })}
         onSubmit={async (data) => {
           try {
             await createPermissionSetMutation.mutateAsync({ data });

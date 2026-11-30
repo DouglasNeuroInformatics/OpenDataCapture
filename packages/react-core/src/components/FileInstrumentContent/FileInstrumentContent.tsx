@@ -39,7 +39,7 @@ const _FileInstrumentContent: React.FC = () => {
           .with('FAILED', () => (
             <ErrorBox
               title={t({
-                en: 'Something went wrong',
+                en: 'Something Went Wrong',
                 es: 'Algo salió mal',
                 fr: "Une erreur s'est produite"
               })}

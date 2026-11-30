@@ -30,7 +30,7 @@
     "dummySubjectCount": {
       "en": "Number of Dummy Subjects",
       "es": "Número de sujetos ficticios",
-      "fr": "Nombre de clients fictifs"
+      "fr": "Nombre de sujets fictifs"
     },
     "init": {
       "en": "Initialize Demo",
@@ -38,7 +38,7 @@
       "fr": "Initialiser la démonstration"
     },
     "recordsPerSubject": {
-      "en": "Records Per Subject",
+      "en": "Records per Subject",
       "es": "Registros por sujeto",
       "fr": "Enregistrements par sujet"
     },
@@ -49,9 +49,9 @@
     }
   },
   "loadingSubtitle": {
-    "en": "Please be patient, this may take a while...",
-    "es": "Por favor, tenga paciencia, esto puede tardar un momento...",
-    "fr": "Veuillez patienter, cela peut prendre un certain temps..."
+    "en": "This may take a while.",
+    "es": "Esto puede tardar un momento.",
+    "fr": "Cela peut prendre un certain temps."
   },
   "loadingTitle": {
     "en": "Initializing Application",

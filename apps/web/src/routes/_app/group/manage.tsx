@@ -179,7 +179,7 @@ const InstrumentSection = ({
                 <Badge variant={item.source.kind === 'repo' ? 'secondary' : 'outline'}>
                   {item.source.kind === 'repo'
                     ? item.source.name
-                    : t({ en: 'No repo', es: 'Sin repositorio', fr: 'Aucun dépôt' })}
+                    : t({ en: 'No Repository', es: 'Sin repositorio', fr: 'Aucun dépôt' })}
                 </Badge>
               </div>
               {/* Fixed rather than content width, so a section whose rows have no date still reserves
@@ -195,7 +195,7 @@ const InstrumentSection = ({
                   colour the hover rule above has already set. */}
               <button
                 aria-label={t({
-                  en: 'Preview instrument',
+                  en: 'Preview Instrument',
                   es: 'Vista previa del instrumento',
                   fr: "Aperçu de l'instrument"
                 })}
@@ -214,7 +214,7 @@ const InstrumentSection = ({
               {onDelete && !readOnly && item.isDeletable && (
                 <button
                   aria-label={t({
-                    en: 'Delete instrument',
+                    en: 'Delete Instrument',
                     es: 'Eliminar instrumento',
                     fr: "Supprimer l'instrument"
                   })}
@@ -422,7 +422,7 @@ const CreateSeriesInstrumentDialog = ({
             </div>
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium">
-                {t({ en: 'Available instruments', es: 'Instrumentos disponibles', fr: 'Instruments disponibles' })}
+                {t({ en: 'Available Instruments', es: 'Instrumentos disponibles', fr: 'Instruments disponibles' })}
                 {selectedIds.length > 0 && ` (${selectedIds.length})`}
               </span>
               <SearchBar
@@ -436,7 +436,7 @@ const CreateSeriesInstrumentDialog = ({
               />
               <div className="text-muted-foreground flex items-center justify-between px-2 text-xs font-medium uppercase">
                 <span>{t({ en: 'Instrument', es: 'Instrumento', fr: 'Instrument' })}</span>
-                <span>{t({ en: 'Series order', es: 'Orden de la serie', fr: 'Ordre de la série' })}</span>
+                <span>{t({ en: 'Series Order', es: 'Orden de la serie', fr: 'Ordre de la série' })}</span>
               </div>
               <div className="max-h-[40vh] space-y-1 overflow-auto">
                 {filteredForms.length === 0 ? (
@@ -497,7 +497,7 @@ const CreateSeriesInstrumentDialog = ({
                 {t({ en: 'No', es: 'No', fr: 'Non' })}
               </Button>
               <Button disabled={createMutation.isPending} type="button" onClick={() => void handleConfirmDuplicate()}>
-                {t({ en: 'Yes, create anyway', es: 'Sí, crearla de todos modos', fr: 'Oui, créer quand même' })}
+                {t({ en: 'Yes, Create Anyway', es: 'Sí, crearla de todos modos', fr: 'Oui, créer quand même' })}
               </Button>
             </Dialog.Footer>
           </Dialog.Content>
@@ -549,7 +549,7 @@ const DeleteInstrumentDialog = ({
             {t({ en: 'No', es: 'No', fr: 'Non' })}
           </Button>
           <Button disabled={deleteMutation.isPending} type="button" variant="danger" onClick={handleDelete}>
-            {t({ en: 'Yes, delete', es: 'Sí, eliminar', fr: 'Oui, supprimer' })}
+            {t({ en: 'Yes, Delete', es: 'Sí, eliminar', fr: 'Oui, supprimer' })}
           </Button>
         </Dialog.Footer>
       </Dialog.Content>
@@ -660,7 +660,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
             variant="primary"
             onClick={() => setShowCreateSeries(true)}
           >
-            {t({ en: 'Create series', es: 'Crear serie', fr: 'Créer une série' })}
+            {t({ en: 'Create Series', es: 'Crear serie', fr: 'Créer une série' })}
           </Button>
         )}
       </div>
@@ -684,7 +684,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
                 label: t({
                   en: 'Preferred Subject ID Display Length',
                   es: 'Longitud preferida del identificador de sujeto que se muestra',
-                  fr: "La longueur d'affichage préférée de l'ID"
+                  fr: "Longueur d'affichage préférée de l'identifiant du sujet"
                 }),
                 variant: 'input'
               }
@@ -700,7 +700,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
               minimumAgeApplied: {
                 kind: 'boolean',
                 label: t({
-                  en: 'Apply Minimum Age For Subjects',
+                  en: 'Apply Minimum Age for Subjects',
                   es: 'Aplicar una edad mínima a los sujetos',
                   fr: 'Appliquer un âge minimum aux sujets'
                 }),
@@ -815,9 +815,9 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
                 code: 'custom',
                 input: ctx.value.minimumAge,
                 message: t({
-                  en: 'Please enter an age',
+                  en: 'Enter an age',
                   es: 'Introduzca una edad',
-                  fr: 'Veuillez entrer un âge'
+                  fr: 'Entrez un âge'
                 }),
                 path: ['minimumAge']
               });
@@ -897,7 +897,7 @@ const RouteComponent = () => {
             kind: 'repo',
             name:
               instrument.sourceRepo?.name ??
-              t({ en: 'Unknown repository', es: 'Repositorio desconocido', fr: 'Dépôt inconnu' })
+              t({ en: 'Unknown Repository', es: 'Repositorio desconocido', fr: 'Dépôt inconnu' })
           }
         : { kind: 'manual' };
       const seriesGroupId = instrument.kind === 'SERIES' ? (instrument.seriesGroupId ?? null) : null;

@@ -71,9 +71,9 @@ export const FormContent = ({ instrument, onSubmit, submitButtonLabel }: FormCon
       {failedSubmitCount > 0 && (
         <p className="text-destructive text-sm font-medium" data-testid="form-error-summary" role="alert">
           {t({
-            en: 'Some fields are incomplete or invalid. Please resolve the errors above before continuing.',
+            en: 'Some fields are incomplete or invalid. Resolve the errors above before continuing.',
             es: 'Algunos campos están incompletos o no son válidos. Corrija los errores anteriores antes de continuar.',
-            fr: 'Certains champs sont incomplets ou invalides. Veuillez corriger les erreurs ci-dessus avant de continuer.'
+            fr: 'Certains champs sont incomplets ou invalides. Corrigez les erreurs ci-dessus avant de continuer.'
           })}
         </p>
       )}

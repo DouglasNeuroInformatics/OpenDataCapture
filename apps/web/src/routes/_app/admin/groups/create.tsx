@@ -59,6 +59,7 @@ const RouteComponent = () => {
             variant: 'select'
           }
         }}
+        submitBtnLabel={t({ en: 'Add Group', es: 'Agregar grupo', fr: 'Ajouter un groupe' })}
         validationSchema={$CreateGroupData.omit({ settings: true })}
         onSubmit={handleSubmit}
       />

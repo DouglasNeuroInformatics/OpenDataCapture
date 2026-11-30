@@ -49,11 +49,11 @@ describe('useRecordMetadataColumns', () => {
 
   afterEach(cleanup);
 
-  it('should show both provenance columns under the names the export uses', () => {
+  it('should show both provenance columns under translated headers', () => {
     expect(columns().map((column) => column.id)).toStrictEqual(['__method__', '__seriesName__']);
-    expect(renderHeader('__method__') && screen.getByRole('button').textContent).toBe('COLLECTION_METHOD');
+    expect(renderHeader('__method__') && screen.getByRole('button').textContent).toBe('Collection Method');
     cleanup();
-    expect(renderHeader('__seriesName__') && screen.getByRole('button').textContent).toBe('SERIES');
+    expect(renderHeader('__seriesName__') && screen.getByRole('button').textContent).toBe('Series');
   });
 
   // Every row on a series' own page names that same series, so the column says nothing there.

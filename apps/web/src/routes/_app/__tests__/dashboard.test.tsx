@@ -298,7 +298,7 @@ describe('Route', () => {
       mocks.users = { isError: true };
       renderPage();
       const dialog = openDialog('statistic-users', 'dashboard-users-Modal-dialog');
-      expect(within(dialog).getByText('Error finding users')).toBeTruthy();
+      expect(within(dialog).getByText('The users could not be loaded.')).toBeTruthy();
     });
 
     it('should list only the instruments the current group can access', () => {
@@ -346,7 +346,7 @@ describe('Route', () => {
       mocks.instruments = { data: undefined };
       renderPage();
       const dialog = openDialog('statistic-instruments', 'dashboard-instruments-Modal-dialog');
-      expect(within(dialog).getByText('Error finding instruments')).toBeTruthy();
+      expect(within(dialog).getByText('The instruments could not be loaded.')).toBeTruthy();
     });
 
     it('should count the records of each instrument in the records dialog', () => {
@@ -421,7 +421,7 @@ describe('Route', () => {
       mocks.instruments = { data: undefined };
       renderPage();
       const dialog = openDialog('statistic-records', 'dashboard-record-Modal-dialog');
-      expect(within(dialog).getByText('Error finding records')).toBeTruthy();
+      expect(within(dialog).getByText('The records could not be loaded.')).toBeTruthy();
     });
 
     it('should leave a line of space between the chart and its legend', () => {

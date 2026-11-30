@@ -47,7 +47,7 @@ const translations = {
   },
   enabled: {
     en: 'Enabled',
-    es: 'Habilitado',
+    es: 'Activado',
     fr: 'Activé'
   },
   status: {
@@ -185,7 +185,7 @@ const RouteComponent = () => {
         <Card.Content className="flex flex-col gap-6 p-6 text-sm">
           <InfoBlock
             items={translateReleaseInfo(__RELEASE__)}
-            label={t({ en: 'Web Client', es: 'Cliente web', fr: 'Client Web' })}
+            label={t({ en: 'Web Client', es: 'Cliente web', fr: 'Client web' })}
             testId="about-web-client-info"
           />
           <InfoBlock

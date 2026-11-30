@@ -118,7 +118,7 @@ describe('EmailListUpload', () => {
     await waitFor(() => expect(screen.getByTestId('email-list-apply')).toBeTruthy());
     fireEvent.click(screen.getByTestId('email-list-apply'));
     expect(onEmailsMerged).toHaveBeenCalled();
-    expect(screen.getByTestId('email-list-matched').textContent).toBe('1 emails matched to selected subjects');
+    expect(screen.getByTestId('email-list-matched').textContent).toBe('1 email matched to selected subjects.');
     expect(screen.queryByTestId('email-list-unmatched')).toBeNull();
   });
 
@@ -150,9 +150,9 @@ describe('EmailListUpload', () => {
     dropFile('subject_id,email\nalice123,alice@example.com\nnobody,ghost@example.com\nnoone,other@example.com');
     await waitFor(() => expect(screen.getByTestId('email-list-apply')).toBeTruthy());
     fireEvent.click(screen.getByTestId('email-list-apply'));
-    expect(screen.getByTestId('email-list-matched').textContent).toBe('1 emails matched to selected subjects');
+    expect(screen.getByTestId('email-list-matched').textContent).toBe('1 email matched to selected subjects.');
     expect(screen.getByTestId('email-list-unmatched').textContent).toBe(
-      '2 subjects in the file do not exist in this group'
+      '2 subjects in the file do not exist in this group.'
     );
   });
 
@@ -164,7 +164,7 @@ describe('EmailListUpload', () => {
     dropFile('subject_id,email\nalice123,alice@example.com');
     await waitFor(() => expect(screen.getByTestId('email-list-apply')).toBeTruthy());
     fireEvent.click(screen.getByTestId('email-list-apply'));
-    expect(screen.getByTestId('email-list-matched').textContent).toBe('1 emails matched to subjects in this group');
+    expect(screen.getByTestId('email-list-matched').textContent).toBe('1 email matched to subjects in this group.');
     expect(screen.queryByTestId('email-list-missing')).toBeNull();
   });
 
@@ -178,7 +178,7 @@ describe('EmailListUpload', () => {
       'Warning: 1 subject was found in the file but is missing an email address.'
     );
     expect(screen.getByTestId('email-list-unmatched').textContent).toBe(
-      '1 subjects in the file do not exist in this group'
+      '1 subject in the file does not exist in this group.'
     );
   });
 
@@ -264,11 +264,11 @@ describe('EmailListUpload', () => {
     dropFile('subject_id,email\nalice123,alice@example.com');
     await waitFor(() => expect(screen.getByTestId('email-list-apply')).toBeTruthy());
     fireEvent.click(screen.getByTestId('email-list-apply'));
-    expect(screen.getByTestId('email-list-matched').textContent).toBe('1 emails matched to selected subjects');
+    expect(screen.getByTestId('email-list-matched').textContent).toBe('1 email matched to selected subjects.');
     rerenderWith({ selectedIds: ['GroupA$bob456'] });
-    expect(screen.getByTestId('email-list-matched').textContent).toBe('0 emails matched to selected subjects');
+    expect(screen.getByTestId('email-list-matched').textContent).toBe('0 emails matched to selected subjects.');
     rerenderWith({ selectedIds: [] });
-    expect(screen.getByTestId('email-list-matched').textContent).toBe('1 emails matched to subjects in this group');
+    expect(screen.getByTestId('email-list-matched').textContent).toBe('1 email matched to subjects in this group.');
   });
 
   it('should drop the selection warning as the subjects it named are unselected', async () => {

@@ -420,7 +420,7 @@ describe('StartSessionForm', () => {
       const form = renderForm([], groupWithSettings({ minimumAge: 18 }), 'PERSONAL_INFO');
       fillPersonalInfo(form, { dateOfBirth: '2020-01-01', firstName: 'Jane' });
       submit(form);
-      await waitFor(() => expect(screen.getByText('Subject must be above age of 18')).toBeTruthy());
+      await waitFor(() => expect(screen.getByText('Subject must be 18 or older')).toBeTruthy());
       expect(onSubmit).not.toHaveBeenCalled();
     });
 

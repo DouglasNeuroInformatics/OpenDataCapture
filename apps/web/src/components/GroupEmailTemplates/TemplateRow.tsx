@@ -38,7 +38,7 @@ export const TemplateRow = ({ actions, isActive, isPending, label, onSetActive, 
           variant="outline"
           onClick={onSetActive}
         >
-          {t({ en: 'Set default', es: 'Establecer como predeterminada', fr: 'Définir par défaut' })}
+          {t({ en: 'Set Default', es: 'Establecer como predeterminada', fr: 'Définir par défaut' })}
         </Button>
       )}
     </div>

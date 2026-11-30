@@ -186,7 +186,7 @@ describe('MapStep', () => {
     const { onResolved } = renderMapStep(byId, ['Depression_Clinic$001']);
     fireEvent.click(continueButton());
     const errorList = await screen.findByTestId('bulk-error-list');
-    expect(errorList.textContent).toContain('1 row(s) name a subject this group does not have');
+    expect(errorList.textContent).toContain('1 row names a subject this group does not have');
     expect(errorList.textContent).toContain('Row 3');
     expect(onResolved).not.toHaveBeenCalled();
   });

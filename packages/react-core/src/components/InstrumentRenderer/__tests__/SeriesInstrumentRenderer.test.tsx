@@ -169,7 +169,7 @@ async function beginSeries({ skipProgress }: { skipProgress: boolean }) {
 }
 
 function getProgressBar() {
-  return screen.getByRole('progressbar', { name: 'Series progress' });
+  return screen.getByRole('progressbar', { name: 'Series Progress' });
 }
 
 async function answerAndSubmit(value: string, onSubmit: ReturnType<typeof vi.fn>) {
@@ -241,7 +241,7 @@ describe('SeriesInstrumentRenderer', () => {
     await answerAndSubmit('second administration', onSubmit);
 
     await waitFor(() => {
-      expect(screen.getByText('Thank You!')).toBeTruthy();
+      expect(screen.getByText('Thank You')).toBeTruthy();
     });
   });
 
@@ -259,7 +259,7 @@ describe('SeriesInstrumentRenderer', () => {
       expect(getAnswerInput().value).toBe('');
     });
     await answerAndSubmit('second administration', onSubmit);
-    await screen.findByText('Thank You!');
+    await screen.findByText('Thank You');
     expect(isNavigationBlocked()).toBe(false);
   });
 
@@ -323,7 +323,7 @@ describe('SeriesInstrumentRenderer', () => {
       expect(onSubmit).toHaveBeenCalledOnce();
     });
     await waitFor(() => {
-      expect(screen.getByText('Thank You!')).toBeTruthy();
+      expect(screen.getByText('Thank You')).toBeTruthy();
     });
   });
 
@@ -445,7 +445,7 @@ describe('SeriesInstrumentRenderer', () => {
       expect(getAnswerInput().value).toBe('');
     });
     await answerAndSubmit('second administration', onSubmit);
-    await screen.findByText('Thank You!');
+    await screen.findByText('Thank You');
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
@@ -492,7 +492,7 @@ describe('SeriesInstrumentRenderer', () => {
       expect(getAnswerInput()).toBeTruthy();
     });
     await answerAndSubmit('stop here', onSubmit);
-    expect(await screen.findByText('Thank You!')).toBeTruthy();
+    expect(await screen.findByText('Thank You')).toBeTruthy();
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ complete: true }));
     expect(terminate).toHaveBeenCalledWith({ answer: 'stop here' }, { itemIndex: 0, itemName: 'REPEATED_FORM' });
   });

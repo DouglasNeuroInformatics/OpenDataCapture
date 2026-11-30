@@ -63,7 +63,7 @@ describe('useCreateInstrumentRepoMutation', () => {
   it('should announce that the repository was imported', async () => {
     const { result } = renderCreateMutation();
     await result.current.mutateAsync({ data: DATA });
-    expect(addNotification).toHaveBeenCalledWith({ message: 'Repository imported successfully', type: 'success' });
+    expect(addNotification).toHaveBeenCalledWith({ message: 'Repository imported successfully.', type: 'success' });
   });
 
   it('should refresh both the repository and instrument lists, so imported instruments appear without a reload', async () => {
@@ -85,7 +85,7 @@ describe('useCreateInstrumentRepoMutation', () => {
     mockAxios.post.mockRejectedValue(new Error('Network Error'));
     const { result } = renderCreateMutation();
     await expect(result.current.mutateAsync({ data: DATA })).rejects.toThrow('Network Error');
-    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to import repository', type: 'error' });
+    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to import repository.', type: 'error' });
   });
 
   it('should report a rejection through its own notification without escaping to the route error boundary', async () => {
@@ -93,6 +93,6 @@ describe('useCreateInstrumentRepoMutation', () => {
     const { result } = renderCreateMutation();
     result.current.mutate({ data: DATA });
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to import repository', type: 'error' });
+    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to import repository.', type: 'error' });
   });
 });

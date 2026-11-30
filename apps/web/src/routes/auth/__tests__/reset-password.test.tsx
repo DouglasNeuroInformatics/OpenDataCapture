@@ -132,7 +132,7 @@ describe('Route', () => {
     renderPage();
     fillIn(STRONG_PASSWORD, `${STRONG_PASSWORD}!`);
     submit();
-    expect(await screen.findByText('Passwords Must Match')).toBeTruthy();
+    expect(await screen.findByText('Passwords must match')).toBeTruthy();
     expect(mocks.mutate).not.toHaveBeenCalled();
   });
 
@@ -157,7 +157,7 @@ describe('Route', () => {
     submit();
     expect(await screen.findByTestId('reset-password-success')).toBeTruthy();
     expect(screen.queryByTestId('reset-password-form')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign Out' })).toBeNull();
   });
 
   it('should sign the user out when they choose to sign in again', async () => {
@@ -165,7 +165,7 @@ describe('Route', () => {
     renderPage();
     fillIn(STRONG_PASSWORD);
     submit();
-    fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign In' }));
     expect(mocks.logout).toHaveBeenCalledOnce();
   });
 
@@ -184,7 +184,7 @@ describe('Route', () => {
 
   it('should let a user who does not want to choose a password now sign out', () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign Out' }));
     expect(mocks.logout).toHaveBeenCalledOnce();
   });
 

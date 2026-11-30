@@ -21,7 +21,7 @@ export const FooterCard = ({ editor }: { editor: BrandingEditor }) => {
           />
           <Label className="cursor-pointer" htmlFor="showFooterLinks">
             {t({
-              en: 'Show GitHub and documentation links',
+              en: 'Show GitHub and Documentation Links',
               es: 'Mostrar los enlaces a GitHub y a la documentación',
               fr: 'Afficher les liens GitHub et documentation'
             })}

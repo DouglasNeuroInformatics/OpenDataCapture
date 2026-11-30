@@ -29,7 +29,7 @@ const RouteComponent = () => {
             {
               en: 'Instrument Records for Subject {}',
               es: 'Registros de instrumentos del sujeto {}',
-              fr: "Dossiers d'instruments pour le client {}"
+              fr: "Dossiers d'instruments pour le sujet {}"
             },
             {
               args: [removeSubjectIdScope(subjectId).slice(0, subjectIdDisplaySetting ?? 9)]

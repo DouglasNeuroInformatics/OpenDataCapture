@@ -19,7 +19,7 @@ const Landing: React.FC = () => {
         {t({
           en: 'This site is where you complete questionnaires assigned to you on Open Data Capture. To begin, open the secure link you were sent.',
           es: 'En este sitio puede completar los cuestionarios que se le han asignado en Open Data Capture. Para comenzar, abra el enlace seguro que se le envió.',
-          fr: 'Ce site vous permet de compléter les questionnaires qui vous ont été assignés sur Open Data Capture. Pour commencer, ouvrez le lien sécurisé qui vous a été envoyé.'
+          fr: 'Ce site vous permet de remplir les questionnaires qui vous ont été assignés sur Open Data Capture. Pour commencer, ouvrez le lien sécurisé qui vous a été envoyé.'
         })}
       </p>
     </div>

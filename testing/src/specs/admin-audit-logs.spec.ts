@@ -19,13 +19,13 @@ test.describe('admin audit logs', () => {
 
     const auditLogsPage = await getPageModel('/admin/audit/logs');
     await expect(auditLogsPage.pageHeader).toContainText('Audit Logs');
-    await auditLogsPage.filterBy('action', 'Login');
+    await auditLogsPage.filterBy('action', 'Sign In');
 
-    await expect(auditLogsPage.filterButton('action')).toContainText('Login');
+    await expect(auditLogsPage.filterButton('action')).toContainText('Sign In');
     await expect(auditLogsPage.$ref).toHaveURL(/action=LOGIN/);
     const firstRow = auditLogsPage.dataTable.getByTestId('data-table-row').first();
     await expect(firstRow).toContainText('User');
-    await expect(firstRow.getByTestId('audit-log-action')).toHaveText('Login');
+    await expect(firstRow.getByTestId('audit-log-action')).toHaveText('Sign In');
 
     const downloadPromise = auditLogsPage.$ref.waitForEvent('download');
     await auditLogsPage.downloadButton.click();

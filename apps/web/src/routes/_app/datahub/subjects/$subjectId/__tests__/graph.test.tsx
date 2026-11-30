@@ -361,7 +361,7 @@ describe('Route', () => {
         'Unilingual Form of Subject: abcdefg',
         'Score',
         'Measures: Score, Mood',
-        'Timeframe: All time'
+        'Timeframe: All Time'
       ]);
     });
 
@@ -377,7 +377,7 @@ describe('Route', () => {
     it('should leave out the measures caption when none is selected', async () => {
       renderGraph();
       await downloadGraph();
-      expect(drawnText).toEqual(['Unilingual Form of Subject: abcdefg', 'Score', 'Timeframe: All time']);
+      expect(drawnText).toEqual(['Unilingual Form of Subject: abcdefg', 'Score', 'Timeframe: All Time']);
     });
 
     // The catalog resolves after the first paint, so a capture taken immediately has no title to name.
