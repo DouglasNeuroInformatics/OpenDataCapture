@@ -88,9 +88,12 @@ describe('RecordScatterChart', () => {
     expect(labels).toContain('Date Collected');
   });
 
+  // The y title is the rotated label; a title moved to the other axis would render unrotated.
   it('should label the y axis with the selected measure, so its numbers are named as they are in the distribution view', () => {
-    const labels = [...renderChart().querySelectorAll('.recharts-label')].map((label) => label.textContent);
-    expect(labels).toContain('Total Score');
+    const rotated = [...renderChart().querySelectorAll('.recharts-label')].find((label) => {
+      return label.getAttribute('transform')?.includes('rotate(-90');
+    });
+    expect(rotated?.textContent).toBe('Total Score');
   });
 
   // The regression is computed group-wide, so it is drawn rather than recomputed per selection.
