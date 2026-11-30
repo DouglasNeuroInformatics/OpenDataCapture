@@ -12,7 +12,7 @@
       "outputs": [".astro/**"]
     },
     "lint": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "gen:types"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/blog/**", "$TURBO_ROOT$/docs/**"]
     }
   }
