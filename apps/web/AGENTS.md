@@ -157,6 +157,11 @@ that needs translating. It is configured `ignoreProps: true`, so a `placeholder`
 `title` string lints clean: translate those too. Strings that are genuinely not copy — stack-frame syntax, for example —
 belong in a named variable outside the JSX with a comment saying why, not in the allowlist.
 
+### Title Case
+
+- **English.** A short label is in title case, AP style: a button, the title of a page or a dialog, a navigation item, the label of a form field, a table header, and a short heading of a status or an empty state. Text written as a full sentence is in sentence case.
+- **French.** All text is in sentence case.
+
 ## Styling
 
 Tailwind v4, CSS-first — **there is no `tailwind.config.js` or `postcss.config.js` anywhere in this
