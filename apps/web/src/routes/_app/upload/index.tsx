@@ -1,43 +1,51 @@
 import React from 'react';
 
-import { ClientTable, Heading, SearchBar } from '@douglasneuroinformatics/libui/components';
+import { Heading, SearchBar } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { UnilingualInstrumentInfo } from '@opendatacapture/schemas/instrument';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 
+import { DataTable } from '@/components/DataTable';
+import { InstrumentKindCell } from '@/components/InstrumentKindCell';
 import { PageHeader } from '@/components/PageHeader';
+import { SortableHeader } from '@/components/SortableHeader';
+import { TruncatedCell } from '@/components/TruncatedCell';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useSearch } from '@/hooks/useSearch';
 
-const UploadSelectTable: React.FC<{
+type UploadSelectTableProps = {
   data: UnilingualInstrumentInfo[];
   onSelect: (instrument: UnilingualInstrumentInfo) => void;
-}> = ({ data, onSelect }) => {
+  /** What `data` was filtered by, so a new search returns the table to its first page */
+  searchTerm: string;
+};
+
+const UploadSelectTable = ({ data, onSelect, searchTerm }: UploadSelectTableProps) => {
   const { t } = useTranslation();
   return (
-    <ClientTable<UnilingualInstrumentInfo>
+    <DataTable
+      disableSearch
       columns={[
         {
-          field: (instrument) => instrument.details.title,
-          label: t({
-            en: 'Title',
-            es: 'Título',
-            fr: 'Titre'
-          })
+          accessorFn: (instrument) => instrument.details.title,
+          cell: (ctx) => <TruncatedCell title={ctx.getValue<string>()} value={ctx.getValue<string>()} />,
+          header: ({ column }) => (
+            <SortableHeader column={column} label={t({ en: 'Title', es: 'Título', fr: 'Titre' })} />
+          ),
+          id: 'title'
         },
         {
-          field: (instrument) => instrument.kind,
-          label: t({
-            en: 'Kind',
-            es: 'Tipo',
-            fr: 'Type'
-          })
+          accessorKey: 'kind',
+          cell: (ctx) => <InstrumentKindCell kind={ctx.row.original.kind} />,
+          header: ({ column }) => <SortableHeader column={column} label={t({ en: 'Kind', es: 'Tipo', fr: 'Type' })} />,
+          size: 140
         }
       ]}
       data={data}
-      entriesPerPage={15}
-      minRows={15}
-      onEntryClick={onSelect}
+      initialState={{ columnPinning: { right: ['kind'] }, sorting: [{ desc: false, id: 'title' }] }}
+      pageResetKey={searchTerm}
+      tableName="upload-instruments"
+      onRowClick={onSelect}
     />
   );
 };
@@ -77,6 +85,7 @@ const RouteComponent = () => {
       />
       <UploadSelectTable
         data={filteredData}
+        searchTerm={searchTerm}
         onSelect={(instrument) => {
           void navigate({ params: { instrumentId: instrument.id }, to: '/upload/$instrumentId' });
         }}

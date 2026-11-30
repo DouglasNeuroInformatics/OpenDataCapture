@@ -16,6 +16,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
   useNavigate: () => mocks.navigate
 }));
+vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { tableColorMode: 'tags' } }) }));
 vi.mock('@/hooks/useInstrumentInfoQuery', () => ({
   useInstrumentInfoQuery: (options: unknown) => {
     mocks.useInstrumentInfoQuery(options);
@@ -51,11 +52,12 @@ describe('Route', () => {
     expect(mocks.useInstrumentInfoQuery).toHaveBeenCalledWith({ params: { kind: 'FORM' } });
   });
 
-  it('should list the title and kind of every uploadable instrument', () => {
+  it('should list the title of every uploadable instrument and name its kind in words, not as the stored value', () => {
     renderPage();
     expect(screen.getByText('Happiness Questionnaire')).toBeTruthy();
     expect(screen.getByText('Sleep Diary')).toBeTruthy();
-    expect(screen.getAllByText('FORM')).toHaveLength(2);
+    expect(screen.getAllByText('Form')).toHaveLength(2);
+    expect(screen.queryByText('FORM')).toBeNull();
   });
 
   it('should list the instruments once the query data arrives, so a page opened while loading fills in', () => {
