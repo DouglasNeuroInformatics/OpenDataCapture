@@ -110,9 +110,9 @@ describe('createFileInstrumentContentStore', () => {
     await store.getState().actions.submit();
     expect(store.getState().errors.document).toEqual([
       {
-        en: 'You uploaded 1 file, but between 2 and 3 are required',
-        es: 'Subió 1 archivo, pero se requieren entre 2 y 3',
-        fr: 'Vous avez téléchargé 1 fichier, mais entre 2 et 3 sont requis'
+        en: 'You uploaded 1 file, but between 2 and 3 are required.',
+        es: 'Subió 1 archivo, pero se requieren entre 2 y 3.',
+        fr: 'Vous avez téléversé 1 fichier, mais entre 2 et 3 sont requis.'
       }
     ]);
   });
@@ -122,9 +122,9 @@ describe('createFileInstrumentContentStore', () => {
     await store.getState().actions.submit();
     expect(store.getState().errors.document).toEqual([
       {
-        en: 'You uploaded 0 files, but 1 is required',
-        es: 'Subió 0 archivos, pero se requiere 1',
-        fr: 'Vous avez téléchargé 0 fichiers, mais 1 est requis'
+        en: 'You uploaded 0 files, but 1 is required.',
+        es: 'Subió 0 archivos, pero se requiere 1.',
+        fr: 'Vous avez téléversé 0 fichiers, mais 1 est requis.'
       }
     ]);
   });
@@ -134,6 +134,6 @@ describe('createFileInstrumentContentStore', () => {
       createProps({}, [{ basename: 'document', count: { max: 2, min: 2 }, label: 'Document', type: null }])
     );
     await store.getState().actions.submit();
-    expect(store.getState().errors.document?.[0]?.en).toBe('You uploaded 0 files, but 2 are required');
+    expect(store.getState().errors.document?.[0]?.en).toBe('You uploaded 0 files, but 2 are required.');
   });
 });

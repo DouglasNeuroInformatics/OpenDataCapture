@@ -49,7 +49,7 @@ describe('InstrumentSummary', () => {
 
   it('should show the title, language and edition', () => {
     render(<InstrumentSummary data={{}} instrument={baseInstrument} timeCollected={Date.now()} />);
-    expect(screen.getByText('Summary of Results for the Stub Form')).toBeTruthy();
+    expect(screen.getByText('Summary of Results for Stub Form')).toBeTruthy();
     expect(screen.getByText('English')).toBeTruthy();
     expect(screen.getByText('1')).toBeTruthy();
   });

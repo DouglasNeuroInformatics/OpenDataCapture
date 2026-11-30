@@ -91,7 +91,7 @@ export const InstrumentSummary = ({
           <Heading variant="h4">
             {title
               ? t({
-                  en: `Summary of Results for the ${title}`,
+                  en: `Summary of Results for ${title}`,
                   // Leading with the title avoids `del`, which would force a gender onto every title.
                   es: `${title}: resumen de resultados`,
                   fr: `${title} : résumé des résultats`
@@ -185,7 +185,7 @@ export const InstrumentSummary = ({
           title={t({
             en: 'Subject',
             es: 'Sujeto',
-            fr: 'Client'
+            fr: 'Sujet'
           })}
         />
       )}

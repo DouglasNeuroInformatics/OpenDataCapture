@@ -75,7 +75,7 @@ describe('Dropzone', () => {
 
   it('should label an untyped group as accepting any file type', () => {
     renderDropzone();
-    expect(screen.getByText('Any file type')).toBeTruthy();
+    expect(screen.getByText('Any File Type')).toBeTruthy();
   });
 
   it('should label a typed group with its file type', () => {
@@ -89,7 +89,7 @@ describe('Dropzone', () => {
     await waitFor(() => {
       expect(screen.getByText('report.pdf')).toBeTruthy();
     });
-    expect(screen.getByText('1 file selected')).toBeTruthy();
+    expect(screen.getByText('1 File Selected')).toBeTruthy();
     expect(store.getState().uploadMap.document?.map((file) => file.name)).toEqual(['report.pdf']);
   });
 
@@ -97,16 +97,24 @@ describe('Dropzone', () => {
     renderDropzone({ count: { max: 5, min: 1 } });
     await selectFiles([createFile('a.pdf'), createFile('b.pdf'), createFile('c.pdf')]);
     await waitFor(() => {
-      expect(screen.getByText('a.pdf, b.pdf, and 1 more files...')).toBeTruthy();
+      expect(screen.getByText('a.pdf, b.pdf, and 1 more file')).toBeTruthy();
     });
-    expect(screen.getByText('3 files selected')).toBeTruthy();
+    expect(screen.getByText('3 Files Selected')).toBeTruthy();
+  });
+
+  it('should pluralize the count of the files left out of the list', async () => {
+    renderDropzone({ count: { max: 5, min: 1 } });
+    await selectFiles([createFile('a.pdf'), createFile('b.pdf'), createFile('c.pdf'), createFile('d.pdf')]);
+    await waitFor(() => {
+      expect(screen.getByText('a.pdf, b.pdf, and 2 more files')).toBeTruthy();
+    });
   });
 
   it('should name a file of the wrong type as rejected', async () => {
     renderDropzone({ type: 'application/pdf' });
     await selectFiles([createFile('notes.txt', 'text/plain')]);
     await waitFor(() => {
-      expect(screen.getByText('"notes.txt" was rejected — only PDF files are accepted')).toBeTruthy();
+      expect(screen.getByText('"notes.txt" was rejected because only PDF files are accepted.')).toBeTruthy();
     });
   });
 
@@ -116,23 +124,23 @@ describe('Dropzone', () => {
     await waitFor(() => {
       expect(screen.getByText('notes.txt')).toBeTruthy();
     });
-    expect(screen.queryByText('Unsupported file type')).toBeNull();
+    expect(screen.queryByText('Unsupported File Type')).toBeNull();
   });
 
   it('should report a too-many-files rejection as a count error, not as an unsupported file type', async () => {
     renderDropzone({ type: 'application/pdf' });
     await selectFiles([createFile('a.pdf'), createFile('b.pdf')]);
     await waitFor(() => {
-      expect(screen.getByText('Only 1 file can be uploaded here; you selected 2')).toBeTruthy();
+      expect(screen.getByText('Only 1 file can be uploaded here, but you selected 2.')).toBeTruthy();
     });
-    expect(screen.queryByText('Unsupported file type')).toBeNull();
+    expect(screen.queryByText('Unsupported File Type')).toBeNull();
   });
 
   it('should state the maximum in the plural when more than one file is allowed', async () => {
     renderDropzone({ count: { max: 2, min: 1 } });
     await selectFiles([createFile('a.pdf'), createFile('b.pdf'), createFile('c.pdf')]);
     await waitFor(() => {
-      expect(screen.getByText('Up to 2 files can be uploaded here; you selected 3')).toBeTruthy();
+      expect(screen.getByText('Up to 2 files can be uploaded here, but you selected 3.')).toBeTruthy();
     });
   });
 
@@ -141,7 +149,7 @@ describe('Dropzone', () => {
     await selectFiles([createFile('report.pdf')]);
     await selectFiles([createFile('a.pdf'), createFile('b.pdf')]);
     await waitFor(() => {
-      expect(screen.getByText('Too many files')).toBeTruthy();
+      expect(screen.getByText('Too Many Files')).toBeTruthy();
     });
     expect(store.getState().uploadMap.document?.map((file) => file.name)).toEqual(['report.pdf']);
   });
@@ -153,12 +161,12 @@ describe('Dropzone', () => {
     await waitFor(() => {
       expect(screen.getByText('report.pdf')).toBeTruthy();
     });
-    expect(screen.queryByText('Too many files')).toBeNull();
+    expect(screen.queryByText('Too Many Files')).toBeNull();
   });
 
   it('should show the validation issues the store recorded for its group', async () => {
     const store = renderDropzone();
     await act(() => store.getState().actions.submit());
-    expect(screen.getByText('You uploaded 0 files, but 1 is required')).toBeTruthy();
+    expect(screen.getByText('You uploaded 0 files, but 1 is required.')).toBeTruthy();
   });
 });

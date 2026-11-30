@@ -160,7 +160,7 @@ describe('FormContent', () => {
     const onSubmit = renderFormContent();
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
     await waitFor(() => {
-      expect(screen.getByTestId('form-error-summary').textContent).toMatch(/resolve the errors above/);
+      expect(screen.getByTestId('form-error-summary').textContent).toMatch(/Resolve the errors above/);
     });
     expect(onSubmit).not.toHaveBeenCalled();
   });

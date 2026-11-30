@@ -35,9 +35,9 @@ export function createFileInstrumentContentStore(props: FileInstrumentContentPro
               const isPluralRequired = count.min !== count.max || count.min !== 1;
               errors[basename] ??= [];
               errors[basename].push({
-                en: `You uploaded ${actual} file${actual === 1 ? '' : 's'}, but ${required} ${isPluralRequired ? 'are' : 'is'} required`,
-                es: `Subió ${actual} archivo${actual === 1 ? '' : 's'}, pero ${isPluralRequired ? 'se requieren' : 'se requiere'} ${requiredEs}`,
-                fr: `Vous avez téléchargé ${actual} fichier${actual === 1 ? '' : 's'}, mais ${requiredFr} ${isPluralRequired ? 'sont' : 'est'} requis`
+                en: `You uploaded ${actual} file${actual === 1 ? '' : 's'}, but ${required} ${isPluralRequired ? 'are' : 'is'} required.`,
+                es: `Subió ${actual} archivo${actual === 1 ? '' : 's'}, pero ${isPluralRequired ? 'se requieren' : 'se requiere'} ${requiredEs}.`,
+                fr: `Vous avez téléversé ${actual} fichier${actual === 1 ? '' : 's'}, mais ${requiredFr} ${isPluralRequired ? 'sont' : 'est'} requis.`
               });
             }
           });

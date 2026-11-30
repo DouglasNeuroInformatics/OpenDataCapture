@@ -34,7 +34,14 @@ export const InstrumentOverview = ({ beforeBegin, disableBegin, instrument, onNe
                 })}
               </Heading>
               <p className="text-muted-foreground text-sm">
-                {t({ en: '{} minute(s)', es: '{} minuto(s)', fr: '{} minute(s)' }, { args: [estimatedDuration] })}
+                {t(
+                  {
+                    en: estimatedDuration === 1 ? '{} minute' : '{} minutes',
+                    es: estimatedDuration === 1 ? '{} minuto' : '{} minutos',
+                    fr: estimatedDuration === 1 ? '{} minute' : '{} minutes'
+                  },
+                  { args: [estimatedDuration] }
+                )}
               </p>
             </>
           )}
