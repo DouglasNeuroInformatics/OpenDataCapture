@@ -254,7 +254,7 @@ describe('SeriesInstrumentRenderer', () => {
       expect(getAnswerInput().value).toBe('');
     });
     await answerAndSubmit('second administration', onSubmit);
-    await screen.findByText('Thank You!');
+    await screen.findByText('Thank You');
     expect(interpretSpy.mock.calls.map(([bundle]) => bundle)).not.toContain('');
   });
 
