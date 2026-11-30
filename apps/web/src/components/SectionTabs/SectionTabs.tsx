@@ -27,7 +27,7 @@ export const SectionTabs = <TValue extends string>({
     {/* Underlined rather than libui's filled pill: the pill is one page tint on another, and the
         rule keeps to the surrounding card's own vocabulary. */}
     <Tabs.List
-      className="h-auto w-full justify-start gap-6 rounded-none border-b bg-transparent p-0"
+      className="h-auto w-full flex-wrap justify-start gap-x-6 rounded-none border-b bg-transparent p-0"
       data-testid={testId}
     >
       {tabs.map((tab) => (
