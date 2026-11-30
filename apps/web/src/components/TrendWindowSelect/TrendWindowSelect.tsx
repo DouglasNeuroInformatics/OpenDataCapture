@@ -1,16 +1,18 @@
 import { Select } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { cn } from '@douglasneuroinformatics/libui/utils';
 import { $SummaryTrendWindow } from '@opendatacapture/schemas/summary';
 import type { SummaryTrendWindow } from '@opendatacapture/schemas/summary';
 
 type TrendWindowSelectProps = {
+  className?: string;
   'data-testid'?: string;
   onChange: (window: SummaryTrendWindow) => void;
   value: SummaryTrendWindow;
 };
 
 /** Picks how far back a dashboard trend chart reaches. */
-export const TrendWindowSelect = ({ 'data-testid': testId, onChange, value }: TrendWindowSelectProps) => {
+export const TrendWindowSelect = ({ className, 'data-testid': testId, onChange, value }: TrendWindowSelectProps) => {
   const { t } = useTranslation();
   const labels: { [K in SummaryTrendWindow]: string } = {
     all: t({ en: 'All Time', es: 'Todo el tiempo', fr: 'Depuis le début' }),
@@ -26,7 +28,7 @@ export const TrendWindowSelect = ({ 'data-testid': testId, onChange, value }: Tr
     <Select value={value} onValueChange={(selection) => onChange($SummaryTrendWindow.parse(selection))}>
       <Select.Trigger
         aria-label={t({ en: 'Time Window', es: 'Periodo de tiempo', fr: 'Période' })}
-        className="w-40"
+        className={cn('w-40', className)}
         data-testid={testId}
       >
         <Select.Value />

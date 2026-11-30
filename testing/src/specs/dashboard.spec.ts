@@ -55,17 +55,25 @@ test.describe('dashboard', () => {
     const itemsCentre = (firstItemBox.x + lastItemBox.x + lastItemBox.width) / 2;
     expect(Math.abs(itemsCentre - (wrapperBox.x + wrapperBox.width / 2))).toBeLessThan(2);
 
-    // Each time window lines up with its chart title, near the card edge.
+    // Each time window sits beside its chart's title and subtitle, centred on them, near the card edge,
+    // and the two plots start level whether or not a title wraps.
+    const plotTops: number[] = [];
+    const xAxisTops: number[] = [];
     for (const [chart, select] of [
       [dashboardPage.recordsSessionsChart, dashboardPage.recordsTrendWindow],
       [dashboardPage.subjectsGrowthChart, dashboardPage.subjectsTrendWindow]
     ] as const) {
       const cardBox = (await chart.boundingBox())!;
-      const titleBox = (await chart.getByRole('heading').first().boundingBox())!;
+      const headingBox = (await chart.getByRole('heading').first().locator('..').boundingBox())!;
       const selectBox = (await select.boundingBox())!;
-      expect(Math.abs(selectBox.y + selectBox.height / 2 - (titleBox.y + titleBox.height / 2))).toBeLessThan(2);
+      expect(Math.abs(selectBox.y + selectBox.height / 2 - (headingBox.y + headingBox.height / 2))).toBeLessThan(2);
       expect(cardBox.x + cardBox.width - (selectBox.x + selectBox.width)).toBeLessThanOrEqual(17);
+      plotTops.push((await chart.locator('.recharts-responsive-container').boundingBox())!.y);
+      xAxisTops.push((await chart.locator('.recharts-xAxis').boundingBox())!.y);
     }
+    expect(Math.abs(plotTops[0]! - plotTops[1]!)).toBeLessThan(1);
+    // The growth chart has no legend, so its bottom margin stands in for one to keep the x axes level.
+    expect(Math.abs(xAxisTops[0]! - xAxisTops[1]!)).toBeLessThan(2);
 
     // The dialogs show their tables as plain text, with larger bold headers in place of the borders.
     for (const [statistic, dialog] of [
@@ -87,6 +95,21 @@ test.describe('dashboard', () => {
       await expect(frame.getByTestId('data-table-head')).toHaveCSS('font-size', '18px');
       await expect(dialog.getByTestId('data-table-row').first()).toHaveCSS('font-size', '16px');
       await page.keyboard.press('Escape');
+    }
+
+    // On a phone each time window drops below its title and stays inside the card.
+    await page.setViewportSize({ height: 812, width: 375 });
+    for (const [chart, select] of [
+      [dashboardPage.recordsSessionsChart, dashboardPage.recordsTrendWindow],
+      [dashboardPage.subjectsGrowthChart, dashboardPage.subjectsTrendWindow]
+    ] as const) {
+      await expect(async () => {
+        const cardBox = (await chart.boundingBox())!;
+        const headingBox = (await chart.getByRole('heading').first().locator('..').boundingBox())!;
+        const selectBox = (await select.boundingBox())!;
+        expect(selectBox.y).toBeGreaterThanOrEqual(headingBox.y + headingBox.height);
+        expect(selectBox.x + selectBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+      }).toPass();
     }
   });
 

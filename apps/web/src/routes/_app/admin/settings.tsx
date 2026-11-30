@@ -48,6 +48,9 @@ const Toggle = ({
   </button>
 );
 
+/** A setting's label sits above its control until the card is wide enough to hold them side by side. */
+const SETTING_ROW_CLASSNAME = 'flex flex-col gap-2 @2xl:flex-row @2xl:items-center';
+
 const SettingSection = ({ children, title }: { children: React.ReactNode; title: string }) => (
   <section className="flex flex-col gap-4 p-6">
     <h3 className="text-base font-semibold">{title}</h3>
@@ -166,9 +169,9 @@ const RouteComponent = () => {
       </PageHeader>
       <div className="mx-auto w-full max-w-4xl">
         <Card>
-          <Card.Content className="p-0">
+          <Card.Content className="@container p-0">
             <SettingSection title={t({ en: 'Features', es: 'Funcionalidades', fr: 'Fonctionnalités' })}>
-              <div className="flex items-center justify-between gap-4">
+              <div className={cn(SETTING_ROW_CLASSNAME, 'items-start @2xl:justify-between @2xl:gap-4')}>
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-medium">{uploaderLabel}</p>
                   <HoverCard>
@@ -192,7 +195,7 @@ const RouteComponent = () => {
                   onCheckedChange={(checked) => autosave({ isExperimentalFeaturesEnabled: checked })}
                 />
               </div>
-              <div className="flex items-center justify-between gap-4">
+              <div className={cn(SETTING_ROW_CLASSNAME, 'items-start @2xl:justify-between @2xl:gap-4')}>
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-medium">{bulkLabel}</p>
                   <HoverCard>
@@ -223,7 +226,7 @@ const RouteComponent = () => {
               <React.Fragment>
                 <Separator />
                 <SettingSection title={t({ en: 'Settings', es: 'Configuración', fr: 'Paramètres' })}>
-                  <div className="flex items-center gap-10">
+                  <div className={cn(SETTING_ROW_CLASSNAME, '@2xl:gap-10')}>
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-medium">
                         {t({
@@ -251,7 +254,7 @@ const RouteComponent = () => {
                       </HoverCard>
                     </div>
                     <Input
-                      className="w-22.5 shrink-0"
+                      className="w-full max-w-80 shrink-0 @2xl:w-22.5"
                       data-testid="default-assignment-duration-input"
                       inputMode="numeric"
                       max={MAX_ASSIGNMENT_DURATION_DAYS}
@@ -311,7 +314,7 @@ const RouteComponent = () => {
             <SettingSection
               title={t({ en: 'UI Preferences', es: 'Preferencias de la interfaz', fr: "Préférences de l'interface" })}
             >
-              <div className="flex items-center gap-10">
+              <div className={cn(SETTING_ROW_CLASSNAME, '@2xl:gap-10')}>
                 <p className="text-sm font-medium whitespace-nowrap">
                   {t({
                     en: 'Colored Text in Tables',
@@ -320,6 +323,7 @@ const RouteComponent = () => {
                   })}
                 </p>
                 <SelectTableColorMode
+                  className="w-full max-w-80 @2xl:w-80"
                   value={setupStateQuery.data.tableColorMode}
                   onSelect={(tableColorMode) => autosave({ tableColorMode })}
                 />
