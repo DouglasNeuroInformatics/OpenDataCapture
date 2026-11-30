@@ -60,16 +60,16 @@ export const NavGroup = ({
       <button
         aria-expanded={isOpen}
         className={cn(
-          'flex h-9 items-center justify-start rounded-md px-3 text-sm font-medium whitespace-nowrap text-slate-200 transition-colors hover:bg-slate-800 hover:text-slate-100',
+          'flex h-9 items-center justify-start gap-2 rounded-md px-3 text-sm font-medium whitespace-nowrap text-slate-200 transition-colors hover:bg-slate-800 hover:text-slate-100',
           className
         )}
         data-spotlight-type="nav-group"
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
       >
-        <Icon className="mr-2" />
+        <Icon className="shrink-0" />
         {label}
-        <ChevronDownIcon className={cn('ml-auto h-4 w-4 transition-transform', isOpen && 'rotate-180')} />
+        <ChevronDownIcon className={cn('ml-auto h-4 w-4 shrink-0 transition-transform', isOpen && 'rotate-180')} />
       </button>
       {isOpen && (
         <div className="ml-4 flex flex-col border-l border-slate-500/30 pl-1">
