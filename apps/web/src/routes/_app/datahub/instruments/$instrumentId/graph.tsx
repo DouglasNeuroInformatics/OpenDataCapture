@@ -152,7 +152,10 @@ const RouteComponent = () => {
               void navigate({ search: (prev) => ({ ...prev, measure: value }) });
             }}
           >
-            <Select.Trigger className="min-w-48" data-testid="instrument-hub-measure-trigger">
+            <Select.Trigger
+              className="w-auto max-w-72 min-w-48 shrink-0 [&>span]:block [&>span]:truncate"
+              data-testid="instrument-hub-measure-trigger"
+            >
               <Select.Value placeholder={t('datahub.visualization.selectMeasures')} />
             </Select.Trigger>
             <Select.Content>
@@ -171,7 +174,10 @@ const RouteComponent = () => {
               void navigate({ search: (prev) => ({ ...prev, colourBy: value as ColourBy }) });
             }}
           >
-            <Select.Trigger className="min-w-40" data-testid="instrument-hub-colour-by-trigger">
+            <Select.Trigger
+              className="w-auto max-w-72 min-w-40 shrink-0 [&>span]:block [&>span]:truncate"
+              data-testid="instrument-hub-colour-by-trigger"
+            >
               <Select.Value />
             </Select.Trigger>
             <Select.Content>
