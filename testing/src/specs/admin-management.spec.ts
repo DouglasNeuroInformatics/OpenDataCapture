@@ -75,6 +75,12 @@ test.describe('admin management', () => {
     await expect(page.getByTestId('user-status-active')).toBeVisible();
     const groupsCell = page.getByTestId('user-groups');
     await expect(groupsCell).toHaveText(`${firstGroup.name} +1`);
+    // The trigger is a ghost button, whose small size once shrank the group names below the row's
+    // text; only the browser can show the sizes now matching.
+    const rowFontSize = await page.getByTestId('user-login-status').evaluate((node) => {
+      return getComputedStyle(node).fontSize;
+    });
+    await expect(groupsCell).toHaveCSS('font-size', rowFontSize);
     await groupsCell.hover();
     await expect(page.getByTestId('user-groups-list').first()).toHaveText([firstGroup.name, secondGroup.name].join(''));
 
