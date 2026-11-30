@@ -42,7 +42,7 @@ const CompletionRedirect = ({ url }: CompletionRedirectProps) => {
           window.location.replace(url);
         }}
       >
-        {t({ en: 'Continue now', es: 'Continuar ahora', fr: 'Continuer maintenant' })}
+        {t({ en: 'Continue Now', es: 'Continuar ahora', fr: 'Continuer maintenant' })}
       </a>
     </p>
   );
