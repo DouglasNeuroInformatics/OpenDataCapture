@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
 
@@ -74,8 +73,6 @@ async function bootstrapApp(
   base: string,
   logger: AstroIntegrationLogger
 ) {
-  const pagesToRemove: string[] = [];
-
   const app = await Application.bootstrapWithPlugins({
     ...defaultTypeDocConfig,
     ...markdownPluginConfig,
@@ -93,13 +90,7 @@ async function bootstrapApp(
   });
   app.renderer.on(PageEvent.END, (event) => {
     // @ts-expect-error - inherited code
-    const shouldRemovePage = onRendererPageEnd(event);
-    if (shouldRemovePage) {
-      pagesToRemove.push(event.filename);
-    }
-  });
-  app.renderer.on(RendererEvent.END, () => {
-    onRendererEnd(pagesToRemove);
+    onRendererPageEnd(event);
   });
   app.options.addDeclaration({
     defaultValue: getStarlightTypeDocOutputDirectory(outputDirectory, base),
@@ -120,19 +111,8 @@ function onRendererPageBegin(event: MarkdownPageEvent) {
   }
 }
 
-// Returning `true` will delete the page from the filesystem.
 function onRendererPageEnd(event: MarkdownPageEvent) {
-  if (!event.contents) {
-    return false;
-  } else if (/^.+[/\\]README\.md$/.test(event.url)) {
-    // Do not save `README.md` files for multiple entry points.
-    // It is no longer supported in TypeDoc 0.26.0 to call `event.preventDefault()` to prevent the file from being saved.
-    // https://github.com/TypeStrong/typedoc/commit/6e6b3b662c92b3d4bc24b6c6c0c6e227e063c759
-    // event.preventDefault()
-    return true;
-  }
-
-  if (!event.frontmatter) {
+  if (event.contents && !event.frontmatter) {
     event.contents = addFrontmatter(event.contents, {
       editUrl: false,
       next: false,
@@ -140,14 +120,6 @@ function onRendererPageEnd(event: MarkdownPageEvent) {
       // Wrap in quotes to prevent issue with special characters in frontmatter
       title: `"${event.model.name}"`
     });
-  }
-
-  return false;
-}
-
-function onRendererEnd(pagesToRemove: string[]) {
-  for (const page of pagesToRemove) {
-    fs.rmSync(page, { force: true });
   }
 }
 
