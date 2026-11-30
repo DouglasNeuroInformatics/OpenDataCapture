@@ -53,7 +53,7 @@ describe('CompletionRedirect', () => {
 
   it('should send the subject on at once when they choose to continue', () => {
     render(<CompletionRedirect url={URL} />);
-    fireEvent.click(screen.getByRole('link', { name: 'Continue now' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Continue Now' }));
     expect(replace).toHaveBeenCalledExactlyOnceWith(URL);
   });
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { ThemeToggle } from '@douglasneuroinformatics/libui/components';
-import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
+import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { CoreProvider } from '@douglasneuroinformatics/libui/providers';
 import { Branding, InstrumentRenderer, LanguageToggle } from '@opendatacapture/react-core';
 import type { InstrumentSubmitHandler } from '@opendatacapture/react-core';
@@ -37,6 +37,7 @@ type LandingRootProps = BaseRootProps & { kind: 'landing' };
 type RootProps = AssignmentRootProps | LandingRootProps;
 
 const Assignment = ({ id, initialSeriesIndex, redirectUrl, target, token }: AssignmentProps) => {
+  const { t } = useTranslation();
   const notifications = useNotificationsStore();
 
   const [verified, setVerified] = useState(false);
@@ -49,13 +50,27 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target, token }: Assi
       await axios.post('/api/auth/verify', { id, token });
       setVerified(true);
     } catch {
-      notifications.addNotification({ message: 'Verification failed, please try again', type: 'error' });
+      notifications.addNotification({
+        message: t({
+          en: 'Verification failed. Try again.',
+          es: 'La verificación falló. Inténtelo de nuevo.',
+          fr: 'La vérification a échoué. Réessayez.'
+        }),
+        type: 'error'
+      });
     }
   };
 
   const handleSubmit: InstrumentSubmitHandler = async (result) => {
     if (!verified) {
-      notifications.addNotification({ message: 'Please complete the verification challenge', type: 'error' });
+      notifications.addNotification({
+        message: t({
+          en: 'Complete the verification challenge first.',
+          es: 'Complete primero el desafío de verificación.',
+          fr: "Relevez d'abord le défi de vérification."
+        }),
+        type: 'error'
+      });
       return;
     }
     let updateData: UpdateRemoteAssignmentData;
@@ -71,7 +86,14 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target, token }: Assi
         status: 'COMPLETE'
       };
     } else {
-      notifications.addNotification({ message: 'Internal Server Error', type: 'error' });
+      notifications.addNotification({
+        message: t({
+          en: 'An unexpected error occurred. Contact the person who sent you this link.',
+          es: 'Ocurrió un error inesperado. Comuníquese con la persona que le envió este enlace.',
+          fr: "Une erreur inattendue s'est produite. Communiquez avec la personne qui vous a envoyé ce lien."
+        }),
+        type: 'error'
+      });
       return;
     }
     await axios.patch(`/api/assignments/${id}`, updateData, {

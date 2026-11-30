@@ -13,6 +13,7 @@ import { ColorTagCell } from '@/components/ColorTagCell';
 import { DataTable } from '@/components/DataTable';
 import { SortableHeader } from '@/components/SortableHeader';
 import { TruncatedCell } from '@/components/TruncatedCell';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { MIN_TABLE_BODY_HEIGHT, readServerSort } from '@/utils/data-table';
 import { getSyncStatus } from '@/utils/instrument-repo-sync';
 import type { InstrumentRepoSyncStatus } from '@/utils/instrument-repo-sync';
@@ -40,6 +41,7 @@ const InstrumentRepoSyncLogTable = ({
 }: InstrumentRepoSyncLogTableProps) => {
   const { t } = useTranslation();
   const [theme] = useTheme();
+  const { formatDate, formatDateTime } = useDateFormatters();
   const [logToView, setLogToView] = useState<InstrumentRepoSyncLog | null>(null);
   // In server mode the table mounts with no sorting state of its own, so the column it is ordered by
   // is told its direction, or it would read as unsorted.
@@ -47,7 +49,7 @@ const InstrumentRepoSyncLogTable = ({
 
   const statusLabels = {
     FAILED: t({ en: 'Failed', es: 'Fallido', fr: 'Échec' }),
-    PARTIAL: t({ en: 'Partial success', es: 'Éxito parcial', fr: 'Succès partiel' }),
+    PARTIAL: t({ en: 'Partial Success', es: 'Éxito parcial', fr: 'Succès partiel' }),
     SUCCESS: t({ en: 'Success', es: 'Éxito', fr: 'Succès' })
   } satisfies { [K in InstrumentRepoSyncStatus]: string };
 
@@ -119,12 +121,11 @@ const InstrumentRepoSyncLogTable = ({
             {
               accessorKey: 'createdAt',
               cell: (ctx) => (
+                // The day, with the moment on hover: the time does not fit beside the other columns at
+                // the admin pages' width, and the rows already arrive in order.
                 <TruncatedCell
-                  title={ctx.row.original.createdAt.toLocaleString()}
-                  value={ctx.row.original.createdAt.toLocaleString(undefined, {
-                    dateStyle: 'short',
-                    timeStyle: 'short'
-                  })}
+                  title={formatDateTime(ctx.row.original.createdAt)}
+                  value={formatDate(ctx.row.original.createdAt)}
                 />
               ),
               header: ({ column }) => (
@@ -134,7 +135,7 @@ const InstrumentRepoSyncLogTable = ({
                   sortOrder={sortOrderOf('createdAt')}
                 />
               ),
-              size: 150,
+              size: 130,
               // The rows already arrive newest first, so the table's first toggle of its unsorted
               // column must go to ascending, or the first click would request what is on screen.
               sortDescFirst: false
@@ -154,7 +155,9 @@ const InstrumentRepoSyncLogTable = ({
                   label={t({ en: 'Repository', es: 'Repositorio', fr: 'Dépôt' })}
                   sortOrder={sortOrderOf('repoName')}
                 />
-              )
+              ),
+              // What the pinned columns leave it at the admin pages' 1280px width, so the log fits there.
+              minSize: 90
             },
             {
               accessorKey: 'action',
@@ -250,9 +253,8 @@ const InstrumentRepoSyncLogTable = ({
             }
           ]}
           data={logs}
-          // libui honours `size` only on a pinned column and splits what is left evenly between the
-          // rest, so pinning every column but the repository leaves the repository the room a long
-          // owner/name needs.
+          // `size` is honoured only on a pinned column, so pinning every column but the repository leaves
+          // the repository all the room that is left, which a long owner/name needs.
           initialState={{
             columnPinning: {
               left: ['createdAt'],

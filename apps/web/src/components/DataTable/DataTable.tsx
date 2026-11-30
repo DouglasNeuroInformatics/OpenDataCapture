@@ -1,10 +1,102 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
 import { DataTable as LibuiDataTable } from '@douglasneuroinformatics/libui/components';
 import type { DataTableProps as LibuiDataTableProps, TanstackTable } from '@douglasneuroinformatics/libui/components';
 
 import { savedTableViews } from '@/services/table-views';
+import { fitColumnWidths, MIN_FLEXIBLE_COLUMN_WIDTH } from '@/utils/data-table';
+
+/** The width of the row-actions column libui appends, pinned right, to a table with row actions */
+const ROW_ACTIONS_COLUMN_WIDTH = 64;
+
+/** The id Tanstack gives a column: its own, else its accessor key, else its string header */
+function columnIdOf<TRow extends TanstackTable.RowData>(column: TanstackTable.ColumnDef<TRow>): string {
+  if (column.id !== undefined) {
+    return column.id;
+  }
+  if ('accessorKey' in column) {
+    return String(column.accessorKey).replaceAll('.', '_');
+  }
+  // Tanstack throws for a column with no id, no accessor key and no string header, so what is left
+  // has a string header.
+  return column.header as string;
+}
+
+/**
+ * The columns in the order pinning displays them, each sized by `fitColumnWidths`: a pinned column
+ * with a `size` keeps it and the others share the rest, as libui's own sizing intends. libui instead
+ * caps how many unpinned columns fit each breakpoint and pushes the rest off-screen, squeezes the
+ * unpinned ones to nothing once the pinned ones fill a narrow screen, and keeps the pinned ones
+ * sticky over them. So the widths are set here, as each column's `minSize` and `maxSize`, which
+ * Tanstack clamps libui's sizes to, and the pinning is taken out of libui's hands. A table whose
+ * columns outgrow it then scrolls sideways as a whole.
+ */
+function fitColumns<TRow extends TanstackTable.RowData>(
+  columns: TanstackTable.ColumnDef<TRow>[],
+  { left = [], right = [] }: TanstackTable.ColumnPinningState,
+  availableWidth: null | number
+): TanstackTable.ColumnDef<TRow>[] {
+  const pinOrder = (column: TanstackTable.ColumnDef<TRow>) => {
+    const id = columnIdOf(column);
+    if (left.includes(id)) {
+      return [0, left.indexOf(id)] as const;
+    }
+    return right.includes(id) ? ([2, right.indexOf(id)] as const) : ([1, columns.indexOf(column)] as const);
+  };
+  const ordered = columns.toSorted((a, b) => {
+    const [groupA, indexA] = pinOrder(a);
+    const [groupB, indexB] = pinOrder(b);
+    return groupA - groupB || indexA - indexB;
+  });
+  if (availableWidth === null) {
+    return ordered;
+  }
+  const widths = fitColumnWidths(
+    ordered.map((column) => ({
+      fixedWidth: pinOrder(column)[0] === 1 ? undefined : column.size,
+      minWidth: column.minSize ?? MIN_FLEXIBLE_COLUMN_WIDTH
+    })),
+    availableWidth
+  );
+  return ordered.map((column, index) => ({
+    ...column,
+    enableResizing: false,
+    maxSize: widths[index],
+    minSize: widths[index]
+  }));
+}
+
+/**
+ * The content width of libui's scroll container, which is what its columns share: inside its border
+ * and inside any padding a caller gives the table. Null until measured, and for a table that keeps
+ * libui's own breakpoints.
+ */
+function useContainerWidth(enabled: boolean, tableName: string) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState<null | number>(null);
+  // A table renamed in place remounts libui's subtree, scroll container included, so the new one is
+  // found and observed again.
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    // libui renders the body inside a sizing wrapper inside the scroll container, on every render.
+    const container = rootRef.current!.querySelector('[data-testid=data-table-body]')!.parentElement!.parentElement!;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        // A hidden table measures nothing, and its columns would collapse to their minimums, as
+        // libui's own observer guards against too.
+        if (entry.contentRect.width > 0) {
+          setWidth(entry.contentRect.width);
+        }
+      }
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [enabled, tableName]);
+  return { rootRef, width };
+}
 
 /**
  * libui hands the Tanstack table to no prop that every table renders: the toggles and the search
@@ -134,12 +226,31 @@ const ClientDataTable = <TRow extends TanstackTable.RowData>({
  * through untouched, since its caller already holds the page and sort it requests.
  */
 export const DataTable = <TRow extends TanstackTable.RowData>(props: DataTableProps<TRow>) => {
+  // A caller passing breakpoints has chosen libui's layout, one page of columns per breakpoint.
+  const isFitted = props.columnBreakpoints === undefined;
+  const { rootRef, width } = useContainerWidth(isFitted, props.tableName);
+  const availableWidth = width === null ? null : width - (props.rowActions ? ROW_ACTIONS_COLUMN_WIDTH : 0);
+  const columns = useMemo(() => {
+    return isFitted
+      ? fitColumns(props.columns, props.initialState?.columnPinning ?? {}, availableWidth)
+      : props.columns;
+  }, [availableWidth, isFitted, props.columns, props.initialState?.columnPinning]);
+  const layout = isFitted ? { columns, initialState: { ...props.initialState, columnPinning: undefined } } : {};
+
+  let table: ReactNode;
   if (props.mode === 'server') {
     const { pageResetKey: _, ...serverProps } = props;
-    return <LibuiDataTable {...serverProps} />;
+    table = <LibuiDataTable {...serverProps} {...layout} />;
+  } else {
+    // Keyed by name, so a table renamed in place (a group switch, say) restores and saves its own view.
+    table = <ClientDataTable key={props.tableName} {...props} {...layout} />;
   }
-  // Keyed by name, so a table renamed in place (a group switch, say) restores and saves its own view.
-  return <ClientDataTable key={props.tableName} {...props} />;
+  // `contents`, so the element that holds the measured container adds no box to the caller's layout.
+  return (
+    <div className="contents" ref={rootRef}>
+      {table}
+    </div>
+  );
 };
 
 export type DataTableProps<TRow extends TanstackTable.RowData> = LibuiDataTableProps<TRow> & {

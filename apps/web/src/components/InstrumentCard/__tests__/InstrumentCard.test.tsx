@@ -120,20 +120,20 @@ describe('InstrumentCard', () => {
   it('should explain that an open-source license is free and open source', () => {
     renderCard(formInstrument);
     openLicenseTooltip();
-    expect(screen.getByRole('tooltip').textContent).toBe('This is a free and open-source license');
+    expect(screen.getByRole('tooltip').textContent).toBe('This is a free and open-source license.');
   });
 
   it('should warn that a proprietary license is not free and open source', () => {
     renderCard(withDetails({ license: 'UNLICENSED' }));
     openLicenseTooltip();
-    expect(screen.getByRole('tooltip').textContent).toBe('This is not a free and open source license');
+    expect(screen.getByRole('tooltip').textContent).toBe('This is not a free and open-source license.');
   });
 
   it('should warn that a license missing from the catalog is not free and open source', () => {
     vi.spyOn(licenses, 'get').mockReturnValue(undefined);
     renderCard(formInstrument);
     openLicenseTooltip();
-    expect(screen.getByRole('tooltip').textContent).toBe('This is not a free and open source license');
+    expect(screen.getByRole('tooltip').textContent).toBe('This is not a free and open-source license.');
   });
 
   it('should link to the source in a new tab, so the showcase stays open', () => {

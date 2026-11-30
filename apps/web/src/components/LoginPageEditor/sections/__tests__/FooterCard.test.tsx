@@ -24,7 +24,7 @@ vi.mock('@tanstack/react-router', () => ({
 
 const EditedFooterCard = () => <FooterCard editor={useBrandingForm()} />;
 
-const getFooterLinksCheckbox = () => screen.getByRole('checkbox', { name: 'Show GitHub and documentation links' });
+const getFooterLinksCheckbox = () => screen.getByRole('checkbox', { name: 'Show GitHub and Documentation Links' });
 
 describe('FooterCard', () => {
   beforeEach(() => {

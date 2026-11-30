@@ -20,7 +20,7 @@ export const RightPanelThemeCard = ({ editor }: { editor: BrandingEditor }) => {
           {t({
             en: 'Background Theme - Right Panel',
             es: 'Tema de fondo: panel derecho',
-            fr: "Thème d'arrière-plan - Panneau droit"
+            fr: "Thème d'arrière-plan - panneau droit"
           })}
         </Card.Title>
         <Card.Description>

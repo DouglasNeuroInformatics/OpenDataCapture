@@ -9,7 +9,7 @@ const CapWidget: React.FC<{ onSolve: (token: string) => void }> = ({ onSolve }) 
   const ref = useRef<HTMLElement>(null);
 
   const label = t({
-    en: "I'm a human",
+    en: "I'm a Human",
     es: 'Soy una persona',
     fr: 'Je suis un humain'
   });
@@ -38,7 +38,7 @@ const CapWidget: React.FC<{ onSolve: (token: string) => void }> = ({ onSolve }) 
         fr: 'Erreur'
       })}
       data-cap-i18n-initial-state={t({
-        en: "I'm a human",
+        en: "I'm a Human",
         es: 'Soy una persona',
         fr: 'Je suis un humain'
       })}

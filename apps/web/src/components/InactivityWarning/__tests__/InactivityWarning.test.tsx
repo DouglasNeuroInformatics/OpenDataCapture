@@ -111,9 +111,9 @@ describe('InactivityWarning', () => {
   });
 
   describe('when activity can extend the sign-in', () => {
-    it('should say the user will be signed out for inactivity', () => {
+    it('should say the user will be signed out due to inactivity', () => {
       renderWithTimeLeft(60_000);
-      expect(screen.getByText(/signed out for inactivity/)).toBeTruthy();
+      expect(screen.getByText(/signed out due to inactivity/)).toBeTruthy();
     });
 
     it('should renew the token when the user asks to stay signed in', () => {

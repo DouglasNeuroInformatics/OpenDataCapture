@@ -96,7 +96,7 @@ describe('Route', () => {
     fireEvent.click(screen.getByTestId('login-submit'));
     await waitFor(() => expect(lastNotification()).toBeDefined());
     expect(lastNotification()).toMatchObject({
-      message: 'Invalid login credentials',
+      message: 'Invalid login credentials.',
       title: 'Unauthorized',
       type: 'error'
     });

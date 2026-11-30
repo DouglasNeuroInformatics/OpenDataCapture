@@ -60,9 +60,9 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
       if (!requested.success) {
         addNotification({
           message: t({
-            en: `This instrument requested an unsupported language: ${event.detail}`,
-            es: `Este instrumento solicitó un idioma no admitido: ${event.detail}`,
-            fr: `Cet instrument a demandé une langue non prise en charge : ${event.detail}`
+            en: `This instrument requested an unsupported language: ${event.detail}.`,
+            es: `Este instrumento solicitó un idioma no admitido: ${event.detail}.`,
+            fr: `Cet instrument a demandé une langue non prise en charge : ${event.detail}.`
           }),
           type: 'error'
         });
@@ -270,7 +270,7 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
               {t({
                 en: 'The language cannot be changed during this instrument.',
                 es: 'El idioma no se puede cambiar mientras se administra este instrumento.',
-                fr: 'La langue ne peut pas être modifiée pendant cet instrument.'
+                fr: "La langue ne peut pas être modifiée pendant l'administration de cet instrument."
               })}
             </Dialog.Description>
           </Dialog.Header>

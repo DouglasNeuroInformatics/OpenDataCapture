@@ -245,7 +245,7 @@ describe('MailSettings', () => {
       type('mail-sender-name', 'Clinic');
       saveConfig();
       await waitFor(() => expect(lastNotification()?.type).toBe('error'));
-      expect(lastNotification()?.title).toBe('Save failed');
+      expect(lastNotification()?.title).toBe('Save Failed');
       expect(input('mail-sender-name').value).toBe('Clinic');
     });
 

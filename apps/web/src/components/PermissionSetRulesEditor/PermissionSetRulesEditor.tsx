@@ -37,11 +37,11 @@ export const PermissionSetRulesEditor = (props: PermissionSetRulesEditorProps) =
   const editor = props.readOnly ? null : props;
 
   const scopeLabels: { [K in PermissionSetScope]: string } = {
-    ALL_GROUPS: t({ en: 'Every group', es: 'Todos los grupos', fr: 'Tous les groupes' }),
-    HOLDER_GROUPS: t({ en: "Holder's groups", es: 'Grupos del titular', fr: 'Groupes du titulaire' })
+    ALL_GROUPS: t({ en: 'Every Group', es: 'Todos los grupos', fr: 'Tous les groupes' }),
+    HOLDER_GROUPS: t({ en: "Holder's Groups", es: 'Grupos del titular', fr: 'Groupes du titulaire' })
   };
   const placeholder = t({ en: 'Choose…', es: 'Elija…', fr: 'Choisir…' });
-  const removeLabel = t({ en: 'Remove rule', es: 'Retirar la regla', fr: 'Retirer la règle' });
+  const removeLabel = t({ en: 'Remove Rule', es: 'Retirar la regla', fr: 'Retirer la règle' });
   const addLabel = t({ en: 'Add Rule', es: 'Agregar una regla', fr: 'Ajouter une règle' });
 
   const updateDraft = (index: number, changes: Partial<PermissionSetRuleDraft>) => {
@@ -53,13 +53,15 @@ export const PermissionSetRulesEditor = (props: PermissionSetRulesEditorProps) =
   return (
     <div className="flex flex-col gap-3">
       <div className="overflow-hidden rounded-lg border">
-        <Table className="table-fixed" data-testid="permission-set-rules-table">
+        {/* The columns keep a width a select can be read at, and the table scrolls sideways inside
+            libui's own scroll container on a screen narrower than that. */}
+        <Table className="min-w-2xl table-fixed" data-testid="permission-set-rules-table">
           <Table.Header>
             <Table.Row className="bg-background/60 hover:bg-background/60">
               <Table.Head className="w-[25%]">{columnLabels.action}</Table.Head>
               <Table.Head className="w-[33%]">{columnLabels.subject}</Table.Head>
               <Table.Head className="w-[30%]">{columnLabels.scope}</Table.Head>
-              {editor && <Table.Head className="w-24" />}
+              {editor && <Table.Head className="w-28" />}
             </Table.Row>
           </Table.Header>
           <Table.Body>
@@ -86,18 +88,20 @@ export const PermissionSetRulesEditor = (props: PermissionSetRulesEditorProps) =
                   </span>
                 </Table.Cell>
                 {editor && (
-                  <Table.Cell className="py-1.5 text-right">
-                    <Button
-                      aria-label={removeLabel}
-                      className="text-muted-foreground hover:text-destructive"
-                      data-testid="permission-set-rule-remove"
-                      size="icon"
-                      type="button"
-                      variant="ghost"
-                      onClick={() => editor.onRulesChange(withoutIndex(rules, index))}
-                    >
-                      <Trash2Icon className="h-4 w-4" />
-                    </Button>
+                  <Table.Cell className="py-1.5">
+                    <div className="flex justify-end">
+                      <Button
+                        aria-label={removeLabel}
+                        className="text-muted-foreground hover:text-destructive"
+                        data-testid="permission-set-rule-remove"
+                        size="icon"
+                        type="button"
+                        variant="ghost"
+                        onClick={() => editor.onRulesChange(withoutIndex(rules, index))}
+                      >
+                        <Trash2Icon className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </Table.Cell>
                 )}
               </Table.Row>
@@ -162,28 +166,31 @@ export const PermissionSetRulesEditor = (props: PermissionSetRulesEditorProps) =
                           </span>
                         ))}
                     </Table.Cell>
-                    <Table.Cell className="py-1.5 text-right">
-                      <Button
-                        aria-label={removeLabel}
-                        data-testid="rule-draft-remove"
-                        size="icon"
-                        type="button"
-                        variant="ghost"
-                        onClick={() => editor.onDraftsChange(withoutIndex(editor.drafts, index))}
-                      >
-                        <Trash2Icon className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        aria-label={addLabel}
-                        className="text-muted-foreground hover:text-primary"
-                        data-testid="rule-draft-add"
-                        size="icon"
-                        type="button"
-                        variant="ghost"
-                        onClick={() => editor.onDraftsChange([...editor.drafts, createRuleDraft()])}
-                      >
-                        <PlusIcon className="h-4 w-4" />
-                      </Button>
+                    <Table.Cell className="py-1.5">
+                      {/* libui's buttons are block-level flex boxes, so they share one line only in a row. */}
+                      <div className="flex justify-end">
+                        <Button
+                          aria-label={removeLabel}
+                          data-testid="rule-draft-remove"
+                          size="icon"
+                          type="button"
+                          variant="ghost"
+                          onClick={() => editor.onDraftsChange(withoutIndex(editor.drafts, index))}
+                        >
+                          <Trash2Icon className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          aria-label={addLabel}
+                          className="text-muted-foreground hover:text-primary"
+                          data-testid="rule-draft-add"
+                          size="icon"
+                          type="button"
+                          variant="ghost"
+                          onClick={() => editor.onDraftsChange([...editor.drafts, createRuleDraft()])}
+                        >
+                          <PlusIcon className="h-4 w-4" />
+                        </Button>
+                      </div>
                     </Table.Cell>
                   </Table.Row>
                 );

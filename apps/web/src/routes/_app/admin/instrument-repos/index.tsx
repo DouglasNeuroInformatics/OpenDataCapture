@@ -28,6 +28,7 @@ import { SortableHeader } from '@/components/SortableHeader';
 import { TruncatedCell } from '@/components/TruncatedCell';
 import { useClearInstrumentRepoSyncLogsMutation } from '@/hooks/useClearInstrumentRepoSyncLogsMutation';
 import { useCreateInstrumentRepoMutation } from '@/hooks/useCreateInstrumentRepoMutation';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useDeleteInstrumentRepoMutation } from '@/hooks/useDeleteInstrumentRepoMutation';
 import { groupsQueryOptions, useGroupsQuery } from '@/hooks/useGroupsQuery';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
@@ -95,9 +96,9 @@ const AddRepoForm = ({
     if (!result.success) {
       setError(
         t({
-          en: 'Please enter a valid GitHub repository URL.',
+          en: 'Enter a valid GitHub repository URL.',
           es: 'Introduzca una URL de repositorio de GitHub válida.',
-          fr: 'Veuillez entrer une URL de dépôt GitHub valide.'
+          fr: 'Entrez une URL de dépôt GitHub valide.'
         })
       );
       return;
@@ -123,7 +124,7 @@ const AddRepoForm = ({
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="instrument-repo-token">
           {t({
-            en: 'Personal Access Token (optional*)',
+            en: 'Personal Access Token (Optional*)',
             es: 'Token de acceso personal (opcional*)',
             fr: "Jeton d'accès personnel (facultatif*)"
           })}
@@ -193,6 +194,7 @@ const SyncLogTable = ({ repoId }: { repoId?: string }) => {
 
 const RouteComponent = () => {
   const { t } = useTranslation();
+  const { formatDate } = useDateFormatters();
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const reposQuery = useInstrumentReposQuery();
   const groupsQuery = useGroupsQuery();
@@ -242,13 +244,13 @@ const RouteComponent = () => {
       description: t({
         en: 'Every import and sync, newest first. Select View on an entry to see why its instruments failed.',
         es: 'Todas las importaciones y sincronizaciones, las más recientes primero. Seleccione Ver en una entrada para saber por qué fallaron sus instrumentos.',
-        fr: "Tous les imports et synchronisations, les plus récents d'abord. Sélectionnez Voir sur une entrée pour savoir pourquoi ses instruments ont échoué."
+        fr: "Toutes les importations et synchronisations, les plus récentes d'abord. Sélectionnez Voir sur une entrée pour savoir pourquoi ses instruments ont échoué."
       }),
       title: t({ en: 'Review Activity', es: 'Revisar la actividad', fr: "Consulter l'activité" })
     },
     REPOSITORIES: {
       description: t({
-        en: 'The GitHub repositories instruments are imported from. Sync a repository to pull its latest instruments, or view the instruments it provides.',
+        en: 'The GitHub repositories that instruments are imported from. Sync a repository to pull its latest instruments, or view the instruments it provides.',
         es: 'Los repositorios de GitHub desde los que se importan los instrumentos. Sincronice un repositorio para obtener sus instrumentos más recientes, o vea los instrumentos que proporciona.',
         fr: "Les dépôts GitHub d'où les instruments sont importés. Synchronisez un dépôt pour récupérer ses instruments les plus récents, ou consultez les instruments qu'il fournit."
       }),
@@ -297,7 +299,7 @@ const RouteComponent = () => {
       </PageHeader>
       <Card
         // Invisible for now: the Card stays so a configurable card colour has an element to tint.
-        className="flex flex-col gap-5 border-transparent bg-transparent px-8 py-7 shadow-none dark:bg-transparent"
+        className="flex flex-col gap-5 border-transparent bg-transparent px-0 py-7 shadow-none sm:px-8 dark:bg-transparent"
         data-section={section}
         data-testid="instrument-repos-card"
       >
@@ -321,7 +323,11 @@ const RouteComponent = () => {
         />
         {section === 'REPOSITORIES' && (
           <div
-            className={cn('[&>[data-testid=data-table]]:px-6 [&>[data-testid=data-table]]:pt-6', MIN_TABLE_BODY_HEIGHT)}
+            // The inset is dropped on a phone, where the table needs every pixel the page has.
+            className={cn(
+              'sm:[&_[data-testid=data-table]]:px-6 [&_[data-testid=data-table]]:pt-6',
+              MIN_TABLE_BODY_HEIGHT
+            )}
           >
             <DataTable
               columns={[
@@ -345,7 +351,8 @@ const RouteComponent = () => {
                         fr: 'Nom du dépôt'
                       })}
                     />
-                  )
+                  ),
+                  minSize: 170
                 },
                 {
                   accessorKey: 'url',
@@ -357,7 +364,7 @@ const RouteComponent = () => {
                     />
                   ),
                   header: ({ column }) => <SortableHeader column={column} label="URL" />,
-                  size: 165
+                  minSize: 110
                 },
                 {
                   accessorKey: 'instrumentCount',
@@ -375,7 +382,7 @@ const RouteComponent = () => {
                     />
                   ),
                   id: 'instrumentCount',
-                  size: 135
+                  size: 145
                 },
                 {
                   accessorKey: 'failedCount',
@@ -390,7 +397,7 @@ const RouteComponent = () => {
                     <SortableHeader column={column} label={t({ en: 'Failed', es: 'Fallidos', fr: 'Échoués' })} />
                   ),
                   id: 'failedCount',
-                  size: 100,
+                  size: 115,
                   sortUndefined: 'last'
                 },
                 {
@@ -399,27 +406,27 @@ const RouteComponent = () => {
                   },
                   cell: (ctx) => {
                     const lastSyncedAt = ctx.getValue<null | number | undefined>();
-                    return lastSyncedAt ? new Date(lastSyncedAt).toLocaleDateString() : '-';
+                    return lastSyncedAt ? formatDate(lastSyncedAt) : '-';
                   },
                   header: ({ column }) => (
                     <SortableHeader
                       column={column}
                       label={t({
                         en: 'Last Synced',
-                        es: 'Última sincronización',
-                        fr: 'Dernière synchronisation'
+                        es: 'Sincronizado el',
+                        fr: 'Synchronisé le'
                       })}
                     />
                   ),
                   id: 'lastSynced',
-                  size: 130,
+                  size: 160,
                   sortUndefined: 'last'
                 }
               ]}
               data={repoRows}
-              // libui shares the width evenly between unpinned columns and honours `size` only on pinned
-              // ones, so every column but the name is pinned, leaving the name the room the table has left.
-              initialState={{ columnPinning: { right: ['url', 'instrumentCount', 'failedCount', 'lastSynced'] } }}
+              // `size` is honoured only on a pinned column, so the short columns are pinned and the name
+              // and URL, which identify a repository, share the room the table has left.
+              initialState={{ columnPinning: { right: ['instrumentCount', 'failedCount', 'lastSynced'] } }}
               rowActions={[
                 {
                   label: t({
@@ -543,7 +550,7 @@ const RouteComponent = () => {
           <Dialog.Header>
             <Dialog.Title>
               {t({
-                en: `Activity log of "${repoToShowLogs.name}"`,
+                en: `Activity Log of "${repoToShowLogs.name}"`,
                 es: `Registro de actividad de "${repoToShowLogs.name}"`,
                 fr: `Journal d'activité de « ${repoToShowLogs.name} »`
               })}
@@ -552,7 +559,7 @@ const RouteComponent = () => {
               {t({
                 en: 'Every import and sync of this repository, newest first.',
                 es: 'Todas las importaciones y sincronizaciones de este repositorio, las más recientes primero.',
-                fr: "Tous les imports et synchronisations de ce dépôt, les plus récents d'abord."
+                fr: "Toutes les importations et synchronisations de ce dépôt, les plus récentes d'abord."
               })}
             </Dialog.Description>
           </Dialog.Header>
@@ -693,7 +700,7 @@ const RouteComponent = () => {
             <Dialog.Title>
               {t({
                 en: 'Are you absolutely sure?',
-                es: '¿Está completamente seguro?',
+                es: '¿Está absolutamente seguro?',
                 fr: 'Êtes-vous absolument sûr ?'
               })}
             </Dialog.Title>

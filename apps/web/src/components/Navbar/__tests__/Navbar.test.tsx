@@ -11,7 +11,7 @@ import '@/services/i18n';
 
 const mocks = vi.hoisted(() => {
   const navItems: NavItem[][] = [];
-  const store: { currentSession: null | { id: string }; endSession: Mock } = {
+  const store: { currentSession: null | { id: string; subject: { id: string } }; endSession: Mock } = {
     currentSession: null,
     endSession: vi.fn()
   };
@@ -133,6 +133,13 @@ describe('Navbar', () => {
     expect(endSessionButton().parentElement!.contains(navButton('/datahub'))).toBe(false);
   });
 
+  it('should name the subject of the session in progress, as the desktop sidebar does', () => {
+    mocks.store.currentSession = { id: 'session-1', subject: { id: 'Group_One$abc' } };
+    render(<Navbar />);
+    openMenu();
+    expect(screen.getByTestId('current-session-info').textContent).toBe('ID: abc');
+  });
+
   it('should disable the end session button when no session is active', () => {
     render(<Navbar />);
     openMenu();
@@ -140,7 +147,7 @@ describe('Navbar', () => {
   });
 
   it('should ask for confirmation before ending the session, so a stray tap cannot discard an instrument in progress', () => {
-    mocks.store.currentSession = { id: 'session-1' };
+    mocks.store.currentSession = { id: 'session-1', subject: { id: 'Group_One$abc' } };
     render(<Navbar />);
     openMenu();
     fireEvent.click(endSessionButton());
@@ -150,7 +157,7 @@ describe('Navbar', () => {
   });
 
   it('should end the session, go to the start page and close the sheet once the end is confirmed', async () => {
-    mocks.store.currentSession = { id: 'session-1' };
+    mocks.store.currentSession = { id: 'session-1', subject: { id: 'Group_One$abc' } };
     render(<Navbar />);
     openMenu();
     fireEvent.click(endSessionButton());

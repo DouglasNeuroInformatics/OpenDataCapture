@@ -106,9 +106,9 @@ const RouteComponent = () => {
                 </h5>
                 <p className="text-sm text-green-700 dark:text-green-300">
                   {t({
-                    en: 'Please note that you must end the current session before completing this form again.',
-                    es: 'Tenga en cuenta que debe finalizar la sesión actual antes de volver a completar este formulario.',
-                    fr: 'Veuillez noter que vous devez mettre fin à la session en cours avant de remplir à nouveau ce formulaire.'
+                    en: 'End the current session before completing this form again.',
+                    es: 'Finalice la sesión actual antes de volver a completar este formulario.',
+                    fr: 'Mettez fin à la session en cours avant de remplir à nouveau ce formulaire.'
                   })}
                 </p>
               </Card>

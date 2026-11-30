@@ -46,7 +46,7 @@ describe('AdministrationOptions', () => {
 
   it('should leave the language to the browser by default, which is what no choice means', () => {
     renderOptions({ languageOptions: ['en', 'fr'] });
-    expect(screen.getByTestId('administration-language').textContent).toBe("The subject's browser language");
+    expect(screen.getByTestId('administration-language').textContent).toBe("The Subject's Browser Language");
   });
 
   it('should pin the link to a language the user picks', () => {
@@ -57,7 +57,7 @@ describe('AdministrationOptions', () => {
 
   it('should hand back no language when the browser option is picked again', () => {
     const onLanguageChange = renderOptions({ language: 'fr', languageOptions: ['en', 'fr'] });
-    chooseOption("The subject's browser language");
+    chooseOption("The Subject's Browser Language");
     expect(onLanguageChange).toHaveBeenCalledWith(undefined);
   });
 });

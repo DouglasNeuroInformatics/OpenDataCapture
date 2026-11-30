@@ -149,7 +149,7 @@ const submitSettings = () => fireEvent.click(screen.getByLabelText('Submit'));
 const savedIds = () => mocks.updateMutateAsync.mock.lastCall?.[0].accessibleInstrumentIds;
 
 const openCreateDialog = () => {
-  fireEvent.click(screen.getByRole('button', { name: 'Create series' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create Series' }));
   return screen.getByRole('dialog', { name: 'Create Series Instrument' });
 };
 
@@ -236,13 +236,13 @@ describe('Route', () => {
     it('should tag repo instruments with their repo name and manual ones as having no repo', () => {
       renderPage();
       expect(screen.getByText('Core Repo')).toBeTruthy();
-      expect(screen.getAllByText('No repo')).toHaveLength(4);
+      expect(screen.getAllByText('No Repository')).toHaveLength(4);
     });
 
     it('should tag a repo instrument whose repo name was never stored as from an unknown repository', () => {
       mocks.instruments = [scalar({ id: 'form-9', sourceRepo: { id: 'repo-core', name: null }, title: 'Legacy' })];
       renderPage();
-      expect(screen.getByText('Unknown repository')).toBeTruthy();
+      expect(screen.getByText('Unknown Repository')).toBeTruthy();
     });
 
     it('should show a creation date only for instruments that have one', () => {
@@ -319,8 +319,8 @@ describe('Route', () => {
 
     it('should hide the create and delete controls in a production demo', () => {
       renderPage();
-      expect(screen.queryByRole('button', { name: 'Create series' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Delete instrument' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Create Series' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Delete Instrument' })).toBeNull();
     });
 
     it('should keep selection enabled in a demo that is not a production build', () => {
@@ -332,7 +332,7 @@ describe('Route', () => {
     it('should keep the create control in a demo that is not a production build', () => {
       vi.stubEnv('PROD', false);
       renderPage();
-      expect(screen.getByRole('button', { name: 'Create series' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Create Series' })).toBeTruthy();
     });
 
     it('should leave out the demo-mode note in a demo that is not a production build', () => {
@@ -345,22 +345,22 @@ describe('Route', () => {
   describe('deleting a series', () => {
     it('should offer deletion only for the series this group owns', () => {
       renderPage();
-      expect(screen.getAllByRole('button', { name: 'Delete instrument' })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: 'Delete Instrument' })).toHaveLength(1);
     });
 
     it('should delete the series once the user confirms', () => {
       renderPage();
-      fireEvent.click(screen.getByRole('button', { name: 'Delete instrument' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Instrument' }));
       expect(screen.getByText(/delete "Baseline Battery"/)).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, Delete' }));
       expect(mocks.deleteMutate).toHaveBeenCalledWith({ id: 'series-own' }, expect.anything());
       expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     it('should not re-send a deleted series on save, since the server has already detached it', async () => {
       renderPage();
-      fireEvent.click(screen.getByRole('button', { name: 'Delete instrument' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Instrument' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, Delete' }));
       submitSettings();
       await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
       expect(savedIds()).not.toContain('series-own');
@@ -369,8 +369,8 @@ describe('Route', () => {
     it('should keep a series the server refused to delete in the saved selection', async () => {
       mocks.deleteMutate.mockImplementation((_: unknown, callbacks: DeleteCallbacks) => callbacks.onSettled());
       renderPage();
-      fireEvent.click(screen.getByRole('button', { name: 'Delete instrument' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Instrument' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, Delete' }));
       submitSettings();
       await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
       expect(savedIds()).toContain('series-own');
@@ -378,7 +378,7 @@ describe('Route', () => {
 
     it('should close the confirmation without deleting when the user declines', () => {
       renderPage();
-      fireEvent.click(screen.getByRole('button', { name: 'Delete instrument' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Instrument' }));
       fireEvent.click(screen.getByRole('button', { name: 'No' }));
       expect(mocks.deleteMutate).not.toHaveBeenCalled();
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -386,7 +386,7 @@ describe('Route', () => {
 
     it('should close the confirmation without deleting when it is dismissed', () => {
       renderPage();
-      fireEvent.click(screen.getByRole('button', { name: 'Delete instrument' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Instrument' }));
       fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
       expect(mocks.deleteMutate).not.toHaveBeenCalled();
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -436,7 +436,7 @@ describe('Route', () => {
       renderPage();
       const dialog = openCreateDialog();
       fillSeries(dialog, { picks: ['Reaction Task', 'Breakfast Survey', 'Reaction Task'], title: '' });
-      expect(within(dialog).getByText(/Available instruments/).textContent).toBe('Available instruments (1)');
+      expect(within(dialog).getByText(/Available Instruments/).textContent).toBe('Available Instruments (1)');
     });
 
     it('should refuse a name another instrument already uses, ignoring case and whitespace', () => {
@@ -555,7 +555,7 @@ describe('Route', () => {
     it('should create the series anyway, selected, once the user confirms the duplicate', async () => {
       const { prompt } = await submitDuplicate('Shared Battery');
       resolveCreate({ instrumentId: 'series-new', outcome: 'created' });
-      fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, create anyway' }));
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, Create Anyway' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(mocks.createMutateAsync).toHaveBeenLastCalledWith(expect.objectContaining({ confirmDuplicate: true }));
       submitSettings();
@@ -566,7 +566,7 @@ describe('Route', () => {
     it('should close without selecting anything when the confirmed request still reports a duplicate', async () => {
       const { prompt } = await submitDuplicate('Shared Battery');
       resolveCreate({ existingTitle: 'Shared Battery', outcome: 'duplicate' });
-      fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, create anyway' }));
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, Create Anyway' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       submitSettings();
       await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
@@ -576,7 +576,7 @@ describe('Route', () => {
     it('should keep both dialogs open for a retry when the confirmed request fails', async () => {
       const { prompt } = await submitDuplicate('Shared Battery');
       mocks.createMutateAsync.mockRejectedValueOnce(new Error('Network Error'));
-      fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, create anyway' }));
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, Create Anyway' }));
       await waitFor(() => expect(mocks.createMutateAsync).toHaveBeenCalledTimes(2));
       expect(screen.getByRole('dialog', { name: 'Series Already Exists' })).toBeTruthy();
       expect(screen.getByRole('heading', { hidden: true, name: 'Create Series Instrument' })).toBeTruthy();
@@ -586,7 +586,7 @@ describe('Route', () => {
       const { prompt, rerender } = await submitDuplicate('Shared Battery');
       mocks.instruments = defaultInstruments().filter((instrument) => instrument.id !== 'form-2');
       rerenderPage(rerender);
-      fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, create anyway' }));
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, Create Anyway' }));
       expect(mocks.createMutateAsync).toHaveBeenCalledTimes(1);
     });
 
@@ -659,7 +659,7 @@ describe('Route', () => {
       renderPage();
       fireEvent.click(within(screen.getByRole('radiogroup')).getByRole('radio', { name: 'True' }));
       submitSettings();
-      expect(await screen.findByText('Please enter an age')).toBeTruthy();
+      expect(await screen.findByText('Enter an age')).toBeTruthy();
       expect(mocks.updateMutateAsync).not.toHaveBeenCalled();
     });
 

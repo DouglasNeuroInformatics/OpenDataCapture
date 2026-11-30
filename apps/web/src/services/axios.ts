@@ -213,9 +213,9 @@ axios.interceptors.response.use(
     if (!isAxiosError(error)) {
       notifications.addNotification({
         message: i18n.t({
-          en: 'Unknown Error',
-          es: 'Error desconocido',
-          fr: 'Erreur inconnue'
+          en: 'An unknown error occurred.',
+          es: 'Ocurrió un error desconocido.',
+          fr: "Une erreur inconnue s'est produite."
         }),
         type: 'error'
       });
@@ -227,9 +227,9 @@ axios.interceptors.response.use(
     if (isTransientError(error)) {
       notifications.addNotification({
         message: i18n.t({
-          en: 'Unable to reach the server. Please check your connection and try again.',
+          en: 'Unable to reach the server. Check your connection and try again.',
           es: 'No se pudo contactar con el servidor. Compruebe su conexión e inténtelo de nuevo.',
-          fr: 'Impossible de joindre le serveur. Veuillez vérifier votre connexion et réessayer.'
+          fr: 'Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.'
         }),
         title: i18n.t({
           en: 'Connection Problem',
@@ -242,9 +242,9 @@ axios.interceptors.response.use(
     }
     notifications.addNotification({
       message: i18n.t({
-        en: 'HTTP Request Failed',
-        es: 'Error en la solicitud HTTP',
-        fr: 'Échec de la requête HTTP'
+        en: 'The request could not be completed.',
+        es: 'No se pudo completar la solicitud.',
+        fr: "La requête n'a pas pu être traitée."
       }),
       title: error.response?.status.toString(),
       type: 'error'

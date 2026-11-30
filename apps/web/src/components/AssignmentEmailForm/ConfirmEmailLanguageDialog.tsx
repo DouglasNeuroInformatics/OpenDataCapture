@@ -34,7 +34,7 @@ export const ConfirmEmailLanguageDialog = ({
       <Dialog.Content className="max-w-md" data-testid="confirm-email-language-dialog">
         <Dialog.Header>
           <Dialog.Title>
-            {t({ en: 'Languages do not match', es: 'Los idiomas no coinciden', fr: 'Langues différentes' })}
+            {t({ en: 'Languages Do Not Match', es: 'Los idiomas no coinciden', fr: 'Langues différentes' })}
           </Dialog.Title>
         </Dialog.Header>
         <Dialog.Description>
@@ -52,7 +52,7 @@ export const ConfirmEmailLanguageDialog = ({
             {t('core.cancel')}
           </Button>
           <Button data-testid="confirm-email-language" disabled={isPending} type="button" onClick={onConfirm}>
-            {t({ en: 'Send anyway', es: 'Enviar de todos modos', fr: 'Envoyer quand même' })}
+            {t({ en: 'Send Anyway', es: 'Enviar de todos modos', fr: 'Envoyer quand même' })}
           </Button>
         </Dialog.Footer>
       </Dialog.Content>

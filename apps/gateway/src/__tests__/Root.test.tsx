@@ -142,14 +142,14 @@ describe('Root', () => {
     renderAssignment();
     await solveChallenge();
     expect(screen.getByTestId('instrument-renderer').getAttribute('data-disable-begin')).toBe('true');
-    expect(notifications()).toMatchObject([{ message: 'Verification failed, please try again', type: 'error' }]);
+    expect(notifications()).toMatchObject([{ message: 'Verification failed. Try again.', type: 'error' }]);
   });
 
   it('should refuse to submit before the challenge is solved, since the server would reject it', async () => {
     renderAssignment();
     await submit(formResult);
     expect(patch).not.toHaveBeenCalled();
-    expect(notifications()).toMatchObject([{ message: 'Please complete the verification challenge', type: 'error' }]);
+    expect(notifications()).toMatchObject([{ message: 'Complete the verification challenge first.', type: 'error' }]);
   });
 
   it('should submit a scalar result as a complete assignment, authorized by the assignment token', async () => {
@@ -191,7 +191,9 @@ describe('Root', () => {
     await solveChallenge();
     await submit(formResult);
     expect(patch).not.toHaveBeenCalled();
-    expect(notifications()).toMatchObject([{ message: 'Internal Server Error', type: 'error' }]);
+    expect(notifications()).toMatchObject([
+      { message: 'An unexpected error occurred. Contact the person who sent you this link.', type: 'error' }
+    ]);
   });
 
   it('should offer to send the subject on to the redirect URL once the assignment is complete', async () => {

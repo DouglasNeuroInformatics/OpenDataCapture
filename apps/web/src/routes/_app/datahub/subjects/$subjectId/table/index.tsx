@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import { camelToSnakeCase, toBasicISOString } from '@douglasneuroinformatics/libjs';
+import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { ActionDropdown, TanstackTable } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { createFileRoute } from '@tanstack/react-router';
@@ -13,6 +13,7 @@ import { TimeDropdown } from '@/components/TimeDropdown';
 import { TruncatedCell } from '@/components/TruncatedCell';
 import { useInstrumentVisualization } from '@/hooks/useInstrumentVisualization';
 import type { InstrumentVisualizationRecord } from '@/hooks/useInstrumentVisualization';
+import { useRecordFieldLabel } from '@/hooks/useRecordFieldLabel';
 import { useRecordMetadataColumns } from '@/hooks/useRecordMetadataColumns';
 import { extractRecordColumnKeys, formatRecordValue } from '@/utils/record-value';
 import { timeframeMinDate } from '@/utils/timeframe';
@@ -26,6 +27,7 @@ const RouteComponent = () => {
     });
 
   const { t } = useTranslation();
+  const fieldLabel = useRecordFieldLabel();
   const metadataColumns = useRecordMetadataColumns();
   const columnKeys = useMemo(() => extractRecordColumnKeys(records), [records]);
 
@@ -36,10 +38,10 @@ const RouteComponent = () => {
         const value = formatRecordValue(ctx.getValue());
         return <TruncatedCell data-testid={`subject-table-cell-${subItem}`} title={value} value={value} />;
       },
-      header: ({ column }) => <SortableHeader column={column} label={camelToSnakeCase(subItem).toUpperCase()} />,
+      header: ({ column }) => <SortableHeader column={column} label={fieldLabel(subItem)} />,
       id: subItem
     }));
-  }, [columnKeys]);
+  }, [fieldLabel, columnKeys]);
 
   return (
     <div>
@@ -78,7 +80,7 @@ const RouteComponent = () => {
                 }
                 return value;
               },
-              header: ({ column }) => <SortableHeader column={column} label="DATE_COLLECTED" />
+              header: ({ column }) => <SortableHeader column={column} label={t('datahub.records.dateCollected')} />
             },
             ...metadataColumns,
             ...columns

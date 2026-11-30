@@ -11,9 +11,9 @@
       "fr": "Instruments assignés"
     },
     "assignmentSliderDesc": {
-      "en": "View additional details related to this assignment here. This includes the link to the assignment, which you can send to the client.",
-      "es": "Consulte aquí los detalles adicionales relacionados con esta asignación. Esto incluye el enlace a la asignación, que puede enviar al cliente.",
-      "fr": "Consultez ici les détails supplémentaires relatifs à cette assignation. Il s'agit notamment du lien vers l'assignation, que vous pouvez envoyer au client."
+      "en": "View additional details related to this assignment here. This includes the link to the assignment, which you can send to the subject.",
+      "es": "Consulte aquí los detalles adicionales relacionados con esta tarea. Esto incluye el enlace a la tarea, que puede enviar al sujeto.",
+      "fr": "Consultez ici les détails supplémentaires relatifs à cette tâche. Il s'agit notamment du lien vers la tâche, que vous pouvez envoyer au sujet."
     },
     "expiresAt": {
       "en": "Expires",
@@ -22,8 +22,8 @@
     },
     "link": {
       "en": "Link to Assignment",
-      "es": "Enlace a la asignación",
-      "fr": "Lien vers l'assignation"
+      "es": "Enlace a la tarea",
+      "fr": "Lien vers la tâche"
     },
     "resendNotification": {
       "en": "Resend Notification",
@@ -33,7 +33,7 @@
     "status": {
       "en": "Status",
       "es": "Estado",
-      "fr": "État"
+      "fr": "Statut"
     },
     "statusOptions": {
       "canceled": {
@@ -65,7 +65,7 @@
   },
   "downloadInfo": {
     "allTime": {
-      "en": "Timeframe: All time",
+      "en": "Timeframe: All Time",
       "es": "Periodo: Todo el tiempo",
       "fr": "Période : Toujours"
     },
@@ -82,7 +82,7 @@
     "subjectText": {
       "en": "{} of Subject: {}",
       "es": "{} del sujeto: {}",
-      "fr": "{} du client : {}"
+      "fr": "{} du sujet : {}"
     },
     "time": {
       "en": "Timeframe: ",
@@ -95,7 +95,7 @@
       "title": {
         "en": "Subject Lookup",
         "es": "Buscar sujeto",
-        "fr": "Trouver un client"
+        "fr": "Trouver un sujet"
       }
     },
     "table": {
@@ -112,7 +112,7 @@
       "subject": {
         "en": "Subject",
         "es": "Sujeto",
-        "fr": "Client"
+        "fr": "Sujet"
       }
     },
     "title": {
@@ -125,8 +125,8 @@
     "tabs": {
       "assignments": {
         "en": "Assignments",
-        "es": "Asignaciones",
-        "fr": "Assignations"
+        "es": "Tareas",
+        "fr": "Tâches"
       },
       "graph": {
         "en": "Graph",
@@ -138,6 +138,18 @@
         "es": "Tabla",
         "fr": "Tableau"
       }
+    }
+  },
+  "records": {
+    "collectionMethod": {
+      "en": "Collection Method",
+      "es": "Método de recopilación",
+      "fr": "Méthode de collecte"
+    },
+    "dateCollected": {
+      "en": "Date Collected",
+      "es": "Fecha de recopilación",
+      "fr": "Date de collecte"
     }
   },
   "visualization": {
@@ -157,9 +169,9 @@
       "fr": "Sélectionnez un instrument"
     },
     "selectMeasures": {
-      "en": "Please select one or more measures",
-      "es": "Por favor, seleccione una o más medidas",
-      "fr": "Veuillez sélectionner au moins une mesure"
+      "en": "Select one or more measures",
+      "es": "Seleccione una o más medidas",
+      "fr": "Sélectionnez au moins une mesure"
     },
     "timeframe": {
       "en": "Timeframe",
@@ -168,7 +180,7 @@
     },
     "timeframeOptions": {
       "all": {
-        "en": "All-Time",
+        "en": "All Time",
         "es": "Todo el tiempo",
         "fr": "Toujours"
       },
@@ -186,7 +198,7 @@
     "xLabel": {
       "en": "Date Collected",
       "es": "Fecha de recopilación",
-      "fr": "Date d'enregistrement"
+      "fr": "Date de collecte"
     }
   }
 }

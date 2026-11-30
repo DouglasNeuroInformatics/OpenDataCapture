@@ -26,8 +26,8 @@ describe('CapWidget', () => {
   it('should label every widget state, since the widget renders no text of its own', () => {
     const { container } = render(<CapWidget onSolve={vi.fn()} />);
     const widget = container.querySelector('cap-widget');
-    expect(widget?.getAttribute('data-cap-i18n-initial-state')).toBe("I'm a human");
-    expect(widget?.getAttribute('data-cap-i18n-solved-label')).toBe("I'm a human");
+    expect(widget?.getAttribute('data-cap-i18n-initial-state')).toBe("I'm a Human");
+    expect(widget?.getAttribute('data-cap-i18n-solved-label')).toBe("I'm a Human");
     expect(widget?.getAttribute('data-cap-i18n-error-label')).toBe('Error');
   });
 

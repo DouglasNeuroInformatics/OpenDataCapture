@@ -29,9 +29,9 @@ export function useDeleteSeriesInstrumentMutation() {
         message: getApiErrorMessage(
           err,
           t({
-            en: 'Failed to delete instrument',
-            es: 'Error al eliminar el instrumento',
-            fr: "Échec de la suppression de l'instrument"
+            en: 'Failed to delete instrument.',
+            es: 'Error al eliminar el instrumento.',
+            fr: "Échec de la suppression de l'instrument."
           })
         ),
         type: 'error'

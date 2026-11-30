@@ -27,7 +27,7 @@
   },
   "startSession": {
     "en": "Start Session",
-    "es": "Iniciar sesión",
+    "es": "Iniciar una sesión",
     "fr": "Démarrer une session"
   },
   "type": {
@@ -41,15 +41,15 @@
       "es": "Tipo de evaluación",
       "fr": "Type d'évaluation"
     },
-    "retrospective": {
-      "en": "Retrospective",
-      "es": "Retrospectiva",
-      "fr": "Rétrospective"
-    },
     "remote": {
       "en": "Remote",
       "es": "A distancia",
       "fr": "À distance"
+    },
+    "retrospective": {
+      "en": "Retrospective",
+      "es": "Retrospectiva",
+      "fr": "Rétrospective"
     }
   }
 }

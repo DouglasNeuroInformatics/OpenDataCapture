@@ -136,7 +136,7 @@ describe('GroupEmailTemplates', () => {
   it('should list every custom template and mark the active one as the default', async () => {
     await renderLoaded();
     expect(screen.getAllByTestId('template-row').map((row) => row.firstChild?.textContent)).toEqual([
-      'Your Open Data Capture Assignment (built-in)',
+      'Your Open Data Capture Assignment (Built-In)',
       'Reminder',
       'Follow-up'
     ]);
@@ -146,7 +146,7 @@ describe('GroupEmailTemplates', () => {
   it('should show the built-in message when it is viewed', async () => {
     await renderLoaded();
     fireEvent.click(screen.getByTestId('template-view-builtin'));
-    expect(screen.getByText('Built-in default template')).toBeTruthy();
+    expect(screen.getByText('Built-In Default Template')).toBeTruthy();
   });
 
   it('should save a new default against the revision it was composed on, so concurrent edits conflict', async () => {
@@ -184,7 +184,7 @@ describe('GroupEmailTemplates', () => {
   it('should ask for both fields in a language before anything is written in it', async () => {
     await renderLoaded();
     expect(screen.getByTestId('template-create-error').textContent).toBe(
-      'Fill in the subject and body in each language you have started.'
+      'Fill in the subject and body in each language you have started'
     );
   });
 
@@ -192,7 +192,7 @@ describe('GroupEmailTemplates', () => {
     await renderLoaded();
     fillCreateForm('Notice', 'Subject', 'A body without placeholders');
     expect(screen.getByTestId('template-create-error').textContent).toBe(
-      'The body must include {{url}} and {{expiresAt}}.'
+      'The body must include {{url}} and {{expiresAt}}'
     );
   });
 
@@ -327,7 +327,7 @@ describe('GroupEmailTemplates', () => {
       expect(notifications()).toMatchObject([
         {
           message: 'Your changes were not saved. Check your connection and try again.',
-          title: 'Save failed',
+          title: 'Save Failed',
           type: 'error'
         }
       ]);
@@ -344,7 +344,7 @@ describe('GroupEmailTemplates', () => {
         {
           message:
             'Someone else changed these templates while you were editing. Your changes were not saved — reload the page and try again.',
-          title: 'Save failed',
+          title: 'Save Failed',
           type: 'error'
         }
       ]);

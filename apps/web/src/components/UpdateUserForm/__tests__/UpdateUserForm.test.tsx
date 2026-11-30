@@ -126,7 +126,7 @@ describe('UpdateUserForm', () => {
     type(form, 'password', STRONG_PASSWORD);
     type(form, 'confirmPassword', `${STRONG_PASSWORD}x`);
     submit();
-    await waitFor(() => expect(errorMessages()).toEqual(['Passwords Must Match']));
+    await waitFor(() => expect(errorMessages()).toEqual(['Passwords must match']));
     expect(onSubmit).not.toHaveBeenCalled();
   });
 

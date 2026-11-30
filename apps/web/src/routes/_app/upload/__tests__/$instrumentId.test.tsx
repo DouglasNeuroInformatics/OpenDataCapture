@@ -183,7 +183,7 @@ describe('Route', () => {
 
   it('should name the instrument in the page heading', () => {
     renderPage();
-    expect(screen.getByText('Upload Data For Unilingual Form')).toBeTruthy();
+    expect(screen.getByText('Upload Data for Unilingual Form')).toBeTruthy();
   });
 
   it('should keep submit disabled until a file has been chosen', async () => {
@@ -222,7 +222,7 @@ describe('Route', () => {
     renderPage();
     await chooseFile();
     submit();
-    expect(await screen.findByText('Data currently uploading...')).toBeTruthy();
+    expect(await screen.findByText('Uploading Data…')).toBeTruthy();
     expect(screen.queryByTestId('dropzone')).toBeNull();
   });
 
@@ -233,7 +233,7 @@ describe('Route', () => {
     submit();
     await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalled());
     expect(useNotificationsStore.getState().notifications).toMatchObject([
-      { message: 'Lots of entries loading, please wait...', type: 'info' }
+      { message: 'Uploading a large number of entries…', type: 'info' }
     ]);
   });
 
@@ -320,7 +320,7 @@ describe('Route', () => {
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
     expect(lastNavigatedError()).toMatchObject({
       description: { en: 'Column favoriteNumber is missing' },
-      title: { en: 'An error has happened within the request' }
+      title: { en: 'Request Failed' }
     });
     expect(mocks.mutateAsync).not.toHaveBeenCalled();
   });
@@ -352,7 +352,7 @@ describe('Route', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Template' }));
     expect(lastNavigatedError()).toMatchObject({
       description: { en: 'Column favoriteNumber is missing' },
-      title: { en: 'Error Occurred Downloading Sample Template' }
+      title: { en: 'Sample Template Download Failed' }
     });
   });
 
@@ -521,7 +521,7 @@ describe('Route', () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       await submitFile();
       await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
-      expect(lastNavigatedError()?.title.en).toBe('An error has happened within the request');
+      expect(lastNavigatedError()?.title.en).toBe('Request Failed');
       expect(mocks.mutateAsync).not.toHaveBeenCalled();
     });
 

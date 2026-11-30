@@ -1,5 +1,6 @@
 import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
+import { InstrumentInterpreter } from '@opendatacapture/instrument-interpreter';
 import type { SeriesInstrumentBundleContainer } from '@opendatacapture/schemas/instrument';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -169,7 +170,7 @@ async function beginSeries({ skipProgress }: { skipProgress: boolean }) {
 }
 
 function getProgressBar() {
-  return screen.getByRole('progressbar', { name: 'Series progress' });
+  return screen.getByRole('progressbar', { name: 'Series Progress' });
 }
 
 async function answerAndSubmit(value: string, onSubmit: ReturnType<typeof vi.fn>) {
@@ -241,8 +242,20 @@ describe('SeriesInstrumentRenderer', () => {
     await answerAndSubmit('second administration', onSubmit);
 
     await waitFor(() => {
-      expect(screen.getByText('Thank You!')).toBeTruthy();
+      expect(screen.getByText('Thank You')).toBeTruthy();
     });
+  });
+
+  it('should not interpret an empty bundle once every item has been submitted', async () => {
+    const interpretSpy = vi.spyOn(InstrumentInterpreter.prototype, 'interpret');
+    const { onSubmit } = await beginSeries({ skipProgress: true });
+    await answerAndSubmit('first administration', onSubmit);
+    await waitFor(() => {
+      expect(getAnswerInput().value).toBe('');
+    });
+    await answerAndSubmit('second administration', onSubmit);
+    await screen.findByText('Thank You!');
+    expect(interpretSpy.mock.calls.map(([bundle]) => bundle)).not.toContain('');
   });
 
   it('should keep blocking navigation between items, so leaving cannot abandon the series partway', async () => {
@@ -259,7 +272,7 @@ describe('SeriesInstrumentRenderer', () => {
       expect(getAnswerInput().value).toBe('');
     });
     await answerAndSubmit('second administration', onSubmit);
-    await screen.findByText('Thank You!');
+    await screen.findByText('Thank You');
     expect(isNavigationBlocked()).toBe(false);
   });
 
@@ -323,7 +336,7 @@ describe('SeriesInstrumentRenderer', () => {
       expect(onSubmit).toHaveBeenCalledOnce();
     });
     await waitFor(() => {
-      expect(screen.getByText('Thank You!')).toBeTruthy();
+      expect(screen.getByText('Thank You')).toBeTruthy();
     });
   });
 
@@ -445,7 +458,7 @@ describe('SeriesInstrumentRenderer', () => {
       expect(getAnswerInput().value).toBe('');
     });
     await answerAndSubmit('second administration', onSubmit);
-    await screen.findByText('Thank You!');
+    await screen.findByText('Thank You');
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
@@ -492,7 +505,7 @@ describe('SeriesInstrumentRenderer', () => {
       expect(getAnswerInput()).toBeTruthy();
     });
     await answerAndSubmit('stop here', onSubmit);
-    expect(await screen.findByText('Thank You!')).toBeTruthy();
+    expect(await screen.findByText('Thank You')).toBeTruthy();
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ complete: true }));
     expect(terminate).toHaveBeenCalledWith({ answer: 'stop here' }, { itemIndex: 0, itemName: 'REPEATED_FORM' });
   });

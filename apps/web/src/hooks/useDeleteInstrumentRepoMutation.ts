@@ -19,9 +19,9 @@ export function useDeleteInstrumentRepoMutation() {
         message: getApiErrorMessage(
           err,
           t({
-            en: 'Failed to delete repository',
-            es: 'Error al eliminar el repositorio',
-            fr: 'Échec de la suppression du dépôt'
+            en: 'Failed to delete repository.',
+            es: 'Error al eliminar el repositorio.',
+            fr: 'Échec de la suppression du dépôt.'
           })
         ),
         type: 'error'

@@ -162,9 +162,9 @@ const RouteComponent = () => {
           error: {
             description: error instanceof UploadError ? error.description : undefined,
             title: {
-              en: `Error Occurred Downloading Sample Template`,
+              en: 'Sample Template Download Failed',
               es: `Error al descargar la plantilla de ejemplo`,
-              fr: `Une erreur s'est produite lors du téléchargement du modèle`
+              fr: 'Échec du téléchargement du modèle'
             }
           }
         },
@@ -184,9 +184,9 @@ const RouteComponent = () => {
           error: {
             description: error instanceof UploadError ? error.description : undefined,
             title: {
-              en: `An error has happened within the request`,
-              es: `Se ha producido un error en la solicitud`,
-              fr: `Une erreur s'est produite lors du téléversement`
+              en: 'Request Failed',
+              es: 'Solicitud fallida',
+              fr: 'Échec de la requête'
             }
           }
         },
@@ -201,9 +201,9 @@ const RouteComponent = () => {
     if (upload.records.length > 1000) {
       addNotification({
         message: t({
-          en: 'Lots of entries loading, please wait...',
-          es: 'Se están cargando muchas entradas, espere...',
-          fr: 'Beaucoup de données, veuillez patienter...'
+          en: 'Uploading a large number of entries…',
+          es: 'Cargando un gran número de entradas…',
+          fr: "Téléversement d'un grand nombre d'entrées en cours…"
         }),
         type: 'info'
       });
@@ -237,62 +237,70 @@ const RouteComponent = () => {
     });
   };
 
-  if (error) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-1 p-3 text-center">
-        <h3 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{t(error.title)}</h3>
-        {error.description && (
-          <p className="text-muted-foreground mt-2 max-w-prose text-sm sm:text-base">
-            {getValueForLanguage(error.description, resolvedLanguage)}
-          </p>
-        )}
-        <div className="mt-6 flex gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              void download('error.json', JSON.stringify(serializeError(error), null, 2));
-            }}
-          >
-            {t({
-              en: 'Error Report',
-              es: 'Informe de error',
-              fr: "Rapport d'erreur"
-            })}
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            onClick={() => {
-              void navigate({ to: '.' });
-            }}
-          >
-            {t({
-              en: 'Try Again',
-              es: 'Vuelva a intentarlo',
-              fr: 'Réessayer'
-            })}
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
   if (!instrument) {
     return null;
   }
 
+  const pageHeader = (
+    <PageHeader>
+      <Heading className="text-center" variant="h2">
+        {t({
+          en: `Upload Data for ${instrument.details.title}`,
+          es: `Cargar datos de ${instrument.details.title}`,
+          fr: `Téléverser les données pour l'instrument : ${instrument.details.title}`
+        })}
+      </Heading>
+    </PageHeader>
+  );
+
+  if (error) {
+    return (
+      <React.Fragment>
+        {pageHeader}
+        {/* Centred in the room the layout leaves it, beside the page header and above the footer. */}
+        <div className="flex grow flex-col items-center justify-center gap-1 p-3 text-center">
+          <h3 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{t(error.title)}</h3>
+          {error.description && (
+            <p className="text-muted-foreground mt-2 max-w-prose text-sm sm:text-base">
+              {getValueForLanguage(error.description, resolvedLanguage)}
+            </p>
+          )}
+          <div className="mt-6 flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                void download('error.json', JSON.stringify(serializeError(error), null, 2));
+              }}
+            >
+              {t({
+                en: 'Error Report',
+                es: 'Informe de error',
+                fr: "Rapport d'erreur"
+              })}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => {
+                void navigate({ to: '.' });
+              }}
+            >
+              {t({
+                en: 'Try Again',
+                es: 'Vuelva a intentarlo',
+                fr: 'Réessayer'
+              })}
+            </Button>
+          </div>
+        </div>
+      </React.Fragment>
+    );
+  }
+
   return (
     <React.Fragment>
-      <PageHeader>
-        <Heading className="text-center" variant="h2">
-          {t({
-            en: `Upload Data For ${instrument.details.title}`,
-            es: `Cargar datos de ${instrument.details.title}`,
-            fr: `Téléverser les données pour l'instrument : ${instrument.details.title}`
-          })}
-        </Heading>
-      </PageHeader>
+      {pageHeader}
       {!isLoading ? (
         <div className="mx-auto flex w-full max-w-3xl grow flex-col justify-center gap-2">
           <div className="space-y-4">
@@ -401,9 +409,9 @@ const RouteComponent = () => {
           <Spinner className="mx-auto size-24" />
           <Heading className="mt-4 text-center" variant="h3">
             {t({
-              en: 'Data currently uploading...',
-              es: 'Cargando datos...',
-              fr: 'Données en cours de téléversement...'
+              en: 'Uploading Data…',
+              es: 'Cargando datos…',
+              fr: 'Téléversement des données en cours…'
             })}
           </Heading>
         </div>

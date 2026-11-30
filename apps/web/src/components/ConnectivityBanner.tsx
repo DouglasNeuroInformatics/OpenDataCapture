@@ -33,7 +33,7 @@ export const ConnectivityBanner = () => {
                 fr: 'Reconnexion…'
               })
             : t({
-                en: 'Offline — waiting for connection…',
+                en: 'Offline — Waiting for Connection…',
                 es: 'Sin conexión: esperando la conexión…',
                 fr: 'Hors ligne — en attente de connexion…'
               })}

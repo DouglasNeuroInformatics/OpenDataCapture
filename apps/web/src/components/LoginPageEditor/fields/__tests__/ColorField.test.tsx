@@ -5,7 +5,7 @@ import { ColorField } from '../ColorField';
 
 import '@/services/i18n';
 
-const ERROR_MESSAGE = 'Enter a valid hex color.';
+const ERROR_MESSAGE = 'Enter a valid hex color';
 
 function renderColorField(value: string, onChange = vi.fn()) {
   render(<ColorField id="primary" label="Primary" swatchFallback="#123456" value={value} onChange={onChange} />);

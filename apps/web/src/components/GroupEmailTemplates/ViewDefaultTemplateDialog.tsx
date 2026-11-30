@@ -20,7 +20,7 @@ export const ViewDefaultTemplateDialog = ({ activeLanguages, onOpenChange, open 
         <Dialog.Header>
           <Dialog.Title>
             {t({
-              en: 'Built-in default template',
+              en: 'Built-In Default Template',
               es: 'Plantilla predeterminada integrada',
               fr: 'Modèle par défaut intégré'
             })}
@@ -29,7 +29,7 @@ export const ViewDefaultTemplateDialog = ({ activeLanguages, onOpenChange, open 
             {t({
               en: 'This is the message sent for remote assignments when no custom template is active.',
               es: 'Este es el mensaje que se envía para las tareas remotas cuando no hay ninguna plantilla personalizada activa.',
-              fr: "Il s'agit du message envoyé pour les évaluations à distance lorsqu'aucun modèle personnalisé n'est actif."
+              fr: "Il s'agit du message envoyé pour les tâches à distance lorsqu'aucun modèle personnalisé n'est actif."
             })}
           </Dialog.Description>
         </Dialog.Header>

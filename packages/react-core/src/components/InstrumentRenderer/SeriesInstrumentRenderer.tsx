@@ -78,7 +78,7 @@ export const SeriesInstrumentRenderer = ({
     useInstrumentLanguage(language);
   const rootState = useInterpretedInstrument<UnilingualSeriesInstrument>(target.bundle, undefined, contentLanguage);
   const scalarState = useInterpretedInstrument<AnyUnilingualScalarInstrument>(
-    scalarBundle ?? '',
+    scalarBundle ?? null,
     undefined,
     contentLanguage
   );
@@ -97,9 +97,9 @@ export const SeriesInstrumentRenderer = ({
         console.error(validationResult.issues);
         addNotification({
           message: t({
-            en: 'The information submitted is invalid and cannot be saved. Please contact the platform administrator.',
+            en: 'The information submitted is invalid and cannot be saved. Contact the platform administrator.',
             es: 'La información enviada no es válida y no se puede guardar. Comuníquese con el administrador de la plataforma.',
-            fr: "Les informations soumises sont invalides et ne peuvent pas être enregistrées. Veuillez contacter l'administrateur de la plateforme."
+            fr: "Les informations soumises sont invalides et ne peuvent pas être enregistrées. Contactez l'administrateur de la plateforme."
           }),
           type: 'error'
         });
@@ -150,9 +150,9 @@ export const SeriesInstrumentRenderer = ({
         .with({ status: 'ERROR' }, () => (
           <ContentPlaceholder
             message={t({
-              en: 'An unexpected error occurred while loading this instrument. Please contact the platform administrator for further assistance.',
+              en: 'An unexpected error occurred while loading this instrument. Contact the platform administrator for assistance.',
               es: 'Se produjo un error inesperado al cargar este instrumento. Comuníquese con el administrador de la plataforma para obtener ayuda.',
-              fr: "Une erreur inattendue s'est produite lors du chargement de cet instrument. Veuillez contacter l'administrateur de la plateforme pour obtenir de l'aide."
+              fr: "Une erreur inattendue s'est produite lors du chargement de cet instrument. Contactez l'administrateur de la plateforme pour obtenir de l'aide."
             })}
             title={t({
               en: 'Failed to Load Instrument',
@@ -197,9 +197,9 @@ export const SeriesInstrumentRenderer = ({
                 .with({ status: 'ERROR' }, () => (
                   <ContentPlaceholder
                     message={t({
-                      en: 'An unexpected error occurred while loading this instrument. Please contact the platform administrator for further assistance.',
+                      en: 'An unexpected error occurred while loading this instrument. Contact the platform administrator for assistance.',
                       es: 'Se produjo un error inesperado al cargar este instrumento. Comuníquese con el administrador de la plataforma para obtener ayuda.',
-                      fr: "Une erreur inattendue s'est produite lors du chargement de cet instrument. Veuillez contacter l'administrateur de la plateforme pour obtenir de l'aide."
+                      fr: "Une erreur inattendue s'est produite lors du chargement de cet instrument. Contactez l'administrateur de la plateforme pour obtenir de l'aide."
                     })}
                     title={t({
                       en: 'Failed to Load Instrument',
@@ -248,8 +248,8 @@ export const SeriesInstrumentRenderer = ({
                 />
                 <Heading variant="h3">
                   {t({
-                    en: 'Thank You!',
-                    es: '¡Gracias!',
+                    en: 'Thank You',
+                    es: 'Gracias',
                     fr: 'Merci'
                   })}
                 </Heading>

@@ -139,14 +139,14 @@ describe('Route', () => {
   });
 
   describe('instrument hub table route', () => {
-    it('should name every column after the field the export uses', () => {
+    it('should head the record columns in words and each measure column after its key', () => {
       renderTable();
-      expect(headers()).toEqual(['SUBJECT', 'DATE_COLLECTED', 'COLLECTION_METHOD', 'SERIES', 'TOTAL_SCORE']);
+      expect(headers()).toEqual(['Subject', 'Date Collected', 'Collection Method', 'Series', 'TOTAL_SCORE']);
     });
 
     // The hub's instrument listing sorts from its headers, so this table reading as fixed text made
     // the two look like different kinds of table.
-    it.each(['SUBJECT', 'DATE_COLLECTED', 'COLLECTION_METHOD', 'SERIES', 'TOTAL_SCORE'])(
+    it.each(['Subject', 'Date Collected', 'Collection Method', 'Series', 'TOTAL_SCORE'])(
       'should offer a sort control on the %s header',
       (label) => {
         renderTable();
@@ -160,7 +160,7 @@ describe('Route', () => {
         record({ __id__: 'r-2', mood: 'good', totalScore: 5 })
       ];
       renderTable();
-      expect(headers()).toEqual(['SUBJECT', 'DATE_COLLECTED', 'COLLECTION_METHOD', 'SERIES', 'TOTAL_SCORE', 'MOOD']);
+      expect(headers()).toEqual(['Subject', 'Date Collected', 'Collection Method', 'Series', 'TOTAL_SCORE', 'MOOD']);
     });
 
     it('should reorder the rows when a header control is used', () => {

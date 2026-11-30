@@ -104,7 +104,7 @@ export const EditTemplateDialog = ({ template, ...props }: EditTemplateDialogPro
     <Dialog open={template !== null} onOpenChange={props.onOpenChange}>
       <Dialog.Content className="max-w-lg">
         <Dialog.Header>
-          <Dialog.Title>{t({ en: 'Edit template', es: 'Editar plantilla', fr: 'Modifier le modèle' })}</Dialog.Title>
+          <Dialog.Title>{t({ en: 'Edit Template', es: 'Editar plantilla', fr: 'Modifier le modèle' })}</Dialog.Title>
         </Dialog.Header>
         {/* Mounted only while open, so the draft resets between templates. */}
         {template && (

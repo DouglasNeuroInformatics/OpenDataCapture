@@ -50,9 +50,11 @@ const BRANDED: BrandingConfig = {
   instanceName: { en: 'Acme Clinic', fr: 'Clinique Acme' }
 };
 
-const getLoginFormSide = () => screen.getByRole('heading', { name: 'Login' }).closest<HTMLElement>('.overflow-y-auto')!;
+const getLoginFormSide = () => {
+  return screen.getByRole('heading', { name: 'Sign In' }).closest<HTMLElement>('.overflow-y-auto')!;
+};
 
-const getPreviewDialog = () => screen.getByRole('dialog', { name: 'Login page fullscreen preview' });
+const getPreviewDialog = () => screen.getByRole('dialog', { name: 'Login Page Fullscreen Preview' });
 
 describe('FullscreenPreviewDialog', () => {
   beforeEach(() => {
@@ -84,7 +86,7 @@ describe('FullscreenPreviewDialog', () => {
 
   it('should mock the login form in English', () => {
     render(<FullscreenPreviewDialogHarness />);
-    expect(getLoginFormSide().textContent).toBe('LoginUsernamePasswordLogin');
+    expect(getLoginFormSide().textContent).toBe('Sign InUsernamePasswordSign In');
   });
 
   it('should mock the login form in French when previewing French', () => {
@@ -97,7 +99,7 @@ describe('FullscreenPreviewDialog', () => {
 
   it('should keep the mocked login form inert, so the preview cannot be mistaken for a working login', () => {
     render(<FullscreenPreviewDialogHarness />);
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Login' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign In' }).disabled).toBe(true);
   });
 
   it('should ask to close when Escape is pressed', () => {

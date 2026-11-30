@@ -25,9 +25,9 @@ export function useCreateSeriesInstrumentMutation() {
         message: getApiErrorMessage(
           err,
           t({
-            en: 'Failed to create series instrument',
-            es: 'Error al crear la serie de instrumentos',
-            fr: "Échec de la création de l'instrument en série"
+            en: 'Failed to create series instrument.',
+            es: 'Error al crear la serie de instrumentos.',
+            fr: "Échec de la création de l'instrument en série."
           })
         ),
         type: 'error'

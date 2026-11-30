@@ -74,7 +74,7 @@ describe('TestMailSection', () => {
     fireEvent.click(connectionButton());
     await waitFor(() => expect(lastNotification()?.type).toBe('success'));
     expect(mocks.post).toHaveBeenCalledWith('/v1/mail/test', { config, recipient: undefined }, expect.anything());
-    expect(lastNotification()?.message).toBe('Connected to the mail server successfully');
+    expect(lastNotification()?.message).toBe('Connected to the mail server successfully.');
   });
 
   it('should keep the send button disabled until the recipient is a valid address', () => {
@@ -96,7 +96,7 @@ describe('TestMailSection', () => {
       { config, recipient: 'admin@example.org' },
       expect.anything()
     );
-    expect(lastNotification()?.message).toBe('Test email sent to admin@example.org');
+    expect(lastNotification()?.message).toBe('Test email sent to admin@example.org.');
   });
 
   it('should explain a failed test using the error code the server returned', async () => {
@@ -112,7 +112,7 @@ describe('TestMailSection', () => {
     renderSection();
     fireEvent.click(connectionButton());
     await waitFor(() => expect(lastNotification()?.type).toBe('error'));
-    expect(lastNotification()?.title).toBe('Mail test failed');
+    expect(lastNotification()?.title).toBe('Mail Test Failed');
     expect(lastNotification()?.message).toMatch(/^The test could not be completed/);
   });
 
@@ -124,7 +124,7 @@ describe('TestMailSection', () => {
     await waitFor(() => expect(connectionButton().textContent).toBe('Testing…'));
     expect(sendButton().hasAttribute('disabled')).toBe(true);
     respond({ error: null, success: true });
-    await waitFor(() => expect(connectionButton().textContent).toBe('Test connection'));
+    await waitFor(() => expect(connectionButton().textContent).toBe('Test Connection'));
   });
 
   it('should show progress on the send button while a test email is being sent', async () => {
@@ -135,6 +135,6 @@ describe('TestMailSection', () => {
     await waitFor(() => expect(sendButton().textContent).toBe('Sending…'));
     expect(connectionButton().hasAttribute('disabled')).toBe(true);
     respond({ error: null, success: true });
-    await waitFor(() => expect(sendButton().textContent).toBe('Send test email'));
+    await waitFor(() => expect(sendButton().textContent).toBe('Send Test Email'));
   });
 });

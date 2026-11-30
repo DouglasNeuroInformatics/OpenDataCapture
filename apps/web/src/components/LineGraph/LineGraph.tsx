@@ -52,6 +52,18 @@ const tooltipStyles: { [K in Theme]: React.CSSProperties } = {
   }
 };
 
+const CHART_MARGIN = { bottom: 5, left: 15, right: 15, top: 5 };
+const Y_AXIS_WIDTH = 40;
+
+/**
+ * Recharts keeps the tooltip inside the plot only while it is narrower than the plot: a wider one, as
+ * a phone gets with two series and a full date, runs off the screen whichever side of the point it
+ * opens on. So the tooltip is capped to the plot's width and its rows wrap instead.
+ */
+const TOOLTIP_WRAPPER_STYLE: React.CSSProperties = {
+  maxWidth: `calc(100% - ${CHART_MARGIN.left + Y_AXIS_WIDTH + CHART_MARGIN.right}px)`
+};
+
 const LineGraphComponent = <const T extends LineGraphData>({
   data,
   lines,
@@ -72,7 +84,7 @@ const LineGraphComponent = <const T extends LineGraphData>({
 
   return (
     <ResponsiveContainer height={400} width="100%">
-      <LineChart data={[...data]} margin={{ bottom: 5, left: 15, right: 15, top: 5 }}>
+      <LineChart data={[...data]} margin={CHART_MARGIN}>
         <CartesianGrid stroke="#64748b" strokeDasharray="5 5" />
         <XAxis
           axisLine={{ stroke: '#64748b' }}
@@ -96,10 +108,10 @@ const LineGraphComponent = <const T extends LineGraphData>({
           tickLine={{ stroke: '#64748b' }}
           tickMargin={5}
           tickSize={8}
-          width={40}
+          width={Y_AXIS_WIDTH}
         />
         <Tooltip
-          contentStyle={tooltipStyles[theme]}
+          contentStyle={{ ...tooltipStyles[theme], whiteSpace: 'normal' }}
           itemSorter={lineIndex}
           // recharts types every tooltip label as a ReactNode, but on this number axis it is the x value
           labelFormatter={(time) => {
@@ -110,6 +122,7 @@ const LineGraphComponent = <const T extends LineGraphData>({
             }).format(date);
           }}
           labelStyle={{ color: strokeColors[theme], fontWeight: 500, whiteSpace: 'pre-wrap' }}
+          wrapperStyle={TOOLTIP_WRAPPER_STYLE}
         />
         {lines.map(({ err, name, stroke, type, val, ...props }) => (
           <Line

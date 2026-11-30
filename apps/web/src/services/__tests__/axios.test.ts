@@ -426,7 +426,9 @@ describe('axios', () => {
       await expect(axios.get('/v1/subjects', { adapter: createAdapter({ fail: 404 }) })).rejects.toBeInstanceOf(
         AxiosError
       );
-      expect(getNotifications()).toMatchObject([{ message: 'HTTP Request Failed', title: '404', type: 'error' }]);
+      expect(getNotifications()).toMatchObject([
+        { message: 'The request could not be completed.', title: '404', type: 'error' }
+      ]);
     });
 
     it('should tell the user the server is unreachable when a write fails transiently', async () => {
@@ -435,7 +437,7 @@ describe('axios', () => {
       );
       expect(getNotifications()).toMatchObject([
         {
-          message: 'Unable to reach the server. Please check your connection and try again.',
+          message: 'Unable to reach the server. Check your connection and try again.',
           title: 'Connection Problem'
         }
       ]);
@@ -453,7 +455,7 @@ describe('axios', () => {
       const error = new Error('adapter crashed');
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       await expect(axios.get('/v1/subjects', { adapter: () => Promise.reject(error) })).rejects.toBe(error);
-      expect(getNotifications()).toMatchObject([{ message: 'Unknown Error', type: 'error' }]);
+      expect(getNotifications()).toMatchObject([{ message: 'An unknown error occurred.', type: 'error' }]);
       expect(consoleError).toHaveBeenCalledWith(error);
     });
   });

@@ -37,9 +37,9 @@ export const AdministrationOptions = ({ choice, onLanguageChange }: Administrati
           <Select.Group>
             <Select.Item value={AUTOMATIC}>
               {t({
-                en: "The subject's browser language",
+                en: "The Subject's Browser Language",
                 es: 'El idioma del navegador del sujeto',
-                fr: 'La langue du navigateur du client'
+                fr: 'La langue du navigateur du sujet'
               })}
             </Select.Item>
             {choice.languageOptions.map((code) => (

@@ -52,7 +52,7 @@ export const NavButton = ({
       }}
       {...props}
     >
-      <Icon className="mr-2" />
+      <Icon className="mr-2 shrink-0" />
       {label}
     </button>
   );

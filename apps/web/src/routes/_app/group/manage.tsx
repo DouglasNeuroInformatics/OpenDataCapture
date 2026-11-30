@@ -41,7 +41,7 @@ import { buildSeriesAvailability } from '@/utils/series-availability';
  * hung in padding of its own width plus the column gap, and the create-series button spans the date
  * and the eye. Written once because the four places that use them only line up while they agree.
  */
-const DATE_COLUMN_WIDTH = '5.5rem';
+const DATE_COLUMN_WIDTH = '6.25rem';
 const COLUMN_GAP = '0.75rem';
 const ACTION_WIDTH = '1.5rem';
 const ACTION_GUTTER = `calc(${ACTION_WIDTH} + ${COLUMN_GAP})`;
@@ -147,15 +147,16 @@ const InstrumentSection = ({
         </p>
       ) : (
         // The tracks live on the section, not the row: a row that is its own grid sizes its columns
-        // from its own content and lines up with nothing.
-        <div className="grid grid-cols-[auto_1fr_auto_auto_auto] gap-y-1">
+        // from its own content and lines up with nothing. On a phone the two tags move under the
+        // title, which would otherwise be left a few letters wide.
+        <div className="grid grid-cols-[auto_1fr_auto] gap-y-1 sm:grid-cols-[auto_1fr_auto_auto_auto]">
           {filtered.map((item) => (
             <div
               // The hover background is set explicitly, so pin the text against it rather than leaving it
               // to whatever `--foreground` the surface resolves to.
               // The trash is hung in the right padding, so the eye stops short of the section edge and
               // the trash lands on it.
-              className="hover:text-foreground relative col-span-5 grid grid-cols-subgrid items-center gap-x-3 rounded-md py-1.5 pl-2 hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="hover:text-foreground relative col-span-3 grid grid-cols-subgrid items-center gap-x-3 rounded-md py-1.5 pl-2 hover:bg-slate-50 sm:col-span-5 dark:hover:bg-slate-800"
               key={item.id}
               style={{ paddingRight: ACTION_GUTTER }}
             >
@@ -174,28 +175,36 @@ const InstrumentSection = ({
               >
                 {item.title}
               </button>
-              {/* Repo names vary in length, so only their right edge can form a column. */}
-              <div className="flex justify-end">
-                <Badge variant={item.source.kind === 'repo' ? 'secondary' : 'outline'}>
-                  {item.source.kind === 'repo'
-                    ? item.source.name
-                    : t({ en: 'No repo', es: 'Sin repositorio', fr: 'Aucun dépôt' })}
-                </Badge>
-              </div>
-              {/* Fixed rather than content width, so a section whose rows have no date still reserves
-                  the column and its repo tags stay on the same line as every other section's. */}
-              <div className="flex justify-end" style={{ width: DATE_COLUMN_WIDTH }}>
-                {item.createdAt && (
-                  <Badge data-testid={`instrument-created-at-${item.title}`} variant="outline">
-                    {toBasicISOString(item.createdAt)}
+              {/* A line of its own under the title on a phone; from `sm` up, `contents` hands the two
+                  tags back to the section's grid as columns of their own. */}
+              <div className="col-start-2 row-start-2 flex gap-3 sm:contents">
+                {/* Repo names vary in length, so only their right edge can form a column. */}
+                <div className="flex justify-start sm:justify-end">
+                  <Badge variant={item.source.kind === 'repo' ? 'secondary' : 'outline'}>
+                    {item.source.kind === 'repo'
+                      ? item.source.name
+                      : t({ en: 'No Repository', es: 'Sin repositorio', fr: 'Aucun dépôt' })}
                   </Badge>
-                )}
+                </div>
+                {/* Fixed rather than content width, so a section whose rows have no date still reserves
+                    the column and its repo tags stay on the same line as every other section's. */}
+                <div className="flex justify-start sm:justify-end" style={{ width: DATE_COLUMN_WIDTH }}>
+                  {item.createdAt && (
+                    <Badge
+                      className="whitespace-nowrap"
+                      data-testid={`instrument-created-at-${item.title}`}
+                      variant="outline"
+                    >
+                      {toBasicISOString(item.createdAt)}
+                    </Badge>
+                  )}
+                </div>
               </div>
               {/* Lucide's eye leaves its iris `circle` unfilled; `fill-current` fills it with whatever
                   colour the hover rule above has already set. */}
               <button
                 aria-label={t({
-                  en: 'Preview instrument',
+                  en: 'Preview Instrument',
                   es: 'Vista previa del instrumento',
                   fr: "Aperçu de l'instrument"
                 })}
@@ -214,7 +223,7 @@ const InstrumentSection = ({
               {onDelete && !readOnly && item.isDeletable && (
                 <button
                   aria-label={t({
-                    en: 'Delete instrument',
+                    en: 'Delete Instrument',
                     es: 'Eliminar instrumento',
                     fr: "Supprimer l'instrument"
                   })}
@@ -422,7 +431,7 @@ const CreateSeriesInstrumentDialog = ({
             </div>
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium">
-                {t({ en: 'Available instruments', es: 'Instrumentos disponibles', fr: 'Instruments disponibles' })}
+                {t({ en: 'Available Instruments', es: 'Instrumentos disponibles', fr: 'Instruments disponibles' })}
                 {selectedIds.length > 0 && ` (${selectedIds.length})`}
               </span>
               <SearchBar
@@ -436,7 +445,7 @@ const CreateSeriesInstrumentDialog = ({
               />
               <div className="text-muted-foreground flex items-center justify-between px-2 text-xs font-medium uppercase">
                 <span>{t({ en: 'Instrument', es: 'Instrumento', fr: 'Instrument' })}</span>
-                <span>{t({ en: 'Series order', es: 'Orden de la serie', fr: 'Ordre de la série' })}</span>
+                <span>{t({ en: 'Series Order', es: 'Orden de la serie', fr: 'Ordre de la série' })}</span>
               </div>
               <div className="max-h-[40vh] space-y-1 overflow-auto">
                 {filteredForms.length === 0 ? (
@@ -497,7 +506,7 @@ const CreateSeriesInstrumentDialog = ({
                 {t({ en: 'No', es: 'No', fr: 'Non' })}
               </Button>
               <Button disabled={createMutation.isPending} type="button" onClick={() => void handleConfirmDuplicate()}>
-                {t({ en: 'Yes, create anyway', es: 'Sí, crearla de todos modos', fr: 'Oui, créer quand même' })}
+                {t({ en: 'Yes, Create Anyway', es: 'Sí, crearla de todos modos', fr: 'Oui, créer quand même' })}
               </Button>
             </Dialog.Footer>
           </Dialog.Content>
@@ -549,7 +558,7 @@ const DeleteInstrumentDialog = ({
             {t({ en: 'No', es: 'No', fr: 'Non' })}
           </Button>
           <Button disabled={deleteMutation.isPending} type="button" variant="danger" onClick={handleDelete}>
-            {t({ en: 'Yes, delete', es: 'Sí, eliminar', fr: 'Oui, supprimer' })}
+            {t({ en: 'Yes, Delete', es: 'Sí, eliminar', fr: 'Oui, supprimer' })}
           </Button>
         </Dialog.Footer>
       </Dialog.Content>
@@ -660,7 +669,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
             variant="primary"
             onClick={() => setShowCreateSeries(true)}
           >
-            {t({ en: 'Create series', es: 'Crear serie', fr: 'Créer une série' })}
+            {t({ en: 'Create Series', es: 'Crear serie', fr: 'Créer une série' })}
           </Button>
         )}
       </div>
@@ -684,7 +693,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
                 label: t({
                   en: 'Preferred Subject ID Display Length',
                   es: 'Longitud preferida del identificador de sujeto que se muestra',
-                  fr: "La longueur d'affichage préférée de l'ID"
+                  fr: "Longueur d'affichage préférée de l'identifiant du sujet"
                 }),
                 variant: 'input'
               }
@@ -700,7 +709,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
               minimumAgeApplied: {
                 kind: 'boolean',
                 label: t({
-                  en: 'Apply Minimum Age For Subjects',
+                  en: 'Apply Minimum Age for Subjects',
                   es: 'Aplicar una edad mínima a los sujetos',
                   fr: 'Appliquer un âge minimum aux sujets'
                 }),
@@ -815,9 +824,9 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
                 code: 'custom',
                 input: ctx.value.minimumAge,
                 message: t({
-                  en: 'Please enter an age',
+                  en: 'Enter an age',
                   es: 'Introduzca una edad',
-                  fr: 'Veuillez entrer un âge'
+                  fr: 'Entrez un âge'
                 }),
                 path: ['minimumAge']
               });
@@ -897,7 +906,7 @@ const RouteComponent = () => {
             kind: 'repo',
             name:
               instrument.sourceRepo?.name ??
-              t({ en: 'Unknown repository', es: 'Repositorio desconocido', fr: 'Dépôt inconnu' })
+              t({ en: 'Unknown Repository', es: 'Repositorio desconocido', fr: 'Dépôt inconnu' })
           }
         : { kind: 'manual' };
       const seriesGroupId = instrument.kind === 'SERIES' ? (instrument.seriesGroupId ?? null) : null;

@@ -301,8 +301,8 @@ export const StartSessionForm = ({
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
               message: t({
-                en: `Subject must be above age of ${currentGroup?.settings.minimumAge}`,
-                es: `El sujeto debe tener más de ${currentGroup?.settings.minimumAge} años`,
+                en: `Subject must be ${currentGroup?.settings.minimumAge} or older`,
+                es: `El sujeto debe tener ${currentGroup?.settings.minimumAge} años o más`,
                 fr: `Le sujet doit avoir au moins ${currentGroup?.settings.minimumAge} ans`
               }),
               path: ['subjectDateOfBirth']

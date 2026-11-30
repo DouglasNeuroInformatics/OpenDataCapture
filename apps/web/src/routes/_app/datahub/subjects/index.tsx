@@ -116,7 +116,7 @@ const Filters: React.FC<{
             }}
             onSelect={(e) => e.preventDefault()}
           >
-            {t({ en: 'NULL', es: 'NULL', fr: 'NULL' })}
+            {t('common.notRecorded')}
           </DropdownMenu.CheckboxItem>
         </DropdownMenu.Group>
         <DropdownMenu.Label>{t('core.identificationData.dateOfBirth.label')}</DropdownMenu.Label>
@@ -165,7 +165,7 @@ const Filters: React.FC<{
             }}
             onSelect={(e) => e.preventDefault()}
           >
-            {t({ en: 'NULL', es: 'NULL', fr: 'NULL' })}
+            {t('common.notRecorded')}
           </DropdownMenu.CheckboxItem>
         </DropdownMenu.Group>
         <DropdownMenu.Label>{t({ en: 'Records', es: 'Registros', fr: 'Enregistrements' })}</DropdownMenu.Label>
@@ -174,7 +174,7 @@ const Filters: React.FC<{
               controls collapsed into this one rather than sitting beside each other saying
               nearly the same thing. */}
           <div className="relative flex items-center justify-between gap-1 rounded-xs px-2 pt-1.5 pb-1 text-sm transition-colors">
-            <span className="pb-1">{t({ en: 'At least:', es: 'Al menos:', fr: 'Au moins :' })}</span>
+            <span className="pb-1">{t({ en: 'At Least:', es: 'Al menos:', fr: 'Au moins :' })}</span>
             <input
               className="bg-popover text-foreground pointer-events-auto w-16 rounded-sm border-b pb-0.5"
               data-testid="datahub-filter-min-records"
@@ -245,9 +245,9 @@ const Toggles: React.FC<{
     const baseFilename = `${currentUser!.username}_${new Date().toISOString()}`;
     addNotification({
       message: t({
-        en: 'Exporting entries, please wait...',
-        es: 'Exportando entradas, espere...',
-        fr: 'Téléchargement des entrées, veuillez patienter...'
+        en: 'Exporting entries…',
+        es: 'Exportando entradas…',
+        fr: 'Exportation des entrées en cours…'
       }),
       type: 'info'
     });
@@ -264,9 +264,9 @@ const Toggles: React.FC<{
         if (filteredData.length < 1) {
           throw Error(
             t({
-              en: 'Export failed: No entries to export',
-              es: 'Error al exportar: no hay entradas que exportar',
-              fr: "Échec de l'exportation : aucune entrée à exporter"
+              en: 'There are no entries to export.',
+              es: 'No hay entradas que exportar.',
+              fr: 'Aucune entrée à exporter.'
             })
           );
         }
@@ -291,7 +291,11 @@ const Toggles: React.FC<{
       })
       .then(() => {
         addNotification({
-          message: t({ en: 'Export successful', es: 'Exportación realizada correctamente', fr: 'Exportation réussie' }),
+          message: t({
+            en: 'Export successful.',
+            es: 'Exportación realizada correctamente.',
+            fr: 'Exportation réussie.'
+          }),
           type: 'success'
         });
       })
@@ -304,7 +308,7 @@ const Toggles: React.FC<{
           });
         } else {
           addNotification({
-            message: t({ en: 'Export failed', es: 'Error al exportar', fr: "Échec de l'exportation" }),
+            message: t({ en: 'Export failed.', es: 'Error al exportar.', fr: "Échec de l'exportation." }),
             type: 'error'
           });
         }
@@ -325,7 +329,7 @@ const Toggles: React.FC<{
             {t({
               en: 'Subject Lookup',
               es: 'Buscar sujeto',
-              fr: 'Trouver un client'
+              fr: 'Trouver un sujet'
             })}
             <UserSearchIcon style={{ strokeWidth: '2px' }} />
           </Button>
@@ -433,7 +437,7 @@ const MasterDataTable: React.FC<{
             accessorKey: 'dateOfBirth',
             cell: (ctx) => {
               const value = ctx.getValue() as Date | null | undefined;
-              return value ? toBasicISOString(value) : t({ en: 'NULL', es: 'NULL', fr: 'NULL' });
+              return value ? toBasicISOString(value) : t('common.notRecorded');
             },
             filterFn: (row, id, filter: DateFilter) => {
               const value = row.getValue(id);
@@ -458,7 +462,7 @@ const MasterDataTable: React.FC<{
                 FEMALE: t('core.identificationData.sex.female'),
                 MALE: t('core.identificationData.sex.male')
               };
-              const label = sex ? sexLabels[sex] : t({ en: 'NULL', es: 'NULL', fr: 'NULL' });
+              const label = sex ? sexLabels[sex] : t('common.notRecorded');
               return (
                 <ColorTagCell
                   color={getSexColor(sex, theme === 'dark' ? 'dark' : 'light')}

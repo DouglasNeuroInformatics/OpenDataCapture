@@ -37,6 +37,15 @@ describe('InstrumentOverview', () => {
     expect(screen.getByText('Estimated Duration')).toBeTruthy();
     expect(screen.getByText('Instructions')).toBeTruthy();
     expect(screen.getByText('Step one, Step two')).toBeTruthy();
+    expect(screen.getByText('5 minutes')).toBeTruthy();
+  });
+
+  it('should state a duration of one minute in the singular', () => {
+    const instrument = {
+      details: { estimatedDuration: 1, title: 'My Instrument' }
+    } as unknown as AnyUnilingualInstrument;
+    render(<InstrumentOverview instrument={instrument} onNext={vi.fn()} />);
+    expect(screen.getByText('1 minute')).toBeTruthy();
   });
 
   it('should omit the duration and instructions sections when the instrument declares neither', () => {

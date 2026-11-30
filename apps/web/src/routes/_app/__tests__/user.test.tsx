@@ -174,7 +174,7 @@ describe('Route', () => {
   it('should reject a confirmation that does not match the password', async () => {
     renderPage();
     submitPasswords(openPasswordDialog(), STRONG_PASSWORD, `${STRONG_PASSWORD}!`);
-    expect(await screen.findByText('Passwords Must Match')).toBeTruthy();
+    expect(await screen.findByText('Passwords must match')).toBeTruthy();
     expect(mocks.resetPassword).not.toHaveBeenCalled();
   });
 

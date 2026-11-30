@@ -44,8 +44,8 @@ const AssignmentResultSlider: React.FC<{
           <Sheet.Description>
             {t({
               en: 'Share this link with the subject to complete the assignment remotely. If the link is lost, it can be found by navigating to View Current Subject, selecting the Assignments tab, and clicking on the assignment.',
-              es: 'Comparta este enlace con el sujeto para que complete la tarea de forma remota. Si se pierde el enlace, puede encontrarlo en Ver el sujeto actual, seleccionando la pestaña Asignaciones y haciendo clic en la asignación.',
-              fr: "Partagez ce lien avec le client pour compléter la tâche à distance. Si le lien est perdu, il peut être retrouvé en naviguant vers Voir le client actuel, en sélectionnant l'onglet Tâches, puis en cliquant sur la tâche."
+              es: 'Comparta este enlace con el sujeto para que complete la tarea de forma remota. Si se pierde el enlace, puede encontrarlo en Ver el sujeto actual, seleccionando la pestaña Tareas y haciendo clic en la tarea.',
+              fr: "Partagez ce lien avec le sujet pour compléter la tâche à distance. Si le lien est perdu, il peut être retrouvé en naviguant vers Voir le sujet actuel, en sélectionnant l'onglet Tâches, puis en cliquant sur la tâche."
             })}
           </Sheet.Description>
         </Sheet.Header>
@@ -164,7 +164,7 @@ const RouteComponent = () => {
                 {
                   en: 'Assign "{}" to the current subject for remote completion.',
                   es: 'Asignar "{}" al sujeto actual para que la complete de forma remota.',
-                  fr: 'Assigner « {} » au client actuel pour complétion à distance.'
+                  fr: 'Assigner « {} » au sujet actuel pour une réalisation à distance.'
                 },
                 { args: [choice?.instrument.details.title ?? ''] }
               )}
@@ -188,7 +188,7 @@ const RouteComponent = () => {
                     description: t({
                       en: 'Where to send the subject once they finish. Must start with https://.',
                       es: 'Adónde enviar al sujeto cuando termine. Debe comenzar con https://.',
-                      fr: 'Où envoyer le client une fois terminé. Doit commencer par https://.'
+                      fr: "Adresse vers laquelle rediriger le sujet une fois qu'il a terminé. Doit commencer par https://."
                     }),
                     kind: 'string',
                     label: t({

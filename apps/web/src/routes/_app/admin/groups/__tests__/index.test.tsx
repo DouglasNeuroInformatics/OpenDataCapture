@@ -233,6 +233,13 @@ describe('Route', () => {
     expect(within(sheet).getByText('Core Instruments').nextElementSibling!.textContent).toBe('(2 instruments)');
   });
 
+  it('should use the singular for a repository that provides one instrument', () => {
+    mocks.repos = [repoFixture({ instrumentIds: ['instrument-1'] })];
+    renderPage();
+    const sheet = openSheet();
+    expect(within(sheet).getByText('Core Instruments').nextElementSibling!.textContent).toBe('(1 instrument)');
+  });
+
   it('should check the repositories the group already has access to', () => {
     mocks.groups = [groupFixture({ instrumentRepoIds: ['repo-2'] })];
     mocks.repos = [repoFixture(), repoFixture({ id: 'repo-2', name: 'Extra Instruments' })];
@@ -318,7 +325,7 @@ describe('Route', () => {
   it('should mark an archived group with the date it was archived, so an admin can tell it apart', () => {
     mocks.groups = [groupFixture({ archivedAt: new Date('2026-03-04T12:00:00.000Z') })];
     renderPage();
-    expect(within(rows()[0]!).getByTestId('group-status-archived').textContent).toBe('Archived on 2026-03-04');
+    expect(within(rows()[0]!).getByTestId('group-status-archived').textContent).toBe('Archived on Mar 4, 2026');
   });
 
   it('should ask for confirmation before archiving a group', () => {

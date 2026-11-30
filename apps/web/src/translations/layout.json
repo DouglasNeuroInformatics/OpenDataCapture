@@ -1,14 +1,14 @@
 {
   "endSessionModal": {
     "message": {
-      "en": "Are you sure you want to end the current session? If you choose to proceed, you'll be taken back to the begin session page.",
-      "es": "Está seguro de que desea finalizar la sesión actual? Si decide continuar, será redirigido a la página para comenzar una nueva sesión.",
+      "en": "Are you sure you want to end the current session? If you proceed, you will be taken back to the Start Session page.",
+      "es": "¿Está seguro de que desea finalizar la sesión actual? Si decide continuar, será redirigido a la página para comenzar una nueva sesión.",
       "fr": "Êtes-vous sûr de vouloir mettre fin à la session en cours ? Si vous décidez de continuer, vous serez ramené à la page de démarrage de session."
     },
     "title": {
       "en": "End Session",
       "es": "Finalizar sesión",
-      "fr": "Terminer la session en cours"
+      "fr": "Terminer la session"
     }
   },
   "footer": {
@@ -77,7 +77,7 @@
     "viewCurrentSubject": {
       "en": "View Current Subject",
       "es": "Ver el sujeto actual",
-      "fr": "Voir le client actuel"
+      "fr": "Voir le sujet actuel"
     }
   },
   "organization": {

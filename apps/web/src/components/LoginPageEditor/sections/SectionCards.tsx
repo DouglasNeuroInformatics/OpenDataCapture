@@ -42,8 +42,8 @@ const DetailsCard = ({ editor }: CardProps) => {
       <SectionHeader
         bold={{ checked: form.boldDetails, id: 'boldDetails', onChange: (b) => update('boldDetails', b) }}
         description={t({
-          en: 'Additional notes shown on the branding panel',
-          es: 'Notas adicionales que se muestran en el panel de marca',
+          en: 'Additional notes shown on the branding panel.',
+          es: 'Notas adicionales que se muestran en el panel de marca.',
           fr: 'Remarques supplémentaires figurant sur le panneau de marque.'
         })}
         editor={editor}
@@ -237,7 +237,7 @@ const LogoCard = ({ editor }: CardProps) => {
             <div className="flex flex-col gap-2">
               <Label>
                 {t({
-                  en: 'Custom dimensions (pixels)',
+                  en: 'Custom Dimensions (Pixels)',
                   es: 'Dimensiones personalizadas (píxeles)',
                   fr: 'Dimensions personnalisées (pixels)'
                 })}
@@ -262,9 +262,9 @@ const LogoCard = ({ editor }: CardProps) => {
               {isCustomSizeInvalid && (
                 <p className="text-destructive text-xs">
                   {t({
-                    en: 'Enter at least one positive value (1–5000).',
-                    es: 'Introduzca al menos un valor positivo (1–5000).',
-                    fr: 'Entrez au moins une valeur positive (1–5000).'
+                    en: 'Enter at least one positive value (1–5000)',
+                    es: 'Introduzca al menos un valor positivo (1–5000)',
+                    fr: 'Entrez au moins une valeur positive (1–5000)'
                   })}
                 </p>
               )}
@@ -354,7 +354,7 @@ const ResourcesCard = ({ editor }: CardProps) => {
         description={t({
           en: 'Optional links shown on the branding panel.',
           es: 'Enlaces opcionales que se muestran en el panel de marca.',
-          fr: 'Liens optionnels sur le panneau.'
+          fr: 'Liens facultatifs affichés sur le panneau de marque.'
         })}
         editor={editor}
         section="resources"
@@ -372,7 +372,7 @@ const ResourcesCard = ({ editor }: CardProps) => {
               {t({
                 en: 'No links yet. Add one to get started.',
                 es: 'Aún no hay enlaces. Agregue uno para empezar.',
-                fr: "Aucun lien pour l'instant."
+                fr: "Aucun lien pour l'instant. Ajoutez-en un pour commencer."
               })}
             </p>
           )}
@@ -421,9 +421,9 @@ const ResourcesCard = ({ editor }: CardProps) => {
                 {hrefInvalid && (
                   <p className="text-destructive text-xs">
                     {t({
-                      en: 'URL must start with http:// or https:// and include a domain (e.g. example.com).',
-                      es: 'La URL debe empezar por http:// o https:// e incluir un dominio (p. ej. example.com).',
-                      fr: "L'URL doit commencer par http:// ou https:// et inclure un domaine (ex. example.com)."
+                      en: 'URL must start with http:// or https:// and include a domain (e.g. example.com)',
+                      es: 'La URL debe empezar por http:// o https:// e incluir un dominio (p. ej. example.com)',
+                      fr: "L'URL doit commencer par http:// ou https:// et inclure un domaine (ex. example.com)"
                     })}
                   </p>
                 )}
@@ -432,7 +432,7 @@ const ResourcesCard = ({ editor }: CardProps) => {
           })}
           <Button className="self-start" size="sm" type="button" variant="outline" onClick={addResourceLink}>
             <PlusIcon className="mr-1.5 h-4 w-4" />
-            {t({ en: 'Add link', es: 'Agregar enlace', fr: 'Ajouter un lien' })}
+            {t({ en: 'Add Link', es: 'Agregar enlace', fr: 'Ajouter un lien' })}
           </Button>
           <FontSizeField
             id="resourceLinksFontSize"
@@ -453,8 +453,8 @@ const TaglineCard = ({ editor }: CardProps) => {
       <SectionHeader
         bold={{ checked: form.boldTagline, id: 'boldTagline', onChange: (b) => update('boldTagline', b) }}
         description={t({
-          en: 'A short description shown on the branding panel',
-          es: 'Una breve descripción que se muestra en el panel de marca',
+          en: 'A short description shown on the branding panel.',
+          es: 'Una breve descripción que se muestra en el panel de marca.',
           fr: 'Une courte description figurant sur le panneau de marque.'
         })}
         editor={editor}

@@ -106,7 +106,7 @@ const RouteComponent = () => {
             <Logo className="m-1.5 h-auto w-16" variant="auto" />
             <Heading variant="h3">
               {t({
-                en: 'Choose a new password',
+                en: 'Choose a New Password',
                 es: 'Elija una nueva contraseña',
                 fr: 'Choisissez un nouveau mot de passe'
               })}
@@ -123,7 +123,7 @@ const RouteComponent = () => {
                   })}
                 </p>
                 <Button type="button" onClick={logout}>
-                  {t({ en: 'Sign in', es: 'Iniciar sesión', fr: 'Se connecter' })}
+                  {t({ en: 'Sign In', es: 'Iniciar sesión', fr: 'Se connecter' })}
                 </Button>
               </div>
             ) : (
@@ -154,7 +154,7 @@ const RouteComponent = () => {
                   data-lpignore="true"
                   data-testid="reset-password-form"
                   submitBtnLabel={t({
-                    en: 'Change password',
+                    en: 'Change Password',
                     es: 'Cambiar la contraseña',
                     fr: 'Changer le mot de passe'
                   })}

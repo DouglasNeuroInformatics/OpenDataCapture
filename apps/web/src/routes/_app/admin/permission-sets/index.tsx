@@ -77,12 +77,12 @@ const RouteComponent = () => {
         data={permissionSetsQuery.data}
         emptyStateProps={{
           description: t({
-            en: 'A permission set bundles grants an administrator can then give users in one step.',
+            en: 'A permission set bundles grants that an administrator can give to users in one step.',
             es: 'Un conjunto de permisos agrupa permisos que un administrador puede luego dar a los usuarios en un solo paso.',
             fr: "Un ensemble d'autorisations regroupe des autorisations qu'un administrateur peut ensuite donner aux utilisateurs en une seule étape."
           }),
           title: t({
-            en: 'No permission sets yet',
+            en: 'No Permission Sets Yet',
             es: 'Todavía no hay conjuntos de permisos',
             fr: "Aucun ensemble d'autorisations pour l'instant"
           })

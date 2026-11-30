@@ -236,9 +236,9 @@ const RouteComponent = () => {
                   {userInfoQuery.isError && (
                     <p>
                       {t({
-                        en: 'Error finding users',
-                        es: 'Error al buscar los usuarios',
-                        fr: "Erreur lors de la recherche d'utilisateurs"
+                        en: 'The users could not be loaded.',
+                        es: 'No se pudieron cargar los usuarios.',
+                        fr: 'Impossible de charger les utilisateurs.'
                       })}
                     </p>
                   )}
@@ -354,9 +354,9 @@ const RouteComponent = () => {
                   ) : (
                     <p>
                       {t({
-                        en: 'Error finding instruments',
-                        es: 'Error al buscar los instrumentos',
-                        fr: 'Erreur lors de la recherche des instruments'
+                        en: 'The instruments could not be loaded.',
+                        es: 'No se pudieron cargar los instrumentos.',
+                        fr: 'Impossible de charger les instruments.'
                       })}
                     </p>
                   )}
@@ -411,7 +411,8 @@ const RouteComponent = () => {
                               <SortableHeader column={column} label={t({ en: 'Number', es: 'Número', fr: 'Nombre' })} />
                             ),
                             id: 'count',
-                            size: 110
+                            // The longest translated header in this table's large bold type, plus the sort icon.
+                            size: 140
                           }
                         ]}
                         data={recordCounter}
@@ -422,9 +423,9 @@ const RouteComponent = () => {
                   ) : (
                     <p>
                       {t({
-                        en: 'Error finding records',
-                        es: 'Error al buscar los registros',
-                        fr: "Erreur lors de la recherche d'enregistrements"
+                        en: 'The records could not be loaded.',
+                        es: 'No se pudieron cargar los registros.',
+                        fr: 'Impossible de charger les enregistrements.'
                       })}
                     </p>
                   )}

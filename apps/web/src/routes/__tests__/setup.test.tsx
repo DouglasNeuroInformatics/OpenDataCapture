@@ -122,14 +122,14 @@ describe('Route', () => {
     renderPage();
     chooseInitDemo(false);
     expect(screen.queryByLabelText('Number of Dummy Subjects')).toBeNull();
-    expect(screen.queryByLabelText('Records Per Subject')).toBeNull();
+    expect(screen.queryByLabelText('Records per Subject')).toBeNull();
   });
 
   it('should offer the demo data options once demo initialization is chosen', async () => {
     renderPage();
     chooseInitDemo(true);
     expect(await screen.findByLabelText('Number of Dummy Subjects')).toBeTruthy();
-    expect(screen.getByLabelText('Records Per Subject')).toBeTruthy();
+    expect(screen.getByLabelText('Records per Subject')).toBeTruthy();
   });
 
   it('should refuse a weak admin password', async () => {
@@ -146,7 +146,7 @@ describe('Route', () => {
     fillAdmin({ confirmPassword: `${STRONG_PASSWORD}-typo` });
     chooseInitDemo(false);
     submit();
-    await waitFor(() => expect(errorMessages()).toContain('Passwords Must Match'));
+    await waitFor(() => expect(errorMessages()).toContain('Passwords must match'));
     expect(mocks.mutation.mutateAsync).not.toHaveBeenCalled();
   });
 

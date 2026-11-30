@@ -13,6 +13,7 @@ import { z } from 'zod/v4';
 
 import { LanguageSelect } from '@/components/LanguageSelect';
 import { PageHeader } from '@/components/PageHeader';
+import { ReturnLink } from '@/components/ReturnLink';
 import { useCreateUserMutation } from '@/hooks/useCreateUserMutation';
 import { groupsQueryOptions, useGroupsQuery } from '@/hooks/useGroupsQuery';
 import { useMailErrorMessage } from '@/hooks/useMailErrorMessage';
@@ -71,13 +72,19 @@ const RouteComponent = () => {
     if (setupStateQuery.data.isMailEnabled && welcomeEmail) {
       if (welcomeEmail.status === 'SENT') {
         notification.addNotification({
-          message: t({
-            en: `A welcome email was sent to ${welcomeEmail.recipient ?? ''}`,
-            es: `Se envió un correo de bienvenida a ${welcomeEmail.recipient ?? ''}`,
-            fr: `Un courriel de bienvenue a été envoyé à ${welcomeEmail.recipient ?? ''}`
-          }),
+          message: welcomeEmail.recipient
+            ? t({
+                en: `A welcome email was sent to ${welcomeEmail.recipient}.`,
+                es: `Se envió un correo de bienvenida a ${welcomeEmail.recipient}.`,
+                fr: `Un courriel de bienvenue a été envoyé à ${welcomeEmail.recipient}.`
+              })
+            : t({
+                en: 'A welcome email was sent.',
+                es: 'Se envió un correo de bienvenida.',
+                fr: 'Un courriel de bienvenue a été envoyé.'
+              }),
           title: t({
-            en: 'Welcome email sent',
+            en: 'Welcome Email Sent',
             es: 'Correo de bienvenida enviado',
             fr: 'Courriel de bienvenue envoyé'
           }),
@@ -91,7 +98,7 @@ const RouteComponent = () => {
           notification.addNotification({
             message: mailErrorMessage(welcomeEmail.error),
             title: t({
-              en: 'Welcome email failed',
+              en: 'Welcome Email Failed',
               es: 'Error al enviar el correo de bienvenida',
               fr: 'Échec du courriel de bienvenue'
             }),
@@ -117,11 +124,14 @@ const RouteComponent = () => {
           })}
         </Heading>
       </PageHeader>
+      <div className="mx-auto mb-6 flex max-w-3xl">
+        <ReturnLink data-testid="admin-user-create-back" to="/admin/users" />
+      </div>
       {setupStateQuery.data.isMailEnabled && (
         <div className="mx-auto mb-6 flex max-w-3xl flex-col gap-1.5">
           <Label>
             {t({
-              en: 'Welcome email language',
+              en: 'Welcome Email Language',
               es: 'Idioma del correo de bienvenida',
               fr: 'Langue du courriel de bienvenue'
             })}
@@ -181,7 +191,7 @@ const RouteComponent = () => {
               }
             },
             title: t({
-              en: 'Contact information',
+              en: 'Contact Information',
               es: 'Información de contacto',
               fr: 'Coordonnées'
             })
@@ -199,17 +209,13 @@ const RouteComponent = () => {
                 variant: 'select'
               },
               disabled: {
-                description: t({
-                  en: 'Use this option if the user is not intended to log in, for example, when the account is used solely to identify the author of uploaded data.',
-                  es: 'Use esta opción si el usuario no debe iniciar sesión, por ejemplo, cuando la cuenta solo sirve para identificar al autor de los datos cargados.',
-                  fr: "Utilisez cette option si l'utilisateur n'a pas vocation à se connecter, par exemple lorsque le compte sert uniquement à identifier l'auteur de données téléversées."
-                }),
+                description: t('user.status.description'),
                 kind: 'boolean',
-                label: t({
-                  en: 'Disabled',
-                  es: 'Desactivado',
-                  fr: 'Désactivé'
-                }),
+                label: t('user.status.label'),
+                options: {
+                  false: t('user.status.enabled'),
+                  true: t('user.status.disabled')
+                },
                 variant: 'radio'
               },
               groupIds: {
@@ -298,6 +304,11 @@ const RouteComponent = () => {
         initialValues={{
           disabled: false
         }}
+        submitBtnLabel={t({
+          en: 'Add User',
+          es: 'Agregar usuario',
+          fr: 'Ajouter un utilisateur'
+        })}
         subscribe={{
           // Annotated because libui's `FormProps` leaves `TData` uninstantiated in this one
           // position, so `setValues` is inferred as an error type rather than a setter.
@@ -400,7 +411,7 @@ const RouteComponent = () => {
         <Dialog.Content className="max-w-lg" data-testid="welcome-email-fallback">
           <Dialog.Header>
             <Dialog.Title>
-              {t({ en: 'Welcome message', es: 'Mensaje de bienvenida', fr: 'Message de bienvenue' })}
+              {t({ en: 'Welcome Message', es: 'Mensaje de bienvenida', fr: 'Message de bienvenue' })}
             </Dialog.Title>
             <Dialog.Description>
               {t({

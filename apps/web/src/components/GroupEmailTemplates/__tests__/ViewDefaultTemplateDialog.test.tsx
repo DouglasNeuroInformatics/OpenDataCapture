@@ -20,7 +20,7 @@ describe('ViewDefaultTemplateDialog', () => {
 
   it('should render nothing while closed', () => {
     render(<ViewDefaultTemplateDialog activeLanguages={ACTIVE_LANGUAGES} open={false} onOpenChange={vi.fn()} />);
-    expect(screen.queryByText('Built-in default template')).toBeNull();
+    expect(screen.queryByText('Built-In Default Template')).toBeNull();
   });
 
   it('should show the built-in subject and body when open', () => {

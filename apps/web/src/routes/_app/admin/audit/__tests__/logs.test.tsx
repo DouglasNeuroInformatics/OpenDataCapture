@@ -288,7 +288,7 @@ describe('Route', () => {
         'Update',
         'Archive',
         'Unarchive',
-        'Login',
+        'Sign In',
         'Send Email'
       ]);
     });

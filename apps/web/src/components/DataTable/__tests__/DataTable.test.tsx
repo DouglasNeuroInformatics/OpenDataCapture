@@ -239,3 +239,130 @@ describe('DataTable', () => {
     expect(onPaginationChange).not.toHaveBeenCalled();
   });
 });
+
+describe('DataTable', () => {
+  /** The widths each observed container reports in turn, the last being where it settles */
+  const measurement = { observed: [] as Element[], widths: [500] };
+
+  /** happy-dom lays nothing out, so the table is handed a container of a known width to share. */
+  class FixedWidthResizeObserver {
+    constructor(private readonly callback: ResizeObserverCallback) {}
+    disconnect() {
+      return undefined;
+    }
+    observe(target: Element) {
+      measurement.observed.push(target);
+      for (const width of measurement.widths) {
+        const entry = { contentBoxSize: [{ inlineSize: width }], contentRect: { width } };
+        this.callback([entry as unknown as ResizeObserverEntry], this);
+      }
+    }
+    unobserve() {
+      return undefined;
+    }
+  }
+
+  const layoutColumns: TanstackTable.ColumnDef<Row>[] = [
+    { accessorKey: 'name', header: 'Name' },
+    { accessorFn: (row) => row.name, header: 'Kind', size: 100 },
+    { accessorFn: (row) => row.name, header: () => 'Code', id: 'code', size: 60 }
+  ];
+
+  const headerCell = (label: string) => screen.getByText(label).closest<HTMLElement>('[style]')!;
+  const columnWidth = (id: string) => {
+    const sizer = screen.getByTestId('data-table-head').parentElement!;
+    return sizer.style.getPropertyValue(`--col-${id}-size`);
+  };
+
+  beforeEach(() => {
+    savedTableViews.clear();
+    measurement.observed = [];
+    measurement.widths = [500];
+    vi.stubGlobal('ResizeObserver', FixedWidthResizeObserver);
+  });
+
+  it('should measure the new table after a rename in place, which replaces the old one', () => {
+    const { rerender } = renderTable({ columns: layoutColumns });
+    rerender(<DataTable columns={layoutColumns} data={makeRows(25)} tableName="renamed rows" />);
+    const container = screen.getByTestId('data-table-body').parentElement!.parentElement!;
+    expect(measurement.observed.at(-1)).toBe(container);
+  });
+
+  it('should keep the columns as they are while the table is hidden and measures nothing', () => {
+    measurement.widths = [500, 0];
+    renderTable({ columns: layoutColumns, initialState: { columnPinning: { right: ['Kind', 'code'] } } });
+    expect(columnWidth('name')).toBe('340');
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('should give each pinned column its size and the rest of the measured width to the others', () => {
+    renderTable({ columns: layoutColumns, initialState: { columnPinning: { right: ['Kind', 'code'] } } });
+    expect([columnWidth('name'), columnWidth('Kind'), columnWidth('code')]).toEqual(['340', '100', '60']);
+  });
+
+  it('should leave the row actions their own width out of what the other columns share', () => {
+    renderTable({
+      columns: layoutColumns,
+      initialState: { columnPinning: { right: ['Kind', 'code'] } },
+      rowActions: [{ label: 'Open', onSelect: () => undefined }]
+    });
+    expect(columnWidth('name')).toBe('276');
+  });
+
+  it('should show the columns in the order pinning puts them, left first and right last', () => {
+    renderTable({ columns: layoutColumns, initialState: { columnPinning: { left: ['code'], right: ['name'] } } });
+    const labels = [...screen.getByTestId('data-table-head').querySelectorAll('[style]')].map(
+      (cell) => cell.textContent
+    );
+    expect(labels).toEqual(['Code', 'Kind', 'Name']);
+  });
+
+  it('should not stick a pinned column over the others, which scroll beneath it on a narrow screen', () => {
+    renderTable({ columns: layoutColumns, initialState: { columnPinning: { right: ['Kind'] } } });
+    expect(headerCell('Kind').style.position).toBe('');
+  });
+
+  it('should find a pinned column by the id Tanstack gives a nested accessor key', () => {
+    type NestedRow = { detail: { name: string } };
+    render(
+      <DataTable<NestedRow>
+        columns={[
+          { accessorKey: 'detail.name', header: 'Nested', size: 120 },
+          { accessorFn: (row) => row.detail.name, header: () => 'Rest', id: 'rest' }
+        ]}
+        data={[{ detail: { name: 'a' } }]}
+        initialState={{ columnPinning: { right: ['detail_name'] } }}
+        tableName="nested"
+      />
+    );
+    expect(columnWidth('detail_name')).toBe('120');
+  });
+
+  it('should keep the layout of libui for a table that passes breakpoints of its own', () => {
+    renderTable({
+      columnBreakpoints: { 0: 1, 512: 1, 768: 2, 1024: 3, 1280: 4 },
+      columns: layoutColumns,
+      initialState: { columnPinning: { right: ['Kind'] } }
+    });
+    expect(headerCell('Kind').style.position).toBe('sticky');
+  });
+
+  it('should lay out a server-mode table the same way', () => {
+    render(
+      <DataTable
+        columns={layoutColumns}
+        data={makeRows(3)}
+        initialState={{ columnPinning: { right: ['Kind', 'code'] } }}
+        mode="server"
+        pageCount={1}
+        tableName="rows"
+        onPaginationChange={() => undefined}
+      />
+    );
+    expect(columnWidth('name')).toBe('340');
+  });
+});

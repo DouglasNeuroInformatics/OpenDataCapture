@@ -128,6 +128,64 @@ describe('InstrumentShowcase', () => {
     expect(fireEvent.keyDown(searchBar, { key: 'Enter' })).toBe(false);
   });
 
+  it('should say so when no instrument matches, rather than leave the list blank', () => {
+    renderShowcase();
+    search('zzzz');
+    expect(screen.getByTestId('instrument-showcase-empty').textContent).toContain('No instruments match your search.');
+  });
+
+  it('should clear the search and the filters from the empty state, bringing the whole list back', async () => {
+    renderShowcase();
+    search('zzzz');
+    fireEvent.click(screen.getByTestId('instrument-showcase-clear-filters'));
+    await expectCardIds([alpha.id, beta.id, gamma.id]);
+  });
+
+  it.each([
+    {
+      data: [beta, alpha],
+      expected: ['alpha', 'beta'],
+      filter: 'a kind',
+      narrow: () => toggleFilterOption('instrument-kind-filter', 'Series')
+    },
+    {
+      data: [alpha],
+      expected: ['alpha'],
+      filter: 'a language',
+      narrow: () => toggleFilterOption('instrument-language-filter', 'French')
+    },
+    {
+      data: instruments,
+      expected: ['alpha', 'beta', 'gamma'],
+      filter: 'a tag',
+      // An open menu hides the rest of the page, so the second term is the search, entered first.
+      narrow: () => {
+        search('Alpha');
+        toggleFilterOption('instrument-tag-filter', 'Mood');
+      }
+    }
+  ])(
+    'should offer to clear $filter that matches nothing, bringing the whole list back',
+    async ({ data, expected, narrow }) => {
+      renderShowcase(data);
+      narrow();
+      fireEvent.click(await screen.findByTestId('instrument-showcase-clear-filters'));
+      await expectCardIds(expected);
+    }
+  );
+
+  it('should keep Enter on the clear button for the button, rather than opening an instrument', () => {
+    renderShowcase();
+    search('zzzz');
+    expect(fireEvent.keyDown(screen.getByTestId('instrument-showcase-clear-filters'), { key: 'Enter' })).toBe(true);
+  });
+
+  it('should say no instruments are available when there are none, offering no filters to clear', () => {
+    render(<InstrumentShowcase data={[]} onSelect={vi.fn()} />);
+    expect(screen.getByTestId('instrument-showcase-empty').textContent).toBe('No instruments are available.');
+    expect(screen.queryByTestId('instrument-showcase-clear-filters')).toBeNull();
+  });
+
   // happy-dom computes no layout, so the responsive stacking is asserted through its utility classes;
   // testing/src/specs/accessible-instruments.spec.ts measures the rendered result at phone width.
   it('should stack the search bar above the filters below the lg breakpoint, so a phone gives it the full width', () => {
