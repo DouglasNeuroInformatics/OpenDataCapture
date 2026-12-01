@@ -27,8 +27,20 @@ import type { EntityOperationOptions } from '@/core/types';
 import { GroupsService } from '@/groups/groups.service';
 import { PermissionSetsService } from '@/permission-sets/permission-sets.service';
 
-/** Usernames are matched ignoring case, which the case-sensitive unique index cannot enforce. */
-const matchingUsername = (username: string): Prisma.StringFilter<'User'> => ({ equals: username, mode: 'insensitive' });
+/** The characters PCRE reads as syntax outside a character class, which is where Prisma puts the value. */
+const PCRE_METACHARACTERS = /[$()*+.?[\\^{|]/g;
+
+/**
+ * Usernames are matched ignoring case, which the case-sensitive unique index cannot enforce. Prisma's
+ * MongoDB connector runs an insensitive `equals` as the regex `^<value>$` without escaping the value, so
+ * unescaped, a username such as `.*` would match every user. MongoDB refuses a pattern holding a NUL byte,
+ * so that one is written as PCRE's `\x00`, after the backslashes above are added. `RegExp.escape` writes
+ * JavaScript's syntax, whose `\u` and `\v` escapes MongoDB's PCRE rejects or reads as a character class.
+ */
+const matchingUsername = (username: string): Prisma.StringFilter<'User'> => ({
+  equals: username.replace(PCRE_METACHARACTERS, '\\$&').replaceAll('\0', '\\x00'),
+  mode: 'insensitive'
+});
 
 @Injectable()
 export class UsersService {

@@ -87,7 +87,26 @@ describe('UsersService', () => {
       userModel.findFirst.mockResolvedValue(null);
       await usersService.checkUsernameExists('jane.doe', { ability: admin.ability });
       expect(userModel.findFirst.mock.lastCall?.[0].where).toEqual({
-        AND: [accessibleQuery(admin.ability, 'read', 'User'), { username: { equals: 'jane.doe', mode: 'insensitive' } }]
+        AND: [
+          accessibleQuery(admin.ability, 'read', 'User'),
+          { username: { equals: 'jane\\.doe', mode: 'insensitive' } }
+        ]
+      });
+    });
+
+    it('should escape every regex metacharacter, so the username is matched literally rather than as a pattern', async () => {
+      userModel.findFirst.mockResolvedValue(null);
+      await usersService.checkUsernameExists('a$()*+.?[\\^{|]}b');
+      expect(userModel.findFirst.mock.lastCall?.[0].where).toEqual({
+        AND: [{}, { username: { equals: 'a\\$\\(\\)\\*\\+\\.\\?\\[\\\\\\^\\{\\|]}b', mode: 'insensitive' } }]
+      });
+    });
+
+    it('should write a NUL byte as an escape, since MongoDB refuses a pattern holding one', async () => {
+      userModel.findFirst.mockResolvedValue(null);
+      await usersService.checkUsernameExists('a\0.b');
+      expect(userModel.findFirst.mock.lastCall?.[0].where).toEqual({
+        AND: [{}, { username: { equals: 'a\\x00\\.b', mode: 'insensitive' } }]
       });
     });
   });
@@ -117,7 +136,7 @@ describe('UsersService', () => {
 
     it('should look for a taken username ignoring case, so two users cannot differ only by case', async () => {
       await usersService.create({ ...baseUser, username: 'Jane.Doe' });
-      expect(userModel.exists).toHaveBeenCalledWith({ username: { equals: 'Jane.Doe', mode: 'insensitive' } });
+      expect(userModel.exists).toHaveBeenCalledWith({ username: { equals: 'Jane\\.Doe', mode: 'insensitive' } });
     });
 
     it('should propagate a group lookup that finds nothing, so the user is never connected to it', async () => {
@@ -245,7 +264,10 @@ describe('UsersService', () => {
         id: 'user-1'
       });
       expect(userModel.findMany.mock.lastCall?.[0].where).toEqual({
-        AND: [accessibleQuery(admin.ability, 'read', 'User'), { username: { equals: 'Jane.Doe', mode: 'insensitive' } }]
+        AND: [
+          accessibleQuery(admin.ability, 'read', 'User'),
+          { username: { equals: 'Jane\\.Doe', mode: 'insensitive' } }
+        ]
       });
     });
 
@@ -391,7 +413,7 @@ describe('UsersService', () => {
       );
       expect(userModel.exists).toHaveBeenCalledWith({
         id: { not: 'user-1' },
-        username: { equals: 'Jane.Doe', mode: 'insensitive' }
+        username: { equals: 'Jane\\.Doe', mode: 'insensitive' }
       });
       expect(userModel.update).not.toHaveBeenCalled();
     });
