@@ -50,6 +50,15 @@ describe('useDeleteSeriesInstrumentMutation', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['instrument-info'] });
   });
 
+  it('should refresh every cached group, each of which the server has detached the instrument from', async () => {
+    mockAxios.delete.mockResolvedValue({ data: { id: 'series-1' } });
+    const { queryClient, result } = renderDeleteMutation();
+    const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries');
+    result.current.mutate({ id: 'series-1' });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['group'] });
+  });
+
   // A series id is a hash of its title, items and owning group, so a series recreated with the same
   // title and items reuses the id of the deleted one, and its bundle is never revalidated.
   it('removes the cached bundles, so a series recreated under the same id is not served the old bundle', async () => {

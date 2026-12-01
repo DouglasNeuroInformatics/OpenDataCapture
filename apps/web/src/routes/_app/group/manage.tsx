@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import {
@@ -15,13 +15,12 @@ import {
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { ScalarInstrumentInternal } from '@opendatacapture/runtime-core';
 import { $RegexString, toInstrumentAuthoringLanguage } from '@opendatacapture/schemas/core';
-import type { $UpdateGroupData } from '@opendatacapture/schemas/group';
 import type { $CreateSeriesInstrumentData } from '@opendatacapture/schemas/instrument';
 import { $SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
 import type { SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
+import { useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { EyeIcon, TrashIcon } from 'lucide-react';
-import type { Promisable } from 'type-fest';
 import { z } from 'zod/v4';
 
 import { InstrumentPreviewDialog } from '@/components/InstrumentPreviewDialog';
@@ -30,10 +29,14 @@ import { PageHeader } from '@/components/PageHeader';
 import { WithFallback } from '@/components/WithFallback';
 import { useCreateSeriesInstrumentMutation } from '@/hooks/useCreateSeriesInstrumentMutation';
 import { useDeleteSeriesInstrumentMutation } from '@/hooks/useDeleteSeriesInstrumentMutation';
+import { groupQueryOptions, useGroupQuery } from '@/hooks/useGroupQuery';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
+import { useSaveGroupRevision } from '@/hooks/useSaveGroupRevision';
+import type { RevisionPinnedUpdate, SaveGroupRevisionResult } from '@/hooks/useSaveGroupRevision';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
-import { useUpdateGroupMutation } from '@/hooks/useUpdateGroupMutation';
 import { useAppStore } from '@/store';
+import { changedGroupSettings } from '@/utils/group-settings';
+import type { GroupSettingsUpdate } from '@/utils/group-settings';
 import { buildSeriesAvailability } from '@/utils/series-availability';
 
 /**
@@ -92,16 +95,21 @@ type SettingsValues = {
 
 type ManageGroupFormProps = {
   data: {
+    // Every visible instrument the group can administer, as the API last reported it, and the
+    // `updatedAt` of that same revision: the save replaces the whole list, so the server refuses one
+    // composed against a revision it has moved on from.
+    accessibleIds: string[];
     // The titles of every visible instrument, used to enforce unique new series instrument names.
     existingTitles: string[];
+    expectedUpdatedAt: Date;
     groupId: string;
     // Accessible instrument ids that are not in the visible list; preserved as-is on save.
     hiddenAccessibleIds: string[];
-    initialSelectedIds: string[];
     instruments: CategorizedInstruments;
     settingsInitialValues: SettingsValues;
   };
-  onSubmit: (data: Partial<$UpdateGroupData>) => Promisable<any>;
+  // Reports what became of the save, so an edit that is now the group's own state stops being pending.
+  onSubmit: (data: RevisionPinnedUpdate) => Promise<SaveGroupRevisionResult>;
   readOnly: boolean;
 };
 
@@ -567,28 +575,79 @@ const DeleteInstrumentDialog = ({
 };
 
 const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => {
-  const { existingTitles, groupId, hiddenAccessibleIds, initialSelectedIds, instruments, settingsInitialValues } = data;
+  const {
+    accessibleIds,
+    existingTitles,
+    expectedUpdatedAt,
+    groupId,
+    hiddenAccessibleIds,
+    instruments,
+    settingsInitialValues
+  } = data;
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(initialSelectedIds));
   const [previewItem, setPreviewItem] = useState<InstrumentItem | null>(null);
   const [showCreateSeries, setShowCreateSeries] = useState(false);
   const [deletingItem, setDeletingItem] = useState<InstrumentItem | null>(null);
-  // Ids deleted during this session. The server has already detached them from the group, but our copy of
-  // the group's accessible ids (seeded from the auth store) may still list them; we drop them at save time
-  // so a just-deleted instrument is never re-sent as a dangling relation.
-  const [deletedIds, setDeletedIds] = useState<Set<string>>(() => new Set());
+  // What the user has changed and not yet saved, as a difference against the `accessibleIds` the API
+  // reports rather than a copy of them. The list a save replaces is therefore always composed from the
+  // revision it names: a grant another manager made in the meantime survives unless this user took
+  // that same instrument away, and a save after a series was created or deleted here — each of which
+  // moves the group's own revision — is not a conflict with the user's own action. The two sets are
+  // disjoint, and empty again once a save has made them the group's own state.
+  const [pending, setPending] = useState<{ granted: Set<string>; revoked: Set<string> }>(() => ({
+    granted: new Set(),
+    revoked: new Set()
+  }));
+  // The settings the fields below were seeded with. The libui `Form` seeds its values once, so this is
+  // what a submitted value has to be compared against to say whether the user changed it.
+  const [seededSettings, setSeededSettings] = useState<GroupSettingsUpdate>(() => ({
+    defaultIdentificationMethod: settingsInitialValues.defaultIdentificationMethod,
+    idValidationRegex: settingsInitialValues.idValidationRegex,
+    idValidationRegexErrorMessage: {
+      en: settingsInitialValues.idValidationRegexErrorMessageEn,
+      fr: settingsInitialValues.idValidationRegexErrorMessageFr
+    },
+    minimumAge: settingsInitialValues.minimumAge,
+    subjectIdDisplayLength: settingsInitialValues.subjectIdDisplayLength
+  }));
 
-  const handleToggle = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
+  const selectedIds = useMemo(() => {
+    const ids = new Set(accessibleIds);
+    for (const id of pending.granted) {
+      ids.add(id);
+    }
+    for (const id of pending.revoked) {
+      ids.delete(id);
+    }
+    return ids;
+  }, [accessibleIds, pending]);
+
+  const handleSelect = (id: string) => {
+    setPending(({ granted, revoked }) => ({
+      granted: new Set(granted).add(id),
+      revoked: new Set([...revoked].filter((value) => value !== id))
+    }));
+  };
+
+  const handleDeselect = (id: string) => {
+    setPending(({ granted, revoked }) => ({
+      granted: new Set([...granted].filter((value) => value !== id)),
+      revoked: new Set(revoked).add(id)
+    }));
+  };
+
+  const handleToggle = (id: string) => (selectedIds.has(id) ? handleDeselect(id) : handleSelect(id));
+
+  const handleSubmit = async (update: RevisionPinnedUpdate, submittedSettings: GroupSettingsUpdate) => {
+    const result = await onSubmit(update);
+    if (result.outcome === 'saved') {
+      // The response is now the group's state, so what was pending is in `accessibleIds` and the
+      // fields on screen are what the group holds. Keeping either as pending would re-apply this edit
+      // over every later revision, undoing whatever changed it since.
+      setPending({ granted: new Set(), revoked: new Set() });
+      setSeededSettings(submittedSettings);
+    }
   };
 
   let description = t('group.manage.accessibleInstrumentsDesc');
@@ -614,14 +673,16 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
           forms={[...instruments.form, ...instruments.interactive]}
           groupId={groupId}
           onClose={() => setShowCreateSeries(false)}
-          onCreated={(id) => setSelectedIds((previous) => new Set(previous).add(id))}
+          onCreated={handleSelect}
         />
       )}
       {deletingItem && (
         <DeleteInstrumentDialog
           item={deletingItem}
           onClose={() => setDeletingItem(null)}
-          onDeleted={(id) => setDeletedIds((prev) => new Set(prev).add(id))}
+          // The server has detached it from the group already; deselecting it here keeps it out of the
+          // saved list until the delete's own refetch drops it from `accessibleIds`.
+          onDeleted={handleDeselect}
         />
       )}
       <Heading variant="h4">{t('group.manage.accessibleInstruments')}</Heading>
@@ -834,25 +895,40 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
             return;
           })}
         onSubmit={(formData) => {
-          void onSubmit({
-            accessibleInstrumentIds: [
-              ...hiddenAccessibleIds,
-              ...expandSelectedSeriesIds({
-                selectedIds,
-                series: instruments.series
-              })
-            ].filter((id) => !deletedIds.has(id)),
-            settings: {
-              defaultIdentificationMethod: formData.defaultIdentificationMethod,
-              idValidationRegex: formData.idValidationRegex,
-              idValidationRegexErrorMessage: {
-                en: formData.idValidationRegexErrorMessageEn,
-                fr: formData.idValidationRegexErrorMessageFr
-              },
-              minimumAge: formData.minimumAgeApplied ? formData.minimumAge : null,
-              subjectIdDisplayLength: formData.subjectIdDisplayLength
-            }
-          });
+          const submittedSettings: GroupSettingsUpdate = {
+            defaultIdentificationMethod: formData.defaultIdentificationMethod,
+            idValidationRegex: formData.idValidationRegex,
+            idValidationRegexErrorMessage: {
+              en: formData.idValidationRegexErrorMessageEn,
+              fr: formData.idValidationRegexErrorMessageFr
+            },
+            minimumAge: formData.minimumAgeApplied ? formData.minimumAge : null,
+            subjectIdDisplayLength: formData.subjectIdDisplayLength
+          };
+          // Returned rather than voided, so the form's own submit overlay stands until the save
+          // settles: a second click would otherwise send the same revision and be refused as though
+          // another manager had changed the group.
+          return handleSubmit(
+            {
+              accessibleInstrumentIds: [
+                // An id the user revoked is dropped from the hidden ids alone: a series deleted here is
+                // hidden rather than listed when the instrument list refetches before the group does.
+                // The expansion below then decides every visible id, so an item of a selected series is
+                // saved with it however that item's own row was left.
+                ...hiddenAccessibleIds.filter((id) => !pending.revoked.has(id)),
+                ...expandSelectedSeriesIds({
+                  selectedIds,
+                  series: instruments.series
+                })
+              ],
+              expectedUpdatedAt,
+              // Only the settings the user changed since the fields were seeded: the form keeps its
+              // values after a save and reseeds on nothing, so sending them all back would overwrite
+              // a setting another manager changed since with the value this form still shows.
+              settings: changedGroupSettings(submittedSettings, seededSettings)
+            },
+            submittedSettings
+          );
         }}
       />
     </div>
@@ -862,24 +938,41 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
 const RouteComponent = () => {
   const { resolvedLanguage, t } = useTranslation('group');
   const instrumentInfoQuery = useInstrumentInfoQuery();
-  const updateGroupMutation = useUpdateGroupMutation();
-  const currentGroup = useAppStore((store) => store.currentGroup);
-  const changeGroup = useAppStore((store) => store.changeGroup);
+  const currentGroupId = useAppStore((store) => store.currentGroup?.id);
+  const queryClient = useQueryClient();
+  const refreshCurrentGroup = useAppStore((store) => store.refreshCurrentGroup);
   const setupState = useSetupStateQuery();
+  const { save: saveGroup } = useSaveGroupRevision(currentGroupId, {
+    conflictMessage: t({
+      en: 'Someone else changed this group while you were editing. Your changes were not saved, but they have been kept — press Save again to apply them.',
+      es: 'Otra persona modificó este grupo mientras usted editaba. Sus cambios no se guardaron, pero se han conservado: vuelva a pulsar Guardar para aplicarlos.',
+      fr: "Quelqu'un d'autre a modifié ce groupe pendant votre édition. Vos modifications n'ont pas été enregistrées, mais elles ont été conservées — appuyez de nouveau sur Enregistrer pour les appliquer."
+    })
+  });
+  // The group is read from the API rather than taken from the store, whose copy is decoded from the
+  // access token: that token is renewed only on activity, so it does not carry a change this page or
+  // the series endpoints have just made, and a selection seeded from it would show the group's own
+  // instruments as ones it cannot administer — then revoke them on the next save.
+  const groupQuery = useGroupQuery(currentGroupId);
 
   const availableInstruments = instrumentInfoQuery.data;
+  const currentGroup = groupQuery.data;
 
-  const accessibleInstrumentIds = currentGroup?.accessibleInstrumentIds;
-  const instrumentRepoIds = currentGroup?.instrumentRepoIds;
-  const defaultIdentificationMethod = currentGroup?.settings.defaultIdentificationMethod;
+  // The dashboard and the start-session list read the group off the store, so what this page has just
+  // read, and what it saves, is pushed there rather than waited for on the next token renewal.
+  useEffect(() => {
+    if (currentGroup) {
+      refreshCurrentGroup(currentGroup);
+    }
+  }, [currentGroup, refreshCurrentGroup]);
 
   const data = useMemo(() => {
-    if (!availableInstruments) {
+    if (!availableInstruments || !currentGroup) {
       return null;
     }
 
-    const accessibleSet = new Set(accessibleInstrumentIds ?? []);
-    const assignedRepos = new Set(instrumentRepoIds ?? []);
+    const accessibleSet = new Set(currentGroup.accessibleInstrumentIds);
+    const assignedRepos = new Set(currentGroup.instrumentRepoIds);
 
     const instruments: CategorizedInstruments = { form: [], interactive: [], series: [] };
     const visibleIds = new Set<string>();
@@ -917,7 +1010,7 @@ const RouteComponent = () => {
         description: instrument.details.description,
         id: instrument.id,
         internal: instrument.kind === 'SERIES' ? null : instrument.internal,
-        isDeletable: instrument.kind === 'SERIES' && seriesGroupId === currentGroup?.id,
+        isDeletable: instrument.kind === 'SERIES' && seriesGroupId === currentGroup.id,
         kind: instrument.kind,
         seriesItems: instrument.kind === 'SERIES' ? instrument.seriesItems : undefined,
         source,
@@ -932,46 +1025,35 @@ const RouteComponent = () => {
       }
     }
 
-    const initialSelectedIds = [...accessibleSet].filter((id) => visibleIds.has(id));
+    const accessibleIds = [...accessibleSet].filter((id) => visibleIds.has(id));
     // Preserve any accessible ids we are not displaying (defensive: e.g. instruments that failed to load).
     const hiddenAccessibleIds = [...accessibleSet].filter((id) => !visibleIds.has(id));
 
-    const settings = currentGroup?.settings;
+    const settings = currentGroup.settings;
     const settingsInitialValues: SettingsValues = {
-      defaultIdentificationMethod,
-      idValidationRegex: settings?.idValidationRegex,
-      idValidationRegexErrorMessageEn: settings?.idValidationRegexErrorMessage?.en,
-      idValidationRegexErrorMessageFr: settings?.idValidationRegexErrorMessage?.fr,
-      minimumAge: settings?.minimumAge,
-      minimumAgeApplied: typeof settings?.minimumAge === 'number',
-      subjectIdDisplayLength: settings?.subjectIdDisplayLength
+      defaultIdentificationMethod: settings.defaultIdentificationMethod,
+      idValidationRegex: settings.idValidationRegex,
+      idValidationRegexErrorMessageEn: settings.idValidationRegexErrorMessage?.en,
+      idValidationRegexErrorMessageFr: settings.idValidationRegexErrorMessage?.fr,
+      minimumAge: settings.minimumAge,
+      minimumAgeApplied: typeof settings.minimumAge === 'number',
+      subjectIdDisplayLength: settings.subjectIdDisplayLength
     };
 
     const existingTitles = [...instruments.form, ...instruments.interactive, ...instruments.series].map(
       (item) => item.title
     );
 
-    return currentGroup
-      ? {
-          existingTitles,
-          groupId: currentGroup.id,
-          hiddenAccessibleIds,
-          initialSelectedIds,
-          instruments,
-          settingsInitialValues
-        }
-      : null;
-  }, [
-    accessibleInstrumentIds,
-    availableInstruments,
-    currentGroup?.id,
-    currentGroup?.name,
-    defaultIdentificationMethod,
-    instrumentRepoIds,
-    resolvedLanguage,
-    t,
-    currentGroup?.settings
-  ]);
+    return {
+      accessibleIds,
+      existingTitles,
+      expectedUpdatedAt: currentGroup.updatedAt,
+      groupId: currentGroup.id,
+      hiddenAccessibleIds,
+      instruments,
+      settingsInitialValues
+    };
+  }, [availableInstruments, currentGroup, resolvedLanguage, t]);
 
   return (
     <React.Fragment>
@@ -980,16 +1062,22 @@ const RouteComponent = () => {
           {t('manage.pageTitle')}
         </Heading>
       </PageHeader>
-      {/* The key remounts the form on a group switch, the only time its selection may be reseeded:
-          `initialSelectedIds` changes identity on every refetch, and reseeding then would drop unsaved edits. */}
+      {/* The key remounts the form on a group switch, which discards the difference the user has
+          built up: it describes the instruments of the group they were in. */}
       <WithFallback
         Component={ManageGroupForm}
-        key={currentGroup?.id}
+        key={currentGroupId}
         props={{
           data,
-          onSubmit: async (data) => {
-            const updatedGroup = await updateGroupMutation.mutateAsync(data);
-            changeGroup(updatedGroup);
+          onSubmit: async (update) => {
+            const result = await saveGroup(update);
+            // The user's edit is held as a difference, so reading the group the conflict named is
+            // enough: saving again applies that same edit over the revision that refused it instead
+            // of discarding what it conflicted with.
+            if (result.outcome === 'conflict') {
+              await queryClient.invalidateQueries({ queryKey: groupQueryOptions(currentGroupId).queryKey });
+            }
+            return result;
           },
           readOnly: Boolean(setupState.data?.isDemo && import.meta.env.PROD)
         }}

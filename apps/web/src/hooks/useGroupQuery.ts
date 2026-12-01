@@ -2,7 +2,8 @@ import { $Group } from '@opendatacapture/schemas/group';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 
-const GROUP_QUERY_KEY = 'group';
+/** The prefix every group query is keyed under, for invalidating each group at once. */
+export const GROUP_QUERY_KEY = 'group';
 
 export const groupQueryOptions = (groupId: null | string | undefined) => {
   return queryOptions({

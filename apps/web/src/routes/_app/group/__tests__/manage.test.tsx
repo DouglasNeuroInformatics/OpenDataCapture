@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
 
-import type { $UpdateGroupData, Group } from '@opendatacapture/schemas/group';
+import type { Group } from '@opendatacapture/schemas/group';
 import type { CreateSeriesInstrumentResult, TranslatedInstrumentInfo } from '@opendatacapture/schemas/instrument';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { InstrumentPreviewItem } from '@/components/InstrumentPreviewDialog';
+import type { RevisionPinnedUpdate, SaveGroupRevisionResult } from '@/hooks/useSaveGroupRevision';
 import { Route } from '@/routes/_app/group/manage';
 
 import '@/services/i18n';
@@ -13,13 +15,17 @@ import '@/services/i18n';
 type DeleteCallbacks = { onSettled: () => void; onSuccess: () => void };
 
 const mocks = vi.hoisted(() => ({
-  changeGroup: vi.fn(),
   createMutateAsync: vi.fn(),
   deleteMutate: vi.fn(),
+  // The group as the API reports it. The page reads this rather than the store's copy, which is
+  // decoded from the access token and so lags every write.
+  group: null as Group | null,
   instruments: undefined as TranslatedInstrumentInfo[] | undefined,
   isDemo: false,
+  refreshCurrentGroup: vi.fn(),
+  save: vi.fn<(data: RevisionPinnedUpdate) => Promise<SaveGroupRevisionResult>>(),
   store: { currentGroup: null as Group | null },
-  updateMutateAsync: vi.fn<(data: Partial<$UpdateGroupData>) => Promise<Group>>()
+  useSaveGroupRevision: vi.fn()
 }));
 
 vi.mock('@/hooks/useInstrumentInfoQuery', () => ({
@@ -34,14 +40,21 @@ vi.mock('@/hooks/useDeleteSeriesInstrumentMutation', () => ({
 vi.mock('@/hooks/useSetupStateQuery', () => ({
   useSetupStateQuery: () => ({ data: { isDemo: mocks.isDemo } })
 }));
-vi.mock('@/hooks/useUpdateGroupMutation', () => ({
-  useUpdateGroupMutation: () => ({ mutateAsync: mocks.updateMutateAsync })
+vi.mock('@/hooks/useSaveGroupRevision', () => ({
+  useSaveGroupRevision: (...args: unknown[]) => {
+    mocks.useSaveGroupRevision(...args);
+    return { isSaving: false, save: mocks.save };
+  }
+}));
+vi.mock('@/hooks/useGroupQuery', () => ({
+  groupQueryOptions: (groupId: string | undefined) => ({ queryKey: ['group', groupId] }),
+  useGroupQuery: () => ({ data: mocks.group })
 }));
 vi.mock('@/store', () => ({
   useAppStore: (
-    selector: (store: { changeGroup: typeof mocks.changeGroup; currentGroup: Group | null }) => unknown
+    selector: (store: { currentGroup: Group | null; refreshCurrentGroup: typeof mocks.refreshCurrentGroup }) => unknown
   ) => {
-    return selector({ changeGroup: mocks.changeGroup, currentGroup: mocks.store.currentGroup });
+    return selector({ currentGroup: mocks.store.currentGroup, refreshCurrentGroup: mocks.refreshCurrentGroup });
   }
 }));
 vi.mock('@/components/LoadingFallback', () => ({
@@ -139,14 +152,20 @@ const defaultInstruments = () => [
 
 const RouteComponent = Route.options.component!;
 
-const renderPage = () => render(<RouteComponent />);
+// The page writes the saved group back into the query cache, so the real client is what shows that
+// the next save is composed against the revision the server returned.
+let queryClient: QueryClient;
 
-const rerenderPage = (rerender: (ui: ReactNode) => void) => rerender(<RouteComponent />);
+const withClient = (ui: ReactNode) => <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>;
+
+const renderPage = () => render(withClient(<RouteComponent />));
+
+const rerenderPage = (rerender: (ui: ReactNode) => void) => rerender(withClient(<RouteComponent />));
 
 const checkbox = (title: string) => screen.getByTestId(`instrument-checkbox-${title}`);
 const isChecked = (title: string) => checkbox(title).getAttribute('aria-checked') === 'true';
 const submitSettings = () => fireEvent.click(screen.getByLabelText('Submit'));
-const savedIds = () => mocks.updateMutateAsync.mock.lastCall?.[0].accessibleInstrumentIds;
+const savedIds = () => mocks.save.mock.lastCall?.[0].accessibleInstrumentIds;
 
 const openCreateDialog = () => {
   fireEvent.click(screen.getByRole('button', { name: 'Create Series' }));
@@ -177,8 +196,10 @@ describe('Route', () => {
     vi.clearAllMocks();
     mocks.instruments = defaultInstruments();
     mocks.isDemo = false;
+    mocks.group = makeGroup();
     mocks.store.currentGroup = makeGroup();
-    mocks.updateMutateAsync.mockResolvedValue({ ...makeGroup(), name: 'Updated Group' });
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mocks.save.mockResolvedValue({ outcome: 'saved' });
     mocks.deleteMutate.mockImplementation((_: unknown, callbacks: DeleteCallbacks) => {
       callbacks.onSuccess();
       callbacks.onSettled();
@@ -199,6 +220,7 @@ describe('Route', () => {
     });
 
     it('should show a loading fallback when no group is selected, since there is nothing to manage', () => {
+      mocks.group = null;
       mocks.store.currentGroup = null;
       renderPage();
       expect(screen.getByTestId('loading-fallback')).toBeTruthy();
@@ -211,7 +233,7 @@ describe('Route', () => {
         scalar({ id: 'form-3', sourceRepo: { id: 'repo-other', name: 'Other' }, title: 'Hidden Form' }),
         scalar({ id: 'form-4', sourceRepo: { id: 'repo-other', name: 'Other' }, title: 'Kept Form' })
       ];
-      mocks.store.currentGroup = makeGroup({ accessibleInstrumentIds: ['form-4'] });
+      mocks.group = makeGroup({ accessibleInstrumentIds: ['form-4'] });
       renderPage();
       expect(screen.getByTestId('instrument-checkbox-Kept Form')).toBeTruthy();
       expect(screen.getByTestId('instrument-checkbox-Breakfast Survey')).toBeTruthy();
@@ -256,6 +278,18 @@ describe('Route', () => {
       expect(isChecked('Happiness Questionnaire')).toBe(true);
       expect(isChecked('Baseline Battery')).toBe(true);
       expect(isChecked('Breakfast Survey')).toBe(false);
+    });
+
+    it('should check what the API reports as accessible rather than the older set on the access token, so a series just created here is not shown as one the group cannot administer', () => {
+      mocks.store.currentGroup = makeGroup({ accessibleInstrumentIds: ['form-1'] });
+      mocks.group = makeGroup({ accessibleInstrumentIds: ['form-1', 'series-own'] });
+      renderPage();
+      expect(isChecked('Baseline Battery')).toBe(true);
+    });
+
+    it('should put the group it read into the store, so the dashboard and the start-session list do not wait for the next token renewal', () => {
+      renderPage();
+      expect(mocks.refreshCurrentGroup).toHaveBeenCalledWith(mocks.group);
     });
 
     it('should tell the user when a section has no instruments', () => {
@@ -362,8 +396,38 @@ describe('Route', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Delete Instrument' }));
       fireEvent.click(screen.getByRole('button', { name: 'Yes, Delete' }));
       submitSettings();
-      await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
       expect(savedIds()).not.toContain('series-own');
+    });
+
+    it("should save against the revision its own delete produced, so the page does not conflict with the user's own action", async () => {
+      const { rerender } = renderPage();
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Instrument' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, Delete' }));
+      // The delete detaches the series from the group, which moves the group's revision; the refetch
+      // the mutation triggers brings both.
+      mocks.group = {
+        ...makeGroup({ accessibleInstrumentIds: ['form-1', 'missing-1'] }),
+        updatedAt: new Date('2026-03-01')
+      };
+      rerenderPage(rerender);
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ expectedUpdatedAt: new Date('2026-03-01') }));
+      expect(savedIds()).not.toContain('series-own');
+    });
+
+    it('should select a series re-created here after being deleted, which the server has granted the group again', async () => {
+      renderPage();
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Instrument' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, Delete' }));
+      expect(isChecked('Baseline Battery')).toBe(false);
+      // A series id is a hash of its title, items and owning group, so recreating it yields the same id.
+      resolveCreate({ instrumentId: 'series-own', outcome: 'created' });
+      const dialog = openCreateDialog();
+      fillSeries(dialog, { picks: ['Happiness Questionnaire', 'Breakfast Survey'], title: 'Baseline Battery Again' });
+      fireEvent.click(createButton(dialog));
+      await waitFor(() => expect(isChecked('Baseline Battery')).toBe(true));
     });
 
     it('should keep a series the server refused to delete in the saved selection', async () => {
@@ -372,7 +436,7 @@ describe('Route', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Delete Instrument' }));
       fireEvent.click(screen.getByRole('button', { name: 'Yes, Delete' }));
       submitSettings();
-      await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
       expect(savedIds()).toContain('series-own');
     });
 
@@ -493,7 +557,7 @@ describe('Route', () => {
       fireEvent.click(createButton(screen.getByRole('dialog')));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       submitSettings();
-      await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
       expect(savedIds()).toContain('series-new');
     });
 
@@ -559,7 +623,7 @@ describe('Route', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(mocks.createMutateAsync).toHaveBeenLastCalledWith(expect.objectContaining({ confirmDuplicate: true }));
       submitSettings();
-      await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
       expect(savedIds()).toContain('series-new');
     });
 
@@ -569,7 +633,7 @@ describe('Route', () => {
       fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, Create Anyway' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       submitSettings();
-      await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
       expect(savedIds()).not.toContain('series-new');
     });
 
@@ -609,19 +673,106 @@ describe('Route', () => {
     it('should save the selection with series items expanded and undisplayed accessible ids preserved', async () => {
       renderPage();
       submitSettings();
-      await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
       expect(savedIds()?.toSorted()).toEqual(['form-1', 'form-2', 'missing-1', 'series-own']);
     });
 
-    it('should adopt the updated group returned by the server', async () => {
+    it('should pin the save to the revision it read, so a concurrent edit is rejected rather than overwritten', async () => {
       renderPage();
       submitSettings();
-      await waitFor(() => expect(mocks.changeGroup).toHaveBeenCalled());
-      expect(mocks.changeGroup).toHaveBeenCalledWith(expect.objectContaining({ name: 'Updated Group' }));
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ expectedUpdatedAt: new Date('2026-01-01') }));
     });
 
-    it('should save the group settings from the form', async () => {
-      mocks.store.currentGroup = makeGroup({
+    it('should compose the saved list from the revision it names, so a grant another manager made is not discarded', async () => {
+      const { rerender } = renderPage();
+      fireEvent.click(screen.getByTitle('Breakfast Survey'));
+      // The group moves on under the page: another manager grants an interactive instrument.
+      mocks.group = {
+        ...makeGroup({ accessibleInstrumentIds: ['form-1', 'series-own', 'missing-1', 'interactive-1'] }),
+        updatedAt: new Date('2026-03-01')
+      };
+      rerenderPage(rerender);
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ expectedUpdatedAt: new Date('2026-03-01') }));
+      expect(savedIds()).toContain('interactive-1');
+      expect(savedIds()).toContain('form-2');
+    });
+
+    it('should keep what the user took away when the group moves on under the page', async () => {
+      const { rerender } = renderPage();
+      fireEvent.click(checkbox('Baseline Battery'));
+      mocks.group = { ...makeGroup(), updatedAt: new Date('2026-03-01') };
+      rerenderPage(rerender);
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(savedIds()).not.toContain('series-own');
+    });
+
+    it("should save an item of a selected series with it, whichever way the item's own row was left", async () => {
+      renderPage();
+      fireEvent.click(checkbox('Happiness Questionnaire'));
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(savedIds()).toContain('form-1');
+    });
+
+    it("should stop re-applying an edit the save has made the group's own state", async () => {
+      const { rerender } = renderPage();
+      fireEvent.click(checkbox('Baseline Battery'));
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+      // The save went through and another manager has since granted the series back.
+      mocks.group = {
+        ...makeGroup({ accessibleInstrumentIds: ['form-1', 'series-own'] }),
+        updatedAt: new Date('2026-03-01')
+      };
+      rerenderPage(rerender);
+      expect(isChecked('Baseline Battery')).toBe(true);
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
+      expect(savedIds()).toContain('series-own');
+    });
+
+    it('should keep an edit the save was refused, so it is not lost to a conflict', async () => {
+      mocks.save.mockResolvedValueOnce({ outcome: 'conflict' });
+      renderPage();
+      fireEvent.click(checkbox('Baseline Battery'));
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+      expect(isChecked('Baseline Battery')).toBe(false);
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
+      expect(savedIds()).not.toContain('series-own');
+    });
+
+    it('should read the group a conflict named, so saving again applies the kept edit over it', async () => {
+      mocks.save.mockResolvedValueOnce({ outcome: 'conflict' });
+      const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries');
+      renderPage();
+      submitSettings();
+      await waitFor(() => expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['group', 'group-1'] }));
+    });
+
+    it('should tell the user a conflicting save kept their changes for another attempt', () => {
+      renderPage();
+      expect(mocks.useSaveGroupRevision).toHaveBeenCalledWith(
+        'group-1',
+        expect.objectContaining({ conflictMessage: expect.stringContaining('press Save again') })
+      );
+    });
+
+    it('should name the group in the message a conflicting save reports', () => {
+      renderPage();
+      expect(mocks.useSaveGroupRevision).toHaveBeenCalledWith(
+        'group-1',
+        expect.objectContaining({ conflictMessage: expect.stringContaining('Someone else changed this group') })
+      );
+    });
+
+    it('should leave the settings alone when the user changed none of them, so a setting another manager changed is not overwritten', async () => {
+      mocks.group = makeGroup({
         settings: {
           defaultIdentificationMethod: 'PERSONAL_INFO',
           idValidationRegex: '^[0-9]+$',
@@ -632,27 +783,52 @@ describe('Route', () => {
       });
       renderPage();
       submitSettings();
-      await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
-      expect(mocks.updateMutateAsync).toHaveBeenCalledWith(
-        expect.objectContaining({
-          settings: {
-            defaultIdentificationMethod: 'PERSONAL_INFO',
-            idValidationRegex: '^[0-9]+$',
-            idValidationRegexErrorMessage: { en: 'Digits only', fr: 'Chiffres seulement' },
-            minimumAge: 18,
-            subjectIdDisplayLength: 6
-          }
-        })
-      );
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: undefined }));
     });
 
-    it('should clear the minimum age when it is not applied', async () => {
+    it('should save a setting the user changed, and only that one', async () => {
+      mocks.group = makeGroup({
+        settings: { defaultIdentificationMethod: 'PERSONAL_INFO', minimumAge: 18, subjectIdDisplayLength: 6 }
+      });
       renderPage();
+      fireEvent.change(screen.getByLabelText('Preferred Subject ID Display Length'), { target: { value: '4' } });
       submitSettings();
-      await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
-      expect(mocks.updateMutateAsync).toHaveBeenCalledWith(
-        expect.objectContaining({ settings: expect.objectContaining({ minimumAge: null }) })
-      );
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { subjectIdDisplayLength: 4 } }));
+    });
+
+    it('should ask for a cleared setting to be stored as cleared, which an omitted key would not', async () => {
+      mocks.group = makeGroup({
+        settings: { defaultIdentificationMethod: 'CUSTOM_ID', subjectIdDisplayLength: 6 }
+      });
+      renderPage();
+      fireEvent.change(screen.getByLabelText('Preferred Subject ID Display Length'), { target: { value: '' } });
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { subjectIdDisplayLength: null } }));
+    });
+
+    it('should stop re-sending a setting its own save stored, so a later save leaves another manager’s change to it alone', async () => {
+      mocks.group = makeGroup({
+        settings: { defaultIdentificationMethod: 'CUSTOM_ID', subjectIdDisplayLength: 6 }
+      });
+      renderPage();
+      fireEvent.change(screen.getByLabelText('Preferred Subject ID Display Length'), { target: { value: '4' } });
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
+      expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({ settings: undefined }));
+    });
+
+    it('should clear a minimum age the user stopped applying', async () => {
+      mocks.group = makeGroup({ settings: { defaultIdentificationMethod: 'CUSTOM_ID', minimumAge: 18 } });
+      renderPage();
+      fireEvent.click(within(screen.getByRole('radiogroup')).getByRole('radio', { name: 'False' }));
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { minimumAge: null } }));
     });
 
     it('should require an age once the minimum age is applied', async () => {
@@ -660,11 +836,11 @@ describe('Route', () => {
       fireEvent.click(within(screen.getByRole('radiogroup')).getByRole('radio', { name: 'True' }));
       submitSettings();
       expect(await screen.findByText('Enter an age')).toBeTruthy();
-      expect(mocks.updateMutateAsync).not.toHaveBeenCalled();
+      expect(mocks.save).not.toHaveBeenCalled();
     });
 
     it('should ask for custom validation messages only once a validation pattern is set', () => {
-      mocks.store.currentGroup = makeGroup({
+      mocks.group = makeGroup({
         settings: { defaultIdentificationMethod: 'CUSTOM_ID', idValidationRegex: '^[0-9]+$' }
       });
       renderPage();

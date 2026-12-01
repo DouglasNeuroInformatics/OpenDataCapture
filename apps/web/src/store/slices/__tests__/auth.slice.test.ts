@@ -144,6 +144,40 @@ describe('createAuthSlice', () => {
     expect(store.getState().preferredGroupId).toBeNull();
   });
 
+  describe('refreshing the group in use', () => {
+    it('should take a newer copy of the group being worked in, which the access token does not yet carry', () => {
+      store.setState({ currentGroup: createGroup('a'), currentSession: session });
+      const refreshed = { ...createGroup('a'), accessibleInstrumentIds: ['instrument-1'] };
+      store.getState().refreshCurrentGroup(refreshed);
+      expect(store.getState().currentGroup).toBe(refreshed);
+    });
+
+    it('should keep the session, since the group is the same one it belongs to', () => {
+      store.setState({ currentGroup: createGroup('a'), currentSession: session });
+      store.getState().refreshCurrentGroup({ ...createGroup('a'), accessibleInstrumentIds: ['instrument-1'] });
+      expect(store.getState().currentSession).toBe(session);
+    });
+
+    it('should ignore a copy of another group, so a response arriving after a switch cannot undo it', () => {
+      const current = createGroup('a');
+      store.setState({ currentGroup: current });
+      store.getState().refreshCurrentGroup(createGroup('b'));
+      expect(store.getState().currentGroup).toBe(current);
+    });
+
+    it('should ignore a copy of no group at all, as when nobody is signed in', () => {
+      store.getState().refreshCurrentGroup(createGroup('a'));
+      expect(store.getState().currentGroup).toBeNull();
+    });
+
+    it('should hand out the same group object when nothing in it changed, so a refetch re-runs no effect', () => {
+      const current = createGroup('a');
+      store.setState({ currentGroup: current });
+      store.getState().refreshCurrentGroup(createGroup('a'));
+      expect(store.getState().currentGroup).toBe(current);
+    });
+  });
+
   it('should reload the page on logout, so no in-memory state outlives the session', () => {
     const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => undefined);
     store.getState().logout();

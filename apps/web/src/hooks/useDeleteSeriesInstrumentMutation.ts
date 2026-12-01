@@ -2,6 +2,7 @@ import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 
+import { GROUP_QUERY_KEY } from '@/hooks/useGroupQuery';
 import { getApiErrorMessage } from '@/utils/error';
 
 /**
@@ -39,9 +40,11 @@ export function useDeleteSeriesInstrumentMutation() {
     },
     onSuccess() {
       addNotification({ type: 'success' });
-      // The server has already detached the instrument from every group; callers that hold a stale copy
-      // of the group's accessible ids (e.g. the manage page) reconcile it locally via onSuccess.
       void queryClient.invalidateQueries({ queryKey: ['instrument-info'] });
+      // The server has already detached the instrument from every group, so every cached group holds
+      // an accessible id that no longer resolves. Which groups listed it is not reported, so they are
+      // all refetched.
+      void queryClient.invalidateQueries({ queryKey: [GROUP_QUERY_KEY] });
       // A series id is a hash of its title, items and owning group, so recreating a deleted series with
       // the same title and items yields the same id — and the bundle cached under it, which is never
       // revalidated, would otherwise render the old series.
