@@ -434,7 +434,17 @@ describe('UsersService', () => {
       await expect(
         usersService.updateById('user-1', { password: 'New.Name', username: 'new.name' }, admin)
       ).rejects.toMatchObject({ response: { code: 'PASSWORD_MATCHES_USERNAME' } });
-      expect(userModel.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('should throw NotFoundException when the user does not exist or cannot be updated by the caller, rather than a server error', async () => {
+      userModel.findFirst.mockResolvedValue(null);
+      await expect(usersService.updateById('user-1', { firstName: 'Janet' }, admin)).rejects.toThrow(NotFoundException);
+      expect(userModel.update).not.toHaveBeenCalled();
+    });
+
+    it('should look the user up with the same scope the write uses, so an update the caller cannot make is not found', async () => {
+      await usersService.updateById('user-1', { firstName: 'Janet' }, admin);
+      expect(userModel.findFirst.mock.lastCall?.[0]?.where).toEqual(userModel.update.mock.lastCall?.[0].where);
     });
 
     it('should remove the permission set of a user promoted to administrator, who already holds every permission', async () => {
@@ -479,7 +489,14 @@ describe('UsersService', () => {
 
   describe('archiveById', () => {
     beforeEach(() => {
+      userModel.exists.mockResolvedValue(true);
       userModel.update.mockResolvedValue({});
+    });
+
+    it('should throw NotFoundException when the user does not exist or cannot be updated by the caller, rather than a server error', async () => {
+      userModel.exists.mockResolvedValue(false);
+      await expect(usersService.archiveById('user-1', admin)).rejects.toThrow(NotFoundException);
+      expect(userModel.update).not.toHaveBeenCalled();
     });
 
     it('should refuse an administrator archiving their own account, so the last one cannot remove every admin', async () => {
@@ -510,7 +527,14 @@ describe('UsersService', () => {
 
   describe('unarchiveById', () => {
     beforeEach(() => {
+      userModel.exists.mockResolvedValue(true);
       userModel.update.mockResolvedValue({});
+    });
+
+    it('should throw NotFoundException when the user does not exist or cannot be updated by the caller, rather than a server error', async () => {
+      userModel.exists.mockResolvedValue(false);
+      await expect(usersService.unarchiveById('user-1', admin)).rejects.toThrow(NotFoundException);
+      expect(userModel.update).not.toHaveBeenCalled();
     });
 
     it('should refuse an administrator unarchiving their own account', async () => {

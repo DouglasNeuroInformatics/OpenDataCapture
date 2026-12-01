@@ -59,12 +59,14 @@ export class UsersService {
     if (id === currentUser.id) {
       throw new ForbiddenException('You may not archive your own account');
     }
+    const where = { AND: [accessibleQuery(currentUser.ability, 'update', 'User')], id };
+    await this.assertExists(where, id);
     const user = await this.userModel.update({
       data: { archivedAt: new Date(), tokenGenerationId: randomUUID() },
       omit: {
         hashedPassword: true
       },
-      where: { AND: [accessibleQuery(currentUser.ability, 'update', 'User')], id }
+      where
     });
     await this.auditLogger.log('UPDATE', 'USER', {
       groupId: null,
@@ -240,12 +242,14 @@ export class UsersService {
     if (id === currentUser.id) {
       throw new ForbiddenException('You may not unarchive your own account');
     }
+    const where = { AND: [accessibleQuery(currentUser.ability, 'update', 'User')], id };
+    await this.assertExists(where, id);
     const user = await this.userModel.update({
       data: { archivedAt: null },
       omit: {
         hashedPassword: true
       },
-      where: { AND: [accessibleQuery(currentUser.ability, 'update', 'User')], id }
+      where
     });
     await this.auditLogger.log('UPDATE', 'USER', {
       groupId: null,
@@ -256,12 +260,16 @@ export class UsersService {
   }
 
   async updateById(id: string, { groupIds, password, ...data }: $UpdateUserData, currentUser: RequestUser) {
-    const { ability } = currentUser;
     const isDemotion = data.basePermissionLevel !== undefined && data.basePermissionLevel !== 'ADMIN';
     // Only an administrator reaches this route, so the last one to do this to themselves would leave
     // no account able to reach it again, or any other admin-only route.
     if (id === currentUser.id && (data.disabled || isDemotion)) {
       throw new ForbiddenException('You may not remove your own administrator access');
+    }
+    const where = { AND: [accessibleQuery(currentUser.ability, 'update', 'User')], id };
+    const user = await this.userModel.findFirst({ omit: { hashedPassword: true }, where });
+    if (!user) {
+      throw new NotFoundException(`Failed to find user with ID: ${id}`);
     }
     if (
       data.username &&
@@ -271,14 +279,15 @@ export class UsersService {
     }
     let hashedPassword: string | undefined;
     if (password) {
-      const username = data.username ?? (await this.findById(id, { ability })).username;
-      await this.validatePassword(password, username);
+      await this.validatePassword(password, data.username ?? user.username);
       hashedPassword = await this.cryptoService.hashPassword(password);
     }
     return this.userModel.update({
       data: {
         ...data,
-        additionalPermissions: groupIds ? await this.permissionsWithinGroups(id, groupIds, { ability }) : undefined,
+        additionalPermissions: groupIds
+          ? user.additionalPermissions.filter(({ groupId }) => groupId === null || groupIds.includes(groupId))
+          : undefined,
         groups: {
           set: groupIds?.map((id) => ({ id }))
         },
@@ -293,7 +302,7 @@ export class UsersService {
       omit: {
         hashedPassword: true
       },
-      where: { AND: [accessibleQuery(ability, 'update', 'User')], id }
+      where
     });
   }
 
@@ -371,21 +380,19 @@ export class UsersService {
     });
   }
 
+  /** Refuse with a 404, rather than let the write that follows fail with Prisma's P2025, which is a 500. */
+  private async assertExists(where: Prisma.UserWhereInput, id: string): Promise<void> {
+    if (!(await this.userModel.exists(where))) {
+      throw new NotFoundException(`Failed to find user with ID: ${id}`);
+    }
+  }
+
   /**
    * Build a `BadRequestException` whose response body carries a machine-readable `code`
    * (in addition to a fallback English `message`) so the web client can localize it.
    */
   private passwordError(code: PasswordErrorCode, message: string): BadRequestException {
     return new BadRequestException({ code, error: 'Bad Request', message, statusCode: 400 });
-  }
-
-  /**
-   * The user's stored grants minus those confined to a group outside `groupIds`. A grant scoped to a
-   * group the user is leaving would otherwise keep reading that group's rows.
-   */
-  private async permissionsWithinGroups(id: string, groupIds: string[], options: EntityOperationOptions) {
-    const { additionalPermissions } = await this.findById(id, options);
-    return additionalPermissions.filter(({ groupId }) => groupId === null || groupIds.includes(groupId));
   }
 
   /**
