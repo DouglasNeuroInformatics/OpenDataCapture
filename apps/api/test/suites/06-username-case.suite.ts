@@ -57,8 +57,17 @@ export default defineSuite('username case', function () {
     expect((await login('CASE.USER')).statusCode).toBe(200);
   });
 
-  it('should match the username literally, so a dot in it is not a wildcard', async () => {
-    expect((await login('CASExUSER')).statusCode).toBe(401);
+  it('should match the username typed literally, so a dot in it is not a wildcard', async () => {
+    expect((await login('CASE.USE.')).statusCode).toBe(401);
+  });
+
+  it('should refuse a username holding a NUL byte as an unknown one, rather than fail', async () => {
+    expect((await login('CASE\0USER')).statusCode).toBe(401);
+  });
+
+  it('should log in a username holding regex syntax typed in another case', async () => {
+    expect((await createUser('meta+user')).statusCode).toBe(201);
+    expect((await login('META+USER')).statusCode).toBe(200);
   });
 
   it('should refuse creating a user whose username differs from an existing one only by case', async () => {
