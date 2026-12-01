@@ -4,6 +4,46 @@ Every release of Open Data Capture from 2.0.0 onward is recorded here. Each sect
 commit history when the version changes, and becomes the body of the GitHub release. Releases before
 2.0.0 are listed in the [release history](https://github.com/DouglasNeuroinformatics/OpenDataCapture/releases).
 
+## 2.7.2
+
+### Bug Fixes
+
+- **api:** match a typed username literally when ignoring its case ([9cdb526](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/9cdb526fec3d34a16a9ea1ed11e65f39e4a97282))
+- **web:** follow the theme in the mobile drawer's switcher and user menu ([d15aeb1](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/d15aeb1f43844d66f8402fc7835264bd6bccff6c))
+- **web:** scroll the section tabs sideways instead of clipping them ([145cc52](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/145cc52afbcb8772006f1a01b31eabcb7d7d63b7))
+- **web:** stack the application settings in one column on a phone ([2e7fe22](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/2e7fe227e441cb266361fdc1bf9b656da5bda15c))
+- **web:** fit the dashboard to a phone and level its chart cards ([6775c86](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/6775c86e123cf2ae88119fa2b7411170718ca406))
+- **web:** drop the rule that ended Manage User's account card ([ccaf412](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/ccaf41257ac724bd82997dc3ebac1a307d61004b))
+- **web:** link back to the list from the add pages ([1930734](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/1930734f5515ab991941f01b54e6c8b63f01fc58))
+- **web:** set the users table's groups in the size of its other cells ([b6f1672](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/b6f16728198807de52885c31e32fd71084d095fa))
+- **web:** cap the tag filter menu and fit it to its tags ([84af337](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/84af337c7cce3ece32d6ab28f13dac7ae2621c44))
+- **web:** say when no instrument matches the search ([cef7588](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/cef75880f4ada15d3cc96da41a993356cd9cf5a1))
+- **web:** show the session in progress in the mobile drawer ([0c99c0b](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/0c99c0bdbc71c3032564957cc2e6d0889209a3f7))
+- **web:** keep a selected row's pinned cells opaque ([ad799b7](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/ad799b7a802aa68ace5b5e69e1ca8cb2c8a6f31a))
+- **web:** keep permission rule selects readable on phones ([719d263](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/719d263e6989d6f186ee6234090dc709f7887d09))
+- **web:** keep the tutorial card inside the viewport ([6f194c2](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/6f194c2cbb1475a6aa50b4738d351431bfd33c07))
+- **web:** keep the line graph tooltip inside the chart on phones ([cac8345](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/cac83451ce28f643d25f3dbaee70e93a2e3654de))
+- **web:** title the y axis of the Over Time chart ([2c46d50](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/2c46d50eaf1ad3adfa68a3180b5fd133602a8f70))
+- **web:** keep the upload error inside the page layout ([fc4bf30](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/fc4bf305c389e6e625297ed03d0594e74ee3f354))
+- **web:** list uploadable instruments in the shared table ([3d0bca9](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/3d0bca9484919b597d5e6592b5cf7ba38d5222f2))
+- **web:** keep Manage Group rows readable on narrow screens ([0331ae2](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/0331ae24e61a7ea1b971bea1fe1334071d091f65))
+- **web:** show table dates in the interface language ([24f5be2](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/24f5be291ad874697496b353107af6c27460aefc))
+- **web:** fit table columns to the width the table has ([f50763e](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/f50763e543429c961aafe96e258be6acbd503f17))
+- **gateway:** translate verification and error notifications ([f728b9c](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/f728b9c3fa834f317d2c59dfc4b7553dd5530af3))
+- **react-core:** make instrument and upload copy consistent and professional ([f25fcd3](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/f25fcd3e974e4d071d68910c690bd5a2ea0fd501))
+- **web:** make interface copy consistent and professional ([a09c829](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/a09c829012fac34e887b15ff6fb22072d97b0f3c))
+- **web:** let demo group names wrap so the login column fits on phones ([87908ae](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/87908ae54895ac4e09ccf4fa1afe227d36b5c9a5))
+- **web:** wrap long links and author lists inside instrument cards ([a101a66](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/a101a667fad3aeb7f3acb656295e73c810a3349e))
+- **web:** let instrument graph selects fit or ellipsize their value ([5d6029b](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/5d6029bcc6f79d5ab302590aa9244d8f4f89aa78))
+- **web:** make completed wizard step check marks legible in dark mode ([022d71f](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/022d71fbce5b2eea058c02dea33183a5eae130cb))
+- **web:** keep sidebar icons from shrinking beside long labels ([27afefa](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/27afefaf1769989ee702381c10dce3eb45b21b64))
+- warn before an upload stores rows its group already holds ([0dd548a](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/0dd548a221181ddd875281fd8667992128f71f79))
+- keep users signed in while they work, and their work when a sign-in ends ([6f22ee5](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/6f22ee5ca53b7ce83f0ad6c349ee9b28cf9c40ba))
+- **react-core:** stop interpreting an empty bundle after the last series item ([0f24770](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/0f24770fec4626939cf6306c16c83bf8a5ea0cba))
+- **react-core:** keep the page still when the instrument frame takes focus ([451e9c8](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/451e9c85688d461f1c60258c85e25ce955e33949))
+- **react-core:** focus the iframe so fullscreen instruments take key presses ([283ec09](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/283ec0935d4f08a6e0978501ffb3810d533acc7d))
+- bump app runtime dependencies for security advisories ([b6b1dae](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/b6b1daeb7b4e0dca131428a8dbe86cb52b1b657a))
+
 ## 2.7.1
 
 ### Bug Fixes
