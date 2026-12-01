@@ -7,6 +7,34 @@ const SERIES_INSTRUMENT_TITLE = 'Happiness Questionnaire (Repeated)';
 
 const SCALAR_INSTRUMENT_TITLE = 'Happiness Questionnaire';
 
+/** An interactive instrument that offers its own language selection, so a preview can switch language from inside. */
+function bilingualInteractiveBundle({ name, title }: { name: string; title: string }) {
+  return `(async () => {
+    const runtimeImport = (specifier) => import(globalThis.__resolveImport?.(specifier) ?? specifier);
+    const { z } = await runtimeImport('/runtime/v1/zod@3.x/v4.js');
+    return {
+      __runtimeVersion: 1,
+      content: {
+        enableLanguageSelect: true,
+        render() {
+          document.body.textContent = 'Interactive preview';
+        }
+      },
+      details: {
+        description: { en: 'A bilingual interactive instrument', fr: 'Un instrument interactif bilingue' },
+        license: 'Apache-2.0',
+        title: { en: ${JSON.stringify(title)}, fr: ${JSON.stringify(title)} }
+      },
+      internal: { edition: 1, name: ${JSON.stringify(name)} },
+      kind: 'INTERACTIVE',
+      language: ['en', 'fr'],
+      measures: null,
+      tags: { en: ['Test'], fr: ['Test'] },
+      validationSchema: z.object({})
+    };
+  })()`;
+}
+
 test.describe('group manage', () => {
   // Saving the selection and settings is the API suite's (apps/api/test/suites/09-group-access.suite.ts):
   // the e2e instance is a demo, which a production build serves read-only. That gating is itself
@@ -53,5 +81,31 @@ test.describe('group manage', () => {
     await groupManagePage.instrumentPreviewButton(SCALAR_INSTRUMENT_TITLE).click();
     await expect(dialog.getByRole('button', { name: 'Preview Form' })).toBeVisible();
     await expect(dialog.getByTestId('instrument-availability')).toHaveCount(0);
+  });
+
+  // A language chosen inside a preview is the preview's own. Switching the interface language
+  // refetches the instrument list this page is built from, which unmounts the open dialog.
+  test('should keep the preview open and the interface language unchanged when a language is chosen inside the preview', async ({
+    api,
+    getPageModel,
+    page,
+    uniqueId
+  }, testInfo) => {
+    const title = `Previewed Interactive ${uniqueId}`;
+    await api.createInstrument(bilingualInteractiveBundle({ name: `PREVIEWED_INTERACTIVE_${uniqueId}`, title }));
+    const groupManagePage = await getPageModel('/group/manage');
+
+    const dialog = groupManagePage.$ref.getByRole('dialog');
+    await groupManagePage.instrumentPreviewButton(title).click();
+    await dialog.getByRole('button', { name: 'Preview Form' }).click();
+    await dialog.getByRole('button', { name: 'Begin' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Select Language' })).toBeVisible();
+    await testInfo.attach('language-selection', { body: await page.screenshot(), contentType: 'image/png' });
+
+    await dialog.getByRole('button', { name: /Français/ }).click();
+    await expect(dialog.locator('iframe[name="interactive-instrument"]')).toHaveAttribute('lang', 'fr');
+    await testInfo.attach('after-selecting-french', { body: await page.screenshot(), contentType: 'image/png' });
+    await expect(dialog).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   });
 });

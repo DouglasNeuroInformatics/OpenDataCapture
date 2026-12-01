@@ -205,14 +205,14 @@ test.describe('series instrument', () => {
     await expect(iframe).toHaveAttribute('lang', 'fr');
 
     await dialog.locator('button[aria-haspopup="menu"]').click();
-    await page.getByRole('menuitem', { name: 'Anglais' }).click();
-    await expect(page.getByRole('heading', { name: 'Impossible de changer la langue' })).toBeVisible();
+    await page.getByRole('menuitem', { name: 'English' }).click();
+    await expect(page.getByRole('heading', { name: 'Cannot Change Language' })).toBeVisible();
     await page.getByRole('button', { name: 'OK' }).click();
 
     await dialog
       .frameLocator('iframe[name="interactive-instrument"]')
       .getByRole('button', { name: 'Switch Language' })
       .click();
-    await expect(page.getByRole('heading', { name: 'Impossible de changer la langue' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Cannot Change Language' })).toBeVisible();
   });
 });
