@@ -122,7 +122,7 @@ the steps.
 
 1. **Cut `release/<major>` from the last `v<major>.*` tag, once the next major has shipped**, and push
    it. `configure` refuses a dispatch on it before then.
-2. **Pin the base images on the branch.** Replace `FROM node:lts-krypton` in every Dockerfile with
+2. **Pin the base images on the branch.** Replace `FROM node:24-bookworm` in every Dockerfile with
    `FROM node:<major>.<minor>.<patch>-bookworm` and `FROM node:24-slim` in the api and gateway
    Dockerfiles with `FROM node:<major>.<minor>.<patch>-bookworm-slim`, as a `fix:` commit; the
    floating tags would rebuild an old release on whatever Node is newest. Find the version with

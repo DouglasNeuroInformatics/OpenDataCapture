@@ -88,7 +88,7 @@ bump, which is the month the release ships only if the PR merges that month.
 
 ## Base images
 
-**`main` floats; a release branch pins.** On `main` every Dockerfile builds `FROM node:lts-krypton`,
+**`main` floats; a release branch pins.** On `main` every Dockerfile builds `FROM node:24-bookworm`,
 and the api and gateway Dockerfiles run `FROM node:24-slim`, so each `edge` build and each release
 from `main` picks up the newest Node 24 patch with no commit. A release branch replaces those lines
 with the exact version — `FROM node:<major>.<minor>.<patch>-bookworm` and

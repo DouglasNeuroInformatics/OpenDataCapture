@@ -1,4 +1,4 @@
-FROM node:lts-krypton AS base
+FROM node:24-bookworm AS base
 ARG RELEASE_VERSION
 WORKDIR /app
 ENV PNPM_HOME="/pnpm"
