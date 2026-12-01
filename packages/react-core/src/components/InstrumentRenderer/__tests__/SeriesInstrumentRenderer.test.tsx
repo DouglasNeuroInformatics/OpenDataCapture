@@ -362,6 +362,17 @@ describe('SeriesInstrumentRenderer', () => {
     expect(screen.queryByText('Select Language')).toBeNull();
   });
 
+  it('should keep a language chosen on the selection screen out of the interface when the host isolates the language', async () => {
+    globalThis.__testSeriesParams = { skipProgress: true };
+    const item = createInteractiveItemBundle({ bilingual: true, content: '{ enableLanguageSelect: true }' });
+    render(<SeriesInstrumentRenderer isolateLanguage target={createParamsTarget([item])} onSubmit={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Begin' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Français/ }));
+    const iframe = await screen.findByTitle('Open Data Capture - Interactive Instrument');
+    expect(iframe.getAttribute('lang')).toBe('fr');
+    expect(i18n.resolvedLanguage).toBe('en');
+  });
+
   it('should hold a locked interactive item in its language when the interface language changes', async () => {
     globalThis.__testSeriesParams = { skipProgress: true };
     const item = createInteractiveItemBundle({ bilingual: true, content: '{ enableLanguageLock: true }' });

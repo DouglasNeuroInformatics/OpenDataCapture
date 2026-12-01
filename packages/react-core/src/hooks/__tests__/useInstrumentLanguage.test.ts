@@ -24,6 +24,19 @@ describe('useInstrumentLanguage', () => {
     expect(i18n.resolvedLanguage).toBe('fr');
   });
 
+  it('should switch only the content language when isolated, so a preview leaves the interface alone', () => {
+    const { result } = renderHook(() => useInstrumentLanguage(undefined, true));
+    act(() => result.current.changeContentLanguage('fr'));
+    expect(result.current.contentLanguage).toBe('fr');
+    expect(i18n.resolvedLanguage).toBe('en');
+  });
+
+  it('should follow the interface language until a switch is made when isolated', () => {
+    const { result } = renderHook(() => useInstrumentLanguage(undefined, true));
+    act(() => i18n.changeLanguage('fr'));
+    expect(result.current.contentLanguage).toBe('fr');
+  });
+
   it('should use the language asked for, whatever the interface language', () => {
     const { result } = renderHook(() => useInstrumentLanguage('fr'));
     expect(result.current.contentLanguage).toBe('fr');

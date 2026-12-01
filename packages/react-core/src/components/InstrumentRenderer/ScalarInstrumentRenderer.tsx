@@ -34,6 +34,11 @@ export type ScalarInstrumentRendererProps = {
   /** Whether to disable copy, download, print in the final summary */
   disableSummaryActions?: boolean;
   /**
+   * Keep a language switch made inside the instrument to the instrument, leaving the interface language alone, while
+   * still starting in the interface language and showing an interactive instrument's own language selection screen.
+   */
+  isolateLanguage?: boolean;
+  /**
    * The language to run the instrument in, leaving the interface language alone. Defaults to the interface language.
    * Naming one also skips an interactive instrument's own language selection screen, since the choice is made.
    */
@@ -55,6 +60,7 @@ export const ScalarInstrumentRenderer = ({
   className,
   disableBegin,
   disableSummaryActions,
+  isolateLanguage,
   language,
   NavigationBlocker,
   onCompileError,
@@ -65,7 +71,10 @@ export const ScalarInstrumentRenderer = ({
   target
 }: ScalarInstrumentRendererProps) => {
   const [data, setData] = useState<unknown>();
-  const { changeContentLanguage, contentLanguage, holdContentLanguage } = useInstrumentLanguage(language);
+  const { changeContentLanguage, contentLanguage, holdContentLanguage } = useInstrumentLanguage(
+    language,
+    isolateLanguage
+  );
   const interpreted = useInterpretedInstrument<AnyUnilingualScalarInstrument>(target.bundle, options, contentLanguage);
   const [index, setIndex] = useState<0 | 1 | 2>(0);
   const { t } = useTranslation();

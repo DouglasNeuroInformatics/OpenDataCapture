@@ -380,7 +380,7 @@ describe('UsersService', () => {
       expect(userModel.findFirst).toHaveBeenCalledTimes(2);
       expect(grantsRead).toBeGreaterThan(cryptoService.hashPassword.mock.invocationCallOrder[0]!);
       expect(grantsRead).toBeGreaterThan((estimatePasswordStrength as Mock).mock.invocationCallOrder[0]!);
-      expect(grantsRead).toBeLessThan(userModel.update.mock.invocationCallOrder[0]!);
+      expect(grantsRead).toBeLessThan(userModel.update.mock.invocationCallOrder[0]);
     });
 
     it('should write the grants read last, not those read when the user was first looked up', async () => {

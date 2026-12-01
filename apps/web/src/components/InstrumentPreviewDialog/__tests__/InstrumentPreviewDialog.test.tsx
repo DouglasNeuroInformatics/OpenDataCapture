@@ -21,15 +21,23 @@ vi.mock('@/hooks/useInstrumentBundle', () => ({
 
 vi.mock('@opendatacapture/react-core', () => ({
   InstrumentRenderer: ({
+    isolateLanguage,
     onSubmit,
     submitButtonLabel,
     target
   }: {
+    isolateLanguage?: boolean;
     onSubmit: () => void;
     submitButtonLabel: { en: string };
     target: { id: string };
   }) => (
-    <button data-target={target.id} data-testid="instrument-renderer" type="button" onClick={onSubmit}>
+    <button
+      data-isolate-language={String(isolateLanguage === true)}
+      data-target={target.id}
+      data-testid="instrument-renderer"
+      type="button"
+      onClick={onSubmit}
+    >
       {submitButtonLabel.en}
     </button>
   )
@@ -235,6 +243,13 @@ describe('InstrumentPreviewDialog', () => {
     renderDialog(scalarItem);
     previewForm();
     expect(screen.getByTestId('instrument-renderer').textContent).toBe('Preview Submit');
+  });
+
+  it('should isolate the language of the preview, so switching it inside does not change the interface language', () => {
+    bundle.state = { data: { id: 'instrument-1' }, isError: false, isLoading: false };
+    renderDialog(scalarItem);
+    previewForm();
+    expect(screen.getByTestId('instrument-renderer').getAttribute('data-isolate-language')).toBe('true');
   });
 
   it('should keep the preview open when it is submitted, since a preview creates no record', () => {

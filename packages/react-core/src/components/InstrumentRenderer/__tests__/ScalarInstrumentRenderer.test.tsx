@@ -212,6 +212,20 @@ describe('ScalarInstrumentRenderer', () => {
     expect(screen.queryByText('Select Language')).toBeNull();
   });
 
+  it('should keep a language chosen on the selection screen out of the interface when the host isolates the language', async () => {
+    render(
+      <ScalarInstrumentRenderer
+        isolateLanguage
+        target={{ bundle: SELECTING_INTERACTIVE_BUNDLE, id: 'target-id' }}
+        onSubmit={vi.fn()}
+      />
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Begin' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Français/ }));
+    expect(await findIframeLanguage()).toBe('fr');
+    expect(i18n.resolvedLanguage).toBe('en');
+  });
+
   it('should hold a locked interactive instrument in its language when the interface language changes, as a header toggle does', async () => {
     await beginAt(LOCKED_INTERACTIVE_BUNDLE);
     await findIframeLanguage();

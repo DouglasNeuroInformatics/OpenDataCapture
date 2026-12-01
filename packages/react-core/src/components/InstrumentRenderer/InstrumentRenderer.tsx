@@ -20,6 +20,11 @@ export type InstrumentRendererProps = {
   disableSummaryActions?: boolean;
   initialSeriesIndex?: number;
   /**
+   * Keep a language switch made inside the instrument to the instrument, leaving the interface language alone, while
+   * still starting in the interface language and showing an interactive instrument's own language selection screen.
+   */
+  isolateLanguage?: boolean;
+  /**
    * The language to run the instrument in, leaving the interface language alone. Defaults to the interface language.
    * Naming one also skips an interactive instrument's own language selection screen, since the choice is made.
    */

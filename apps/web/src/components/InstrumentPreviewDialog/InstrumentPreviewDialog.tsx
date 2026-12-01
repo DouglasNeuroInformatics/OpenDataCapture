@@ -91,6 +91,7 @@ export const InstrumentPreviewDialog = ({ item, items, onClose }: InstrumentPrev
             )}
             {bundleQuery.data && (
               <InstrumentRenderer
+                isolateLanguage
                 submitButtonLabel={PREVIEW_SUBMIT_LABEL}
                 target={bundleQuery.data}
                 onSubmit={() => {
