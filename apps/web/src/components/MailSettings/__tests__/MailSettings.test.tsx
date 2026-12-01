@@ -272,5 +272,23 @@ describe('MailSettings', () => {
       await waitFor(() => expect(mocks.patch).toHaveBeenCalled());
       expect(lastPatchBody()).toEqual({ newUserEmailTemplate: template });
     });
+
+    it('should keep unsaved server edits when the template is saved, so one section cannot discard the other', async () => {
+      renderSettings(storedConfig);
+      type('mail-host', 'smtp2.example.org');
+      fireEvent.click(screen.getByTestId('mail-template-save'));
+      await waitFor(() => expect(lastNotification()?.type).toBe('success'));
+      expect(input('mail-host').value).toBe('smtp2.example.org');
+    });
+
+    it('should keep the server form open when the template is saved before any configuration exists', async () => {
+      mocks.patch.mockResolvedValue({ data: { config: null, newUserEmailTemplate: template } });
+      renderSettings(null);
+      toggleEnabled();
+      type('mail-host', 'smtp.new.org');
+      fireEvent.click(screen.getByTestId('mail-template-save'));
+      await waitFor(() => expect(lastNotification()?.type).toBe('success'));
+      expect(input('mail-host').value).toBe('smtp.new.org');
+    });
   });
 });
