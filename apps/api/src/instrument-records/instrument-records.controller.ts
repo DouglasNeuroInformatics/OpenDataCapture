@@ -26,6 +26,7 @@ import {
 import type { AppAbility } from '@/auth/auth.types';
 import { RouteAccess } from '@/core/decorators/route-access.decorator';
 import { MsgpackInterceptor } from '@/core/interceptors/msgpack.interceptor';
+import { OptionalObjectIdPipe } from '@/core/pipes/optional-object-id.pipe';
 
 import { InstrumentRecordsService } from './instrument-records.service';
 
@@ -74,7 +75,7 @@ export class InstrumentRecordsController {
       })
     )
     minDate?: Date,
-    @Query('groupId') groupId?: string,
+    @Query('groupId', OptionalObjectIdPipe) groupId?: string,
     @Query('instrumentId') instrumentId?: string,
     @Query('seriesInstrumentId') seriesInstrumentId?: string,
     @Query('subjectId') subjectId?: string
@@ -97,7 +98,7 @@ export class InstrumentRecordsController {
   @Get('export')
   @RouteAccess({ action: 'read', subject: 'InstrumentRecord' })
   @UseInterceptors(MsgpackInterceptor)
-  exportRecords(@CurrentUser('ability') ability: AppAbility, @Query('groupId') groupId?: string) {
+  exportRecords(@CurrentUser('ability') ability: AppAbility, @Query('groupId', OptionalObjectIdPipe) groupId?: string) {
     return this.instrumentRecordsService.exportRecords({ groupId }, { ability });
   }
 
@@ -107,7 +108,7 @@ export class InstrumentRecordsController {
   linearModel(
     @CurrentUser('ability') ability: AppAbility,
     @Query('instrumentId') instrumentId: string,
-    @Query('groupId') groupId?: string
+    @Query('groupId', OptionalObjectIdPipe) groupId?: string
   ): Promise<{ [key: string]: { intercept: number; slope: number; stdErr: number } }> {
     return this.instrumentRecordsService.linearModel({ groupId, instrumentId }, { ability });
   }
@@ -115,21 +116,30 @@ export class InstrumentRecordsController {
   @ApiOperation({ description: 'Per-instrument record and subject counts', summary: 'Summarize Records By Instrument' })
   @Get('summary/by-instrument')
   @RouteAccess({ action: 'read', subject: 'InstrumentRecord' })
-  summarizeByInstrument(@CurrentUser('ability') ability: AppAbility, @Query('groupId') groupId?: string) {
+  summarizeByInstrument(
+    @CurrentUser('ability') ability: AppAbility,
+    @Query('groupId', OptionalObjectIdPipe) groupId?: string
+  ) {
     return this.instrumentRecordsService.summarizeByInstrument({ groupId }, { ability });
   }
 
   @ApiOperation({ description: 'Per-series record counts', summary: 'Summarize Records By Series' })
   @Get('summary/by-series')
   @RouteAccess({ action: 'read', subject: 'InstrumentRecord' })
-  summarizeBySeries(@CurrentUser('ability') ability: AppAbility, @Query('groupId') groupId?: string) {
+  summarizeBySeries(
+    @CurrentUser('ability') ability: AppAbility,
+    @Query('groupId', OptionalObjectIdPipe) groupId?: string
+  ) {
     return this.instrumentRecordsService.summarizeBySeries({ groupId }, { ability });
   }
 
   @ApiOperation({ description: 'Per-subject record counts', summary: 'Summarize Records By Subject' })
   @Get('summary/by-subject')
   @RouteAccess({ action: 'read', subject: 'InstrumentRecord' })
-  summarizeBySubject(@CurrentUser('ability') ability: AppAbility, @Query('groupId') groupId?: string) {
+  summarizeBySubject(
+    @CurrentUser('ability') ability: AppAbility,
+    @Query('groupId', OptionalObjectIdPipe) groupId?: string
+  ) {
     return this.instrumentRecordsService.summarizeBySubject({ groupId }, { ability });
   }
 

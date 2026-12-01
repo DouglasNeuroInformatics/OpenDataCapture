@@ -1,5 +1,7 @@
 import { z } from 'zod/v4';
 
+import { $ObjectId } from '../core/core.js';
+
 const $Trend = z.array(
   z.object({
     timestamp: z.int().nonnegative(),
@@ -22,7 +24,7 @@ export const $SummaryTrendWindow = z.enum([
 
 export type SummaryQueryParams = z.infer<typeof $SummaryQueryParams>;
 export const $SummaryQueryParams = z.object({
-  groupId: z.string().optional(),
+  groupId: $ObjectId.optional(),
   /** The window of the records and sessions trends, which share a chart */
   recordTrendWindow: $SummaryTrendWindow.default('default'),
   subjectTrendWindow: $SummaryTrendWindow.default('default')

@@ -1,4 +1,4 @@
-import { ApiOperation, CurrentUser, ParseSchemaPipe } from '@douglasneuroinformatics/libnest';
+import { ApiOperation, CurrentUser, ParseSchemaPipe, ValidObjectIdPipe } from '@douglasneuroinformatics/libnest';
 import { Body, Controller, Delete, Get, Param, Post, Query } from '@nestjs/common';
 import {
   $CreateInstrumentRepoData,
@@ -25,7 +25,7 @@ export class InstrumentReposController {
   @ApiOperation({ summary: 'Delete Instrument Repo' })
   @Delete(':id')
   @RouteAccess({ action: 'delete', subject: 'InstrumentRepo' })
-  deleteById(@Param('id') id: string, @CurrentUser('ability') ability: AppAbility) {
+  deleteById(@Param('id', ValidObjectIdPipe) id: string, @CurrentUser('ability') ability: AppAbility) {
     return this.instrumentReposService.deleteById(id, { ability });
   }
 
@@ -70,7 +70,7 @@ export class InstrumentReposController {
   @ApiOperation({ summary: 'Sync Instrument Repo' })
   @Post(':id/sync')
   @RouteAccess({ action: 'update', subject: 'InstrumentRepo' })
-  sync(@Param('id') id: string, @CurrentUser('ability') ability: AppAbility) {
+  sync(@Param('id', ValidObjectIdPipe) id: string, @CurrentUser('ability') ability: AppAbility) {
     return this.instrumentReposService.sync(id, { ability });
   }
 
