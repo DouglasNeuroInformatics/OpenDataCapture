@@ -168,6 +168,9 @@ export const $AuthoredLocalizedString = $LocalizedString.refine(
  */
 export const $DateLike = z.union([z.date(), z.iso.datetime({ offset: true }).transform((value) => new Date(value))]);
 
+/** The 24 hexadecimal characters of a MongoDB ObjectID, the only value Prisma accepts for an `@db.ObjectId` field. */
+export const $ObjectId = z.string().regex(/^[a-fA-F0-9]{24}$/, 'Invalid ObjectID');
+
 export const $BaseModel = z.object({
   createdAt: $DateLike,
   id: z.string(),

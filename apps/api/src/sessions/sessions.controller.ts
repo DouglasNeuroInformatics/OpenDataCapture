@@ -6,6 +6,7 @@ import type { Session } from '@prisma/client';
 
 import type { AppAbility } from '@/auth/auth.types';
 import { RouteAccess } from '@/core/decorators/route-access.decorator';
+import { OptionalObjectIdPipe } from '@/core/pipes/optional-object-id.pipe';
 
 import { SessionsService } from './sessions.service';
 
@@ -25,7 +26,7 @@ export class SessionsController {
   @RouteAccess({ action: 'read', subject: 'Session' })
   findAllIncludeUsernames(
     @CurrentUser('ability') ability: AppAbility,
-    @Query('groupId') groupId?: string
+    @Query('groupId', OptionalObjectIdPipe) groupId?: string
   ): Promise<SessionWithUser[]> {
     return this.sessionsService.findAllIncludeUsernames(groupId, { ability });
   }

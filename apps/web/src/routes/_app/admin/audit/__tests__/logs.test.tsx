@@ -222,6 +222,10 @@ describe('Route', () => {
       expect(validateSearch.safeParse({ action: 'TELEPORT' }).success).toBe(false);
     });
 
+    it.each(['groupId', 'userId'])('should reject a search naming a malformed %s', (key) => {
+      expect(validateSearch.safeParse({ [key]: 'abc' }).success).toBe(false);
+    });
+
     it('should title the page as the audit logs', () => {
       renderPage();
       expect(screen.getByRole('heading', { level: 2, name: 'Audit Logs' })).toBeTruthy();

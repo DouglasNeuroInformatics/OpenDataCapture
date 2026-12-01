@@ -36,6 +36,7 @@ import { AuditLogger } from '@/audit/audit.logger';
 import type { AppAbility } from '@/auth/auth.types';
 import { ASSIGNMENT_EMAIL_THROTTLER_LIMIT, ASSIGNMENT_EMAIL_THROTTLER_TTL } from '@/core/constants';
 import { RouteAccess } from '@/core/decorators/route-access.decorator';
+import { OptionalObjectIdPipe } from '@/core/pipes/optional-object-id.pipe';
 import { GroupsService } from '@/groups/groups.service';
 import { MailService } from '@/mail/mail.service';
 import { redactEmails } from '@/mail/mail.utils';
@@ -101,7 +102,7 @@ export class AssignmentsController {
   @RouteAccess({ action: 'read', subject: 'Assignment' })
   find(
     @CurrentUser('ability') ability?: AppAbility,
-    @Query('groupId') groupId?: string,
+    @Query('groupId', OptionalObjectIdPipe) groupId?: string,
     @Query('subjectId') subjectId?: string
   ): Promise<Assignment[]> {
     return this.assignmentsService.find({ groupId, subjectId }, { ability });
