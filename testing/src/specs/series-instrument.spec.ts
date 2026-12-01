@@ -1,3 +1,4 @@
+import type { Group } from '@opendatacapture/schemas/group';
 import type { InstrumentInfo } from '@opendatacapture/schemas/instrument';
 import type { Page } from '@playwright/test';
 
@@ -98,11 +99,7 @@ test.describe('series instrument', () => {
     const group = await api.createGroup({ name: `SeriesCreate${uniqueId}` });
     // `api.createGroup` grants every instrument; take that away so the group's accessible list cannot
     // be what admits the items.
-    const patched = await apiRequestContext.patch(`${API}/groups/${group.id}`, {
-      data: { accessibleInstrumentIds: [] },
-      headers
-    });
-    expect(patched.ok(), await patched.text()).toBe(true);
+    await api.setAccessibleInstrumentIds(group.id, []);
 
     const infoResponse = await apiRequestContext.get(`${API}/instruments/info`, { headers });
     const items = ((await infoResponse.json()) as InstrumentInfo[])
@@ -122,7 +119,15 @@ test.describe('series instrument', () => {
     });
 
     expect(response.status(), await response.text()).toBe(201);
-    expect(await response.json()).toMatchObject({ outcome: 'created' });
+    const created = (await response.json()) as { instrumentId: string; outcome: string };
+    expect(created).toMatchObject({ outcome: 'created' });
+
+    // Creating a series grants it to the group that owns it, which is what lets the manage page show it
+    // as selected the moment it is made. Nothing else grants it, so without this the group would own a
+    // series it could not administer.
+    const groupResponse = await apiRequestContext.get(`${API}/groups/${group.id}`, { headers });
+    expect(groupResponse.ok(), await groupResponse.text()).toBe(true);
+    expect(((await groupResponse.json()) as Group).accessibleInstrumentIds).toContain(created.instrumentId);
   });
 
   test('should administer each item of a skipProgress series as a fresh form', async ({

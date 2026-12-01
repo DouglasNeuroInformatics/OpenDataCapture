@@ -78,11 +78,7 @@ export class ApiClient {
       201,
       'create group'
     );
-    const accessibleInstrumentIds = await this.getAccessibleInstrumentIds();
-    await this.expectOk(
-      this.request.patch(`${API}/groups/${group.id}`, { data: { accessibleInstrumentIds }, headers: this.authHeaders }),
-      'grant instrument access'
-    );
+    await this.setAccessibleInstrumentIds(group.id, await this.getAccessibleInstrumentIds());
     return group;
   }
 
@@ -296,6 +292,26 @@ export class ApiClient {
       }),
       201,
       `email assignment '${id}'`
+    );
+  }
+
+  /**
+   * Replaces the instruments a group may administer. The list is replaced wholesale, so the API
+   * requires the revision it was composed against: read the group first rather than reusing a copy
+   * from before an earlier write.
+   */
+  async setAccessibleInstrumentIds(groupId: string, accessibleInstrumentIds: string[]): Promise<void> {
+    const group = await this.expectJson<Group>(
+      this.request.get(`${API}/groups/${groupId}`, { headers: this.authHeaders }),
+      200,
+      `read group '${groupId}'`
+    );
+    await this.expectOk(
+      this.request.patch(`${API}/groups/${groupId}`, {
+        data: { accessibleInstrumentIds, expectedUpdatedAt: group.updatedAt },
+        headers: this.authHeaders
+      }),
+      'grant instrument access'
     );
   }
 

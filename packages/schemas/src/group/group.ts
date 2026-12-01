@@ -75,13 +75,18 @@ export const $UpdateGroupData = $Group
     expectedUpdatedAt: $DateLike.optional()
   })
   .check((ctx) => {
-    // `emailTemplates` is replaced wholesale from the client's cached copy, so without a revision
-    // to check against, two managers editing concurrently would each silently discard the other's.
-    if (ctx.value.emailTemplates && !ctx.value.expectedUpdatedAt) {
+    // `accessibleInstrumentIds` and `emailTemplates` are each replaced wholesale from the client's
+    // cached copy, so without a revision to check against, two managers editing concurrently would
+    // each silently discard the other's. `instrumentRepoIds` is replaced the same way and is not
+    // required to name one: its only client, the admin groups page, does not send one yet, and
+    // requiring it here would refuse every repository assignment.
+    const replacesInstrumentsOrTemplates =
+      ctx.value.accessibleInstrumentIds !== undefined || ctx.value.emailTemplates !== undefined;
+    if (replacesInstrumentsOrTemplates && !ctx.value.expectedUpdatedAt) {
       ctx.issues.push({
         code: 'custom',
         input: ctx.value.expectedUpdatedAt,
-        message: 'expectedUpdatedAt is required when updating emailTemplates',
+        message: 'expectedUpdatedAt is required when updating accessibleInstrumentIds or emailTemplates',
         path: ['expectedUpdatedAt']
       });
     }
