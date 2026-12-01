@@ -374,6 +374,24 @@ describe('UsersService', () => {
       ]);
     });
 
+    it('should read the grants after the password is validated and hashed, so a permission change made meanwhile is not overwritten', async () => {
+      await usersService.updateById('user-1', { groupIds: ['group-1'], password: 'jf8&Kd0!mZq2wLx' }, admin);
+      const [, grantsRead] = userModel.findFirst.mock.invocationCallOrder;
+      expect(userModel.findFirst).toHaveBeenCalledTimes(2);
+      expect(grantsRead).toBeGreaterThan(cryptoService.hashPassword.mock.invocationCallOrder[0]!);
+      expect(grantsRead).toBeGreaterThan((estimatePasswordStrength as Mock).mock.invocationCallOrder[0]!);
+      expect(grantsRead).toBeLessThan(userModel.update.mock.invocationCallOrder[0]!);
+    });
+
+    it('should write the grants read last, not those read when the user was first looked up', async () => {
+      userModel.findFirst.mockResolvedValueOnce({ additionalPermissions: [], id: 'user-1', username: 'jane.doe' });
+      await usersService.updateById('user-1', { groupIds: ['group-1'] }, admin);
+      expect(userModel.update.mock.lastCall?.[0].data.additionalPermissions).toEqual([
+        { action: 'read', groupId: 'group-1', subject: 'Subject' },
+        { action: 'create', groupId: null, subject: 'Instrument' }
+      ]);
+    });
+
     it('should leave the grants alone when the groups are not being changed', async () => {
       await usersService.updateById('user-1', { firstName: 'Janet' }, admin);
       expect(userModel.update.mock.lastCall?.[0].data.additionalPermissions).toBeUndefined();

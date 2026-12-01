@@ -260,13 +260,14 @@ export class UsersService {
   }
 
   async updateById(id: string, { groupIds, password, ...data }: $UpdateUserData, currentUser: RequestUser) {
+    const { ability } = currentUser;
     const isDemotion = data.basePermissionLevel !== undefined && data.basePermissionLevel !== 'ADMIN';
     // Only an administrator reaches this route, so the last one to do this to themselves would leave
     // no account able to reach it again, or any other admin-only route.
     if (id === currentUser.id && (data.disabled || isDemotion)) {
       throw new ForbiddenException('You may not remove your own administrator access');
     }
-    const where = { AND: [accessibleQuery(currentUser.ability, 'update', 'User')], id };
+    const where = { AND: [accessibleQuery(ability, 'update', 'User')], id };
     const user = await this.userModel.findFirst({ omit: { hashedPassword: true }, where });
     if (!user) {
       throw new NotFoundException(`Failed to find user with ID: ${id}`);
@@ -285,9 +286,7 @@ export class UsersService {
     return this.userModel.update({
       data: {
         ...data,
-        additionalPermissions: groupIds
-          ? user.additionalPermissions.filter(({ groupId }) => groupId === null || groupIds.includes(groupId))
-          : undefined,
+        additionalPermissions: groupIds ? await this.permissionsWithinGroups(id, groupIds, { ability }) : undefined,
         groups: {
           set: groupIds?.map((id) => ({ id }))
         },
@@ -393,6 +392,15 @@ export class UsersService {
    */
   private passwordError(code: PasswordErrorCode, message: string): BadRequestException {
     return new BadRequestException({ code, error: 'Bad Request', message, statusCode: 400 });
+  }
+
+  /**
+   * The user's stored grants minus those confined to a group outside `groupIds`. A grant scoped to a
+   * group the user is leaving would otherwise keep reading that group's rows.
+   */
+  private async permissionsWithinGroups(id: string, groupIds: string[], options: EntityOperationOptions) {
+    const { additionalPermissions } = await this.findById(id, options);
+    return additionalPermissions.filter(({ groupId }) => groupId === null || groupIds.includes(groupId));
   }
 
   /**
