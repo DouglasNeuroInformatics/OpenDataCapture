@@ -61,10 +61,21 @@ describe('changedGroupSettings', () => {
     });
   });
 
-  it('should record a cleared validation message as null rather than a message with no languages', () => {
+  it('should record a validation message whose every language was cleared as null, which the form submits as a message holding nothing', () => {
+    expect(
+      changedGroupSettings({ ...SEEDED, idValidationRegexErrorMessage: { en: undefined, fr: undefined } }, SEEDED)
+    ).toEqual({ idValidationRegexErrorMessage: null });
+  });
+
+  it('should record a validation message submitted as absent as null, which clears it as surely as one holding nothing', () => {
     expect(changedGroupSettings({ ...SEEDED, idValidationRegexErrorMessage: undefined }, SEEDED)).toEqual({
       idValidationRegexErrorMessage: null
     });
+  });
+
+  it('should read a message the group never had as unchanged when the form submits it holding nothing', () => {
+    const seeded = { ...SEEDED, idValidationRegexErrorMessage: { en: undefined, fr: undefined } };
+    expect(changedGroupSettings({ ...seeded }, seeded)).toBeUndefined();
   });
 
   it('should name every setting that was changed at once', () => {

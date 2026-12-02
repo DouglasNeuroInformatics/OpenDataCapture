@@ -13,7 +13,8 @@ type GroupSettingsUpdate = Partial<GroupSettings>;
  * absent too, so the two are compared as one value — and a cleared setting is recorded as an explicit
  * null, which is what asks the server to store it as cleared. An absent key is a key left alone, and
  * `JSON.stringify` drops an undefined one, so recording it as undefined would read as success and
- * change nothing.
+ * change nothing. A localized message is cleared one language at a time, so it counts as cleared once
+ * no language is left holding a string.
  */
 function changedGroupSettings(
   submitted: GroupSettingsUpdate,
@@ -23,14 +24,21 @@ function changedGroupSettings(
   const differs = (submittedValue: unknown, seededValue: unknown) => {
     return !isEqual(submittedValue ?? null, seededValue ?? null);
   };
+  // A cleared language field submits as absent, which leaves the message object itself present with
+  // nothing in it. `JSON.stringify` drops its undefined languages, so sending that object asks the
+  // server to store an empty message where the user asked for none at all.
+  const clearedWhenNoLanguageRemains = (message: GroupSettings['idValidationRegexErrorMessage']) => {
+    return Object.values(message ?? {}).some((value) => typeof value === 'string') ? message : null;
+  };
   if (differs(submitted.defaultIdentificationMethod, seeded.defaultIdentificationMethod)) {
     changed.defaultIdentificationMethod = submitted.defaultIdentificationMethod;
   }
   if (differs(submitted.idValidationRegex, seeded.idValidationRegex)) {
     changed.idValidationRegex = submitted.idValidationRegex ?? null;
   }
-  if (differs(submitted.idValidationRegexErrorMessage, seeded.idValidationRegexErrorMessage)) {
-    changed.idValidationRegexErrorMessage = submitted.idValidationRegexErrorMessage ?? null;
+  const submittedErrorMessage = clearedWhenNoLanguageRemains(submitted.idValidationRegexErrorMessage);
+  if (differs(submittedErrorMessage, clearedWhenNoLanguageRemains(seeded.idValidationRegexErrorMessage))) {
+    changed.idValidationRegexErrorMessage = submittedErrorMessage;
   }
   if (differs(submitted.minimumAge, seeded.minimumAge)) {
     changed.minimumAge = submitted.minimumAge ?? null;
