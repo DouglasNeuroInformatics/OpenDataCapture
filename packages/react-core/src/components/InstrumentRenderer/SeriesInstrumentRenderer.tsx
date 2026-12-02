@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { replacer } from '@douglasneuroinformatics/libjs';
@@ -6,7 +6,8 @@ import { Heading, Spinner } from '@douglasneuroinformatics/libui/components';
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { getSeriesInstrumentParams } from '@opendatacapture/instrument-utils';
 import type { AnyUnilingualScalarInstrument, Json, UnilingualSeriesInstrument } from '@opendatacapture/runtime-core';
-import type { Language } from '@opendatacapture/schemas/core';
+import { DEFAULT_SERIES_COMPLETION_ANIMATION } from '@opendatacapture/schemas/core';
+import type { Language, SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { SeriesInstrumentBundleContainer } from '@opendatacapture/schemas/instrument';
 import { CircleCheckIcon } from 'lucide-react';
 import { match } from 'ts-pattern';
@@ -16,11 +17,12 @@ import { useInterpretedInstrument } from '../../hooks/useInterpretedInstrument';
 import { FormContent } from '../FormContent';
 import { InstrumentOverview } from '../InstrumentOverview';
 import { InteractiveContent } from '../InteractiveContent';
-import { CompletionConfetti } from './CompletionConfetti';
+import { CompletionCelebration } from './CompletionCelebration';
 import { ContentPlaceholder } from './ContentPlaceholder';
 import { InstrumentRendererContainer } from './InstrumentRendererContainer';
 import { SeriesInterstitial } from './SeriesInterstitial';
 import { SeriesProgressBar } from './SeriesProgressBar';
+import { SubmissionSavedLine } from './SubmissionSavedNotice';
 import { validateSubmission } from './validateSubmission';
 
 import type { LocalizedText } from '../../types';
@@ -33,6 +35,13 @@ export type SeriesInstrumentRendererProps = {
   /** Content rendered directly above the "Begin" button on the overview screen. */
   beforeBegin?: ReactNode;
   className?: string;
+  /**
+   * The celebration drawn over the completion message. Defaults to
+   * `DEFAULT_SERIES_COMPLETION_ANIMATION`, which is new behaviour rather than inherited: the screen
+   * drew no celebration before it, so a host that configures nothing now celebrates. `none` draws
+   * nothing at all.
+   */
+  completionAnimation?: SeriesCompletionAnimation;
   /** When true, the "Begin" button on the overview screen is disabled. */
   disableBegin?: boolean;
   initialSeriesIndex?: number;
@@ -56,6 +65,7 @@ export type SeriesInstrumentRendererProps = {
 export const SeriesInstrumentRenderer = ({
   beforeBegin,
   className,
+  completionAnimation,
   disableBegin,
   initialSeriesIndex,
   language,
@@ -66,6 +76,8 @@ export const SeriesInstrumentRenderer = ({
   target
 }: SeriesInstrumentRendererProps) => {
   const [index, setIndex] = useState<0 | 1 | 2>(0);
+  // The check mark on the completion screen, which the ripple celebration spreads its rings from.
+  const checkMarkRef = useRef<SVGSVGElement>(null);
   const [currentItemIndex, setCurrentItemIndex] = useState(() => {
     if (!initialSeriesIndex) {
       return 0;
@@ -241,28 +253,31 @@ export const SeriesInstrumentRenderer = ({
             })
             .with({ index: 2 }, () => (
               <div className="relative flex grow flex-col items-center justify-center py-32">
-                <CompletionConfetti />
+                {/*
+                 * A series the terminate predicate ended is not an accomplishment: the subject
+                 * declined consent, or screened out, and the message under the celebration says the
+                 * instrument was not administered. Nothing is drawn over that.
+                 */}
+                {!completion?.terminated && (
+                  <CompletionCelebration
+                    animation={completionAnimation ?? DEFAULT_SERIES_COMPLETION_ANIMATION}
+                    checkMark={checkMarkRef}
+                  />
+                )}
                 <div className="mx-auto flex max-w-prose flex-col items-center space-y-1 text-center">
                   <CircleCheckIcon
                     className="fill-green-600 stroke-white [&>circle]:stroke-transparent"
+                    ref={checkMarkRef}
                     style={{ height: '36px', width: '36px' }}
                   />
                   <Heading variant="h3">
                     {t({
-                      en: 'Thank You!',
-                      es: '¡Gracias!',
+                      en: 'Thank You',
+                      es: 'Gracias',
                       fr: 'Merci'
                     })}
                   </Heading>
-                  {savesSubmissions && (
-                    <p className="pt-1 text-sm font-medium text-green-800 dark:text-green-500">
-                      {t({
-                        en: 'Your results have been saved.',
-                        es: 'Sus resultados se han guardado.',
-                        fr: 'Vos résultats ont été enregistrés.'
-                      })}
-                    </p>
-                  )}
+                  {savesSubmissions && <SubmissionSavedLine />}
                   <p className="text-muted-foreground text-sm">
                     {/*
                      * `completionMessage?.en` is deliberate on the Spanish line, not a typo.

@@ -107,6 +107,9 @@ type GroupSettings {
   idValidationRegexErrorMessage LocalizedString?
   subjectIdDisplayLength        Int?
   minimumAge                    Int?
+  // Overrides the instance-wide setting of the same name for this group's subjects; absent, or null
+  // on a group written before the field existed, while the group follows the instance.
+  seriesCompletionAnimation     SeriesCompletionAnimation?
 }
 
 // Mirrors $LocalizedString in @opendatacapture/schemas/core; each field is optional so
@@ -446,6 +449,16 @@ model Session {
 
 // Setup
 
+// Mirrors $SeriesCompletionAnimation in @opendatacapture/schemas/core.
+enum SeriesCompletionAnimation {
+  balloons
+  confetti
+  fireworks
+  none
+  ripple
+  stars
+}
+
 enum TableColorMode {
   none
   tags
@@ -540,6 +553,7 @@ model SetupState {
   isSetup                       Boolean
   mailConfig                    MailConfig?
   newUserEmailTemplate          MailTemplate?
+  seriesCompletionAnimation     SeriesCompletionAnimation?
   tableColorMode                TableColorMode?
 
   @@map("SetupStateModel")

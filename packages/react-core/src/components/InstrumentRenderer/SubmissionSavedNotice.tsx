@@ -56,3 +56,20 @@ export const SubmissionSavedNotice = ({ children }: SubmissionSavedNoticeProps) 
     </motion.div>
   );
 };
+
+/**
+ * The same confirmation as one line, for a screen that carries its own heading. It lives beside the
+ * notice so the save is worded in one place rather than in two that must agree.
+ */
+export const SubmissionSavedLine = () => {
+  const { t } = useTranslation();
+  return (
+    <p className="pt-1 text-sm font-medium text-green-800 dark:text-green-500" data-testid="submission-saved-line">
+      {t({
+        en: 'Your results have been saved.',
+        es: 'Sus resultados se han guardado.',
+        fr: 'Vos résultats ont été enregistrés.'
+      })}
+    </p>
+  );
+};

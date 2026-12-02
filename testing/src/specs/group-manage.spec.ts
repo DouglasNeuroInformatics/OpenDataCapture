@@ -38,6 +38,10 @@ test.describe('group manage', () => {
     expect(await distinctLeftEdges(groupManagePage.instrumentPreviewButtons)).toBe(1);
     expect(await distinctLeftEdges(groupManagePage.instrumentCreatedAtTags)).toBe(1);
 
+    // The group's own UI preferences sit below the settings form, where a manager can override what
+    // the instance draws at the end of a series.
+    await expect(groupManagePage.seriesCompletionAnimationSelect).toContainText('Use admin setting');
+
     // A series can be one this group built for itself or one shared across the whole instance, and
     // the two are indistinguishable in the list. The seeded series is uploaded, so it belongs to no
     // group.

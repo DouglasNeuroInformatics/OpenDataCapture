@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 
 import { motion } from 'motion/react';
 
+import { CelebrationOverlay } from './CelebrationOverlay';
+
 const CONFETTI_COLORS = ['#0284c7', '#16a34a', '#eab308', '#db2777', '#7c3aed'];
 
 const PIECES_PER_COLOR = 9;
@@ -29,7 +31,7 @@ export const CompletionConfetti = () => {
   }, []);
 
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden" data-testid="completion-confetti">
+    <CelebrationOverlay name="confetti">
       {pieces.map((piece) => (
         <motion.span
           animate={{ opacity: [1, 1, 0], rotate: piece.spin, x: piece.drift, y: FALL_DISTANCE }}
@@ -40,6 +42,6 @@ export const CompletionConfetti = () => {
           transition={{ delay: piece.delay, duration: piece.duration, ease: 'easeIn' }}
         />
       ))}
-    </div>
+    </CelebrationOverlay>
   );
 };

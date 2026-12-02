@@ -8,6 +8,12 @@ import { AppPage } from '../../route.page';
  */
 export class RenderInstrumentPage extends AppPage {
   readonly beginButton: Locator;
+  /**
+   * Whichever celebration is drawn over a completed series. Every one of them is an overlay named
+   * `completion-<animation>`, which is the contract this matches on, so it holds for the animation
+   * an administrator or group has chosen without naming them one by one.
+   */
+  readonly completionCelebration: Locator;
   readonly consentPreamble: Locator;
   readonly errorMessages: Locator;
   /** The red notice under the submit button after a submission fails validation. */
@@ -31,6 +37,7 @@ export class RenderInstrumentPage extends AppPage {
     this.consentPreamble = page.getByTestId('consent-preamble');
     this.happinessSatisfiedRadio = this.$ref.getByRole('radio', { name: 'Yes' });
     this.leaveDialog = page.getByTestId('blocker-dialog');
+    this.completionCelebration = page.locator('[data-testid^="completion-"]');
     this.savedNotice = page.getByTestId('submission-saved-notice');
     this.seriesCompletionHeading = page.getByRole('heading', { name: /Thank You/i });
     this.submitButton = page.getByRole('button', { name: 'Submit' });

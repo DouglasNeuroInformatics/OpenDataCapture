@@ -29,7 +29,7 @@ export const SeriesInterstitial = ({ completedItem, onBegin, savesSubmissions }:
   );
 
   return (
-    <div className="bg-muted/40 flex grow flex-col items-center justify-center rounded-md border border-dashed py-24">
+    <div className="bg-muted/40 mt-4 flex flex-col items-center rounded-md border border-dashed py-12">
       {savesSubmissions && completedItem ? (
         <SubmissionSavedNotice>{beginButton}</SubmissionSavedNotice>
       ) : (

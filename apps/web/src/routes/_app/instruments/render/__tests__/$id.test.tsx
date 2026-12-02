@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 
 import type { InstrumentSubmitHandler } from '@opendatacapture/react-core';
+import type { SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { Session } from '@opendatacapture/schemas/session';
 import type { Subject } from '@opendatacapture/schemas/subject';
 import { cleanup, render, screen } from '@testing-library/react';
@@ -12,6 +13,7 @@ import { Route } from '@/routes/_app/instruments/render/$id';
 import '@/services/i18n';
 
 type InstrumentRendererProps = {
+  completionAnimation?: SeriesCompletionAnimation;
   language?: string;
   NavigationBlocker?: unknown;
   onSubmit: InstrumentSubmitHandler;
@@ -24,23 +26,28 @@ type AxiosRequestConfigStub = { onUploadProgress: (event: { loaded: number }) =>
 
 type MockState = {
   bundle: unknown;
+  group: undefined | { settings: { seriesCompletionAnimation?: null | SeriesCompletionAnimation } };
   locationState: { info?: { clientDetails?: { title?: string }; details: { title: string } } };
   search: { language?: string };
+  setupState: { seriesCompletionAnimation: SeriesCompletionAnimation };
   store: { currentGroup: null | { id: string }; currentSession: null | Session };
 };
 
 const mocks = vi.hoisted(() => {
   const state: MockState = {
     bundle: undefined,
+    group: undefined,
     locationState: {},
     search: {},
+    setupState: { seriesCompletionAnimation: 'confetti' },
     store: { currentGroup: null, currentSession: null }
   };
   return {
     ...state,
     axios: { get: vi.fn(), post: vi.fn(), put: vi.fn() },
     InstrumentRenderer: vi.fn((_props: InstrumentRendererProps) => <div data-testid="instrument-renderer" />),
-    navigate: vi.fn()
+    navigate: vi.fn(),
+    useGroupQuery: vi.fn()
   };
 });
 
@@ -59,6 +66,8 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
 }));
 vi.mock('@opendatacapture/react-core', () => ({ InstrumentRenderer: mocks.InstrumentRenderer }));
 vi.mock('@/hooks/useInstrumentBundle', () => ({ useInstrumentBundle: () => ({ data: mocks.bundle }) }));
+vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: mocks.setupState }) }));
+vi.mock('@/hooks/useGroupQuery', () => ({ useGroupQuery: mocks.useGroupQuery }));
 vi.mock('@/store', () => ({
   useAppStore: (selector: (store: typeof mocks.store) => unknown) => selector(mocks.store)
 }));
@@ -109,8 +118,11 @@ describe('Route', () => {
     mocks.bundle = { bundle: '__BUNDLE__', id: 'instrument-1', kind: 'FORM' };
     mocks.locationState = { info: { details: { title: 'Details Title' } } };
     mocks.search = {};
+    mocks.group = { settings: {} };
+    mocks.setupState = { seriesCompletionAnimation: 'confetti' };
     mocks.store.currentGroup = { id: 'group-1' };
     mocks.store.currentSession = createSession();
+    mocks.useGroupQuery.mockImplementation(() => ({ data: mocks.group }));
     mocks.axios.post.mockResolvedValue({ data: { id: 'record-1' } });
     mocks.axios.put.mockResolvedValue({});
   });
@@ -131,6 +143,46 @@ describe('Route', () => {
     it('should render the loaded bundle for the subject of the current session', () => {
       render(<InstrumentRenderPage />);
       expect(rendererProps()).toMatchObject({ subject, target: mocks.bundle });
+    });
+
+    it('should celebrate a completed series the way the instance has configured', () => {
+      mocks.setupState = { seriesCompletionAnimation: 'fireworks' };
+      render(<InstrumentRenderPage />);
+      expect(rendererProps().completionAnimation).toBe('fireworks');
+    });
+
+    it('should let the group override the instance, since a study may need no celebration for its own subjects', () => {
+      mocks.setupState = { seriesCompletionAnimation: 'fireworks' };
+      mocks.group = { settings: { seriesCompletionAnimation: 'none' } };
+      render(<InstrumentRenderPage />);
+      expect(rendererProps().completionAnimation).toBe('none');
+    });
+
+    it('should fall back to the instance where the group has chosen nothing of its own', () => {
+      mocks.setupState = { seriesCompletionAnimation: 'balloons' };
+      mocks.group = { settings: { seriesCompletionAnimation: null } };
+      render(<InstrumentRenderPage />);
+      expect(rendererProps().completionAnimation).toBe('balloons');
+    });
+
+    it('should read the group from the server, not from the sign-in token, so a later change is honoured', () => {
+      mocks.setupState = { seriesCompletionAnimation: 'confetti' };
+      mocks.group = { settings: { seriesCompletionAnimation: 'ripple' } };
+      render(<InstrumentRenderPage />);
+      expect(mocks.useGroupQuery.mock.lastCall?.[0]).toBe('group-1');
+      expect(rendererProps().completionAnimation).toBe('ripple');
+    });
+
+    it('should never refetch the group, and never throw on it, so neither can cost the clinician an open instrument', () => {
+      render(<InstrumentRenderPage />);
+      expect(mocks.useGroupQuery.mock.lastCall?.[1]).toEqual({ staleTime: Infinity, throwOnError: false });
+    });
+
+    it('should celebrate the way the instance has configured while the group is still loading', () => {
+      mocks.setupState = { seriesCompletionAnimation: 'stars' };
+      mocks.group = undefined;
+      render(<InstrumentRenderPage />);
+      expect(rendererProps().completionAnimation).toBe('stars');
     });
 
     it('should hand the renderer the router-backed NavigationBlocker, so leaving a started instrument asks first', () => {

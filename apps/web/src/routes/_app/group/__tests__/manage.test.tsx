@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import type { SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { $UpdateGroupData, Group } from '@opendatacapture/schemas/group';
 import type { CreateSeriesInstrumentResult, TranslatedInstrumentInfo } from '@opendatacapture/schemas/instrument';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   changeGroup: vi.fn(),
   createMutateAsync: vi.fn(),
   deleteMutate: vi.fn(),
+  instanceAnimation: 'confetti' as SeriesCompletionAnimation,
   instruments: undefined as TranslatedInstrumentInfo[] | undefined,
   isDemo: false,
   store: { currentGroup: null as Group | null },
@@ -32,7 +34,9 @@ vi.mock('@/hooks/useDeleteSeriesInstrumentMutation', () => ({
   useDeleteSeriesInstrumentMutation: () => ({ isPending: false, mutate: mocks.deleteMutate })
 }));
 vi.mock('@/hooks/useSetupStateQuery', () => ({
-  useSetupStateQuery: () => ({ data: { isDemo: mocks.isDemo } })
+  useSetupStateQuery: () => ({
+    data: { isDemo: mocks.isDemo, seriesCompletionAnimation: mocks.instanceAnimation }
+  })
 }));
 vi.mock('@/hooks/useUpdateGroupMutation', () => ({
   useUpdateGroupMutation: () => ({ mutateAsync: mocks.updateMutateAsync })
@@ -175,6 +179,7 @@ const resolveCreate = (result: CreateSeriesInstrumentResult) => mocks.createMuta
 describe('Route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.instanceAnimation = 'confetti';
     mocks.instruments = defaultInstruments();
     mocks.isDemo = false;
     mocks.store.currentGroup = makeGroup();
@@ -640,6 +645,7 @@ describe('Route', () => {
             idValidationRegex: '^[0-9]+$',
             idValidationRegexErrorMessage: { en: 'Digits only', fr: 'Chiffres seulement' },
             minimumAge: 18,
+            seriesCompletionAnimation: null,
             subjectIdDisplayLength: 6
           }
         })
@@ -675,6 +681,114 @@ describe('Route', () => {
     it('should not ask for custom validation messages without a validation pattern', () => {
       renderPage();
       expect(screen.queryByText('Custom ID Validation Message (English)')).toBeNull();
+    });
+  });
+
+  describe('series completion animation', () => {
+    const animationSelect = () => screen.getByTestId('group-series-completion-animation-select');
+
+    const chooseAnimation = (value: string) => {
+      fireEvent.keyDown(animationSelect(), { key: 'Enter' });
+      fireEvent.click(screen.getByTestId(`group-series-completion-animation-select-option-${value}`));
+    };
+
+    it('should defer to the instance while this group has chosen nothing', () => {
+      renderPage();
+      expect(animationSelect().textContent).toContain('Use admin setting');
+    });
+
+    it('should show the animation this group has chosen for itself', () => {
+      mocks.store.currentGroup = makeGroup({
+        settings: { defaultIdentificationMethod: 'CUSTOM_ID', seriesCompletionAnimation: 'ripple' }
+      });
+      renderPage();
+      expect(animationSelect().textContent).toContain('Ripple');
+    });
+
+    it('should hold the choice until the manager saves it, rather than writing it on selection', () => {
+      renderPage();
+      chooseAnimation('none');
+      expect(mocks.updateMutateAsync).not.toHaveBeenCalled();
+      expect(animationSelect().textContent).toContain('None');
+    });
+
+    it('should save the held choice with the rest of the settings, which one Save writes together', async () => {
+      renderPage();
+      chooseAnimation('none');
+      submitSettings();
+      await waitFor(() => {
+        // One payload carries both halves of the page, which is what the single Save means.
+        expect(mocks.updateMutateAsync.mock.lastCall?.[0]).toMatchObject({
+          accessibleInstrumentIds: expect.any(Array),
+          settings: expect.objectContaining({ seriesCompletionAnimation: 'none' })
+        });
+      });
+    });
+
+    it('should hand the group back to the store, so the renderer draws the new choice at once', async () => {
+      // The server echoes the choice back in the group it returns, which is what the store adopts.
+      mocks.updateMutateAsync.mockImplementation((data) => {
+        return Promise.resolve(
+          makeGroup({
+            settings: {
+              defaultIdentificationMethod: 'CUSTOM_ID',
+              seriesCompletionAnimation: data.settings?.seriesCompletionAnimation
+            }
+          })
+        );
+      });
+      renderPage();
+      chooseAnimation('balloons');
+      submitSettings();
+      await waitFor(() => {
+        expect(mocks.changeGroup).toHaveBeenCalledWith(
+          expect.objectContaining({ settings: expect.objectContaining({ seriesCompletionAnimation: 'balloons' }) })
+        );
+      });
+    });
+
+    it('should save the group back onto the administrator’s choice', async () => {
+      mocks.store.currentGroup = makeGroup({
+        settings: { defaultIdentificationMethod: 'CUSTOM_ID', seriesCompletionAnimation: 'stars' }
+      });
+      renderPage();
+      fireEvent.keyDown(animationSelect(), { key: 'Enter' });
+      fireEvent.click(screen.getByTestId('group-series-completion-animation-select-option-inherit'));
+      submitSettings();
+      await waitFor(() => {
+        expect(mocks.updateMutateAsync.mock.lastCall?.[0].settings).toMatchObject({
+          seriesCompletionAnimation: null
+        });
+      });
+    });
+
+    it('should refuse the choice in a production demo, where the rest of the page is read-only too', () => {
+      mocks.isDemo = true;
+      vi.stubEnv('PROD', true);
+      renderPage();
+      expect(animationSelect().hasAttribute('disabled')).toBe(true);
+    });
+
+    it('should explain the setting where a manager can read it before choosing', () => {
+      renderPage();
+      expect(screen.getByTestId('series-completion-animation-help')).toBeTruthy();
+    });
+
+    it('should preview what the administrator chose while this group follows it', () => {
+      mocks.instanceAnimation = 'stars';
+      renderPage();
+      fireEvent.click(screen.getByTestId('series-completion-animation-preview-button'));
+      expect(screen.getByTestId('completion-stars')).toBeTruthy();
+    });
+
+    it('should preview the group’s own choice rather than the administrator’s', () => {
+      mocks.instanceAnimation = 'stars';
+      mocks.store.currentGroup = makeGroup({
+        settings: { defaultIdentificationMethod: 'CUSTOM_ID', seriesCompletionAnimation: 'balloons' }
+      });
+      renderPage();
+      fireEvent.click(screen.getByTestId('series-completion-animation-preview-button'));
+      expect(screen.getByTestId('completion-balloons')).toBeTruthy();
     });
   });
 });
