@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { $Summary } from '../summary.js';
+import { $Summary, $SummaryQueryParams } from '../summary.js';
 
 describe('$Summary', () => {
   it('should parse a valid summary', async () => {
@@ -65,5 +65,19 @@ describe('$Summary', () => {
         }
       });
     }).rejects.toThrowError('expected number, received NaN');
+  });
+});
+
+describe('$SummaryQueryParams', () => {
+  it('should accept the query with no group', () => {
+    expect($SummaryQueryParams.safeParse({}).success).toBe(true);
+  });
+
+  it('should accept an ObjectID as the group', () => {
+    expect($SummaryQueryParams.parse({ groupId: '507f1f77bcf86cd799439011' }).groupId).toBe('507f1f77bcf86cd799439011');
+  });
+
+  it('should reject a malformed group, which would otherwise reach the database and fail as a server error', () => {
+    expect($SummaryQueryParams.safeParse({ groupId: 'abc' }).success).toBe(false);
   });
 });

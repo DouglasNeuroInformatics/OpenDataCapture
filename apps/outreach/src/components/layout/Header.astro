@@ -42,21 +42,23 @@ const navLinks = [
 <header class="fixed top-0 z-10 w-full bg-white/80 text-slate-700 shadow-sm backdrop-blur-lg dark:bg-slate-800/75 dark:text-slate-300">
   <div class="container flex items-center justify-between py-3 font-medium">
     <SiteTitle className="[&>span]:hidden [&>span]:lg:block" />
-    <div class="hidden shrink md:flex">
-      <nav class="flex gap-3 overflow-hidden duration-300" id="nav-dropdown">
-        {navLinks.map((props) => (
-          <NavLink {...props} />
-        ))}
-      </nav>
-      <div class="mx-5 h-8 w-px rounded-md bg-slate-300 dark:bg-slate-700"></div>
-      <div class="flex grow justify-end gap-3">
+    <div class="flex">
+      <div class="hidden shrink md:flex">
+        <nav class="flex gap-3 overflow-hidden duration-300" id="nav-dropdown">
+          {navLinks.map((props) => (
+            <NavLink {...props} />
+          ))}
+        </nav>
+        <div class="mx-5 h-8 w-px rounded-md bg-slate-300 dark:bg-slate-700"></div>
+      </div>
+      <div class="flex gap-3">
         <ThemeToggle />
         <LanguageToggle altURL={altURL} />
+        <button class="flex h-10 items-center md:hidden [&>svg]:h-full [&>svg]:w-auto" id="nav-toggle" type="button">
+          <MenuIcon />
+        </button>
       </div>
     </div>
-    <button class="flex h-10 items-center md:hidden [&>svg]:h-full [&>svg]:w-auto" id="nav-toggle" type="button">
-      <MenuIcon />
-    </button>
   </div>
 </header>
 <div

@@ -1,4 +1,4 @@
-import { ApiOperation, CurrentUser } from '@douglasneuroinformatics/libnest';
+import { ApiOperation, CurrentUser, ValidObjectIdPipe } from '@douglasneuroinformatics/libnest';
 import type { RequestUser } from '@douglasneuroinformatics/libnest';
 import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { $CreateGroupData, $UpdateGroupData } from '@opendatacapture/schemas/group';
@@ -18,7 +18,7 @@ export class GroupsController {
   @ApiOperation({ summary: 'Archive Group' })
   @Patch(':id/archive')
   @RouteAccess(ADMIN_ONLY)
-  archiveById(@Param('id') id: string, @CurrentUser() currentUser: RequestUser) {
+  archiveById(@Param('id', ValidObjectIdPipe) id: string, @CurrentUser() currentUser: RequestUser) {
     return this.groupsService.archiveById(id, currentUser);
   }
 
@@ -43,21 +43,25 @@ export class GroupsController {
   @ApiOperation({ summary: 'Get Group' })
   @Get(':id')
   @RouteAccess({ action: 'read', subject: 'Group' })
-  findById(@Param('id') id: string, @CurrentUser('ability') ability?: AppAbility) {
+  findById(@Param('id', ValidObjectIdPipe) id: string, @CurrentUser('ability') ability?: AppAbility) {
     return this.groupsService.findById(id, { ability });
   }
 
   @ApiOperation({ summary: 'Unarchive Group' })
   @Patch(':id/unarchive')
   @RouteAccess(ADMIN_ONLY)
-  unarchiveById(@Param('id') id: string, @CurrentUser() currentUser: RequestUser) {
+  unarchiveById(@Param('id', ValidObjectIdPipe) id: string, @CurrentUser() currentUser: RequestUser) {
     return this.groupsService.unarchiveById(id, currentUser);
   }
 
   @ApiOperation({ summary: 'Update Group' })
   @Patch(':id')
   @RouteAccess({ action: 'update', subject: 'Group' })
-  updateById(@Param('id') id: string, @Body() update: $UpdateGroupData, @CurrentUser('ability') ability?: AppAbility) {
+  updateById(
+    @Param('id', ValidObjectIdPipe) id: string,
+    @Body() update: $UpdateGroupData,
+    @CurrentUser('ability') ability?: AppAbility
+  ) {
     return this.groupsService.updateById(id, update, { ability });
   }
 }

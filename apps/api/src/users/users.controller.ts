@@ -1,4 +1,4 @@
-import { ApiOperation, CurrentUser, ParseSchemaPipe } from '@douglasneuroinformatics/libnest';
+import { ApiOperation, CurrentUser, ParseSchemaPipe, ValidObjectIdPipe } from '@douglasneuroinformatics/libnest';
 import type { RequestUser } from '@douglasneuroinformatics/libnest';
 import { Body, Controller, Get, Headers, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { $Language } from '@opendatacapture/schemas/core';
@@ -13,6 +13,7 @@ import type { CreateUserResponse } from '@opendatacapture/schemas/user';
 
 import type { AppAbility } from '@/auth/auth.types';
 import { ADMIN_ONLY, RouteAccess } from '@/core/decorators/route-access.decorator';
+import { OptionalObjectIdPipe } from '@/core/pipes/optional-object-id.pipe';
 import { GroupsService } from '@/groups/groups.service';
 import { MailService } from '@/mail/mail.service';
 
@@ -35,7 +36,7 @@ export class UsersController {
   @ApiOperation({ summary: 'Archive User' })
   @Patch(':id/archive')
   @RouteAccess(ADMIN_ONLY)
-  archiveById(@Param('id') id: string, @CurrentUser() currentUser: RequestUser) {
+  archiveById(@Param('id', ValidObjectIdPipe) id: string, @CurrentUser() currentUser: RequestUser) {
     return this.usersService.archiveById(id, currentUser);
   }
 
@@ -74,28 +75,32 @@ export class UsersController {
   @ApiOperation({ summary: 'Get All Users' })
   @Get()
   @RouteAccess({ action: 'read', subject: 'User' })
-  find(@CurrentUser('ability') ability: AppAbility, @Query('groupId') groupId?: string) {
+  find(@CurrentUser('ability') ability: AppAbility, @Query('groupId', OptionalObjectIdPipe) groupId?: string) {
     return this.usersService.find({ groupId }, { ability });
   }
 
   @ApiOperation({ summary: 'Get User' })
   @Get(':id')
   @RouteAccess({ action: 'read', subject: 'User' })
-  findById(@Param('id') id: string, @CurrentUser('ability') ability: AppAbility) {
+  findById(@Param('id', ValidObjectIdPipe) id: string, @CurrentUser('ability') ability: AppAbility) {
     return this.usersService.findById(id, { ability });
   }
 
   @ApiOperation({ summary: 'Unarchive User' })
   @Patch(':id/unarchive')
   @RouteAccess(ADMIN_ONLY)
-  unarchiveById(@Param('id') id: string, @CurrentUser() currentUser: RequestUser) {
+  unarchiveById(@Param('id', ValidObjectIdPipe) id: string, @CurrentUser() currentUser: RequestUser) {
     return this.usersService.unarchiveById(id, currentUser);
   }
 
   @ApiOperation({ summary: 'Update User' })
   @Patch(':id')
   @RouteAccess(ADMIN_ONLY)
-  updateById(@Param('id') id: string, @Body() update: $UpdateUserData, @CurrentUser() currentUser: RequestUser) {
+  updateById(
+    @Param('id', ValidObjectIdPipe) id: string,
+    @Body() update: $UpdateUserData,
+    @CurrentUser() currentUser: RequestUser
+  ) {
     return this.usersService.updateById(id, update, currentUser);
   }
 
@@ -103,7 +108,7 @@ export class UsersController {
   @Put(':id/permissions')
   @RouteAccess(ADMIN_ONLY)
   updatePermissions(
-    @Param('id') id: string,
+    @Param('id', ValidObjectIdPipe) id: string,
     @Body() data: $UpdateUserPermissionsData,
     @CurrentUser('ability') ability: AppAbility
   ) {

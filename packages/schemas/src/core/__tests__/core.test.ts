@@ -5,6 +5,7 @@ import {
   $GroupScopableSubjectName,
   $Json,
   $LicenseIdentifier,
+  $ObjectId,
   $RegexString,
   $UserPermission,
   isGrantablePermission,
@@ -143,5 +144,28 @@ describe('toInstrumentAuthoringLanguage', () => {
   });
   it('should fall back to English for an interface language instruments cannot be authored in', () => {
     expect(toInstrumentAuthoringLanguage('es')).toBe('en');
+  });
+});
+
+describe('$ObjectId', () => {
+  it.each(['507f1f77bcf86cd799439011', '507F1F77BCF86CD799439011', '000000000000000000000000'])(
+    'should accept the ObjectID %s',
+    (id) => {
+      expect($ObjectId.parse(id)).toBe(id);
+    }
+  );
+
+  it.each([
+    ['an empty string', ''],
+    ['a word', 'abc'],
+    ['23 characters', '507f1f77bcf86cd79943901'],
+    ['25 characters', '507f1f77bcf86cd7994390111'],
+    ['24 characters that are not all hexadecimal', '507f1f77bcf86cd79943901g'],
+    ['a valid ObjectID with a trailing newline', '507f1f77bcf86cd799439011\n'],
+    ['undefined', undefined],
+    ['a number', 507_000_000_000],
+    ['null', null]
+  ])('should reject %s', (_, value) => {
+    expect($ObjectId.safeParse(value).success).toBe(false);
   });
 });

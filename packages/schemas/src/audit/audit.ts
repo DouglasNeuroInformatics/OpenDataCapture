@@ -1,6 +1,7 @@
 import { $NumberLike } from '@douglasneuroinformatics/libjs';
 import { z } from 'zod/v4';
 
+import { $ObjectId } from '../core/core.js';
 import { $Group } from '../group/group.js';
 import { $User } from '../user/user.js';
 
@@ -30,8 +31,8 @@ export type $AuditLogsQuerySearchParams = z.infer<typeof $AuditLogsQuerySearchPa
 export const $AuditLogsQuerySearchParams = z.object({
   action: $AuditLogAction.optional(),
   entity: $AuditLogEntity.optional(),
-  groupId: z.string().optional(),
-  userId: z.string().optional()
+  groupId: $ObjectId.optional(),
+  userId: $ObjectId.optional()
 });
 
 export type $AuditLogsSortBy = z.infer<typeof $AuditLogsSortBy>;

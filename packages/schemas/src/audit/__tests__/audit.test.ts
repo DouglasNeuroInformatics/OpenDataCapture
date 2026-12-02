@@ -35,4 +35,17 @@ describe('$AuditLogsQueryParams', () => {
       expect($AuditLogsQueryParams.safeParse({ page }).success).toBe(false);
     }
   );
+
+  it.each(['groupId', 'userId'])(
+    'should reject a malformed %s, which would otherwise reach the database and fail as a server error',
+    (key) => {
+      expect($AuditLogsQueryParams.safeParse({ [key]: 'abc' }).success).toBe(false);
+    }
+  );
+
+  it.each(['groupId', 'userId'])('should accept an ObjectID as the %s', (key) => {
+    expect($AuditLogsQueryParams.parse({ [key]: '507f1f77bcf86cd799439011' })).toMatchObject({
+      [key]: '507f1f77bcf86cd799439011'
+    });
+  });
 });

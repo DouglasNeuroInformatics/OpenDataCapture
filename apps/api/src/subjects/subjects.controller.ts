@@ -5,6 +5,7 @@ import z from 'zod/v4';
 
 import type { AppAbility } from '@/auth/auth.types';
 import { RouteAccess } from '@/core/decorators/route-access.decorator';
+import { OptionalObjectIdPipe } from '@/core/pipes/optional-object-id.pipe';
 
 import { SubjectsService } from './subjects.service';
 
@@ -29,7 +30,7 @@ export class SubjectsController {
   @RouteAccess({ action: 'read', subject: 'Subject' })
   find(
     @CurrentUser('ability') ability: AppAbility,
-    @Query('groupId') groupId?: string,
+    @Query('groupId', OptionalObjectIdPipe) groupId?: string,
     @Query('hasRecord', new ParseSchemaPipe({ isOptional: true, schema: $BooleanLike })) hasRecord?: boolean
   ) {
     return this.subjectsService.find({ groupId, hasRecord }, { ability });

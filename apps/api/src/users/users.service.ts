@@ -59,12 +59,14 @@ export class UsersService {
     if (id === currentUser.id) {
       throw new ForbiddenException('You may not archive your own account');
     }
+    const where = { AND: [accessibleQuery(currentUser.ability, 'update', 'User')], id };
+    await this.assertExists(where, id);
     const user = await this.userModel.update({
       data: { archivedAt: new Date(), tokenGenerationId: randomUUID() },
       omit: {
         hashedPassword: true
       },
-      where: { AND: [accessibleQuery(currentUser.ability, 'update', 'User')], id }
+      where
     });
     await this.auditLogger.log('UPDATE', 'USER', {
       groupId: null,
@@ -240,12 +242,14 @@ export class UsersService {
     if (id === currentUser.id) {
       throw new ForbiddenException('You may not unarchive your own account');
     }
+    const where = { AND: [accessibleQuery(currentUser.ability, 'update', 'User')], id };
+    await this.assertExists(where, id);
     const user = await this.userModel.update({
       data: { archivedAt: null },
       omit: {
         hashedPassword: true
       },
-      where: { AND: [accessibleQuery(currentUser.ability, 'update', 'User')], id }
+      where
     });
     await this.auditLogger.log('UPDATE', 'USER', {
       groupId: null,
@@ -263,6 +267,11 @@ export class UsersService {
     if (id === currentUser.id && (data.disabled || isDemotion)) {
       throw new ForbiddenException('You may not remove your own administrator access');
     }
+    const where = { AND: [accessibleQuery(ability, 'update', 'User')], id };
+    const user = await this.userModel.findFirst({ omit: { hashedPassword: true }, where });
+    if (!user) {
+      throw new NotFoundException(`Failed to find user with ID: ${id}`);
+    }
     if (
       data.username &&
       (await this.userModel.exists({ id: { not: id }, username: matchingUsername(data.username) }))
@@ -271,8 +280,7 @@ export class UsersService {
     }
     let hashedPassword: string | undefined;
     if (password) {
-      const username = data.username ?? (await this.findById(id, { ability })).username;
-      await this.validatePassword(password, username);
+      await this.validatePassword(password, data.username ?? user.username);
       hashedPassword = await this.cryptoService.hashPassword(password);
     }
     return this.userModel.update({
@@ -293,7 +301,7 @@ export class UsersService {
       omit: {
         hashedPassword: true
       },
-      where: { AND: [accessibleQuery(ability, 'update', 'User')], id }
+      where
     });
   }
 
@@ -369,6 +377,13 @@ export class UsersService {
       },
       where: { id }
     });
+  }
+
+  /** Refuse with a 404, rather than let the write that follows fail with Prisma's P2025, which is a 500. */
+  private async assertExists(where: Prisma.UserWhereInput, id: string): Promise<void> {
+    if (!(await this.userModel.exists(where))) {
+      throw new NotFoundException(`Failed to find user with ID: ${id}`);
+    }
   }
 
   /**
