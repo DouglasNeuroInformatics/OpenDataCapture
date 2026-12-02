@@ -34,12 +34,12 @@ const group = {
   userIds: []
 };
 
-function renderUpdateMutation(options?: Parameters<typeof useUpdateGroupMutation>[0]) {
+function renderUpdateMutation() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: PropsWithChildren) => {
     return createElement(QueryClientProvider, { children, client: queryClient });
   };
-  return renderHook(() => useUpdateGroupMutation(options), { wrapper });
+  return renderHook(() => useUpdateGroupMutation(), { wrapper });
 }
 
 describe('useUpdateGroupMutation', () => {
@@ -49,20 +49,10 @@ describe('useUpdateGroupMutation', () => {
     store.currentGroup = { id: 'group-1' };
   });
 
-  it('patches the currently selected group and keeps the default error toast', async () => {
+  // Every caller renders its own failure feedback, so the interceptor's generic toast would appear
+  // alongside it as a double notification.
+  it('should patch the currently selected group with the default error toast suppressed', async () => {
     const { result } = renderUpdateMutation();
-    await result.current.mutateAsync({ name: 'Renamed' });
-    expect(mockAxios.patch).toHaveBeenCalledWith(
-      '/v1/groups/group-1',
-      { name: 'Renamed' },
-      { meta: { disableDefaultErrorNotification: false } }
-    );
-  });
-
-  // A caller that opts out of throwing renders its own failure feedback, so the interceptor's
-  // generic toast would appear alongside it as a double notification.
-  it('suppresses the default error toast for a caller that handles its own errors', async () => {
-    const { result } = renderUpdateMutation({ throwOnError: false });
     await result.current.mutateAsync({ name: 'Renamed' });
     expect(mockAxios.patch).toHaveBeenCalledWith(
       '/v1/groups/group-1',
@@ -78,23 +68,17 @@ describe('useUpdateGroupMutation', () => {
     });
   });
 
-  it('should raise a success toast by default', async () => {
+  it('should raise a success toast, so a save the caller does not report still shows', async () => {
     const { result } = renderUpdateMutation();
     await result.current.mutateAsync({ name: 'Renamed' });
     expect(addNotification).toHaveBeenCalledWith({ type: 'success' });
-  });
-
-  it('should raise no toast for a caller that renders its own save feedback', async () => {
-    const { result } = renderUpdateMutation({ successNotification: false });
-    await result.current.mutateAsync({ name: 'Renamed' });
-    expect(addNotification).not.toHaveBeenCalled();
   });
 
   // Known defect: with no group selected the hook sends PATCH /v1/groups/undefined instead of
   // failing. Drop `.fails` once the hook refuses the update.
   it.fails('should refuse to patch when no group is selected, so no request reaches /v1/groups/undefined', async () => {
     store.currentGroup = null;
-    const { result } = renderUpdateMutation({ throwOnError: false });
+    const { result } = renderUpdateMutation();
     await expect(result.current.mutateAsync({ name: 'Renamed' })).rejects.toThrow(/group/i);
     expect(mockAxios.patch).not.toHaveBeenCalled();
   });

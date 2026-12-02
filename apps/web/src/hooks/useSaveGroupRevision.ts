@@ -31,9 +31,7 @@ export function useSaveGroupRevision(groupId: string | undefined, { conflictMess
   const { t } = useTranslation();
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const queryClient = useQueryClient();
-  // A conflict has to be recoverable in place, so it must not reach the router error boundary; opting
-  // out is also what suppresses the interceptor's generic toast, which would double the message below.
-  const updateGroupMutation = useUpdateGroupMutation({ throwOnError: false });
+  const updateGroupMutation = useUpdateGroupMutation();
 
   const save = async (update: RevisionPinnedUpdate): Promise<SaveGroupRevisionResult> => {
     try {

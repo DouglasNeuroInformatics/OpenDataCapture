@@ -61,11 +61,6 @@ describe('useSaveGroupRevision', () => {
     mocks.useUpdateGroupMutation.mockReturnValue({ isPending: false, mutateAsync: mocks.mutateAsync });
   });
 
-  it('should keep a refused save on the page rather than hand it to the router error boundary, and report it itself', () => {
-    renderSave();
-    expect(mocks.useUpdateGroupMutation).toHaveBeenCalledWith({ throwOnError: false });
-  });
-
   it('should report a save that went through, and send the update as it was given', async () => {
     const { result } = renderSave();
     await expect(result.current.save(UPDATE)).resolves.toEqual({ outcome: 'saved' });
