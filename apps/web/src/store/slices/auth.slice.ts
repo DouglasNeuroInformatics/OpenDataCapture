@@ -6,6 +6,8 @@ import { jwtDecode } from 'jwt-decode';
 import { isEqual } from 'lodash-es';
 import { z } from 'zod/v4';
 
+import { sortGroupsByName } from '@/utils/group-order';
+
 import type { AuthSlice, CurrentUser, SliceCreator } from '../types';
 
 // The API writes `exp` in whole seconds, so a token that runs to the end of the sign-in can stop up
@@ -21,9 +23,14 @@ const $AccessTokenLifetime = z.object({
 });
 
 const parseAccessToken = (accessToken: string) => {
-  const { groups, permissions, ...claims } = jwtDecode<TokenPayload & { exp?: unknown; iat?: unknown }>(accessToken);
+  const {
+    groups: tokenGroups,
+    permissions,
+    ...claims
+  } = jwtDecode<TokenPayload & { exp?: unknown; iat?: unknown }>(accessToken);
   const { exp: _exp, iat: _iat, renewal: _renewal, ...rest } = claims;
   const { exp, iat, renewal } = $AccessTokenLifetime.parse(claims);
+  const groups = sortGroupsByName(tokenGroups);
   const ability = createMongoAbility<Ability<[AppAction, AppSubjectName], any>>(permissions);
   const receivedAt = Date.now();
   return {
@@ -36,9 +43,9 @@ const parseAccessToken = (accessToken: string) => {
     },
     currentGroup: groups[0],
     currentUser: {
+      ...rest,
       ability,
-      groups,
-      ...rest
+      groups
     }
   };
 };
@@ -58,7 +65,7 @@ export const createAuthSlice: SliceCreator<AuthSlice> = (set, get) => {
     accessToken,
     accessTokenValidity: initialState?.accessTokenValidity ?? null,
     changeGroup: (group) => {
-      set({ currentGroup: group, currentSession: null, preferredGroupId: group?.id ?? null });
+      set({ currentGroup: group, currentSession: null });
     },
     currentGroup: initialState?.currentGroup ?? null,
     currentUser: initialState?.currentUser ?? null,
@@ -80,16 +87,14 @@ export const createAuthSlice: SliceCreator<AuthSlice> = (set, get) => {
     isReauthenticationRequired: false,
     login: (accessToken) => {
       const { accessTokenValidity, currentGroup, currentUser } = parseAccessToken(accessToken);
-      // Restore the group last used on this device. A different user signing in on the same browser
-      // will not belong to it, in which case we fall back to the first group on their token.
-      const { preferredGroupId } = get();
-      const preferred = preferredGroupId
-        ? currentUser.groups.find((group) => group.id === preferredGroupId)
-        : undefined;
+      // Restore the group starred on this device. A different user signing in on the same browser
+      // will not belong to it, in which case we fall back to their first group by name.
+      const { starredGroupId } = get();
+      const starredGroup = starredGroupId ? currentUser.groups.find((group) => group.id === starredGroupId) : undefined;
       set({
         accessToken,
         accessTokenValidity,
-        currentGroup: preferred ?? currentGroup,
+        currentGroup: starredGroup ?? currentGroup,
         currentUser,
         isReauthenticationRequired: false
       });

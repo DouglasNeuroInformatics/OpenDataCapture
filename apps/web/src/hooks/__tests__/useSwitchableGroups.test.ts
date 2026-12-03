@@ -56,8 +56,17 @@ describe('useSwitchableGroups', () => {
   it('should offer an admin every group on the platform, so they can act in groups they do not belong to', async () => {
     store.currentUser = asUser({ isAdmin: true });
     const { result } = renderSwitchableGroups();
-    await waitFor(() => expect(result.current).toEqual([ownGroup, otherGroup]));
+    await waitFor(() => expect(result.current).toEqual([otherGroup, ownGroup]));
     expect(mockAxios.get).toHaveBeenCalledWith('/v1/groups');
+  });
+
+  it('should list the platform groups by name, so an admin finds a group alphabetically', async () => {
+    store.currentUser = asUser({ isAdmin: true });
+    const alpha = { ...createGroup('alpha'), name: 'Alpha' };
+    const beta = { ...createGroup('beta'), name: 'Beta' };
+    mockAxios.get.mockResolvedValue({ data: [beta, alpha] });
+    const { result } = renderSwitchableGroups();
+    await waitFor(() => expect(result.current).toEqual([alpha, beta]));
   });
 
   it('should not offer an admin an archived group, which can no longer be the current group', async () => {
