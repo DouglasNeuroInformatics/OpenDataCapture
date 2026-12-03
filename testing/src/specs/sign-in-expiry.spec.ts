@@ -17,7 +17,12 @@ function claimsOf(accessToken: string): { exp: number; iat: number } {
   if (!payload) {
     throw new Error('Expected a JWT');
   }
-  return JSON.parse(Buffer.from(payload, 'base64url').toString()) as { exp: number; iat: number };
+  const claims: unknown = JSON.parse(Buffer.from(payload, 'base64url').toString());
+  const { exp, iat } = (claims ?? {}) as Record<string, unknown>;
+  if (typeof exp !== 'number' || !Number.isFinite(exp) || typeof iat !== 'number' || !Number.isFinite(iat)) {
+    throw new Error('Expected the access token to carry finite numeric exp and iat claims');
+  }
+  return { exp, iat };
 }
 
 /** How long the API issued this token for, in milliseconds. */
