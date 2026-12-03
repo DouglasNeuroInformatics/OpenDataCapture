@@ -150,6 +150,8 @@ test.describe('series instrument', () => {
     await instrumentPage.completeHappinessQuestionnaire();
     await instrumentPage.submit();
     await expect(instrumentPage.seriesCompletionHeading).toBeVisible();
+    // Nothing has configured an animation, so the completion screen draws the default celebration.
+    await expect(instrumentPage.completionCelebration).toBeVisible();
 
     await page.locator('[data-testid^="nav-button-/datahub/subjects/"]').click();
     await page.waitForURL('**/datahub/subjects/**/table');

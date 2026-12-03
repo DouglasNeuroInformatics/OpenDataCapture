@@ -1,4 +1,4 @@
-import type { ActiveLanguages } from '@opendatacapture/schemas/core';
+import type { ActiveLanguages, SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { $UpdateSetupStateData, TableColorMode } from '@opendatacapture/schemas/setup';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +12,7 @@ type SetupStateData = {
   defaultAssignmentDurationDays?: null | number;
   isBulkRemoteAssignmentsEnabled?: boolean | null;
   isExperimentalFeaturesEnabled?: boolean | null;
+  seriesCompletionAnimation: SeriesCompletionAnimation;
   tableColorMode: TableColorMode;
 };
 
@@ -19,7 +20,7 @@ type MutateCallbacks = { onError: () => void; onSuccess: () => void };
 
 const mocks = vi.hoisted(() => {
   const state: { setupState: SetupStateData } = {
-    setupState: { activeLanguages: ['en'], tableColorMode: 'tags' }
+    setupState: { activeLanguages: ['en'], seriesCompletionAnimation: 'confetti', tableColorMode: 'tags' }
   };
   return {
     config: { setup: { isGatewayEnabled: true } },
@@ -55,7 +56,11 @@ describe('Route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.config.setup.isGatewayEnabled = true;
-    mocks.state.setupState = { activeLanguages: ['en'], tableColorMode: 'tags' };
+    mocks.state.setupState = {
+      activeLanguages: ['en'],
+      seriesCompletionAnimation: 'confetti',
+      tableColorMode: 'tags'
+    };
   });
 
   afterEach(() => {
@@ -335,6 +340,40 @@ describe('Route', () => {
       fireEvent.keyDown(screen.getByTestId('table-color-mode-select'), { key: 'Enter' });
       fireEvent.click(screen.getByTestId('table-color-mode-option-text'));
       expect(savedData()).toEqual([{ tableColorMode: 'text' }]);
+    });
+  });
+
+  describe('series completion animation', () => {
+    it('should show the animation the instance has saved', () => {
+      mocks.state.setupState.seriesCompletionAnimation = 'balloons';
+      renderPage();
+      expect(screen.getByTestId('series-completion-animation-select').textContent).toContain('Balloons');
+    });
+
+    it('should autosave the chosen animation, since the setting has no submit button', () => {
+      renderPage();
+      fireEvent.keyDown(screen.getByTestId('series-completion-animation-select'), { key: 'Enter' });
+      fireEvent.click(screen.getByTestId('series-completion-animation-select-option-fireworks'));
+      expect(savedData()).toEqual([{ seriesCompletionAnimation: 'fireworks' }]);
+    });
+
+    it('should save turning the celebration off, which is what a study with vulnerable subjects needs', () => {
+      renderPage();
+      fireEvent.keyDown(screen.getByTestId('series-completion-animation-select'), { key: 'Enter' });
+      fireEvent.click(screen.getByTestId('series-completion-animation-select-option-none'));
+      expect(savedData()).toEqual([{ seriesCompletionAnimation: 'none' }]);
+    });
+
+    it('should explain the setting where an administrator can read it before choosing', () => {
+      renderPage();
+      expect(screen.getByTestId('series-completion-animation-help')).toBeTruthy();
+    });
+
+    it('should play the saved animation on the page when the preview is pressed', () => {
+      mocks.state.setupState.seriesCompletionAnimation = 'ripple';
+      renderPage();
+      fireEvent.click(screen.getByTestId('series-completion-animation-preview-button'));
+      expect(screen.getByTestId('completion-ripple')).toBeTruthy();
     });
   });
 });

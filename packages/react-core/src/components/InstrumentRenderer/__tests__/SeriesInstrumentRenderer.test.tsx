@@ -1,6 +1,7 @@
 import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import { InstrumentInterpreter } from '@opendatacapture/instrument-interpreter';
+import type { SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { SeriesInstrumentBundleContainer } from '@opendatacapture/schemas/instrument';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -148,11 +149,21 @@ function isNavigationBlocked() {
   return NavigationBlocker.mock.lastCall?.[0].active;
 }
 
-async function beginSeries({ skipProgress }: { skipProgress: boolean }) {
+async function beginSeries({
+  completionAnimation,
+  savesSubmissions = false,
+  skipProgress
+}: {
+  completionAnimation?: SeriesCompletionAnimation;
+  savesSubmissions?: boolean;
+  skipProgress: boolean;
+}) {
   const onSubmit = vi.fn();
   render(
     <SeriesInstrumentRenderer
+      completionAnimation={completionAnimation}
       NavigationBlocker={NavigationBlocker}
+      savesSubmissions={savesSubmissions}
       target={createTarget({ skipProgress })}
       onSubmit={onSubmit}
     />
@@ -171,6 +182,16 @@ async function beginSeries({ skipProgress }: { skipProgress: boolean }) {
 
 function getProgressBar() {
   return screen.getByRole('progressbar', { name: 'Series Progress' });
+}
+
+/** Answers both items of the two-item series, leaving the completion screen showing. */
+async function completeEverySeriesItem(onSubmit: ReturnType<typeof vi.fn>) {
+  await answerAndSubmit('first administration', onSubmit);
+  await waitFor(() => {
+    expect(getAnswerInput().value).toBe('');
+  });
+  await answerAndSubmit('second administration', onSubmit);
+  await screen.findByText('Thank You');
 }
 
 async function answerAndSubmit(value: string, onSubmit: ReturnType<typeof vi.fn>) {
@@ -227,10 +248,35 @@ describe('SeriesInstrumentRenderer', () => {
     const { onSubmit } = await beginSeries({ skipProgress: false });
     await answerAndSubmit('first administration', onSubmit);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Begin' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Begin Next Instrument' }));
     await waitFor(() => {
       expect(getAnswerInput().value).toBe('');
     });
+  });
+
+  it('should confirm the save between items when the host persists each submission, so the subject is not told to watch a toast', async () => {
+    const { onSubmit } = await beginSeries({ savesSubmissions: true, skipProgress: false });
+    await answerAndSubmit('first administration', onSubmit);
+
+    expect(await screen.findByText('Your Results Have Been Saved')).toBeTruthy();
+  });
+
+  it('should not confirm a save before the first item has been submitted', async () => {
+    render(
+      <SeriesInstrumentRenderer savesSubmissions target={createTarget({ skipProgress: false })} onSubmit={vi.fn()} />
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Begin' }));
+
+    expect(await screen.findByText('Series Instrument in Progress')).toBeTruthy();
+    expect(screen.queryByTestId('submission-saved-notice')).toBeNull();
+  });
+
+  it('should not claim a save between items where the host does not persist them, such as a preview', async () => {
+    const { onSubmit } = await beginSeries({ skipProgress: false });
+    await answerAndSubmit('first administration', onSubmit);
+
+    expect(await screen.findByText('Series Instrument in Progress')).toBeTruthy();
+    expect(screen.queryByTestId('submission-saved-notice')).toBeNull();
   });
 
   it('should show the completion screen once every item has been submitted', async () => {
@@ -256,6 +302,75 @@ describe('SeriesInstrumentRenderer', () => {
     await answerAndSubmit('second administration', onSubmit);
     await screen.findByText('Thank You');
     expect(interpretSpy.mock.calls.map(([bundle]) => bundle)).not.toContain('');
+  });
+
+  it('should confirm the save on the completion screen, since the last item of a series shows no interstitial', async () => {
+    const { onSubmit } = await beginSeries({ savesSubmissions: true, skipProgress: true });
+    await answerAndSubmit('first administration', onSubmit);
+    await waitFor(() => {
+      expect(getAnswerInput().value).toBe('');
+    });
+    await answerAndSubmit('second administration', onSubmit);
+
+    expect(await screen.findByText('Your results have been saved.')).toBeTruthy();
+  });
+
+  it('should go straight to the completion screen from the last item, rather than inviting the subject to begin an item that does not exist', async () => {
+    const { onSubmit } = await beginSeries({ savesSubmissions: true, skipProgress: false });
+    await answerAndSubmit('first administration', onSubmit);
+    fireEvent.click(await screen.findByRole('button', { name: 'Begin Next Instrument' }));
+    await waitFor(() => {
+      expect(getAnswerInput().value).toBe('');
+    });
+    // Querying once the screen has settled passes on either ordering: an interstitial committed
+    // after the last submit is replaced by the completion screen before the query runs. Recording
+    // every node added from that submit on is what fails if the interstitial is ever committed.
+    let invitedAnItemThatDoesNotExist = false;
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.textContent?.includes('Begin Next Instrument')) {
+            invitedAnItemThatDoesNotExist = true;
+          }
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    await answerAndSubmit('second administration', onSubmit);
+
+    await screen.findByText('Thank You');
+    observer.disconnect();
+    expect(invitedAnItemThatDoesNotExist).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Begin Next Instrument' })).toBeNull();
+  });
+
+  it('should celebrate the end of a series on its completion screen', async () => {
+    const { onSubmit } = await beginSeries({ savesSubmissions: true, skipProgress: true });
+    await answerAndSubmit('first administration', onSubmit);
+    await waitFor(() => {
+      expect(getAnswerInput().value).toBe('');
+    });
+    await answerAndSubmit('second administration', onSubmit);
+
+    await screen.findByText('Thank You');
+    expect(screen.getByTestId('completion-confetti')).toBeTruthy();
+  });
+
+  it('should draw the celebration the host configured rather than the one it defaults to', async () => {
+    const { onSubmit } = await beginSeries({ completionAnimation: 'stars', skipProgress: true });
+    await completeEverySeriesItem(onSubmit);
+
+    expect(screen.getByTestId('completion-stars')).toBeTruthy();
+    expect(screen.queryByTestId('completion-confetti')).toBeNull();
+  });
+
+  it('should celebrate the completion of a series in no way at all where the host asked for none', async () => {
+    const { onSubmit } = await beginSeries({ completionAnimation: 'none', skipProgress: true });
+    await completeEverySeriesItem(onSubmit);
+
+    // Every celebration draws itself in an overlay named `completion-<animation>`, so this rules out
+    // all of them rather than only the one the renderer would otherwise have defaulted to.
+    expect(document.querySelector('[data-testid^="completion-"]')).toBeNull();
   });
 
   it('should keep blocking navigation between items, so leaving cannot abandon the series partway', async () => {
@@ -508,6 +623,20 @@ describe('SeriesInstrumentRenderer', () => {
     expect(await screen.findByText('Thank You')).toBeTruthy();
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ complete: true }));
     expect(terminate).toHaveBeenCalledWith({ answer: 'stop here' }, { itemIndex: 0, itemName: 'REPEATED_FORM' });
+  });
+
+  it('should celebrate nothing when the series was terminated, since the screen says the instrument was not administered', async () => {
+    globalThis.__testSeriesParams = { skipProgress: true, terminate: () => true };
+    const onSubmit = vi.fn();
+    render(<SeriesInstrumentRenderer target={createParamsTarget([ITEM_BUNDLE, ITEM_BUNDLE])} onSubmit={onSubmit} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Begin' }));
+    await waitFor(() => {
+      expect(getAnswerInput()).toBeTruthy();
+    });
+    await answerAndSubmit('stop here', onSubmit);
+
+    expect(await screen.findByText('Thank You')).toBeTruthy();
+    expect(screen.queryByTestId('completion-confetti')).toBeNull();
   });
 
   it('should give the terminate predicate an empty item name for an item that declares none', async () => {

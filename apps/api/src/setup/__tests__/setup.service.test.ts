@@ -88,6 +88,27 @@ describe('SetupService', () => {
     });
   });
 
+  describe('seriesCompletionAnimation', () => {
+    it('should return the animation an administrator chose', async () => {
+      setupStateModel.findFirst.mockResolvedValue({ isDemo: false, isSetup: true, seriesCompletionAnimation: 'none' });
+      await expect(setupService.getState()).resolves.toMatchObject({ seriesCompletionAnimation: 'none' });
+    });
+
+    it('should fall back to confetti for a document written before the setting existed', async () => {
+      setupStateModel.findFirst.mockResolvedValue({ isDemo: false, isSetup: true });
+      await expect(setupService.getState()).resolves.toMatchObject({ seriesCompletionAnimation: 'confetti' });
+    });
+
+    it('should persist the chosen animation', async () => {
+      setupStateModel.findFirst.mockResolvedValue({ id: '1', isDemo: false, isSetup: true });
+      await setupService.updateState({ seriesCompletionAnimation: 'fireworks' });
+      expect(setupStateModel.update).toHaveBeenCalledWith({
+        data: { seriesCompletionAnimation: 'fireworks' },
+        where: { id: '1' }
+      });
+    });
+  });
+
   describe('getState', () => {
     it('should return the saved defaultAssignmentDurationDays', async () => {
       setupStateModel.findFirst.mockResolvedValue({ defaultAssignmentDurationDays: 45, isDemo: false, isSetup: true });

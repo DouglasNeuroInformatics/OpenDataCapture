@@ -1,6 +1,6 @@
 import { z } from 'zod/v4';
 
-import { $ActiveLanguages } from '../core/core.js';
+import { $ActiveLanguages, $SeriesCompletionAnimation, DEFAULT_SERIES_COMPLETION_ANIMATION } from '../core/core.js';
 import { $BaseUserData } from '../user/user.js';
 
 import type { Language } from '../core/core.js';
@@ -216,6 +216,8 @@ const $SetupState = z.object({
   isMailEnabled: z.boolean().default(false),
   isSetup: z.boolean().nullable(),
   release: $ReleaseInfo,
+  /** The celebration an instance draws when a series instrument is completed; a group may override it. */
+  seriesCompletionAnimation: $SeriesCompletionAnimation.default(DEFAULT_SERIES_COMPLETION_ANIMATION),
   tableColorMode: $TableColorMode.default(DEFAULT_TABLE_COLOR_MODE),
   uptime: z.number()
 });
@@ -226,6 +228,7 @@ const $UpdateSetupStateData = z.object({
   defaultAssignmentDurationDays: $DefaultAssignmentDurationDays.nullish(),
   isBulkRemoteAssignmentsEnabled: z.boolean().nullish(),
   isExperimentalFeaturesEnabled: z.boolean().nullish(),
+  seriesCompletionAnimation: $SeriesCompletionAnimation.optional(),
   tableColorMode: $TableColorMode.optional()
 });
 

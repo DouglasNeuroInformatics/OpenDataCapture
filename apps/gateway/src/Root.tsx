@@ -113,6 +113,10 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target, token }: Assi
         disableSummaryActions
         beforeBegin={<CapWidget onSolve={(token) => void handleSolve(token)} />}
         className="min-h-full w-full"
+        // A celebration is drawn only where somebody could have turned it off. Traffic flows API ->
+        // gateway alone, and the push carries no such setting, so a participant completing an
+        // assignment here cannot be covered by the instance or group choice an administrator makes.
+        completionAnimation="none"
         disableBegin={!verified}
         initialSeriesIndex={initialSeriesIndex}
         target={target}

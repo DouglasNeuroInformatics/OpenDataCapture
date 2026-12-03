@@ -187,6 +187,17 @@ export const $LicenseIdentifier = z
 
 export type WithID<T extends { [key: string]: any }> = Simplify<T & { id: string }>;
 
+/**
+ * The celebration drawn for a subject who has just finished a series instrument. `none` draws
+ * nothing at all, for studies where a celebration would land badly on the participant in front of
+ * it. Shared by the instance-wide setting, a group's override of it, and the renderer that draws it.
+ */
+export type SeriesCompletionAnimation = z.infer<typeof $SeriesCompletionAnimation>;
+export const $SeriesCompletionAnimation = z.enum(['confetti', 'fireworks', 'balloons', 'ripple', 'stars', 'none']);
+
+/** What is drawn where neither the instance nor the group has chosen. */
+export const DEFAULT_SERIES_COMPLETION_ANIMATION = 'confetti' satisfies SeriesCompletionAnimation;
+
 export const $RegexString = z.string().refine(
   (arg) => {
     try {

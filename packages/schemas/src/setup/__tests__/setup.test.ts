@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { $BrandingConfig, $InitAppOptions, $UpdateSetupStateData } from '../setup.js';
+import { $BrandingConfig, $InitAppOptions, $SetupState, $UpdateSetupStateData } from '../setup.js';
 
 describe('$BrandingConfig', () => {
   describe('customLogoSrc', () => {
@@ -52,6 +52,19 @@ describe('$UpdateSetupStateData', () => {
 
     it('should reject an undeclared mode', () => {
       expect($UpdateSetupStateData.safeParse({ tableColorMode: 'rainbow' }).success).toBe(false);
+    });
+  });
+
+  describe('seriesCompletionAnimation', () => {
+    it.each(['confetti', 'fireworks', 'balloons', 'ripple', 'stars', 'none'])(
+      'should accept the animation %s',
+      (value) => {
+        expect($UpdateSetupStateData.safeParse({ seriesCompletionAnimation: value }).success).toBe(true);
+      }
+    );
+
+    it('should reject an undeclared animation', () => {
+      expect($UpdateSetupStateData.safeParse({ seriesCompletionAnimation: 'sparkles' }).success).toBe(false);
     });
   });
 
@@ -116,5 +129,24 @@ describe('$InitAppOptions', () => {
       initDemo: false
     });
     expect(result.data?.admin).not.toHaveProperty('permissionSetId');
+  });
+});
+
+describe('$SetupState', () => {
+  const state = {
+    activeLanguages: ['en'],
+    isDemo: false,
+    isGatewayEnabled: false,
+    isSetup: true,
+    release: { buildTime: 0, type: 'production', version: '1.0.0' },
+    uptime: 0
+  };
+
+  it('should read the default animation for a server that predates the setting, so no client resolves undefined', () => {
+    expect($SetupState.parse(state).seriesCompletionAnimation).toBe('confetti');
+  });
+
+  it('should reject an undeclared animation', () => {
+    expect($SetupState.safeParse({ ...state, seriesCompletionAnimation: 'sparkles' }).success).toBe(false);
   });
 });
