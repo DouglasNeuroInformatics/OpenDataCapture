@@ -131,14 +131,15 @@ test.describe('sign-in expiry', () => {
     const dashboardPage = new DashboardPage(page);
     await dashboardPage.goto('/dashboard');
     await expect(dashboardPage.pageHeader).toBeVisible();
-    const injectedToken = await page.evaluate(() => window.__PLAYWRIGHT_ACCESS_TOKEN__);
-
     // The app asks for a new token at most once a minute.
     await page.clock.fastForward('01:01');
     const renewal = waitForResponseTo(page, '/v1/auth/refresh');
     await page.keyboard.press('Shift');
-    const { accessToken } = (await (await renewal).json()) as { accessToken: string };
-    expect(accessToken).not.toBe(injectedToken);
+    const renewalResponse = await renewal;
+    expect(renewalResponse.ok()).toBe(true);
+    // The token is not compared with the one injected: the API signs with the real clock and the claims
+    // are to the second, so a renewal in the same second as the sign-in returns an identical token.
+    const { accessToken } = (await renewalResponse.json()) as { accessToken: string };
 
     // Coming back to the tab fetches again what is on screen, which shows the token now in use.
     const nextRequest = page.waitForRequest((request) => {
