@@ -2,6 +2,7 @@ import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 
+import { GROUP_QUERY_KEY_PREFIX } from '@/hooks/useGroupQuery';
 import { getApiErrorMessage } from '@/utils/error';
 
 /**
@@ -37,15 +38,18 @@ export function useDeleteSeriesInstrumentMutation() {
         type: 'error'
       });
     },
-    onSuccess() {
+    async onSuccess() {
       addNotification({ type: 'success' });
-      // The server has already detached the instrument from every group; callers that hold a stale copy
-      // of the group's accessible ids (e.g. the manage page) reconcile it locally via onSuccess.
       void queryClient.invalidateQueries({ queryKey: ['instrument-info'] });
       // A series id is a hash of its title, items and owning group, so recreating a deleted series with
       // the same title and items yields the same id — and the bundle cached under it, which is never
       // revalidated, would otherwise render the old series.
       queryClient.removeQueries({ queryKey: ['instrument-bundle'] });
+      // The server has already detached the instrument from every group, which moves each one's
+      // revision, and does not report which groups listed it, so they are all refetched. The delete
+      // settles only once they are back: a save composed before then would name the revision this
+      // delete replaced and be refused as though another manager had changed the group.
+      await queryClient.invalidateQueries({ queryKey: [GROUP_QUERY_KEY_PREFIX] });
     },
     // The app default is throwOnError: true, which would rethrow the error during render and hand a
     // routine "this series still has records" refusal to the route error boundary.

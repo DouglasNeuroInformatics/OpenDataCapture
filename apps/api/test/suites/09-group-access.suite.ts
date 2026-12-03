@@ -90,6 +90,7 @@ export default defineSuite('group access', function () {
       method: 'PATCH',
       payload: {
         accessibleInstrumentIds,
+        expectedUpdatedAt: group.updatedAt,
         settings: { seriesCompletionAnimation: 'none', subjectIdDisplayLength: 6 }
       },
       url: `/v1/groups/${group.id}`
@@ -103,6 +104,23 @@ export default defineSuite('group access', function () {
     // The group's override of the instance-wide completion animation is stored with the rest of its
     // settings, so a study that needs no celebration keeps that choice.
     expect(saved.settings.seriesCompletionAnimation).toBe('none');
+  });
+
+  // The selection is replaced wholesale, so a manager saving one composed against an older revision
+  // would discard whatever was granted since — including a series the group created in the meantime.
+  it('should refuse an accessible instrument selection that names no revision to replace', async () => {
+    const group = await createGroup();
+    const managerHeaders = await login(await createManager(group));
+
+    const update = await this.app.inject({
+      headers: managerHeaders,
+      method: 'PATCH',
+      payload: { accessibleInstrumentIds: [] },
+      url: `/v1/groups/${group.id}`
+    });
+
+    expect(update.statusCode).toBe(400);
+    expect((await readGroup(group.id, managerHeaders)).json<Group>().accessibleInstrumentIds).not.toHaveLength(0);
   });
 
   // An archive reaches a member only through the token they are issued next, so each read signs in

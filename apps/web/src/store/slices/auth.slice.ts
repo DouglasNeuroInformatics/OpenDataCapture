@@ -126,6 +126,15 @@ export const createAuthSlice: SliceCreator<AuthSlice> = (set, get) => {
       });
       return 'accepted';
     },
+    refreshCurrentGroup: (group) => {
+      const { currentGroup } = get();
+      // Handing out the same object while nothing in it has changed keeps every effect and memo keyed
+      // on the group from re-running on each refetch, as in `reauthenticate`.
+      if (group.id !== currentGroup?.id || isEqual(group, currentGroup)) {
+        return;
+      }
+      set({ currentGroup: group });
+    },
     requireReauthentication: () => {
       set({ isReauthenticationRequired: true });
     }

@@ -36,6 +36,12 @@ export type AuthSlice = {
    * confined to resetting a password the tab was not already resetting.
    */
   reauthenticate: (accessToken: string) => 'accepted' | 'differentUser' | 'mustResetPassword';
+  /**
+   * Replaces the group being worked in with a newer copy of that same group, read from the API. Unlike
+   * `changeGroup` it is not a switch: the session in progress belongs to this group and is kept. A copy
+   * of any other group is ignored, so a response that arrives after a switch cannot undo it.
+   */
+  refreshCurrentGroup: (group: Group) => void;
   requireReauthentication: () => void;
 };
 

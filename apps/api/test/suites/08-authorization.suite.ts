@@ -89,7 +89,7 @@ export default defineSuite('authorization', function () {
     const group = response.json<Group>();
     const granted = await request(adminHeaders, {
       method: 'PATCH',
-      payload: { accessibleInstrumentIds: [instrumentId] },
+      payload: { accessibleInstrumentIds: [instrumentId], expectedUpdatedAt: group.updatedAt },
       url: `/v1/groups/${group.id}`
     });
     expect(granted.statusCode).toBe(200);

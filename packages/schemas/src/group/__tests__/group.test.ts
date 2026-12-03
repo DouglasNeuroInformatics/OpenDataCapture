@@ -16,7 +16,20 @@ describe('$UpdateGroupData', () => {
     });
     expect(result.success).toBe(true);
   });
-  it('should accept an update that omits emailTemplates entirely', () => {
+  it('should require expectedUpdatedAt when accessibleInstrumentIds is included, so a stale selection cannot discard another manager', () => {
+    expect($UpdateGroupData.safeParse({ accessibleInstrumentIds: ['instrument-1'] }).success).toBe(false);
+  });
+  it('should require expectedUpdatedAt when accessibleInstrumentIds is emptied, which revokes every instrument', () => {
+    expect($UpdateGroupData.safeParse({ accessibleInstrumentIds: [] }).success).toBe(false);
+  });
+  it('should accept accessibleInstrumentIds when expectedUpdatedAt is included', () => {
+    const result = $UpdateGroupData.safeParse({
+      accessibleInstrumentIds: ['instrument-1'],
+      expectedUpdatedAt: '2024-01-01T00:00:00.000Z'
+    });
+    expect(result.success).toBe(true);
+  });
+  it('should accept an update that replaces neither stored list', () => {
     expect($UpdateGroupData.safeParse({ name: 'New Name' }).success).toBe(true);
   });
   it.each(['confetti', 'fireworks', 'balloons', 'ripple', 'stars', 'none'])(
