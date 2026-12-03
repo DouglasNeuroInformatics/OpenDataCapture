@@ -45,4 +45,25 @@ test.describe('admin settings', () => {
     expect((await disabled).ok()).toBe(true);
     await expect(uploaderLink).toHaveCount(0);
   });
+
+  // One instance-wide document again, so this restores the default it starts on. It never settles on
+  // None, which would take the celebration away from every other spec running beside it.
+  test('should save the instance-wide series completion animation, keeping it across a reload', async ({
+    getPageModel,
+    page
+  }) => {
+    const settingsPage = await getPageModel('/admin/settings');
+    await expect(settingsPage.seriesCompletionAnimationSelect).toContainText('Confetti');
+
+    const saved = waitForSetupPatch(page);
+    await settingsPage.selectSeriesCompletionAnimation('balloons');
+    expect((await saved).ok()).toBe(true);
+
+    await page.reload();
+    await expect(settingsPage.seriesCompletionAnimationSelect).toContainText('Balloons');
+
+    const restored = waitForSetupPatch(page);
+    await settingsPage.selectSeriesCompletionAnimation('confetti');
+    expect((await restored).ok()).toBe(true);
+  });
 });

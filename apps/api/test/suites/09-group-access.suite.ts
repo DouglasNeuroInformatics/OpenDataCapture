@@ -88,7 +88,11 @@ export default defineSuite('group access', function () {
     const update = await this.app.inject({
       headers: managerHeaders,
       method: 'PATCH',
-      payload: { accessibleInstrumentIds, expectedUpdatedAt: group.updatedAt, settings: { subjectIdDisplayLength: 6 } },
+      payload: {
+        accessibleInstrumentIds,
+        expectedUpdatedAt: group.updatedAt,
+        settings: { seriesCompletionAnimation: 'none', subjectIdDisplayLength: 6 }
+      },
       url: `/v1/groups/${group.id}`
     });
     expect(update.statusCode).toBe(200);
@@ -97,6 +101,9 @@ export default defineSuite('group access', function () {
     expect(saved.accessibleInstrumentIds).toContain(instruments[0]!.id);
     expect(saved.accessibleInstrumentIds).not.toContain(instruments[1]!.id);
     expect(saved.settings.subjectIdDisplayLength).toBe(6);
+    // The group's override of the instance-wide completion animation is stored with the rest of its
+    // settings, so a study that needs no celebration keeps that choice.
+    expect(saved.settings.seriesCompletionAnimation).toBe('none');
   });
 
   // The selection is replaced wholesale, so a manager saving one composed against an older revision

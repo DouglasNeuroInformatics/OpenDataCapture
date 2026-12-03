@@ -32,6 +32,18 @@ describe('$UpdateGroupData', () => {
   it('should accept an update that replaces neither stored list', () => {
     expect($UpdateGroupData.safeParse({ name: 'New Name' }).success).toBe(true);
   });
+  it.each(['confetti', 'fireworks', 'balloons', 'ripple', 'stars', 'none'])(
+    'should accept the series completion animation %s',
+    (seriesCompletionAnimation) => {
+      expect($UpdateGroupData.safeParse({ settings: { seriesCompletionAnimation } }).success).toBe(true);
+    }
+  );
+  it('should accept a null series completion animation, which leaves the group on the instance setting', () => {
+    expect($UpdateGroupData.safeParse({ settings: { seriesCompletionAnimation: null } }).success).toBe(true);
+  });
+  it('should reject an undeclared series completion animation', () => {
+    expect($UpdateGroupData.safeParse({ settings: { seriesCompletionAnimation: 'sparkles' } }).success).toBe(false);
+  });
   it.each([null, '2026-01-01T00:00:00.000Z'])(
     'should drop an archivedAt of %o, so a group manager cannot archive or unarchive a group by updating it',
     (archivedAt) => {

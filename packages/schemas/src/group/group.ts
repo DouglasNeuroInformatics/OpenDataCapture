@@ -1,6 +1,13 @@
 import { z } from 'zod/v4';
 
-import { $AuthoredLocalizedString, $BaseModel, $DateLike, $LocalizedString, $RegexString } from '../core/core.js';
+import {
+  $AuthoredLocalizedString,
+  $BaseModel,
+  $DateLike,
+  $LocalizedString,
+  $RegexString,
+  $SeriesCompletionAnimation
+} from '../core/core.js';
 import { $SubjectIdentificationMethod } from '../subject/subject.js';
 
 const $GroupSettings = z.object({
@@ -8,6 +15,11 @@ const $GroupSettings = z.object({
   idValidationRegex: $RegexString.nullish(),
   idValidationRegexErrorMessage: $LocalizedString.nullish(),
   minimumAge: z.number().int().positive().nullish(),
+  /**
+   * The celebration drawn when this group's subjects finish a series instrument, overriding the
+   * instance-wide setting. Unset leaves the group on whatever the instance draws.
+   */
+  seriesCompletionAnimation: $SeriesCompletionAnimation.nullish(),
   subjectIdDisplayLength: z.number().nullish()
 });
 

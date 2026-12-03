@@ -10,11 +10,13 @@ import {
   Heading,
   Input,
   SearchBar,
+  Separator,
   TextArea
 } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { ScalarInstrumentInternal } from '@opendatacapture/runtime-core';
 import { $RegexString, toInstrumentAuthoringLanguage } from '@opendatacapture/schemas/core';
+import type { SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { $CreateSeriesInstrumentData } from '@opendatacapture/schemas/instrument';
 import { $SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
 import type { SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
@@ -23,9 +25,12 @@ import { createFileRoute } from '@tanstack/react-router';
 import { EyeIcon, TrashIcon } from 'lucide-react';
 import { z } from 'zod/v4';
 
+import { HelpBubble } from '@/components/HelpBubble';
 import { InstrumentPreviewDialog } from '@/components/InstrumentPreviewDialog';
 import type { InstrumentPreviewItem, InstrumentSource } from '@/components/InstrumentPreviewDialog';
 import { PageHeader } from '@/components/PageHeader';
+import { SelectSeriesCompletionAnimation } from '@/components/SelectSeriesCompletionAnimation';
+import { SeriesCompletionAnimationPreview } from '@/components/SeriesCompletionAnimationPreview';
 import { WithFallback } from '@/components/WithFallback';
 import { useCreateSeriesInstrumentMutation } from '@/hooks/useCreateSeriesInstrumentMutation';
 import { useDeleteSeriesInstrumentMutation } from '@/hooks/useDeleteSeriesInstrumentMutation';
@@ -105,7 +110,11 @@ type ManageGroupFormProps = {
     groupId: string;
     // Accessible instrument ids that are not in the visible list; preserved as-is on save.
     hiddenAccessibleIds: string[];
+    /** What the instance draws, which is what this group follows until it chooses for itself. */
+    instanceAnimation: SeriesCompletionAnimation;
     instruments: CategorizedInstruments;
+    /** The group's own choice of completion animation, or null while it follows the instance. */
+    seriesCompletionAnimation: null | SeriesCompletionAnimation;
     settingsInitialValues: SettingsValues;
   };
   // Reports what became of the save, so an edit that is now the group's own state stops being pending.
@@ -581,7 +590,9 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
     expectedUpdatedAt,
     groupId,
     hiddenAccessibleIds,
+    instanceAnimation,
     instruments,
+    seriesCompletionAnimation,
     settingsInitialValues
   } = data;
   const { t } = useTranslation();
@@ -609,6 +620,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
       fr: settingsInitialValues.idValidationRegexErrorMessageFr
     },
     minimumAge: settingsInitialValues.minimumAge,
+    seriesCompletionAnimation,
     subjectIdDisplayLength: settingsInitialValues.subjectIdDisplayLength
   }));
 
@@ -649,6 +661,63 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
       setSeededSettings(submittedSettings);
     }
   };
+
+  // Held as a draft and written with the rest of the page's settings when the manager saves them;
+  // null is the group following the administrator's choice again.
+  const [animationDraft, setAnimationDraft] = useState<null | SeriesCompletionAnimation>(seriesCompletionAnimation);
+
+  // The group's UI preferences, rendered as the form's own footer — between its fields and its Save
+  // button — so that one Save writes the group's settings and this preference together.
+  const uiPreferences = (
+    // The padding at the foot is what keeps the form's Save button off the animation row above it.
+    <section className="mt-2 flex flex-col gap-4 pb-12">
+      <Separator />
+      <Heading variant="h4">
+        {t({
+          en: 'UI Preferences',
+          es: 'Preferencias de la interfaz',
+          fr: 'Préférences de l’interface'
+        })}
+      </Heading>
+      <div className="flex flex-wrap items-center gap-x-10 gap-y-3">
+        <div className="flex items-center gap-2">
+          <p className="text-sm font-medium">
+            {t({
+              en: 'Series Completion Animation',
+              es: 'Animación al completar una serie',
+              fr: 'Animation à la fin d’une série'
+            })}
+          </p>
+          <HelpBubble data-testid="series-completion-animation-help">
+            {t({
+              en: 'What is drawn over the thank-you message when one of this group’s subjects completes a series instrument in person. Whatever is chosen here overrides the instance-wide setting for this group alone. Choose “None” for studies where a celebration could distress the person in front of it. A remote assignment celebrates nothing either way. A screen whose system asks for reduced motion is shown nothing, whatever is chosen here.',
+              es: 'Lo que se muestra sobre el mensaje de agradecimiento cuando un sujeto de este grupo completa una serie de instrumentos en persona. Lo que se elija aquí anula la configuración de toda la instancia únicamente para este grupo. Elija «Ninguna» en los estudios en los que una celebración podría incomodar a la persona que la ve. Una tarea remota no celebra nada en ningún caso. Una pantalla cuyo sistema solicita movimiento reducido no muestra nada, sea cual sea la opción elegida aquí.',
+              fr: 'Ce qui est affiché par-dessus le message de remerciement lorsqu’un sujet de ce groupe complète un instrument en série en personne. Ce choix remplace le paramètre de l’instance pour ce groupe seulement. Choisissez « Aucune » pour les études où une célébration pourrait troubler la personne devant l’écran. Une tâche à distance ne célèbre rien dans tous les cas. Un écran dont le système demande un mouvement réduit n’affiche rien, quel que soit le choix fait ici.'
+            })}
+          </HelpBubble>
+        </div>
+        <div className="flex items-center gap-3">
+          <SelectSeriesCompletionAnimation
+            data-testid="group-series-completion-animation-select"
+            disabled={readOnly}
+            inherit={{
+              label: t({
+                en: 'Use admin setting',
+                es: 'Usar la configuración del administrador',
+                fr: 'Utiliser le paramètre de l’administrateur'
+              }),
+              onSelect: () => setAnimationDraft(null)
+            }}
+            value={animationDraft}
+            onSelect={setAnimationDraft}
+          />
+          {/* What this group's subjects would be shown by the choice on screen: the group's own, or
+              the administrator's where it has made none. */}
+          <SeriesCompletionAnimationPreview animation={animationDraft ?? instanceAnimation} />
+        </div>
+      </div>
+    </section>
+  );
 
   let description = t('group.manage.accessibleInstrumentsDesc');
   if (readOnly) {
@@ -867,6 +936,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
             title: t('group.manage.groupSettings')
           }
         ]}
+        fieldsFooter={uiPreferences}
         initialValues={settingsInitialValues}
         readOnly={readOnly}
         validationSchema={z
@@ -903,6 +973,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
               fr: formData.idValidationRegexErrorMessageFr
             },
             minimumAge: formData.minimumAgeApplied ? formData.minimumAge : null,
+            seriesCompletionAnimation: animationDraft,
             subjectIdDisplayLength: formData.subjectIdDisplayLength
           };
           // Returned rather than voided, so the form's own submit overlay stands until the save
@@ -954,6 +1025,7 @@ const RouteComponent = () => {
   // the series endpoints have just made, and a selection seeded from it would show the group's own
   // instruments as ones it cannot administer — then revoke them on the next save.
   const groupQuery = useGroupQuery(currentGroupId);
+  const instanceAnimation = setupState.data.seriesCompletionAnimation;
 
   const availableInstruments = instrumentInfoQuery.data;
   const currentGroup = groupQuery.data;
@@ -1050,10 +1122,12 @@ const RouteComponent = () => {
       expectedUpdatedAt: currentGroup.updatedAt,
       groupId: currentGroup.id,
       hiddenAccessibleIds,
+      instanceAnimation,
       instruments,
+      seriesCompletionAnimation: settings.seriesCompletionAnimation ?? null,
       settingsInitialValues
     };
-  }, [availableInstruments, currentGroup, resolvedLanguage, t]);
+  }, [availableInstruments, currentGroup, instanceAnimation, resolvedLanguage, t]);
 
   return (
     <React.Fragment>

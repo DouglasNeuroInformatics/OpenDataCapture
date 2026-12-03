@@ -120,6 +120,13 @@ describe('Root', () => {
     expect(screen.getByRole('heading').textContent).toBe('Bienvenue');
   });
 
+  // The help text both settings pages show states this as a guarantee: a remote assignment
+  // celebrates nothing, whatever the instance or the group chose, since nothing here reads either.
+  it('should draw no celebration for a remote subject, whichever one the instance was configured with', () => {
+    renderAssignment(seriesTarget);
+    expect(renderer.props!.completionAnimation).toBe('none');
+  });
+
   it('should keep the instrument locked until the subject solves the verification challenge', () => {
     renderAssignment();
     expect(screen.getByTestId('instrument-renderer').getAttribute('data-disable-begin')).toBe('true');

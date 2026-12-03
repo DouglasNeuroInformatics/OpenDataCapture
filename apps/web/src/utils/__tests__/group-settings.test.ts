@@ -50,6 +50,19 @@ describe('changedGroupSettings', () => {
     });
   });
 
+  it('should name a completion animation that was changed', () => {
+    expect(changedGroupSettings({ ...SEEDED, seriesCompletionAnimation: 'none' }, SEEDED)).toEqual({
+      seriesCompletionAnimation: 'none'
+    });
+  });
+
+  it('should record a withdrawn completion animation as null, which puts the group back on the instance-wide one', () => {
+    const seeded = { ...SEEDED, seriesCompletionAnimation: 'stars' } as const;
+    expect(changedGroupSettings({ ...seeded, seriesCompletionAnimation: undefined }, seeded)).toEqual({
+      seriesCompletionAnimation: null
+    });
+  });
+
   it('should read a setting the group never had, which submits as null, as unchanged', () => {
     const seeded = { ...SEEDED, idValidationRegex: undefined, minimumAge: undefined };
     expect(changedGroupSettings({ ...seeded, idValidationRegex: null, minimumAge: null }, seeded)).toBeUndefined();

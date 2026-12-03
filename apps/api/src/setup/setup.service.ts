@@ -7,7 +7,7 @@ import {
   InternalServerErrorException,
   ServiceUnavailableException
 } from '@nestjs/common';
-import { DEFAULT_ACTIVE_LANGUAGES } from '@opendatacapture/schemas/core';
+import { DEFAULT_ACTIVE_LANGUAGES, DEFAULT_SERIES_COMPLETION_ANIMATION } from '@opendatacapture/schemas/core';
 import { isMailEnabled } from '@opendatacapture/schemas/mail';
 import { $BrandingConfig, DEFAULT_TABLE_COLOR_MODE } from '@opendatacapture/schemas/setup';
 import type {
@@ -79,6 +79,7 @@ export class SetupService {
       isMailEnabled: isMailEnabled(savedOptions?.mailConfig),
       isSetup: Boolean(savedOptions?.isSetup),
       release: __RELEASE__,
+      seriesCompletionAnimation: savedOptions?.seriesCompletionAnimation ?? DEFAULT_SERIES_COMPLETION_ANIMATION,
       tableColorMode: savedOptions?.tableColorMode ?? DEFAULT_TABLE_COLOR_MODE,
       uptime: Math.round(process.uptime())
     } satisfies SetupState;
