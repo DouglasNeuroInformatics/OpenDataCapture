@@ -145,3 +145,27 @@ test.describe('gateway assignment records', () => {
       .toEqual({ completedAt: expect.any(String), linkedRecordCount: 2 });
   });
 });
+
+test.describe('gateway subject deletion', () => {
+  test("should stop serving a subject's assignment link once the subject is force-deleted", async ({
+    adminToken,
+    api,
+    apiRequestContext
+  }) => {
+    const assignment = await seedAssignment(api, {
+      instrumentId: await api.findInstrumentIdByName('DNP_HAPPINESS_QUESTIONNAIRE')
+    });
+    expect((await apiRequestContext.get(assignment.url)).status()).toBe(200);
+
+    const deletion = await apiRequestContext.delete(
+      `/api/v1/subjects/${encodeURIComponent(assignment.subjectId)}?force=true`,
+      { headers: { Authorization: `Bearer ${adminToken}` } }
+    );
+    expect(deletion.status()).toBe(200);
+
+    // The link dies only once the synchronizer's next pass sweeps the gateway's copy.
+    await expect
+      .poll(async () => (await apiRequestContext.get(assignment.url)).status(), { timeout: SYNC_TIMEOUT })
+      .toBe(404);
+  });
+});
