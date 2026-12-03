@@ -23,6 +23,11 @@ vi.mock('@douglasneuroinformatics/libui/hooks', () => ({
     t: (value: string | { en: string }) => (typeof value === 'string' ? value : value.en)
   })
 }));
+vi.mock('@/store', () => ({
+  useAppStore: (selector: (store: { currentGroup: { id: string } }) => unknown) => {
+    return selector({ currentGroup: { id: 'group-1' } });
+  }
+}));
 vi.mock('@/hooks/useUpdateGroupMutation', () => ({
   useUpdateGroupMutation: mocks.useUpdateGroupMutation
 }));
@@ -48,9 +53,7 @@ const renderSave = () => {
   const wrapper = ({ children }: PropsWithChildren) => {
     return createElement(QueryClientProvider, { children, client: queryClient });
   };
-  const { result } = renderHook(() => useSaveGroupRevision('group-1', { conflictMessage: 'Someone else did' }), {
-    wrapper
-  });
+  const { result } = renderHook(() => useSaveGroupRevision({ conflictMessage: 'Someone else did' }), { wrapper });
   return { queryClient, result };
 };
 
@@ -89,6 +92,22 @@ describe('useSaveGroupRevision', () => {
       title: 'Save Failed',
       type: 'error'
     });
+  });
+
+  it('should read back the group a conflict named before reporting it, so the next save is composed against that revision', async () => {
+    rejectWithStatus(409);
+    const { queryClient, result } = renderSave();
+    const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries');
+    await result.current.save(UPDATE);
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['group', 'group-1'] });
+  });
+
+  it('should leave the group query alone after a refusal that was not a conflict, as nothing says the group changed', async () => {
+    rejectWithStatus(500);
+    const { queryClient, result } = renderSave();
+    const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries');
+    await result.current.save(UPDATE);
+    expect(invalidateQueries).not.toHaveBeenCalled();
   });
 
   it('should report any other refusal as a save that did not go through', async () => {

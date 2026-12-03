@@ -4,10 +4,9 @@ import { Button, Heading } from '@douglasneuroinformatics/libui/components';
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { GroupEmailTemplate } from '@opendatacapture/schemas/group';
 import type { MailTemplate } from '@opendatacapture/schemas/mail';
-import { useQueryClient } from '@tanstack/react-query';
 import { EyeIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 
-import { groupQueryOptions, useGroupQuery } from '@/hooks/useGroupQuery';
+import { useGroupQuery } from '@/hooks/useGroupQuery';
 import { useSaveGroupRevision } from '@/hooks/useSaveGroupRevision';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useAppStore } from '@/store';
@@ -35,9 +34,8 @@ export const GroupEmailTemplates = () => {
   const activeLanguages = setupState.activeLanguages;
   const currentGroup = useAppStore((store) => store.currentGroup);
   const groupId = currentGroup?.id;
-  const queryClient = useQueryClient();
   const groupQuery = useGroupQuery(groupId);
-  const { isSaving, save: saveGroup } = useSaveGroupRevision(groupId, {
+  const { isSaving, save: saveGroup } = useSaveGroupRevision({
     conflictMessage: t({
       en: 'Someone else changed these templates while you were editing. Your changes were not saved — reload the page and try again.',
       es: 'Otra persona modificó estas plantillas mientras usted editaba. Sus cambios no se guardaron: recargue la página e inténtelo de nuevo.',
@@ -135,11 +133,6 @@ export const GroupEmailTemplates = () => {
       })),
       expectedUpdatedAt: group.updatedAt
     });
-    // The list every edit here is composed from is read back off the query, so a refetch arms the next
-    // edit with the revision it has to be composed against rather than a stale one.
-    if (result.outcome === 'conflict') {
-      await queryClient.invalidateQueries({ queryKey: groupQueryOptions(groupId).queryKey });
-    }
     return result.outcome === 'saved';
   };
 

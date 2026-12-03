@@ -20,7 +20,6 @@ import type { SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { $CreateSeriesInstrumentData } from '@opendatacapture/schemas/instrument';
 import { $SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
 import type { SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
-import { useQueryClient } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { EyeIcon, TrashIcon } from 'lucide-react';
 import { z } from 'zod/v4';
@@ -34,7 +33,7 @@ import { SeriesCompletionAnimationPreview } from '@/components/SeriesCompletionA
 import { WithFallback } from '@/components/WithFallback';
 import { useCreateSeriesInstrumentMutation } from '@/hooks/useCreateSeriesInstrumentMutation';
 import { useDeleteSeriesInstrumentMutation } from '@/hooks/useDeleteSeriesInstrumentMutation';
-import { groupQueryOptions, useGroupQuery } from '@/hooks/useGroupQuery';
+import { useGroupQuery } from '@/hooks/useGroupQuery';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useSaveGroupRevision } from '@/hooks/useSaveGroupRevision';
 import type { RevisionPinnedUpdate, SaveGroupRevisionResult } from '@/hooks/useSaveGroupRevision';
@@ -1010,10 +1009,9 @@ const RouteComponent = () => {
   const { resolvedLanguage, t } = useTranslation('group');
   const instrumentInfoQuery = useInstrumentInfoQuery();
   const currentGroupId = useAppStore((store) => store.currentGroup?.id);
-  const queryClient = useQueryClient();
   const refreshCurrentGroup = useAppStore((store) => store.refreshCurrentGroup);
   const setupState = useSetupStateQuery();
-  const { save: saveGroup } = useSaveGroupRevision(currentGroupId, {
+  const { save: saveGroup } = useSaveGroupRevision({
     conflictMessage: t({
       en: 'Someone else changed this group while you were editing. Your changes were not saved, but they have been kept — press Save again to apply them.',
       es: 'Otra persona modificó este grupo mientras usted editaba. Sus cambios no se guardaron, pero se han conservado: vuelva a pulsar Guardar para aplicarlos.',
@@ -1024,7 +1022,9 @@ const RouteComponent = () => {
   // access token: that token is renewed only on activity, so it does not carry a change this page or
   // the series endpoints have just made, and a selection seeded from it would show the group's own
   // instruments as ones it cannot administer — then revoke them on the next save.
-  const groupQuery = useGroupQuery(currentGroupId);
+  // Only a first read that fails reaches the error boundary: a background refetch that fails keeps
+  // the group already on screen, since the boundary would throw away every edit the user has not saved.
+  const groupQuery = useGroupQuery(currentGroupId, { throwOnError: (_, query) => query.state.data === undefined });
   const instanceAnimation = setupState.data.seriesCompletionAnimation;
 
   const availableInstruments = instrumentInfoQuery.data;
@@ -1143,16 +1143,10 @@ const RouteComponent = () => {
         key={currentGroupId}
         props={{
           data,
-          onSubmit: async (update) => {
-            const result = await saveGroup(update);
-            // The user's edit is held as a difference, so reading the group the conflict named is
-            // enough: saving again applies that same edit over the revision that refused it instead
-            // of discarding what it conflicted with.
-            if (result.outcome === 'conflict') {
-              await queryClient.invalidateQueries({ queryKey: groupQueryOptions(currentGroupId).queryKey });
-            }
-            return result;
-          },
+          // The user's edit is held as a difference, so the group the save hook reads back after a
+          // conflict is enough: saving again applies that same edit over the revision that refused it
+          // instead of discarding what it conflicted with.
+          onSubmit: saveGroup,
           readOnly: Boolean(setupState.data?.isDemo && import.meta.env.PROD)
         }}
       />

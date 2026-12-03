@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   refreshCurrentGroup: vi.fn(),
   save: vi.fn<(data: RevisionPinnedUpdate) => Promise<SaveGroupRevisionResult>>(),
   store: { currentGroup: null as Group | null },
+  useGroupQuery: vi.fn(),
   useSaveGroupRevision: vi.fn()
 }));
 
@@ -52,7 +53,10 @@ vi.mock('@/hooks/useSaveGroupRevision', () => ({
 }));
 vi.mock('@/hooks/useGroupQuery', () => ({
   groupQueryOptions: (groupId: string | undefined) => ({ queryKey: ['group', groupId] }),
-  useGroupQuery: () => ({ data: mocks.group })
+  useGroupQuery: (...args: unknown[]) => {
+    mocks.useGroupQuery(...args);
+    return { data: mocks.group };
+  }
 }));
 vi.mock('@/store', () => ({
   useAppStore: (
@@ -752,18 +756,20 @@ describe('Route', () => {
       expect(savedIds()).not.toContain('series-own');
     });
 
-    it('should read the group a conflict named, so saving again applies the kept edit over it', async () => {
-      mocks.save.mockResolvedValueOnce({ outcome: 'conflict' });
-      const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries');
+    it('should send only a failed first read of the group to the error boundary, so a failed refetch keeps unsaved edits', () => {
       renderPage();
-      submitSettings();
-      await waitFor(() => expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['group', 'group-1'] }));
+      const [, options] = mocks.useGroupQuery.mock.lastCall as [
+        string,
+        { throwOnError: (...args: unknown[]) => boolean }
+      ];
+      const queryHolding = (data: unknown) => ({ state: { data } });
+      expect(options.throwOnError(new Error('Offline'), queryHolding(undefined))).toBe(true);
+      expect(options.throwOnError(new Error('Offline'), queryHolding(mocks.group))).toBe(false);
     });
 
     it('should tell the user a conflicting save kept their changes for another attempt', () => {
       renderPage();
       expect(mocks.useSaveGroupRevision).toHaveBeenCalledWith(
-        'group-1',
         expect.objectContaining({ conflictMessage: expect.stringContaining('press Save again') })
       );
     });
@@ -771,7 +777,6 @@ describe('Route', () => {
     it('should name the group in the message a conflicting save reports', () => {
       renderPage();
       expect(mocks.useSaveGroupRevision).toHaveBeenCalledWith(
-        'group-1',
         expect.objectContaining({ conflictMessage: expect.stringContaining('Someone else changed this group') })
       );
     });

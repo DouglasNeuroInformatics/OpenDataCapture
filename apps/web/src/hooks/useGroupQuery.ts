@@ -2,8 +2,7 @@ import { $Group } from '@opendatacapture/schemas/group';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 
-/** The prefix every group query is keyed under, for invalidating each group at once. */
-export const GROUP_QUERY_KEY = 'group';
+export const GROUP_QUERY_KEY_PREFIX = 'group';
 
 export const groupQueryOptions = (groupId: null | string | undefined) => {
   return queryOptions({
@@ -12,7 +11,7 @@ export const groupQueryOptions = (groupId: null | string | undefined) => {
       const response = await axios.get(`/v1/groups/${groupId}`);
       return $Group.parseAsync(response.data);
     },
-    queryKey: [GROUP_QUERY_KEY, groupId]
+    queryKey: [GROUP_QUERY_KEY_PREFIX, groupId]
   });
 };
 
@@ -25,9 +24,10 @@ export type UseGroupQueryOptions = {
   staleTime?: number;
   /**
    * Whether a failed read reaches the router error boundary, as every query does by default. A page
-   * that only decorates itself with the group passes false and reads `data` as undefined instead.
+   * that only decorates itself with the group passes false and reads `data` as undefined instead; one
+   * holding unsaved edits passes a predicate that lets only a failed first read through.
    */
-  throwOnError?: boolean;
+  throwOnError?: ReturnType<typeof groupQueryOptions>['throwOnError'];
 };
 
 export function useGroupQuery(groupId: null | string | undefined, options: UseGroupQueryOptions = {}) {

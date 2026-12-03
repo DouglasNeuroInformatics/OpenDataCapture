@@ -5,6 +5,7 @@ import { isAxiosError } from 'axios';
 
 import { groupQueryOptions } from '@/hooks/useGroupQuery';
 import { useUpdateGroupMutation } from '@/hooks/useUpdateGroupMutation';
+import { useAppStore } from '@/store';
 
 /** `conflict` is a group that moved on since the edit was composed against it. */
 type SaveGroupRevisionResult = { outcome: 'conflict' | 'failed' | 'saved' };
@@ -23,23 +24,29 @@ type RevisionPinnedUpdate = $UpdateGroupData & { expectedUpdatedAt: Date };
  *
  * The saved group is written straight into the group query rather than invalidated, because every
  * write moves `updatedAt` and the next edit has to be composed against the revision this one made.
- * What a conflict calls for is the caller's: a page whose editable state is derived from the query
- * refetches, while one holding an edit the user has not saved cannot, or the refetch would arm that
- * same edit with a revision it was never composed against.
+ * A conflict refetches the group, and settles only once it is back, so the next edit is composed
+ * against the revision that refused this one. An edit a caller keeps across a conflict has to be
+ * kept as a difference to apply over that revision, never as a list composed against the older one,
+ * which the refetch would arm with a revision it was never composed against.
  */
-export function useSaveGroupRevision(groupId: string | undefined, { conflictMessage }: { conflictMessage: string }) {
+export function useSaveGroupRevision({ conflictMessage }: { conflictMessage: string }) {
   const { t } = useTranslation();
   const addNotification = useNotificationsStore((store) => store.addNotification);
+  // The group the update is sent to, which is the one a conflict says has moved on.
+  const currentGroupId = useAppStore((store) => store.currentGroup?.id);
   const queryClient = useQueryClient();
   const updateGroupMutation = useUpdateGroupMutation();
 
   const save = async (update: RevisionPinnedUpdate): Promise<SaveGroupRevisionResult> => {
     try {
       const group = await updateGroupMutation.mutateAsync(update);
-      queryClient.setQueryData(groupQueryOptions(groupId).queryKey, group);
+      queryClient.setQueryData(groupQueryOptions(group.id).queryKey, group);
       return { outcome: 'saved' };
     } catch (err) {
       const isConflict = isAxiosError(err) && err.response?.status === 409;
+      if (isConflict) {
+        await queryClient.invalidateQueries({ queryKey: groupQueryOptions(currentGroupId).queryKey });
+      }
       addNotification({
         message: isConflict
           ? conflictMessage
