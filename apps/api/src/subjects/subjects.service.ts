@@ -255,6 +255,33 @@ export class SubjectsService {
   }
 
   /**
+   * The groups of the subject with this id, or null when there is none. Unscoped, because a subject
+   * in a group the caller cannot read is still the subject with this id, and only its group ids leave
+   * the service.
+   */
+  async findGroupIds(id: string): Promise<null | string[]> {
+    const subject = await this.subjectModel.findFirst({ select: { groupIds: true }, where: { id } });
+    return subject?.groupIds ?? null;
+  }
+
+  /**
+   * Undoes `addGroupForSubjects` for one subject whose groups were `groupIdsBefore`, for a request
+   * rolling back what it wrote a moment ago, so unscoped. Prisma has no `$pull` for a scalar list, so
+   * the list is set back only while it is exactly what the push left: a concurrent change to it is
+   * kept. A concurrent push of the same group changes nothing, so the caller checks that no other
+   * session of the subject still needs the group.
+   */
+  async removeAddedGroup(
+    subjectId: string,
+    { groupId, groupIdsBefore }: { groupId: string; groupIdsBefore: string[] }
+  ) {
+    await this.subjectModel.updateMany({
+      data: { groupIds: { set: groupIdsBefore } },
+      where: { groupIds: { equals: [...groupIdsBefore, groupId] }, id: subjectId }
+    });
+  }
+
+  /**
    * The ids of subjects having at least one record, for the "with records only" filter.
    *
    * Grouped by the database rather than deduplicated after the fact: `distinct` is applied by the

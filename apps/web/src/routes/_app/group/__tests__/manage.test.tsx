@@ -88,12 +88,14 @@ const scalar = ({
   createdAt = null,
   id,
   kind = 'FORM',
+  name = id,
   sourceRepo = null,
   title
 }: {
   createdAt?: Date | null;
   id: string;
   kind?: 'FILE' | 'FORM' | 'INTERACTIVE';
+  name?: string;
   sourceRepo?: null | { id: string; name: null | string };
   title: string;
 }): TranslatedInstrumentInfo => ({
@@ -101,7 +103,7 @@ const scalar = ({
   createdAt,
   details: { authors: null, description: `${title} description`, license: 'MIT', title },
   id,
-  internal: { edition: 1, name: id },
+  internal: { edition: 1, name },
   kind,
   language: 'en',
   sourceRepo,
@@ -947,6 +949,86 @@ describe('Route', () => {
       renderPage();
       fireEvent.click(screen.getByTestId('series-completion-animation-preview-button'));
       expect(screen.getByTestId('completion-balloons')).toBeTruthy();
+    });
+  });
+
+  describe('session instrument', () => {
+    const requiring = (sessionInstrumentId: string) => {
+      return makeGroup({ settings: { defaultIdentificationMethod: 'CUSTOM_ID', sessionInstrumentId } });
+    };
+
+    const sessionInstrumentSelect = () => {
+      return document.querySelector<HTMLSelectElement>('select[name="sessionInstrumentId"]')!;
+    };
+
+    const sessionInstrumentOptions = () => {
+      return Array.from(sessionInstrumentSelect().options, (option) => option.textContent).filter(Boolean);
+    };
+
+    const chooseSessionInstrument = (value: string) => {
+      fireEvent.change(sessionInstrumentSelect(), { target: { value } });
+    };
+
+    it('should save the session instrument the manager chose', async () => {
+      renderPage();
+      chooseSessionInstrument('form-1');
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { sessionInstrumentId: 'form-1' } }));
+    });
+
+    it('should save a withdrawn session instrument as cleared, so the group stops requiring it', async () => {
+      mocks.group = requiring('form-1');
+      renderPage();
+      chooseSessionInstrument('NONE');
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { sessionInstrumentId: null } }));
+    });
+
+    it('should leave the session instrument the group requires alone when the manager did not change it', async () => {
+      mocks.group = requiring('form-1');
+      renderPage();
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: undefined }));
+    });
+
+    it('should offer only the forms the group has selected, since only those can be required', () => {
+      renderPage();
+      expect(sessionInstrumentOptions()).toEqual(['None', 'Happiness Questionnaire']);
+      fireEvent.click(checkbox('Breakfast Survey'));
+      expect(sessionInstrumentOptions()).toEqual(['None', 'Happiness Questionnaire', 'Breakfast Survey']);
+    });
+
+    it('should tell two forms with the same title apart by their names', () => {
+      mocks.instruments = [
+        ...defaultInstruments(),
+        scalar({ id: 'form-3', name: 'HAPPINESS_SHORT', title: 'Happiness Questionnaire' })
+      ];
+      mocks.group = makeGroup({ accessibleInstrumentIds: ['form-1', 'form-3'] });
+      renderPage();
+      expect(sessionInstrumentOptions()).toEqual([
+        'None',
+        'Happiness Questionnaire (form-1)',
+        'Happiness Questionnaire (HAPPINESS_SHORT)'
+      ]);
+    });
+
+    it('should refuse to save once the session instrument is no longer selected, rather than lose the group access to it', async () => {
+      mocks.group = requiring('form-1');
+      renderPage();
+      fireEvent.click(checkbox('Happiness Questionnaire'));
+      submitSettings();
+      expect(await screen.findByText(/The session instrument must be one of the group's instruments/)).toBeTruthy();
+      expect(mocks.save).not.toHaveBeenCalled();
+    });
+
+    it('should accept a session instrument the list does not display but the group can still access', async () => {
+      mocks.group = requiring('missing-1');
+      renderPage();
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
     });
   });
 });

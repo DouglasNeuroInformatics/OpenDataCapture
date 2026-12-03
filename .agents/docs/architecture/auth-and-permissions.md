@@ -55,6 +55,11 @@ unscoped: a user with no `read User` rule, or a group manager whose groups are a
 read themselves, and a scoped lookup would refuse every renewal they ask for. The `currentUser`
 parameter of `findBundleById` is optional for the gateway's sake, so a new call site that omits it
 compiles and reads every group's instruments.
+`StartSessionService` rolls back unscoped: when the record of a session instrument fails to save,
+it deletes the session it just created and, if `SubjectsService.findGroupIds` (unscoped because
+a scoped lookup would miss a subject in another group; only group ids leave it) found no subject
+beforehand, the subject too, or else takes back the group the session added to it
+(`SubjectsService.removeAddedGroup`). `SessionsService.createMany` rolls back the same way.
 
 ## Layer 2: row scoping
 

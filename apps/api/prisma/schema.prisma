@@ -110,6 +110,8 @@ type GroupSettings {
   // Overrides the instance-wide setting of the same name for this group's subjects; absent, or null
   // on a group written before the field existed, while the group follows the instance.
   seriesCompletionAnimation     SeriesCompletionAnimation?
+  // A form instrument that must be completed to start a session in the group, if any.
+  sessionInstrumentId           String?
 }
 
 // Mirrors $LocalizedString in @opendatacapture/schemas/core; each field is optional so

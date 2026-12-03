@@ -15,7 +15,13 @@ import {
   UnprocessableEntityException
 } from '@nestjs/common';
 import { computeRecordFingerprint, translateInstrument } from '@opendatacapture/instrument-utils';
-import type { AnyInstrument, Json, ScalarInstrument } from '@opendatacapture/runtime-core';
+import type {
+  AnyInstrument,
+  FormInstrument,
+  InstrumentValidationSchema,
+  Json,
+  ScalarInstrument
+} from '@opendatacapture/runtime-core';
 import type {
   $FindUploadDuplicatesData,
   CreateInstrumentRecordData,
@@ -91,6 +97,17 @@ export class InstrumentRecordsService {
     private readonly subjectsService: SubjectsService
   ) {}
 
+  /** Throws exactly as `create` does for an instrument no record is made of: a series only orchestrates others. */
+  assertRecordable<TInstrument extends AnyInstrument & { id: string }>(
+    instrument: TInstrument
+  ): asserts instrument is Exclude<TInstrument, { kind: 'SERIES' }> {
+    if (instrument.kind === 'SERIES') {
+      throw new UnprocessableEntityException(
+        `Cannot create instrument record for series instrument '${instrument.id}'`
+      );
+    }
+  }
+
   async count(
     filter: Prisma.InstrumentRecordWhereInput = {},
     { ability }: EntityOperationOptions = {}
@@ -118,11 +135,7 @@ export class InstrumentRecordsService {
     }
     const instrumentGroupIds = groupId ? [groupId] : undefined;
     const instrument = await this.instrumentsService.findById(instrumentId, options, instrumentGroupIds);
-    if (instrument.kind === 'SERIES') {
-      throw new UnprocessableEntityException(
-        `Cannot create instrument record for series instrument '${instrument.id}'`
-      );
-    }
+    this.assertRecordable(instrument);
     if (instrument.kind === 'FILE' && !this.storageService.isEnabled) {
       throw new ServiceUnavailableException(
         `Cannot create instrument record for file instrument '${instrument.id}': file storage is not configured`
@@ -143,15 +156,7 @@ export class InstrumentRecordsService {
     await this.subjectsService.findById(subjectId);
     await this.sessionsService.findById(sessionId);
 
-    const parseResult = instrument.validationSchema.safeParse(this.parseJson(rawData));
-    if (!parseResult.success) {
-      throw new UnprocessableEntityException({
-        error: 'Unprocessable Entity',
-        issues: parseResult.error.issues,
-        message: `Data received for record does not pass validation schema of instrument '${instrument.id}'`,
-        statusCode: 422
-      });
-    }
+    const data = this.parseData(instrument, rawData);
 
     return this.instrumentRecordModel.create({
       data: {
@@ -161,9 +166,9 @@ export class InstrumentRecordsService {
             }
           : undefined,
         computedMeasures: instrument.measures
-          ? this.instrumentMeasuresService.computeMeasures(instrument.measures, parseResult.data)
+          ? this.instrumentMeasuresService.computeMeasures(instrument.measures, data)
           : null,
-        data: this.serializeData(parseResult.data),
+        data: this.serializeData(data),
         date,
         group: groupId
           ? {
@@ -456,6 +461,26 @@ export class InstrumentRecordsService {
     return results;
   }
 
+  /** Throws exactly as `create` does for data the instrument's schema rejects. */
+  parseData(
+    instrument: {
+      id: string;
+      validationSchema: InstrumentValidationSchema<FormInstrument.Data> | InstrumentValidationSchema<Json>;
+    },
+    rawData: unknown
+  ) {
+    const parseResult = instrument.validationSchema.safeParse(this.parseJson(rawData));
+    if (!parseResult.success) {
+      throw new UnprocessableEntityException({
+        error: 'Unprocessable Entity',
+        issues: parseResult.error.issues,
+        message: `Data received for record does not pass validation schema of instrument '${instrument.id}'`,
+        statusCode: 422
+      });
+    }
+    return parseResult.data;
+  }
+
   /**
    * Per-instrument collection statistics for the instrument hub's listing.
    *
@@ -707,12 +732,7 @@ export class InstrumentRecordsService {
       {
         $project: {
           computedMeasures: 1,
-          date: {
-            $dateToString: {
-              date: '$createdAt',
-              format: '%Y-%m-%d'
-            }
-          },
+          date: { $dateToString: { date: '$date' } },
           // `$ifNull` for the same reason as in `summarizeRecords`: `$toString` of a missing field is
           // itself missing, so a record belonging to no group would drop `groupId` from the row
           // entirely and arrive as undefined behind a type that says it is a string.
@@ -723,12 +743,7 @@ export class InstrumentRecordsService {
           instrumentId: 1,
           seriesInstrumentId: { $ifNull: ['$seriesInstrumentId', null] },
           session: {
-            date: {
-              $dateToString: {
-                date: '$session.date',
-                format: '%Y-%m-%d'
-              }
-            },
+            date: { $dateToString: { date: '$session.date' } },
             id: {
               $toString: '$session._id'
             },
