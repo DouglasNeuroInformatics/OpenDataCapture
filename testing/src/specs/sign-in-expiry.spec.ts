@@ -12,14 +12,33 @@ function waitForResponseTo(page: Page, path: string) {
   return page.waitForResponse((response) => response.url().endsWith(path) && response.request().method() === 'POST');
 }
 
-/** How long the API issued this token for, in milliseconds. */
-function lifetimeOf(accessToken: string): number {
+function claimsOf(accessToken: string): { exp: number; iat: number } {
   const [, payload] = accessToken.split('.');
   if (!payload) {
     throw new Error('Expected a JWT');
   }
-  const { exp, iat } = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { exp: number; iat: number };
+  return JSON.parse(Buffer.from(payload, 'base64url').toString()) as { exp: number; iat: number };
+}
+
+/** How long the API issued this token for, in milliseconds. */
+function lifetimeOf(accessToken: string): number {
+  const { exp, iat } = claimsOf(accessToken);
   return (exp - iat) * 1000;
+}
+
+/**
+ * Waits on the real clock until the second after this token was issued, so a token signed from now
+ * on differs from it. page.clock only fakes the browser's clock, not this process's or the API's.
+ */
+async function waitUntilAfterIssued(accessToken: string): Promise<void> {
+  const { iat } = claimsOf(accessToken);
+  const deadline = Date.now() + 2000;
+  while (Math.floor(Date.now() / 1000) <= iat) {
+    if (Date.now() > deadline) {
+      throw new Error('The real clock did not pass the second the token was issued in');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 
 /**
@@ -131,15 +150,22 @@ test.describe('sign-in expiry', () => {
     const dashboardPage = new DashboardPage(page);
     await dashboardPage.goto('/dashboard');
     await expect(dashboardPage.pageHeader).toBeVisible();
+    const injectedToken = await page.evaluate(() => window.__PLAYWRIGHT_ACCESS_TOKEN__);
+    if (!injectedToken) {
+      throw new Error('Expected an injected access token');
+    }
+    // The API signs with the real clock and claims are to the second, so a renewal in the same second
+    // as the sign-in would return an identical token and hide an app that ignored it.
+    await waitUntilAfterIssued(injectedToken);
+
     // The app asks for a new token at most once a minute.
     await page.clock.fastForward('01:01');
     const renewal = waitForResponseTo(page, '/v1/auth/refresh');
     await page.keyboard.press('Shift');
     const renewalResponse = await renewal;
     expect(renewalResponse.ok()).toBe(true);
-    // The token is not compared with the one injected: the API signs with the real clock and the claims
-    // are to the second, so a renewal in the same second as the sign-in returns an identical token.
     const { accessToken } = (await renewalResponse.json()) as { accessToken: string };
+    expect(accessToken).not.toBe(injectedToken);
 
     // Coming back to the tab fetches again what is on screen, which shows the token now in use.
     const nextRequest = page.waitForRequest((request) => {
