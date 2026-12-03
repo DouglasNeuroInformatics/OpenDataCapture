@@ -4,8 +4,8 @@ import type { StartSessionPage } from '../pages/_app/session/start-session.page'
 
 /**
  * The definition is one instance-wide document, and it locks for good the first time any subject is
- * identified with it, so every scenario using it lives in this one serial file. Its first step keeps
- * the number of fields the same on every run, which is what a locked definition still accepts. Other
+ * identified with it, so every scenario using it lives in this one serial file. Its setup keeps the
+ * number of fields the same on every run, which is what a locked definition still accepts. Other
  * specs start sessions with the built-in methods in parallel, so only custom fields are ever turned
  * off here.
  */
@@ -26,17 +26,14 @@ test.describe.configure({ mode: 'serial' });
 test.describe('custom identifying fields', () => {
   let animalId: string;
 
-  test.beforeAll(() => {
+  // Seeded over the API: `apps/api/test/suites/11-subject-identification.suite.ts` tests the save.
+  test.beforeAll(async ({ api }) => {
     animalId = `ab${Date.now()}`;
-  });
-
-  test('should define the fields and offer them', async ({ api }) => {
-    const settings = await api.updateSubjectIdentificationSettings({
+    await api.updateSubjectIdentificationSettings({
       customFields: DEFINITION,
       expectedIsCustomFieldsLocked: false,
       offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS']
     });
-    expect(settings.customFields).toMatchObject(DEFINITION);
   });
 
   test('should start a session for a subject identified by the fields, sending no name and no typed value', async ({
