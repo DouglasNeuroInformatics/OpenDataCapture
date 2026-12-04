@@ -17,6 +17,7 @@ import { useInstrumentRecords } from '@/hooks/useInstrumentRecords';
 import { useAppStore } from '@/store';
 import { downloadSubjectTableExcel } from '@/utils/excel';
 import { getEditionOptions } from '@/utils/instrument-editions';
+import { sortInstrumentsByTitle } from '@/utils/instrument-order';
 import { formatRecordValue, serializeExportValue } from '@/utils/record-value';
 
 type InstrumentVisualizationRecord = {
@@ -343,10 +344,7 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
     const options: { [key: string]: string } = {};
     // Alphabetical by title: the catalog arrives in the order the instruments were imported, which
     // is nothing the reader can predict once a subject has twenty of them to choose between.
-    const sorted = [...latestInstruments.values()].toSorted((a, b) => {
-      return a.details.title.localeCompare(b.details.title);
-    });
-    for (const info of sorted) {
+    for (const info of sortInstrumentsByTitle([...latestInstruments.values()])) {
       options[info.id] = info.details.title;
     }
     return options;

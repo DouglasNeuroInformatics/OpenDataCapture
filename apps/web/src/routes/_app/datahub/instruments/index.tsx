@@ -31,13 +31,7 @@ const RouteComponent = () => {
   const data = useMemo<InstrumentRow[]>(() => {
     const summaries = new Map(summaryQuery.data.map((summary) => [summary.instrumentId, summary]));
     const seriesSummaries = new Map(seriesSummaryQuery.data.map((summary) => [summary.instrumentId, summary]));
-    // Alphabetical by title, like the instrument dropdown on a subject's pages: the catalog arrives
-    // in the order the instruments were imported, which is nothing the reader can predict. Sorting a
-    // column still overrides this, and the table remembers that choice.
-    const infos = (instrumentInfoQuery.data ?? []).toSorted((a, b) => {
-      return a.details.title.localeCompare(b.details.title);
-    });
-    return infos.map((info) => {
+    return (instrumentInfoQuery.data ?? []).map((info) => {
       const isSeries = info.kind === 'SERIES';
       const summary = (isSeries ? seriesSummaries : summaries).get(info.id);
       return {

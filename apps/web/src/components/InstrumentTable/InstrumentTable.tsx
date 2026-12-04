@@ -20,6 +20,7 @@ import { useInstrumentKindLabels } from '@/hooks/useInstrumentKindLabels';
 import { DEFAULT_COLLECTED_FILTER, matchesCollectedFilter } from '@/utils/collected-filter';
 import type { CollectedFilter } from '@/utils/collected-filter';
 import { downloadSubjectTableExcel } from '@/utils/excel';
+import { compareInstrumentTitles } from '@/utils/instrument-order';
 
 /** Listed in the order a reader is most likely to meet them, not the enum's own order. */
 const INSTRUMENT_KINDS = ['FORM', 'INTERACTIVE', 'FILE', 'SERIES'] as const satisfies readonly InstrumentKind[];
@@ -358,7 +359,15 @@ export const InstrumentTable = ({
             ),
             // `size` is honoured only for a pinned column: `calculateColumnSizing` overwrites every
             // unpinned one with an equal share of the remaining width.
-            size: 420
+            size: 420,
+            // Every edition of an instrument is its own row and shares its title, so the tie is
+            // broken by edition rather than left to the order the catalog was imported in.
+            sortingFn: (a, b) => {
+              return (
+                compareInstrumentTitles(a.original.title, b.original.title) ||
+                (a.original.edition ?? 0) - (b.original.edition ?? 0)
+              );
+            }
           },
           {
             accessorKey: 'subjectCount',
@@ -428,7 +437,11 @@ export const InstrumentTable = ({
             { id: 'recordCount', value: controlledMinRecords ?? 0 },
             { id: 'lastCollectedAt', value: DEFAULT_COLLECTED_FILTER }
           ],
-          columnPinning: { left: ['title'] }
+          columnPinning: { left: ['title'] },
+          // The catalog arrives in the order the instruments were imported, which is nothing the
+          // reader can predict. Declared as the table's own sort, so the header reads as sorted and
+          // one click reverses it; a sort the reader chooses is remembered and wins over this.
+          sorting: [{ desc: false, id: 'title' }]
         }}
         rowActions={[
           { label: t('common.view'), onSelect: onOpen },
