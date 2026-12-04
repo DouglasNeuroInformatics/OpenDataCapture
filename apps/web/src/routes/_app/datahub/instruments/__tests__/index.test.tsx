@@ -125,6 +125,20 @@ describe('Route', () => {
     expect(rowFor('hq-1').source).toBe('odc-instruments');
   });
 
+  it('should list the instruments by title, so one can be found in a catalog of many', () => {
+    mocks.infos = [
+      scalar('zi-1', { details: { title: 'Zebra Inventory' }, internal: { edition: 1, name: 'ZI' } }),
+      { details: { title: 'Mood Series' }, id: 'series-1', kind: 'SERIES' },
+      scalar('as-1', { details: { title: 'Anxiety Scale' }, internal: { edition: 1, name: 'AS' } })
+    ];
+    mocks.summaries = [];
+    renderHub();
+    const titles = screen
+      .queryAllByRole('listitem')
+      .map((item) => (JSON.parse(item.textContent) as InstrumentRow).title);
+    expect(titles).toEqual(['Anxiety Scale', 'Mood Series', 'Zebra Inventory']);
+  });
+
   it('should leave the source empty for an instrument that came from no repository', () => {
     renderHub();
     expect(rowFor('hq-1').source).toBeNull();
