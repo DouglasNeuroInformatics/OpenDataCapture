@@ -206,10 +206,19 @@ describe('GroupsService', () => {
       });
     });
 
-    it("should leave the member lists out of the entry, since this write sets neither and a change in one is another writer's", async () => {
-      groupModel.findFirst.mockResolvedValueOnce(groupRow({ name: 'Old Name', settings: {}, userIds: ['user-1'] }));
+    it("should name only the fields the write sets, since a change in any other is another writer's", async () => {
+      groupModel.findFirst.mockResolvedValueOnce(
+        groupRow({ accessibleInstrumentIds: ['a', 'b'], name: 'Old Name', settings: {}, userIds: ['user-1'] })
+      );
       groupModel.update.mockResolvedValueOnce(
-        groupRow({ name: 'New Name', settings: {}, subjectIds: ['subject-1'], userIds: ['user-1', 'user-2'] })
+        groupRow({
+          accessibleInstrumentIds: ['a'],
+          archivedAt: new Date(),
+          name: 'New Name',
+          settings: {},
+          subjectIds: ['subject-1'],
+          userIds: ['user-1', 'user-2']
+        })
       );
       await groupsService.updateById('123', { name: 'New Name' }, admin);
       expect(auditLogger.logUpdate.mock.lastCall?.[1]).toEqual(['name']);
