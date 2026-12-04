@@ -237,6 +237,36 @@ describe('SessionsService', () => {
     });
   });
 
+  describe('createMany with requireExistingSubjects', () => {
+    it('should not create any subject, and should create the sessions when every subject exists', async () => {
+      subjectsService.count.mockResolvedValueOnce(2);
+
+      await sessionsService.createMany(
+        { entries: [entry('subject-a'), entry('subject-b'), entry('subject-a')], groupId: null, type: 'REMOTE' },
+        { requireExistingSubjects: true }
+      );
+
+      expect(subjectsService.count).toHaveBeenCalledWith({ id: { in: ['subject-a', 'subject-b'] } });
+      expect(subjectsService.createMany).not.toHaveBeenCalled();
+      expect(sessionModel.createMany).toHaveBeenCalledOnce();
+    });
+
+    it('should refuse, and write nothing, when a subject has been deleted', async () => {
+      subjectsService.count.mockResolvedValueOnce(0);
+
+      await expect(
+        sessionsService.createMany(
+          { entries: [entry('subject-a')], groupId: null, type: 'REMOTE' },
+          { requireExistingSubjects: true }
+        )
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      expect(subjectsService.createMany).not.toHaveBeenCalled();
+      expect(subjectsService.addGroupForSubjects).not.toHaveBeenCalled();
+      expect(sessionModel.createMany).not.toHaveBeenCalled();
+    });
+  });
+
   describe('create', () => {
     it('should return the single session created for the entry', async () => {
       groupsService.findById.mockResolvedValueOnce({ id: 'group-1' } as any);

@@ -13,6 +13,15 @@ import { SubjectsService } from '@/subjects/subjects.service';
 import { UsersService } from '@/users/users.service';
 
 /** The batched form of `$CreateSessionData`: what varies per session, and what the batch shares. */
+type CreateSessionOptions = EntityOperationOptions & {
+  /**
+   * Refuse to create a subject. A subject missing from the database is reported as not found rather
+   * than created, for a caller that already knows the subject exists and must not bring back one
+   * that was deleted in the meantime.
+   */
+  requireExistingSubjects?: boolean;
+};
+
 type CreateManySessionsData = Pick<$CreateSessionData, 'groupId' | 'type' | 'username'> & {
   entries: Pick<$CreateSessionData, 'date' | 'subjectData'>[];
 };
@@ -35,7 +44,7 @@ export class SessionsService {
 
   async create(
     { date, groupId, subjectData, type, username }: $CreateSessionData,
-    options?: EntityOperationOptions
+    options?: CreateSessionOptions
   ): Promise<Session> {
     const [session] = await this.createMany(
       {
@@ -57,7 +66,7 @@ export class SessionsService {
    */
   async createMany(
     { entries, groupId, type, username }: CreateManySessionsData,
-    { ability }: EntityOperationOptions = {}
+    { ability, requireExistingSubjects = false }: CreateSessionOptions = {}
   ): Promise<Session[]> {
     if (entries.length === 0) {
       return [];
@@ -70,7 +79,15 @@ export class SessionsService {
     // The subject writes are left unscoped. A caller's `read Subject` rule covers only its own
     // groups, so a scoped existence check would miss a subject from another group and try to create
     // it again, and a STANDARD caller holds no `update Subject` rule for the group association.
-    await this.subjectsService.createMany(entries.map((entry) => entry.subjectData));
+    if (requireExistingSubjects) {
+      const subjectIds = Array.from(new Set(entries.map((entry) => entry.subjectData.id)));
+      const existingCount = await this.subjectsService.count({ id: { in: subjectIds } });
+      if (existingCount !== subjectIds.length) {
+        throw new NotFoundException('Failed to find every subject to create a session for');
+      }
+    } else {
+      await this.subjectsService.createMany(entries.map((entry) => entry.subjectData));
+    }
     if (group) {
       await this.subjectsService.addGroupForSubjects(
         Array.from(new Set(entries.map((entry) => entry.subjectData.id))),
