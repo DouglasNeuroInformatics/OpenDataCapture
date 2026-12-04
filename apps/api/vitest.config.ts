@@ -40,8 +40,10 @@ export default mergeConfig(
     root: import.meta.dirname,
     test: {
       // The integration suites create users through the real UsersService, which would otherwise ask
-      // the Have I Been Pwned API about every password.
-      env: { PASSWORD_BREACH_CHECK_ENABLED: 'false' },
+      // the Have I Been Pwned API about every password. Every login attempt costs a key derivation,
+      // a rejected one included, so a suite that exhausts the login limit would otherwise spend its
+      // timeout on fifty full-strength derivations.
+      env: { DANGEROUSLY_DISABLE_PBKDF2_ITERATION: 'true', PASSWORD_BREACH_CHECK_ENABLED: 'false' },
       globals: true,
       name: 'api'
     }

@@ -14,6 +14,11 @@ const MINUTE = 60_000;
 
 const HOUR = 60 * MINUTE;
 
+// Verified against when no user has the username, so that a miss costs the same key derivation as a
+// wrong password. It keeps the `hash$salt` shape libnest's `CryptoService` stores: without the salt,
+// `comparePassword` throws and the miss is answered with a 500.
+const UNKNOWN_USER_PASSWORD_HASH = `${'0'.repeat(128)}$${'0'.repeat(32)}`;
+
 type TokenHolder = Pick<
   User,
   | 'additionalPermissions'
@@ -71,20 +76,23 @@ export class AuthService {
     credentials: $LoginCredentials,
     { isInteractive }: Pick<TokenRenewal, 'isInteractive'>
   ): Promise<AuthPayload> {
-    let user: Awaited<ReturnType<UsersService['findByUsername']>>;
+    let user: Awaited<ReturnType<UsersService['findByUsername']>> | null;
     try {
       user = await this.usersService.findByUsername(credentials.username, { includeSignInFields: true });
     } catch (err) {
-      if (err instanceof NotFoundException) {
-        throw new UnauthorizedException('Invalid Credentials');
+      if (!(err instanceof NotFoundException)) {
+        throw err;
       }
-      throw err;
+      user = null;
     }
 
     // Account status is checked only once the password is proven, so a wrong guess cannot reveal
     // whether a username exists or has been archived.
-    const isCorrectPassword = await this.cryptoService.comparePassword(credentials.password, user.hashedPassword);
-    if (isCorrectPassword !== true) {
+    const isCorrectPassword = await this.cryptoService.comparePassword(
+      credentials.password,
+      user?.hashedPassword ?? UNKNOWN_USER_PASSWORD_HASH
+    );
+    if (!user || !isCorrectPassword) {
       throw new UnauthorizedException('Invalid Credentials');
     }
 
