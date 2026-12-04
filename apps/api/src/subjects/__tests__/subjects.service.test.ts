@@ -562,6 +562,57 @@ describe('SubjectsService', () => {
         ]
       });
     });
+
+    // A group named "cf lab" scopes its custom ids as `cf_lab$…`, which starts as a custom-fields id does.
+    it('should tell a custom id from a custom-fields id by its whole shape, not by its prefix', async () => {
+      subjectModel.findMany.mockResolvedValueOnce([{ id: 'cf_lab$a' }, { id: `cf_${'a1'.repeat(32)}` }]);
+      await expect(subjectsService.findCustomIds('group-1')).resolves.toStrictEqual(['cf_lab$a']);
+    });
+  });
+
+  describe('countByIdentificationMethod', () => {
+    it('should count every method, reporting zero for one no subject uses', async () => {
+      subjectModel.aggregateRaw.mockResolvedValueOnce([
+        { _id: 'CUSTOM_ID', count: 4 },
+        { _id: 'PERSONAL_INFO', count: 2 }
+      ]);
+      await expect(subjectsService.countByIdentificationMethod()).resolves.toStrictEqual({
+        CUSTOM_FIELDS: 0,
+        CUSTOM_ID: 4,
+        PERSONAL_INFO: 2
+      });
+    });
+
+    it('should tell the methods apart by the shape of the id, checking a custom-fields id before a name hash', async () => {
+      subjectModel.aggregateRaw.mockResolvedValueOnce([]);
+      await subjectsService.countByIdentificationMethod();
+      const [{ pipeline }] = subjectModel.aggregateRaw.mock.lastCall as [{ pipeline: any[] }];
+      expect(pipeline[0].$group._id.$switch).toStrictEqual({
+        branches: [
+          { case: { $regexMatch: { input: '$_id', regex: '^cf_[0-9a-f]{64}$' } }, then: 'CUSTOM_FIELDS' },
+          { case: { $regexMatch: { input: '$_id', regex: '^[0-9a-f]{64}$' } }, then: 'PERSONAL_INFO' }
+        ],
+        default: 'CUSTOM_ID'
+      });
+    });
+  });
+
+  describe('hasCustomFieldsSubjects', () => {
+    // A custom-fields subject stores no name, so only its id tells it apart from a custom id, and only
+    // by its whole shape: a group named "cf lab" scopes its custom ids as `cf_lab$…`.
+    it('should look for a subject whose whole id has the custom-fields shape', async () => {
+      subjectModel.findRaw.mockResolvedValueOnce([{ _id: `cf_${'a1'.repeat(32)}` }]);
+      await expect(subjectsService.hasCustomFieldsSubjects()).resolves.toBe(true);
+      expect(subjectModel.findRaw).toHaveBeenCalledWith({
+        filter: { _id: { $regex: '^cf_[0-9a-f]{64}$' } },
+        options: { limit: 1, projection: { _id: 1 } }
+      });
+    });
+
+    it('should find none when no id has that shape', async () => {
+      subjectModel.findRaw.mockResolvedValueOnce([]);
+      await expect(subjectsService.hasCustomFieldsSubjects()).resolves.toBe(false);
+    });
   });
 
   describe('findDefaultGroupCustomIds', () => {

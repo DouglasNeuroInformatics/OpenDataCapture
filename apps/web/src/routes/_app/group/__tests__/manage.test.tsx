@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import type { SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { Group } from '@opendatacapture/schemas/group';
 import type { CreateSeriesInstrumentResult, TranslatedInstrumentInfo } from '@opendatacapture/schemas/instrument';
+import type { SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
+import type { CustomFieldsDefinition } from '@opendatacapture/schemas/subject-identification';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,8 +17,13 @@ import '@/services/i18n';
 
 type DeleteCallbacks = { onSettled: () => void; onSuccess: () => void };
 
+type Loader = (ctx: {
+  context: { queryClient: { ensureQueryData: (options: object) => Promise<unknown> } };
+}) => Promise<void>;
+
 const mocks = vi.hoisted(() => ({
   createMutateAsync: vi.fn(),
+  customFields: null as CustomFieldsDefinition | null,
   deleteMutate: vi.fn(),
   // The group as the API reports it. The page reads this rather than the store's copy, which is
   // decoded from the access token and so lags every write.
@@ -24,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   instanceAnimation: 'confetti' as SeriesCompletionAnimation,
   instruments: undefined as TranslatedInstrumentInfo[] | undefined,
   isDemo: false,
+  offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'] as [SubjectIdentificationMethod, ...SubjectIdentificationMethod[]],
   refreshCurrentGroup: vi.fn(),
   save: vi.fn<(data: RevisionPinnedUpdate) => Promise<SaveGroupRevisionResult>>(),
   store: { currentGroup: null as Group | null },
@@ -57,6 +65,12 @@ vi.mock('@/hooks/useGroupQuery', () => ({
     mocks.useGroupQuery(...args);
     return { data: mocks.group };
   }
+}));
+vi.mock('@/hooks/useSubjectIdentificationSettingsQuery', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useSubjectIdentificationSettingsQuery')>()),
+  useSubjectIdentificationSettingsQuery: () => ({
+    data: { customFields: mocks.customFields, offeredMethods: mocks.offeredMethods }
+  })
 }));
 vi.mock('@/store', () => ({
   useAppStore: (
@@ -162,6 +176,8 @@ const defaultInstruments = () => [
 
 const RouteComponent = Route.options.component!;
 
+const loader = Route.options.loader as Loader;
+
 // The page writes the saved group back into the query cache, so the real client is what shows that
 // the next save is composed against the revision the server returned.
 let queryClient: QueryClient;
@@ -204,7 +220,9 @@ const resolveCreate = (result: CreateSeriesInstrumentResult) => mocks.createMuta
 describe('Route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.customFields = null;
     mocks.instanceAnimation = 'confetti';
+    mocks.offeredMethods = ['CUSTOM_ID', 'PERSONAL_INFO'];
     mocks.instruments = defaultInstruments();
     mocks.isDemo = false;
     mocks.group = makeGroup();
@@ -952,6 +970,61 @@ describe('Route', () => {
     });
   });
 
+  describe('default identification method', () => {
+    /** Opens the select from the keyboard, since happy-dom dispatches no pointer capture. */
+    const chooseDefaultMethod = (method: string) => {
+      fireEvent.keyDown(screen.getByTestId('defaultIdentificationMethod-select-trigger'), { key: 'Enter' });
+      fireEvent.click(screen.getByTestId(`defaultIdentificationMethod-select-item-${method}`));
+    };
+
+    const methodSelect = () => {
+      return document.querySelector<HTMLSelectElement>('select[name="defaultIdentificationMethod"]')!;
+    };
+
+    const methodOptions = () => {
+      return Array.from(methodSelect().options, (option) => option.textContent).filter(Boolean);
+    };
+
+    it('should not offer custom fields as the default before any are defined', () => {
+      renderPage();
+      expect(methodOptions()).toEqual(['Custom Identifier', 'Personal Information']);
+    });
+
+    it("should offer custom fields under the administrator's label once they are defined, and save them as the default", async () => {
+      mocks.customFields = {
+        fields: [{ label: { en: 'Animal ID' }, pattern: '[0-9]+' }],
+        iterations: 1000,
+        label: { en: 'Animal information' },
+        salt: '0f'.repeat(32)
+      };
+      mocks.offeredMethods = ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'];
+      renderPage();
+      expect(methodOptions()).toEqual(['Custom Identifier', 'Personal Information', 'Animal information']);
+      chooseDefaultMethod('CUSTOM_FIELDS');
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save.mock.lastCall?.[0].settings).toEqual({ defaultIdentificationMethod: 'CUSTOM_FIELDS' });
+    });
+  });
+
+  describe('offered methods', () => {
+    it('should offer only the methods the instance offers as the default', () => {
+      mocks.offeredMethods = ['PERSONAL_INFO'];
+      mocks.group = makeGroup({ settings: { defaultIdentificationMethod: 'PERSONAL_INFO' } });
+      renderPage();
+      const select = document.querySelector<HTMLSelectElement>('select[name="defaultIdentificationMethod"]')!;
+      expect(Array.from(select.options, (option) => option.value).filter(Boolean)).toEqual(['PERSONAL_INFO']);
+    });
+
+    it('should keep a default the instance no longer offers when the manager leaves the select as it was', async () => {
+      mocks.offeredMethods = ['PERSONAL_INFO'];
+      renderPage();
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save.mock.lastCall?.[0].settings?.defaultIdentificationMethod).toBeUndefined();
+    });
+  });
+
   describe('session instrument', () => {
     const requiring = (sessionInstrumentId: string) => {
       return makeGroup({ settings: { defaultIdentificationMethod: 'CUSTOM_ID', sessionInstrumentId } });
@@ -1029,6 +1102,16 @@ describe('Route', () => {
       renderPage();
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+    });
+  });
+
+  describe('loader', () => {
+    it('should prefetch the subject identification settings, which name the custom-fields method', async () => {
+      const ensureQueryData = vi.fn(() => Promise.resolve());
+      await loader({ context: { queryClient: { ensureQueryData } } });
+      expect(ensureQueryData).toHaveBeenCalledWith(
+        expect.objectContaining({ queryKey: ['subject-identification-settings'] })
+      );
     });
   });
 });

@@ -16,6 +16,7 @@ type StartSessionFormProps = {
   initialValues: { [key: string]: unknown };
   onSubmit: (data: $CreateSessionData) => Promise<void>;
   readOnly: boolean;
+  subjectIdentificationSettings: unknown;
   username?: string;
 };
 
@@ -33,6 +34,7 @@ type MockState = {
   fetchedGroup: Group | null;
   isPending: boolean;
   locationState: undefined | { initialValues?: { [key: string]: unknown } };
+  offeredMethods: [string, ...string[]];
   store: {
     currentGroup: Group | null;
     currentSession: null | Session;
@@ -46,6 +48,7 @@ const mocks = vi.hoisted(() => {
     fetchedGroup: null,
     isPending: false,
     locationState: undefined,
+    offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'],
     store: { currentGroup: null, currentSession: null, currentUser: null, startSession: vi.fn() }
   };
   return {
@@ -74,6 +77,12 @@ vi.mock('@/hooks/useGroupQuery', async (importOriginal) => ({
     return { data: groupId ? mocks.fetchedGroup : undefined };
   }
 }));
+vi.mock('@/hooks/useSubjectIdentificationSettingsQuery', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useSubjectIdentificationSettingsQuery')>()),
+  useSubjectIdentificationSettingsQuery: () => ({
+    data: { customFields: CUSTOM_FIELDS, isCustomFieldsLocked: false, offeredMethods: mocks.offeredMethods }
+  })
+}));
 vi.mock('@/hooks/useSubjectCustomIdsQuery', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useSubjectCustomIdsQuery')>()),
   useSubjectCustomIdsQuery: () => ({ data: ['group-1$CUSTOM-1', 'CUSTOM-2'] })
@@ -85,6 +94,13 @@ vi.mock('@/store', () => ({
 }));
 
 const NOW = new Date('2026-01-01T12:00:00Z');
+
+const CUSTOM_FIELDS = vi.hoisted(() => ({
+  fields: [{ label: { en: 'Animal ID' }, pattern: '[0-9]+' }],
+  iterations: 1000,
+  label: { en: 'Animal information' },
+  salt: '0f'.repeat(32)
+}));
 
 const group: Group = {
   accessibleInstrumentIds: [],
@@ -119,6 +135,7 @@ const formProps = () => mocks.StartSessionForm.mock.lastCall![0];
 describe('Route', () => {
   beforeEach(() => {
     mocks.fetchedGroup = group;
+    mocks.offeredMethods = ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'];
     mocks.isPending = false;
     mocks.locationState = undefined;
     mocks.store.currentGroup = group;
@@ -160,6 +177,11 @@ describe('Route', () => {
       expect(formProps().readOnly).toBe(true);
     });
 
+    it("should hand the form the instance's custom identifying fields", () => {
+      render(<StartSessionPage />);
+      expect(formProps().subjectIdentificationSettings).toMatchObject({ customFields: CUSTOM_FIELDS });
+    });
+
     it('should suggest the custom ids of the group with their group scope removed', () => {
       render(<StartSessionPage />);
       expect(formProps().customSubjectIds).toEqual(['CUSTOM-1', 'CUSTOM-2']);
@@ -177,6 +199,12 @@ describe('Route', () => {
         sessionType: 'IN_PERSON',
         subjectIdentificationMethod: 'PERSONAL_INFO'
       });
+    });
+
+    it("should open on the first offered method when the group's preferred one is not offered", () => {
+      mocks.offeredMethods = ['CUSTOM_FIELDS'];
+      render(<StartSessionPage />);
+      expect(formProps().initialValues).toMatchObject({ subjectIdentificationMethod: 'CUSTOM_FIELDS' });
     });
 
     it('should default to identifying by custom id when there is no group', () => {
@@ -400,7 +428,16 @@ describe('Route', () => {
       mocks.store.currentGroup = null;
       const ensureQueryData = vi.fn(() => Promise.resolve());
       await loader({ context: { queryClient: { ensureQueryData } } });
-      expect(ensureQueryData).toHaveBeenCalledOnce();
+      expect(ensureQueryData).not.toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['group', undefined] }));
+      expect(ensureQueryData).toHaveBeenCalledTimes(2);
+    });
+
+    it('should prefetch the subject identification settings, which the form identifies subjects by', async () => {
+      const ensureQueryData = vi.fn(() => Promise.resolve());
+      await loader({ context: { queryClient: { ensureQueryData } } });
+      expect(ensureQueryData).toHaveBeenCalledWith(
+        expect.objectContaining({ queryKey: ['subject-identification-settings'] })
+      );
     });
   });
 });

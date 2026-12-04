@@ -19,17 +19,18 @@ that they may read _some_ subject; the `where` decides whether they may read _th
 one; the guard turns a missing one into a 500. Nothing checks the value. Routes whose declaration is not the ordinary
 `{ action, subject }` on the model they serve:
 
-| Route                             | Declaration                                   | Why it is safe                                                                                                                   |
-| --------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /v1/auth/login`             | `'public'`                                    | `@ThrottleLoginRequest()`; credentials checked in `AuthService.login`.                                                           |
-| `POST /v1/auth/refresh`           | `[]`                                          | Any login token that has not expired. Which of them is renewed is not a permission; `AuthService.refresh` decides it (below).    |
-| `GET /v1/setup`                   | `'public'`                                    | Returns only `SetupState`.                                                                                                       |
-| `POST /v1/setup`                  | `'public'`                                    | **`SetupService.initApp` drops the whole database.** It refuses only when `isSetup` is true and `NODE_ENV` is not `development`. |
-| `DELETE /v1/setup`                | `{ action: 'delete', subject: 'all' }`        | Also refuses unless `NODE_ENV === 'test'`.                                                                                       |
-| `GET /v1/gateway/healthcheck`     | `[]`                                          | Any login token. The module loads only when `GATEWAY_ENABLED`.                                                                   |
-| `POST /v1/instruments`            | `{ action: 'manage', subject: 'Instrument' }` | No base level grants it, so admin-only in practice. The one `@AcceptsInstrumentToken()` route (below).                           |
-| `PATCH /v1/users/self-update/:id` | `{ action: 'read', subject: 'User' }`         | Deliberately weak; `UsersService.updateSelfById` refuses unless `id === currentUser.id`.                                         |
-| `GET /v1/summary`                 | five `read` rules                             | The only multi-element array; all five must pass.                                                                                |
+| Route                                      | Declaration                                   | Why it is safe                                                                                                                                                                                                   |
+| ------------------------------------------ | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /v1/auth/login`                      | `'public'`                                    | `@ThrottleLoginRequest()`; credentials checked in `AuthService.login`.                                                                                                                                           |
+| `POST /v1/auth/refresh`                    | `[]`                                          | Any login token that has not expired. Which of them is renewed is not a permission; `AuthService.refresh` decides it (below).                                                                                    |
+| `GET /v1/setup`                            | `'public'`                                    | Returns only `SetupState`.                                                                                                                                                                                       |
+| `POST /v1/setup`                           | `'public'`                                    | **`SetupService.initApp` drops the whole database.** It refuses only when `isSetup` is true and `NODE_ENV` is not `development`.                                                                                 |
+| `DELETE /v1/setup`                         | `{ action: 'delete', subject: 'all' }`        | Also refuses unless `NODE_ENV === 'test'`.                                                                                                                                                                       |
+| `GET /v1/gateway/healthcheck`              | `[]`                                          | Any login token. The module loads only when `GATEWAY_ENABLED`.                                                                                                                                                   |
+| `POST /v1/instruments`                     | `{ action: 'manage', subject: 'Instrument' }` | No base level grants it, so admin-only in practice. The one `@AcceptsInstrumentToken()` route (below).                                                                                                           |
+| `PATCH /v1/users/self-update/:id`          | `{ action: 'read', subject: 'User' }`         | Deliberately weak; `UsersService.updateSelfById` refuses unless `id === currentUser.id`.                                                                                                                         |
+| `GET /v1/summary`                          | five `read` rules                             | The only multi-element array; all five must pass.                                                                                                                                                                |
+| `GET /v1/subjects/identification/settings` | `{ action: 'read', subject: 'Subject' }`      | Serves the instance's `SetupState` definition of custom identifying fields, salt included, because the browser of anyone who identifies subjects derives their ids from it. Never on the public `GET /v1/setup`. |
 
 Adding a fourth `'public'` route or a third `[]` is a security decision: raise it rather than
 deciding alone.
@@ -41,7 +42,7 @@ route, `POST /v1/groups` per #1468, and `PATCH /v1/groups/:id/archive` and `/una
 replaced a `DELETE /v1/groups/:id` that a group manager's `manage Group` reached; `$UpdateGroupData`
 omits `archivedAt`, so `PATCH /v1/groups/:id` cannot archive either), and where the data crosses
 groups with nothing to scope it by (audit logs, the instrument series overview, every repository's
-sync log, mail settings). Most handlers carry their reason in a comment;
+sync log, mail settings, the count of subjects by identification method). Most handlers carry their reason in a comment;
 `grep -rn 'RouteAccess(ADMIN_ONLY)' apps/api/src` lists them. `UsersService` refuses an admin
 archiving, disabling or demoting their own account, so the last admin cannot lock every `ADMIN_ONLY`
 route.
@@ -59,7 +60,10 @@ compiles and reads every group's instruments.
 it deletes the session it just created and, if `SubjectsService.findGroupIds` (unscoped because
 a scoped lookup would miss a subject in another group; only group ids leave it) found no subject
 beforehand, the subject too, or else takes back the group the session added to it
-(`SubjectsService.removeAddedGroup`). `SessionsService.createMany` rolls back the same way.
+(`SubjectsService.removeAddedGroup`). `SessionsService.createMany` rolls back the same way. `SubjectsService.hasCustomFieldsSubjects`
+(whether any id has the custom-fields shape, which locks the instance-wide definition; only a boolean
+leaves it) and `SubjectsService.countByIdentificationMethod` (every group's subjects, behind `ADMIN_ONLY`)
+read across groups on purpose.
 
 ## Layer 2: row scoping
 

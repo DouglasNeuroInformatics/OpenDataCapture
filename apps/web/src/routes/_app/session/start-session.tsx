@@ -15,6 +15,11 @@ import type { StartSessionFormData } from '@/components/StartSessionForm';
 import { useCreateSessionMutation } from '@/hooks/useCreateSessionMutation';
 import { groupQueryOptions, useGroupQuery } from '@/hooks/useGroupQuery';
 import { subjectCustomIdsQueryOptions, useSubjectCustomIdsQuery } from '@/hooks/useSubjectCustomIdsQuery';
+import { useSubjectIdentificationMethodOptions } from '@/hooks/useSubjectIdentificationMethodOptions';
+import {
+  subjectIdentificationSettingsQueryOptions,
+  useSubjectIdentificationSettingsQuery
+} from '@/hooks/useSubjectIdentificationSettingsQuery';
 import { useAppStore } from '@/store';
 
 type PendingSession = {
@@ -30,9 +35,11 @@ const RouteComponent = () => {
   const startSession = useAppStore((store) => store.startSession);
   const currentUser = useAppStore((store) => store.currentUser);
   const location = useLocation();
+  const subjectIdentificationSettingsQuery = useSubjectIdentificationSettingsQuery();
+  const { preferMethod } = useSubjectIdentificationMethodOptions(subjectIdentificationSettingsQuery.data);
   const defaultInitialValues = {
     sessionType: 'IN_PERSON',
-    subjectIdentificationMethod: currentGroup?.settings.defaultIdentificationMethod ?? 'CUSTOM_ID'
+    subjectIdentificationMethod: preferMethod(currentGroup?.settings.defaultIdentificationMethod ?? 'CUSTOM_ID')
   } as const;
   const [initialValues, setInitialValues] = useState<FormTypes.PartialNullableData<StartSessionFormData>>(
     location.state?.initialValues ?? defaultInitialValues
@@ -89,6 +96,7 @@ const RouteComponent = () => {
             customSubjectIds={customSubjectIds}
             initialValues={initialValues}
             readOnly={currentSession !== null || createSessionMutation.isPending}
+            subjectIdentificationSettings={subjectIdentificationSettingsQuery.data}
             username={currentUser?.username}
             onSubmit={async (details) => {
               const sessionInstrumentId = groupQuery.data?.settings.sessionInstrumentId;
@@ -186,6 +194,7 @@ export const Route = createFileRoute('/_app/session/start-session')({
     const { currentGroup } = useAppStore.getState();
     await Promise.all([
       context.queryClient.ensureQueryData(subjectCustomIdsQueryOptions({ params: { groupId: currentGroup?.id } })),
+      context.queryClient.ensureQueryData(subjectIdentificationSettingsQueryOptions()),
       currentGroup ? context.queryClient.ensureQueryData(groupQueryOptions(currentGroup.id)) : null
     ]);
   }
