@@ -341,7 +341,12 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
       }
     }
     const options: { [key: string]: string } = {};
-    for (const info of latestInstruments.values()) {
+    // Alphabetical by title: the catalog arrives in the order the instruments were imported, which
+    // is nothing the reader can predict once a subject has twenty of them to choose between.
+    const sorted = [...latestInstruments.values()].toSorted((a, b) => {
+      return a.details.title.localeCompare(b.details.title);
+    });
+    for (const info of sorted) {
       options[info.id] = info.details.title;
     }
     return options;
