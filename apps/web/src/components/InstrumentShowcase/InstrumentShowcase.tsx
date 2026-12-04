@@ -8,6 +8,7 @@ import type { TranslatedInstrumentInfo } from '@opendatacapture/schemas/instrume
 import { AnimatePresence, motion } from 'motion/react';
 
 import { getAdministrationChoice } from '@/utils/administration-choice';
+import { sortInstrumentsByTitle } from '@/utils/instrument-order';
 
 import { InstrumentCard } from '../InstrumentCard';
 import { InstrumentKindDropdown } from './InstrumentKindDropdown';
@@ -28,7 +29,7 @@ export const InstrumentShowcase: React.FC<{
 }> = ({ allowedLanguages, data: availableInstruments, onSelect }) => {
   const { resolvedLanguage, t } = useTranslation();
   const [filteredInstruments, setFilteredInstruments] = useState<TranslatedInstrumentInfo[]>(
-    availableInstruments.toSorted((a, b) => a.details.title.localeCompare(b.details.title))
+    sortInstrumentsByTitle(availableInstruments)
   );
   const [selectedKinds, setSelectedKinds] = useState<InstrumentShowcaseKindOption[]>([]);
   const [selectedLanguages, setSelectedLanguages] = useState<InstrumentShowcaseLanguageOption[]>([]);
@@ -74,10 +75,7 @@ export const InstrumentShowcase: React.FC<{
         tags.join(', ').toUpperCase().includes(searchTerm.toUpperCase())
       );
     });
-    updatedFilteredInstruments.sort((a, b) => {
-      return a.details.title.localeCompare(b.details.title);
-    });
-    setFilteredInstruments(updatedFilteredInstruments);
+    setFilteredInstruments(sortInstrumentsByTitle(updatedFilteredInstruments));
     setHighlightedIndex(0);
   }, [availableInstruments, selectedKinds, selectedLanguages, selectedTags, searchTerm]);
 
