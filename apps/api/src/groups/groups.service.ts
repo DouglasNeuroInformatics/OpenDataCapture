@@ -7,6 +7,7 @@ import type { Prisma } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 
 import { AuditLogger } from '@/audit/audit.logger';
+import { changedRowFields } from '@/audit/audit.utils';
 import { accessibleQuery } from '@/auth/ability.utils';
 import type { EntityOperationOptions } from '@/core/types';
 import { InstrumentsService } from '@/instruments/instruments.service';
@@ -89,8 +90,9 @@ export class GroupsService {
       settings,
       ...data
     }: $UpdateGroupData,
-    { ability }: EntityOperationOptions = {}
+    currentUser: RequestUser
   ) {
+    const { ability } = currentUser;
     const where: Prisma.GroupWhereInput = { AND: [accessibleQuery(ability, 'update', 'Group')], id };
     const group = await this.groupModel.findFirst({ where });
     if (!group) {
@@ -136,8 +138,8 @@ export class GroupsService {
       { ability }
     );
 
-    try {
-      return await this.groupModel.update({
+    const updated = await this.groupModel
+      .update({
         data: {
           accessibleInstruments: validInstrumentIds
             ? {
@@ -158,16 +160,31 @@ export class GroupsService {
           ...data
         },
         where: { AND: [accessibleQuery(ability, 'update', 'Group')], id, ...revisionGuard }
+      })
+      .catch((err: unknown) => {
+        // P2025 is "no record matched the where clause". The findFirst above already matched on id
+        // and ability, so the revision guard is the only filter that can have started failing —
+        // i.e. a concurrent edit. Anything else is a real fault and has to surface.
+        if (revisionGuard.updatedAt && err instanceof PrismaClientKnownRequestError && err.code === 'P2025') {
+          throw new ConflictException(`Group with ID '${id}' has been modified since it was loaded`);
+        }
+        throw err;
       });
-    } catch (err) {
-      // P2025 is "no record matched the where clause". The findFirst above already matched on id
-      // and ability, so the revision guard is the only filter that can have started failing —
-      // i.e. a concurrent edit. Anything else is a real fault and has to surface.
-      if (revisionGuard.updatedAt && err instanceof PrismaClientKnownRequestError && err.code === 'P2025') {
-        throw new ConflictException(`Group with ID '${id}' has been modified since it was loaded`);
-      }
-      throw err;
-    }
+    // Other writers can change the row between the read above and this write (an archive, a series
+    // delete, another admin's update with no revision guard), so only the fields this write sets are
+    // named: a difference in any other field is another writer's change.
+    const writtenFields = new Set([
+      ...Object.keys(data),
+      'settings',
+      ...(validInstrumentIds ? ['accessibleInstrumentIds'] : []),
+      ...(emailTemplates ? ['emailTemplates'] : []),
+      ...(instrumentRepoIds ? ['instrumentRepoIds'] : [])
+    ]);
+    const fields = changedRowFields(group, updated, ['accessibleInstrumentIds', 'instrumentRepoIds']).filter((field) =>
+      writtenFields.has(field)
+    );
+    await this.auditLogger.logUpdate('GROUP', fields, { groupId: id, userId: currentUser.id });
+    return updated;
   }
 
   /**

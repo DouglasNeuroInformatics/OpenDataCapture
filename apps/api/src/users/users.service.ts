@@ -22,6 +22,7 @@ import type { Prisma } from '@prisma/client';
 import { pwnedPassword } from 'hibp';
 
 import { AuditLogger } from '@/audit/audit.logger';
+import { changedRowFields } from '@/audit/audit.utils';
 import { accessibleQuery } from '@/auth/ability.utils';
 import type { EntityOperationOptions } from '@/core/types';
 import { GroupsService } from '@/groups/groups.service';
@@ -41,6 +42,8 @@ const matchingUsername = (username: string): Prisma.StringFilter<'User'> => ({
   equals: username.replace(PCRE_METACHARACTERS, '\\$&').replaceAll('\0', '\\x00'),
   mode: 'insensitive'
 });
+
+type UserRow = Awaited<ReturnType<UsersService['findById']>>;
 
 @Injectable()
 export class UsersService {
@@ -68,9 +71,9 @@ export class UsersService {
       },
       where
     });
-    await this.auditLogger.log('UPDATE', 'USER', {
+    await this.auditLogger.log('ARCHIVE', 'USER', {
       groupId: null,
-      metadata: { action: 'archive', targetUserId: id },
+      metadata: { targetUserId: id },
       userId: currentUser.id
     });
     return user;
@@ -251,9 +254,9 @@ export class UsersService {
       },
       where
     });
-    await this.auditLogger.log('UPDATE', 'USER', {
+    await this.auditLogger.log('UNARCHIVE', 'USER', {
       groupId: null,
-      metadata: { action: 'unarchive', targetUserId: id },
+      metadata: { targetUserId: id },
       userId: currentUser.id
     });
     return user;
@@ -283,10 +286,13 @@ export class UsersService {
       await this.validatePassword(password, data.username ?? user.username);
       hashedPassword = await this.cryptoService.hashPassword(password);
     }
-    return this.userModel.update({
+    // Read after the breach check, which can take seconds, so the grants written below are not a copy
+    // that another admin's change could have overtaken, and the logged diff names only this write.
+    const current = await this.findById(id, { ability });
+    const updated = await this.userModel.update({
       data: {
         ...data,
-        additionalPermissions: groupIds ? await this.permissionsWithinGroups(id, groupIds, { ability }) : undefined,
+        additionalPermissions: groupIds ? this.permissionsWithinGroups(current, groupIds) : undefined,
         groups: {
           set: groupIds?.map((id) => ({ id }))
         },
@@ -303,6 +309,8 @@ export class UsersService {
       },
       where
     });
+    await this.logUserUpdate(current, updated, { password, userId: currentUser.id });
+    return updated;
   }
 
   /**
@@ -311,37 +319,36 @@ export class UsersService {
    * custom grant confined to a group is accepted only when the user belongs to that group, so what
    * the web client offers and what this accepts are one rule.
    */
-  async updatePermissions(id: string, data: $UpdateUserPermissionsData, { ability }: EntityOperationOptions = {}) {
-    const user = await this.findById(id, { ability });
-    const where = { AND: [accessibleQuery(ability, 'update', 'User')], id };
+  async updatePermissions(id: string, data: $UpdateUserPermissionsData, currentUser: RequestUser) {
+    const { ability } = currentUser;
+    const current = await this.findById(id, { ability });
+    let update: Prisma.UserUpdateInput;
     if (data.kind === 'permissionSet') {
-      if (user.basePermissionLevel === 'ADMIN') {
+      if (current.basePermissionLevel === 'ADMIN') {
         throw new BadRequestException('Administrators hold every permission, so they cannot hold a permission set');
       }
       await this.permissionSetsService.findById(data.permissionSetId, { ability });
-      return this.userModel.update({
-        data: { additionalPermissions: [], permissionSet: { connect: { id: data.permissionSetId } } },
-        omit: {
-          hashedPassword: true
-        },
-        where
-      });
+      update = { additionalPermissions: [], permissionSet: { connect: { id: data.permissionSetId } } };
+    } else {
+      const foreignGroupIds = data.permissions
+        .map(({ groupId }) => groupId)
+        .filter((groupId): groupId is string => groupId !== null && !current.groupIds.includes(groupId));
+      if (foreignGroupIds.length) {
+        throw new BadRequestException(
+          `Permissions may only be scoped to a group the user belongs to: ${foreignGroupIds.join(', ')}`
+        );
+      }
+      update = { additionalPermissions: data.permissions, permissionSet: { disconnect: true } };
     }
-    const foreignGroupIds = data.permissions
-      .map(({ groupId }) => groupId)
-      .filter((groupId): groupId is string => groupId !== null && !user.groupIds.includes(groupId));
-    if (foreignGroupIds.length) {
-      throw new BadRequestException(
-        `Permissions may only be scoped to a group the user belongs to: ${foreignGroupIds.join(', ')}`
-      );
-    }
-    return this.userModel.update({
-      data: { additionalPermissions: data.permissions, permissionSet: { disconnect: true } },
+    const user = await this.userModel.update({
+      data: update,
       omit: {
         hashedPassword: true
       },
-      where
+      where: { AND: [accessibleQuery(ability, 'update', 'User')], id }
     });
+    await this.logUserUpdate(current, user, { userId: currentUser.id });
+    return user;
   }
 
   async updateSelfById(id: string, { password, ...data }: $SelfUpdateUserData, currentUser: RequestUser) {
@@ -358,7 +365,12 @@ export class UsersService {
       hashedPassword = await this.cryptoService.hashPassword(password);
     }
 
-    return this.userModel.update({
+    // Unscoped, like the write below, because the id is the caller's own: a group manager in no
+    // group holds no rule that lets them read themselves. Read after the breach check, so the logged
+    // diff starts from the row as it stands just before the write.
+    const current = await this.findById(id);
+
+    const user = await this.userModel.update({
       data: {
         dateOfBirth,
         email,
@@ -377,6 +389,8 @@ export class UsersService {
       },
       where: { id }
     });
+    await this.logUserUpdate(current, user, { password, userId: currentUser.id });
+    return user;
   }
 
   /** Refuse with a 404, rather than let the write that follows fail with Prisma's P2025, which is a 500. */
@@ -384,6 +398,29 @@ export class UsersService {
     if (!(await this.userModel.exists(where))) {
       throw new NotFoundException(`Failed to find user with ID: ${id}`);
     }
+  }
+
+  /**
+   * The password is stored only as a hash, which neither row carries, so a new one is named apart
+   * from what the two rows show. A flag no write has set reads back as null, which the app treats as
+   * false and the forms resubmit as false, so the two are compared as one.
+   */
+  private async logUserUpdate(
+    before: UserRow,
+    after: UserRow,
+    { password, userId }: { password?: string; userId: string }
+  ): Promise<void> {
+    const withUnsetFlagsFalse = (row: UserRow) => ({
+      ...row,
+      disabled: row.disabled ?? false,
+      mustResetPassword: row.mustResetPassword ?? false
+    });
+    const fields = changedRowFields(withUnsetFlagsFalse(before), withUnsetFlagsFalse(after), ['groupIds']);
+    await this.auditLogger.logUpdate('USER', password ? [...fields, 'password'] : fields, {
+      groupId: null,
+      metadata: { targetUserId: after.id },
+      userId
+    });
   }
 
   /**
@@ -398,8 +435,7 @@ export class UsersService {
    * The user's stored grants minus those confined to a group outside `groupIds`. A grant scoped to a
    * group the user is leaving would otherwise keep reading that group's rows.
    */
-  private async permissionsWithinGroups(id: string, groupIds: string[], options: EntityOperationOptions) {
-    const { additionalPermissions } = await this.findById(id, options);
+  private permissionsWithinGroups({ additionalPermissions }: UserRow, groupIds: string[]) {
     return additionalPermissions.filter(({ groupId }) => groupId === null || groupIds.includes(groupId));
   }
 
