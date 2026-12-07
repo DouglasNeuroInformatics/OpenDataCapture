@@ -1356,6 +1356,22 @@ describe('Zod4', () => {
       }
     );
 
+    it('should fall back to a generic error when a value fails to convert for an unexpected reason', async () => {
+      const unreadable = Object.defineProperty(z4.string(), 'def', {
+        get(): never {
+          throw new Error('def is unreadable');
+        }
+      });
+      const file = csvFile([
+        ['subjectID', 'date', 'unreadable'],
+        ['subject1', '2024-01-01', '1']
+      ]);
+      await expectRejection(
+        processInstrumentCSV(file, instrumentWith(z4.object({ unreadable }))),
+        'Could not parse the CSV file'
+      );
+    });
+
     it('should reject a RECORD_ARRAY field the schema does not declare, naming the keys it accepts', async () => {
       const file = csvFile([
         ['subjectID', 'date', 'items'],
