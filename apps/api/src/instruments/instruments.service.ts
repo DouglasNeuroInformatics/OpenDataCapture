@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { CryptoService, InjectModel, LoggingService, VirtualizationService } from '@douglasneuroinformatics/libnest';
 import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import {
@@ -8,6 +10,7 @@ import {
   NotFoundException,
   UnprocessableEntityException
 } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
 import { bundle } from '@opendatacapture/instrument-bundler';
 import {
   getSeriesInstrumentItems,
@@ -56,6 +59,12 @@ type InstrumentVirtualizationContext = {
   instruments: Map<string, WithID<AnyInstrument>>;
 };
 
+type StoredInstrumentIdentity = {
+  edition: null | number;
+  name: null | string;
+  seriesDigest: null | string;
+};
+
 type InstrumentMetadata = {
   archivedAt: Date | null;
   createdAt: Date;
@@ -76,7 +85,7 @@ type InstrumentInfoQuery<TKind extends InstrumentKind> = InstrumentQuery<TKind> 
 };
 
 @Injectable()
-export class InstrumentsService {
+export class InstrumentsService implements OnModuleInit {
   constructor(
     @InjectModel('Assignment') private readonly assignmentModel: Model<'Assignment'>,
     @InjectModel('Group') private readonly groupModel: Model<'Group'>,
@@ -129,8 +138,14 @@ export class InstrumentsService {
     const instance = parseResult.data;
 
     const id = this.generateInstrumentId(instance, seriesGroupId);
-    if (await this.instrumentModel.exists({ id })) {
-      throw this.instrumentExistsConflict(id);
+    // Found by what identifies it rather than by `id`: the id it was stored under was hashed with the
+    // SECRET_KEY of the day, so after a key change the same instrument derives a different one.
+    const identity = this.getStoredIdentity(instance, seriesGroupId);
+    const [storedId] = isScalarInstrument(instance)
+      ? await this.findScalarIdsByInternal([instance.internal])
+      : [await this.findSeriesIdByDigest(identity.seriesDigest)];
+    if (storedId) {
+      throw this.instrumentExistsConflict(storedId);
     }
 
     if (instance.kind === 'SERIES') {
@@ -146,6 +161,7 @@ export class InstrumentsService {
           bundle,
           groups: seriesGroupId ? { connect: { id: seriesGroupId } } : undefined,
           id,
+          ...identity,
           seriesGroup: seriesGroupId ? { connect: { id: seriesGroupId } } : undefined
         }
       });
@@ -160,10 +176,11 @@ export class InstrumentsService {
     }
 
     // Only once the edition is stored, so a failed insert leaves no group requiring a missing instrument.
-    if (instance.kind !== 'SERIES' && instance.internal.edition > 1) {
-      const previousEditionId = this.generateScalarInstrumentId({
-        internal: { edition: instance.internal.edition - 1, name: instance.internal.name }
-      });
+    const [previousEditionId] =
+      instance.kind !== 'SERIES' && instance.internal.edition > 1
+        ? await this.findScalarIdsByInternal([{ edition: instance.internal.edition - 1, name: instance.internal.name }])
+        : [];
+    if (previousEditionId) {
       await this.groupModel.updateMany({
         data: {
           accessibleInstrumentIds: {
@@ -371,13 +388,22 @@ export class InstrumentsService {
         kind: instance.kind
       };
     } else if (isSeriesInstrument(instance)) {
+      const items = getSeriesInstrumentItems(instance.content);
+      const itemIds = await this.findScalarIdsByInternal(items);
       return {
         bundle: instance.bundle,
         id: instance.id,
         items: await Promise.all(
-          getSeriesInstrumentItems(instance.content).map(async (internal) => {
-            const id = this.generateScalarInstrumentId({ internal });
-            return (await this.findBundleById(id, currentUser, requestedGroupId)) as ScalarInstrumentBundleContainer;
+          items.map(async ({ edition, name }, index) => {
+            const itemId = itemIds[index];
+            if (!itemId) {
+              throw new NotFoundException(`Failed to find instrument '${name}' with edition '${edition}'`);
+            }
+            return (await this.findBundleById(
+              itemId,
+              currentUser,
+              requestedGroupId
+            )) as ScalarInstrumentBundleContainer;
           })
         ),
         kind: 'SERIES'
@@ -418,6 +444,36 @@ export class InstrumentsService {
   ): Promise<InstrumentInfo[]> {
     const groupIds = this.resolveGroupIds(currentUser, requestedGroupId);
     return this.findInfoWithinGroups(query, { ability: currentUser.ability }, groupIds);
+  }
+
+  /**
+   * The stored id of each scalar instrument named, in the order named; `undefined` where none is
+   * stored. Unscoped, like `findInstancesByIds`: callers scope what they then read by these ids.
+   *
+   * A release that re-derived ids stored an edition again under a new id each time SECRET_KEY
+   * changed. Of such copies the first stored is the one records and group access were written
+   * against, so it is the one returned, and each later copy is logged.
+   */
+  async findScalarIdsByInternal(internals: ScalarInstrumentInternal[]): Promise<(string | undefined)[]> {
+    const stored = await this.instrumentModel.findMany({
+      orderBy: { createdAt: 'asc' },
+      select: { edition: true, id: true, name: true },
+      where: { OR: internals.map(({ edition, name }) => ({ edition, name })) }
+    });
+    const storedIds = new Map<string, string>();
+    for (const { edition, id, name } of stored) {
+      const key = `${name}:${edition}`;
+      const firstId = storedIds.get(key);
+      if (firstId) {
+        this.loggingService.error({
+          instrumentIds: [firstId, id],
+          message: `Instrument '${name}' edition ${edition} is stored more than once; using '${firstId}'`
+        });
+        continue;
+      }
+      storedIds.set(key, id);
+    }
+    return internals.map(({ edition, name }) => storedIds.get(`${name}:${edition}`));
   }
 
   /**
@@ -472,13 +528,7 @@ export class InstrumentsService {
   }
 
   generateSeriesInstrumentId(instrument: SeriesInstrument, seriesGroupId?: string) {
-    return `${SERIES_INSTRUMENT_ID_PREFIX}${this.cryptoService.hash(
-      JSON.stringify({
-        content: instrument.content,
-        seriesGroupId,
-        title: instrument.details.title
-      })
-    )}`;
+    return `${SERIES_INSTRUMENT_ID_PREFIX}${this.cryptoService.hash(this.getSeriesIdentitySource(instrument, seriesGroupId))}`;
   }
 
   async getInstrumentInstance(instrument: Pick<InstrumentBundleContainer, 'bundle' | 'id'>) {
@@ -504,6 +554,31 @@ export class InstrumentsService {
         title: instrument.details.title
       }));
     });
+  }
+
+  /**
+   * Store the identity of every instrument stored before those fields existed, so that
+   * `findScalarIdsByInternal` and `create` find it. Two API processes starting against one database
+   * write the same values, so neither can undo the other.
+   */
+  async onModuleInit() {
+    const unlabelled = await this.instrumentModel.findMany({
+      select: { bundle: true, id: true, seriesGroupId: true },
+      where: { name: { isSet: false } }
+    });
+    for (const { seriesGroupId, ...instrument } of unlabelled) {
+      try {
+        const instance = await this.getInstrumentInstance(instrument);
+        await this.instrumentModel.update({
+          data: this.getStoredIdentity(instance, seriesGroupId ?? undefined),
+          where: { id: instrument.id }
+        });
+      } catch (err) {
+        // One bundle that no longer evaluates must not stop the API starting. Unlabelled, it is the one
+        // instrument a series or a later edition cannot find, which names it when that is tried.
+        this.loggingService.error({ cause: err, instrumentId: instrument.id, message: 'Failed to label instrument' });
+      }
+    }
   }
 
   /**
@@ -594,10 +669,8 @@ export class InstrumentsService {
     if (!isSeriesInstrument(instance)) {
       return isFileInstrument(instance);
     }
-    const itemIds = getSeriesInstrumentItems(instance.content).map((internal) => {
-      return this.generateScalarInstrumentId({ internal });
-    });
-    return (await this.findInstancesByIds(itemIds)).some(isFileInstrument);
+    const itemIds = await this.findScalarIdsByInternal(getSeriesInstrumentItems(instance.content));
+    return (await this.findInstancesByIds(itemIds.filter((id) => id !== undefined))).some(isFileInstrument);
   }
 
   /**
@@ -739,6 +812,16 @@ export class InstrumentsService {
    * `items`, or `null` when none exists. Used to warn before creating a redundant series.
    * The title is returned in its stored (possibly multilingual) form so the client can localize it.
    */
+  /** The first stored series with this digest, by the same reasoning as `findScalarIdsByInternal`. */
+  private async findSeriesIdByDigest(seriesDigest: null | string): Promise<string | undefined> {
+    const stored = await this.instrumentModel.findFirst({
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+      where: { seriesDigest }
+    });
+    return stored?.id;
+  }
+
   private async findSeriesTitleWithSameItems(
     items: ScalarInstrumentInternal[],
     seriesGroupId: string,
@@ -792,8 +875,27 @@ export class InstrumentsService {
   /**
    * A stable key identifying the ordered sequence of scalar instruments in a series.
    */
+  /** What a series' id and digest are both hashed from: the same series in the same group, under one title. */
+  private getSeriesIdentitySource(instrument: SeriesInstrument, seriesGroupId?: string): string {
+    return JSON.stringify({ content: instrument.content, seriesGroupId, title: instrument.details.title });
+  }
+
   private getSeriesItemSequenceKey(items: ScalarInstrumentInternal[]): string {
     return JSON.stringify(items.map(({ edition, name }) => ({ edition, name })));
+  }
+
+  /**
+   * What finds a stored instrument without re-deriving its id. A series stores a null name, so
+   * `onModuleInit` reads it as labelled and never evaluates it again.
+   */
+  private getStoredIdentity(instance: AnyInstrument, seriesGroupId?: string): StoredInstrumentIdentity {
+    if (isScalarInstrument(instance)) {
+      return { ...pick(instance.internal, ['edition', 'name']), seriesDigest: null };
+    }
+    const seriesDigest = createHash('sha256')
+      .update(this.getSeriesIdentitySource(instance, seriesGroupId))
+      .digest('hex');
+    return { edition: null, name: null, seriesDigest };
   }
 
   private instrumentExistsConflict(id: string): ConflictException {
@@ -882,7 +984,7 @@ export class InstrumentsService {
     if (items.length < 2) {
       return { message: 'Series instrument must include at least two items', success: false };
     }
-    const itemIds = items.map((internal) => this.generateScalarInstrumentId({ internal }));
+    const itemIds = await this.findScalarIdsByInternal(items);
     const group = seriesGroupId
       ? await this.groupModel.findFirst({
           select: { accessibleInstrumentIds: true, instrumentRepoIds: true },
@@ -904,11 +1006,11 @@ export class InstrumentsService {
               }
             : {}
         ],
-        id: { in: itemIds }
+        id: { in: itemIds.filter((id) => id !== undefined) }
       }
     });
     const foundIds = new Set(found.map(({ id }) => id));
-    const missingIndex = itemIds.findIndex((id) => !foundIds.has(id));
+    const missingIndex = itemIds.findIndex((id) => id === undefined || !foundIds.has(id));
     if (missingIndex !== -1) {
       const { edition, name } = items[missingIndex]!;
       return {
