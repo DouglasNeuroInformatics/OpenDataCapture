@@ -40,6 +40,8 @@ export type NavItem = {
   label: string;
   /** Search params to append to the URL when navigating. */
   search?: { [key: string]: string };
+  /** Identifies a group a walkthrough points at, whose label is translated and so cannot be matched. */
+  testId?: string;
   /** The route to navigate to. Omitted for collapsible group headers. */
   url?: string;
 };
@@ -153,7 +155,8 @@ export function useNavItems() {
           }
         ],
         icon: SendIcon,
-        label: t({ en: 'Remote Assignments', es: 'Tareas remotas', fr: 'Tâches à distance' })
+        label: t({ en: 'Remote Assignments', es: 'Tareas remotas', fr: 'Tâches à distance' }),
+        testId: 'nav-group-remote-assignments'
       });
     }
     if (groupItems.length > 0) {
@@ -161,7 +164,8 @@ export function useNavItems() {
         globalItems.push({
           children: groupItems,
           icon: UsersIcon,
-          label: t({ en: 'Group Actions', es: 'Acciones del grupo', fr: 'Actions de groupe' })
+          label: t({ en: 'Group Actions', es: 'Acciones del grupo', fr: 'Actions de groupe' }),
+          testId: 'nav-group-group-actions'
         });
       } else {
         globalItems.push(...groupItems);

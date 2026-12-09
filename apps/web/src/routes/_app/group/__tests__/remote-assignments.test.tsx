@@ -35,13 +35,15 @@ const mocks = vi.hoisted(() => {
   return {
     ...state,
     BulkRemoteAssignmentWizard: vi.fn((_props: object) => <div data-testid="bulk-wizard" />),
-    DeleteRemoteAssignments: vi.fn((_props: object) => <div data-testid="delete-assignments" />)
+    DeleteRemoteAssignments: vi.fn((_props: object) => <div data-testid="delete-assignments" />),
+    navigate: vi.fn()
   };
 });
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
-  createFileRoute: () => (options: CapturedRouteOptions) => ({ options, useSearch: () => mocks.search })
+  createFileRoute: () => (options: CapturedRouteOptions) => ({ options, useSearch: () => mocks.search }),
+  useNavigate: () => mocks.navigate
 }));
 vi.mock('@/config', () => ({ config: mocks.config }));
 vi.mock('@/components/BulkRemoteAssignmentWizard', () => ({
@@ -144,27 +146,28 @@ describe('Route', () => {
       expect(screen.getByTestId('remote-assignments-landing')).toBeTruthy();
     });
 
-    it('should switch to the creation wizard when the create card is clicked', () => {
+    it('should ask for the creation wizard in the url when the create card is clicked, so the screen has one record', () => {
       render(<RemoteAssignmentsPage />);
       fireEvent.click(screen.getByTestId('remote-assignments-create'));
-      expect(screen.getByTestId('bulk-wizard')).toBeTruthy();
+      expect(mocks.navigate).toHaveBeenCalledWith({ search: { mode: 'create' }, to: '/group/remote-assignments' });
     });
 
-    it('should switch to the deletion view when the delete card is activated with Enter', () => {
+    it('should ask for the deletion view when the delete card is activated with Enter', () => {
       render(<RemoteAssignmentsPage />);
       fireEvent.keyDown(screen.getByTestId('remote-assignments-delete'), { key: 'Enter' });
-      expect(screen.getByTestId('delete-assignments')).toBeTruthy();
+      expect(mocks.navigate).toHaveBeenCalledWith({ search: { mode: 'delete' }, to: '/group/remote-assignments' });
     });
 
     it('should activate a card with the space bar, as a native button would', () => {
       render(<RemoteAssignmentsPage />);
       fireEvent.keyDown(screen.getByTestId('remote-assignments-create'), { key: ' ' });
-      expect(screen.getByTestId('bulk-wizard')).toBeTruthy();
+      expect(mocks.navigate).toHaveBeenCalledWith({ search: { mode: 'create' }, to: '/group/remote-assignments' });
     });
 
     it('should ignore other keys on a card, so tabbing past it does not trigger it', () => {
       render(<RemoteAssignmentsPage />);
       fireEvent.keyDown(screen.getByTestId('remote-assignments-create'), { key: 'Tab' });
+      expect(mocks.navigate).not.toHaveBeenCalled();
       expect(screen.getByTestId('remote-assignments-landing')).toBeTruthy();
     });
 

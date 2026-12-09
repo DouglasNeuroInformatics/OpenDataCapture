@@ -5,14 +5,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AssignmentEmailFormProps } from '@/components/AssignmentEmailForm';
 import { Route } from '@/routes/_app/datahub/subjects/$subjectId/assignments';
+import { DEMO_SUBJECT_ID } from '@/utils/walkthrough';
 
 import '@/services/i18n';
 
 type InstrumentInfoStub = { details: { title: string }; id: string; supportedLanguages: string[] };
 
 const mocks = vi.hoisted(() => ({
+  activeWalkthrough: null as null | string,
   assignments: undefined as Assignment[] | undefined,
   config: { setup: { isGatewayEnabled: true } },
+  currentGroup: null as null | { accessibleInstrumentIds: string[] },
   instrumentInfo: undefined as InstrumentInfoStub[] | undefined,
   isInstrumentLoaded: true,
   mutate: vi.fn(),
@@ -27,6 +30,16 @@ vi.mock('@/hooks/useInstrumentInfoQuery', () => ({
   useInstrumentInfoQuery: () => ({ data: mocks.instrumentInfo })
 }));
 vi.mock('@/hooks/useUpdateAssignment', () => ({ useUpdateAssignment: () => ({ mutate: mocks.mutate }) }));
+vi.mock('@/store', () => ({
+  useAppStore: (
+    selector: (store: {
+      activeWalkthrough: null | string;
+      currentGroup: null | { accessibleInstrumentIds: string[] };
+    }) => unknown
+  ) => {
+    return selector({ activeWalkthrough: mocks.activeWalkthrough, currentGroup: mocks.currentGroup });
+  }
+}));
 vi.mock('@/components/QRCode', () => ({
   QRCode: ({ url }: { url: string }) => <span data-testid="qr-code">{url}</span>
 }));
@@ -79,7 +92,9 @@ const runGuard = () => {
 
 describe('Route', () => {
   beforeEach(() => {
+    mocks.activeWalkthrough = null;
     mocks.config.setup.isGatewayEnabled = true;
+    mocks.currentGroup = null;
     mocks.isInstrumentLoaded = true;
     mocks.instrumentInfo = [
       { details: { title: 'Happiness Questionnaire' }, id: 'instrument-1', supportedLanguages: ['en', 'fr'] }
@@ -157,6 +172,67 @@ describe('Route', () => {
       expect(header().querySelector('.lucide-chevrons-up-down')).toBeTruthy();
       fireEvent.click(header());
       expect(header().querySelector('.lucide-chevrons-up-down')).toBeNull();
+    });
+  });
+
+  describe('subject assignments shown to a tutorial', () => {
+    beforeEach(() => {
+      // The invented subject the tutorial borrows, which is the only page its example rows appear on.
+      vi.spyOn(Route, 'useParams').mockReturnValue({ subjectId: DEMO_SUBJECT_ID });
+    });
+
+    it('should show example rows to the tutorial that describes them, whose subject has none of its own', () => {
+      mocks.activeWalkthrough = 'REMOTE_ASSIGNMENT';
+      renderAssignments([]);
+      expect(cellTexts()[0]).toBe('Happiness Questionnaire');
+    });
+
+    it('should show no example rows on a real subject whose assignments are simply none', () => {
+      mocks.activeWalkthrough = 'REMOTE_ASSIGNMENT';
+      vi.spyOn(Route, 'useParams').mockReturnValue({ subjectId: 'subject-1' });
+      renderAssignments([]);
+      expect(screen.queryAllByTestId('data-table-row')).toHaveLength(0);
+    });
+
+    it('should name in its example rows only an instrument this group could really assign remotely', () => {
+      mocks.activeWalkthrough = 'REMOTE_ASSIGNMENT';
+      mocks.currentGroup = { accessibleInstrumentIds: ['instrument-2'] };
+      mocks.instrumentInfo = [
+        { details: { title: 'Happiness Questionnaire' }, id: 'instrument-1', supportedLanguages: ['en'] },
+        { details: { title: 'Assignable Questionnaire' }, id: 'instrument-2', supportedLanguages: ['en'] }
+      ];
+      renderAssignments([]);
+      expect(cellTexts()[0]).toBe('Assignable Questionnaire');
+    });
+
+    it('should show no example rows to the welcome tutorial, whose card does not say they are examples', () => {
+      mocks.activeWalkthrough = 'WELCOME';
+      renderAssignments([]);
+      expect(screen.queryAllByTestId('data-table-row')).toHaveLength(0);
+    });
+
+    it('should keep the real assignments of a subject that has them while a tutorial runs', () => {
+      mocks.activeWalkthrough = 'REMOTE_ASSIGNMENT';
+      renderAssignments([createAssignment({ instrumentId: 'instrument-9' })]);
+      expect(cellTexts()[0]).toBe('instrument-9');
+    });
+
+    it('should show no example rows before the instruments have loaded, since a row would have no title', () => {
+      mocks.activeWalkthrough = 'REMOTE_ASSIGNMENT';
+      mocks.instrumentInfo = undefined;
+      renderAssignments([]);
+      expect(screen.queryAllByTestId('data-table-row')).toHaveLength(0);
+    });
+
+    it('should show no example rows outside a tutorial, so an empty table is never read as data', () => {
+      renderAssignments([]);
+      expect(screen.queryAllByTestId('data-table-row')).toHaveLength(0);
+    });
+
+    it('should show no example rows while the tutorial menu is open, which is not a tutorial running', () => {
+      mocks.activeWalkthrough = 'PICKER';
+      renderAssignments([]);
+      expect(screen.queryAllByTestId('data-table-row')).toHaveLength(0);
     });
   });
 

@@ -18,17 +18,23 @@ describe('createWalkthroughSlice', () => {
     store = createStore();
   });
 
-  it('should start with the walkthrough closed and not yet completed', () => {
-    expect(store.getState()).toMatchObject({ isWalkthroughComplete: false, isWalkthroughOpen: false });
+  it('should start with no walkthrough showing and none yet completed', () => {
+    expect(store.getState()).toMatchObject({ activeWalkthrough: null, isWalkthroughComplete: false });
   });
 
-  it('should record that the user completed the walkthrough', () => {
+  it('should record that the user completed the welcome walkthrough', () => {
     store.getState().setIsWalkthroughComplete(true);
     expect(store.getState().isWalkthroughComplete).toBe(true);
   });
 
-  it('should open the walkthrough on request', () => {
-    store.getState().setIsWalkthroughOpen(true);
-    expect(store.getState().isWalkthroughOpen).toBe(true);
+  it('should show the walkthrough that was asked for, so the menu and the provider agree on which one runs', () => {
+    store.getState().setActiveWalkthrough('REMOTE_ASSIGNMENT');
+    expect(store.getState().activeWalkthrough).toBe('REMOTE_ASSIGNMENT');
+  });
+
+  it('should stop showing a walkthrough once it is closed', () => {
+    store.getState().setActiveWalkthrough('PICKER');
+    store.getState().setActiveWalkthrough(null);
+    expect(store.getState().activeWalkthrough).toBeNull();
   });
 });

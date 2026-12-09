@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 
 import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { Card, Heading } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import { createFileRoute, redirect } from '@tanstack/react-router';
+import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
 import { PlusIcon, SendIcon, Trash2Icon } from 'lucide-react';
 
 import { BulkRemoteAssignmentWizard } from '@/components/BulkRemoteAssignmentWizard';
@@ -65,15 +65,19 @@ const searchModeToMode = (searchMode: string | undefined): Mode => {
 const RouteComponent = () => {
   const { t } = useTranslation();
   const { mode: searchMode } = Route.useSearch();
-  const [mode, setMode] = useState<Mode>(searchModeToMode(searchMode));
+  const navigate = useNavigate();
+  // The URL is the only record of which screen is showing, so arriving at one from the sidebar, from
+  // a card here, or by reloading the page all land in the same place — and leaving it for the choices
+  // mounts a fresh wizard rather than returning to the batch a visitor had half-assembled.
+  const mode = searchModeToMode(searchMode);
   const currentGroup = useAppStore((store) => store.currentGroup);
   const setupStateQuery = useSetupStateQuery();
   const instrumentInfoQuery = useInstrumentInfoQuery();
   const subjectsQuery = useSubjectsQuery({ params: { groupId: currentGroup?.id } });
 
-  useEffect(() => {
-    setMode(searchModeToMode(searchMode));
-  }, [searchMode]);
+  const show = (next: 'create' | 'delete') => {
+    void navigate({ search: { mode: next }, to: '/group/remote-assignments' });
+  };
 
   if (!currentGroup) {
     return null;
@@ -111,13 +115,13 @@ const RouteComponent = () => {
             icon={<CompositeIcon Badge={PlusIcon} />}
             testId="remote-assignments-create"
             title={t({ en: 'Create Assignments', es: 'Crear tareas', fr: 'Créer des tâches' })}
-            onClick={() => setMode('CREATE')}
+            onClick={() => show('create')}
           />
           <ActionCard
             icon={<CompositeIcon Badge={Trash2Icon} />}
             testId="remote-assignments-delete"
             title={t({ en: 'Delete Assignments', es: 'Eliminar tareas', fr: 'Supprimer des tâches' })}
-            onClick={() => setMode('DELETE')}
+            onClick={() => show('delete')}
           />
         </div>
       )}

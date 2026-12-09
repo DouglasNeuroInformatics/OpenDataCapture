@@ -74,11 +74,22 @@ export type PreferencesSlice = {
   starredGroupId: null | string;
 };
 
+/** A tutorial the user can run from the account menu. */
+export type WalkthroughName = 'BULK_REMOTE_ASSIGNMENTS' | 'REMOTE_ASSIGNMENT' | 'WELCOME';
+
+/** What the tutorial layer is showing: one walkthrough, the menu to choose one, or nothing. */
+export type ActiveWalkthrough = 'PICKER' | null | WalkthroughName;
+
 export type WalkthroughSlice = {
+  activeWalkthrough: ActiveWalkthrough;
+  /**
+   * Whether the user has finished or dismissed the welcome walkthrough, which is the only one that
+   * opens on its own. The other tutorials are started from the menu, so finishing one says nothing
+   * about whether the welcome walkthrough should still appear at sign-in.
+   */
   isWalkthroughComplete: boolean;
-  isWalkthroughOpen: boolean;
+  setActiveWalkthrough: (activeWalkthrough: ActiveWalkthrough) => void;
   setIsWalkthroughComplete: (isWalkthroughComplete: boolean) => void;
-  setIsWalkthroughOpen: (isWalkthroughOpen: boolean) => void;
 };
 
 export type AppStore = Simplify<

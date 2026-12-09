@@ -9,15 +9,19 @@
   background-color: color-mix(in oklab, var(--color-sky-500) 15%, var(--color-background));
 }
 
+/* `relative` so the z-index holds for a target that is neither positioned nor a flex or grid item -
+   the wizard's breadcrumbs, its source tabs, the assignments table - which would otherwise stay
+   under the walkthrough's own overlay however it is painted. */
 [data-spotlight='true'] {
-  @apply pointer-events-none z-40 rounded-md shadow-2xl;
+  @apply pointer-events-none relative z-40 rounded-md shadow-2xl;
 }
 
 [data-spotlight-type='nav-button'][data-spotlight='true'] {
   @apply pointer-events-none my-1 ring-1 ring-slate-700;
 }
 
-#datahub-subject-search-bar[data-spotlight='true'] > input {
+[data-testid='data-table-search-bar'][data-spotlight='true'] > input,
+[data-testid='instrument-search-bar'][data-spotlight='true'] > input {
   @apply bg-slate-100 placeholder:text-slate-900 dark:bg-slate-900 dark:placeholder:text-slate-100;
 }
 
@@ -34,4 +38,35 @@
 
 [data-spotlight-type='tab-link'][data-spotlight='true'] {
   @apply border bg-slate-100 dark:bg-slate-900;
+}
+
+/* A spotlit dialog keeps the position and z-index that centre it over the overlay rendered with it,
+   which the spotlight's own would otherwise take away: the rule above is unlayered, so it beats the
+   utilities layer the dialog's own `fixed z-50` is in, and `top/left: 50%` would then resolve
+   against the portal's place at the end of the body rather than the viewport. */
+[role='dialog'][data-spotlight='true'] {
+  @apply fixed z-50;
+}
+
+/* Raised above the walkthrough's dimmed page, a container that paints no background of its own
+   would show that dimming through it, and read as unlit. */
+[data-testid='bulk-breadcrumb-REVIEW'][data-spotlight='true'],
+[data-testid='bulk-breadcrumbs'][data-spotlight='true'],
+[data-testid='bulk-instrument-select'][data-spotlight='true'],
+[data-testid='bulk-redirect-url-input'][data-spotlight='true'],
+[data-testid='bulk-source-mode'][data-spotlight='true'],
+[data-testid='bulk-subject-picker'][data-spotlight='true'] {
+  @apply bg-background;
+}
+
+/* The sidebar paints the background its items sit on, so a nav group lit above the walkthrough's
+   overlay would show that dimming through itself and read as unlit. */
+[data-spotlight-type='nav-group-container'][data-spotlight='true'] {
+  @apply bg-slate-900 py-1;
+}
+
+/* A spotlit control the step describes as not yet available - the wizard's Review button before an
+   instrument is added - would otherwise be drawn at the faded opacity libui gives a disabled one. */
+[data-spotlight='true']:disabled {
+  @apply opacity-100;
 }

@@ -19,7 +19,10 @@ import { useAssignmentsQuery } from '@/hooks/useAssignmentsQuery';
 import { useInstrument } from '@/hooks/useInstrument';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useUpdateAssignment } from '@/hooks/useUpdateAssignment';
+import { useAppStore } from '@/store';
+import { selectRemotelyAssignableInstruments } from '@/utils/administrable-instruments';
 import { getLinkLanguage } from '@/utils/assignment-link';
+import { DEMO_SUBJECT_ID, demoAssignments } from '@/utils/walkthrough';
 
 const AssignmentSlider: React.FC<{
   assignment: Assignment | null;
@@ -159,13 +162,26 @@ const AssignmentsTable: React.FC<{
 
 const RouteComponent = () => {
   const params = Route.useParams();
+  const activeWalkthrough = useAppStore((store) => store.activeWalkthrough);
+  const currentGroup = useAppStore((store) => store.currentGroup);
   const { t } = useTranslation();
   const [isEditSliderOpen, setIsEditSliderOpen] = useState(false);
 
   const [selectedAssignment, setSelectedAssignment] = useState<Assignment | null>(null);
 
   const assignmentsQuery = useAssignmentsQuery({ params: { subjectId: params.subjectId } });
+  const instrumentInfoQuery = useInstrumentInfoQuery();
   const updateAssignmentMutation = useUpdateAssignment();
+
+  // The remote assignment tutorial describes these rows for the invented subject it borrows, which
+  // has none: rather than talk about rows over an empty table, it is shown examples built from this
+  // instance's own instruments, and its card says they are examples. Only that subject's page shows
+  // them, so no real subject is ever given assignments it does not have.
+  const subjectAssignments = assignmentsQuery.data ?? [];
+  const assignments =
+    subjectAssignments.length === 0 && activeWalkthrough === 'REMOTE_ASSIGNMENT' && params.subjectId === DEMO_SUBJECT_ID
+      ? demoAssignments(selectRemotelyAssignableInstruments(instrumentInfoQuery.data ?? [], currentGroup))
+      : subjectAssignments;
 
   return (
     <div>
@@ -173,7 +189,7 @@ const RouteComponent = () => {
         <Heading variant="h4">{t('datahub.assignments.assignedInstruments')}</Heading>
       </div>
       <AssignmentsTable
-        assignments={assignmentsQuery.data ?? []}
+        assignments={assignments}
         selectedId={selectedAssignment?.id ?? null}
         onSelection={(assignment) => {
           setSelectedAssignment(assignment);
