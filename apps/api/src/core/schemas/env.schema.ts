@@ -55,5 +55,12 @@ export const $Env = $BaseEnv
         }
       }
     }
+    if (env.HASH_PEPPER !== undefined && env.HASH_PEPPER === env.SECRET_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'HASH_PEPPER must not be the same value as SECRET_KEY',
+        path: ['HASH_PEPPER']
+      });
+    }
     return { ...env, API_PORT: env.API_DEV_SERVER_PORT ?? 80 };
   });

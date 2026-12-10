@@ -83,6 +83,20 @@ describe('$Env', () => {
     );
   });
 
+  it('should keep the password pepper it inherits from libnest, which configures the password hash from it', () => {
+    expect($Env.parse({ ...testEnv, HASH_PEPPER: 'c'.repeat(64) }).HASH_PEPPER).toBe('c'.repeat(64));
+  });
+
+  it('should refuse a password pepper shorter than 32 characters, so a weak one stops startup', () => {
+    expect($Env.safeParse({ ...testEnv, HASH_PEPPER: 'c'.repeat(31) }).success).toBe(false);
+  });
+
+  it('should refuse a password pepper equal to SECRET_KEY, so one leaked value does not expose both', () => {
+    expect(issueMessages({ ...testEnv, HASH_PEPPER: testEnv.SECRET_KEY })).toStrictEqual([
+      'HASH_PEPPER must not be the same value as SECRET_KEY'
+    ]);
+  });
+
   it('should end an interactive sign-in after 15 idle minutes and any sign-in after 12 hours unless told otherwise', () => {
     expect($Env.parse(testEnv)).toMatchObject({ AUTH_ABSOLUTE_TIMEOUT_HOURS: 12, AUTH_IDLE_TIMEOUT_MINUTES: 15 });
   });
