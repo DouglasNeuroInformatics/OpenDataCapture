@@ -32,9 +32,9 @@ page at its real path under `/docs`, so Starlight's `markdown.processedDirs` in 
 lists `../../docs`. Without it, asides in MDX pages render unstyled and untitled.
 
 MDX under `/docs` imports `@/components/...` and `@astrojs/starlight/components` even though those
-files live outside this package. That works only because `astro.config.ts` aliases `@` and
-`@astrojs/starlight` in `vite.resolve.alias`. Any other bare specifier imported from a doc will fail
-to resolve.
+files live outside this package. That works only because `astro.config.ts` aliases `@` and exactly
+`@astrojs/starlight/components` in `vite.resolve.alias`. Any other bare specifier imported from a doc
+will fail to resolve.
 
 ## Docs structure
 
