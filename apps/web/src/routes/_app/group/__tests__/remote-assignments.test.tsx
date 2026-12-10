@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Route } from '@/routes/_app/group/remote-assignments';
+import { GroupAccessDeniedError } from '@/utils/group-access';
 
 import '@/services/i18n';
 
@@ -27,7 +28,7 @@ type MockState = {
   /** The token's copy of the group, which a test may give a stale instrument list the page must ignore. */
   store: {
     currentGroup: null | (TokenGroup & { accessibleInstrumentIds?: string[] });
-    currentUser: null | { ability: { can: (action: string, subject: string) => boolean } };
+    currentUser: null | { ability: { rulesFor: (action: string, subject: string) => { conditions?: object }[] } };
   };
 };
 
@@ -104,7 +105,7 @@ describe('Route', () => {
     mocks.search = {};
     mocks.group = { accessibleInstrumentIds: ['instrument-1'] };
     mocks.store.currentGroup = createGroup();
-    mocks.store.currentUser = { ability: { can: () => true } };
+    mocks.store.currentUser = { ability: { rulesFor: () => [{}] } };
   });
 
   afterEach(() => {
@@ -275,6 +276,11 @@ describe('Route', () => {
 
     it('should allow the page when the gateway is deployed and bulk assignments are on', async () => {
       await expect(runGuard({ isBulkRemoteAssignmentsEnabled: true })).resolves.toBeUndefined();
+    });
+
+    it('should deny a user who cannot read the current group the page, since the page reads the group', async () => {
+      mocks.store.currentUser = { ability: { rulesFor: () => [] } };
+      await expect(runGuard({ isBulkRemoteAssignmentsEnabled: true })).rejects.toThrow(GroupAccessDeniedError);
     });
   });
 

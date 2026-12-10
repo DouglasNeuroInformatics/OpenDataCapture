@@ -9,6 +9,9 @@ import { LoaderCircle, WifiOff } from 'lucide-react';
 
 import { isTransientError } from '@/services/axios';
 import { useAppStore } from '@/store';
+import { GroupAccessDeniedError } from '@/utils/group-access';
+
+import { AccessDenied } from './AccessDenied';
 
 /**
  * The router's default error component. For transient network failures (connection reset, DNS change,
@@ -32,6 +35,14 @@ export const AppErrorComponent = ({ error, reset }: ErrorComponentProps) => {
     window.addEventListener('online', handleRetry);
     return () => window.removeEventListener('online', handleRetry);
   }, [handleRetry]);
+
+  if (error instanceof GroupAccessDeniedError) {
+    return (
+      <div className="flex grow items-center justify-center p-3">
+        <AccessDenied />
+      </div>
+    );
+  }
 
   if (!isTransientError(error)) {
     return <ErrorPage error={error} />;

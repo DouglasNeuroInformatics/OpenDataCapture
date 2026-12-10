@@ -7,6 +7,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Route } from '@/routes/_app/session/start-session';
+import { GroupAccessDeniedError } from '@/utils/group-access';
 
 import '@/services/i18n';
 
@@ -38,7 +39,10 @@ type MockState = {
   store: {
     currentGroup: Group | null;
     currentSession: null | Session;
-    currentUser: null | { username: string };
+    currentUser: null | {
+      ability?: { rulesFor: (action: string, subject: string) => { conditions?: object }[] };
+      username: string;
+    };
     startSession: (session: Session) => void;
   };
 };
@@ -438,6 +442,20 @@ describe('Route', () => {
       expect(ensureQueryData).toHaveBeenCalledWith(
         expect.objectContaining({ queryKey: ['subject-identification-settings'] })
       );
+    });
+  });
+
+  describe('beforeLoad', () => {
+    const beforeLoad = Route.options.beforeLoad as () => void;
+
+    it('should let a user who can read groups start a session', () => {
+      mocks.store.currentUser = { ability: { rulesFor: () => [{}] }, username: 'admin' };
+      expect(() => beforeLoad()).not.toThrow();
+    });
+
+    it('should deny a user who cannot read the current group the page, since the page reads the group', () => {
+      mocks.store.currentUser = { ability: { rulesFor: () => [] }, username: 'admin' };
+      expect(() => beforeLoad()).toThrow(GroupAccessDeniedError);
     });
   });
 });

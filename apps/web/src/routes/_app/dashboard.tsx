@@ -23,6 +23,7 @@ import { useInstrumentRecords } from '@/hooks/useInstrumentRecords';
 import { summaryQueryOptions, useSummaryQuery } from '@/hooks/useSummaryQuery';
 import { useUsersQuery } from '@/hooks/useUsersQuery';
 import { useAppStore } from '@/store';
+import { requireGroupAccess } from '@/utils/group-access';
 
 // A dialog's table is shown as plain text: libui's frame, row and cell borders are removed, and the
 // column headers are set larger and bold to stand apart from the rows without them.
@@ -733,6 +734,9 @@ const RouteComponent = () => {
 };
 
 export const Route = createFileRoute('/_app/dashboard')({
+  beforeLoad: () => {
+    requireGroupAccess(useAppStore.getState());
+  },
   component: RouteComponent,
   loader: async ({ context }) => {
     const { currentGroup, currentUser } = useAppStore.getState();

@@ -9,6 +9,7 @@ import type { Mock } from 'vitest';
 
 import { Route } from '@/routes/_app/dashboard';
 import { savedTableViews } from '@/services/table-views';
+import { GroupAccessDeniedError } from '@/utils/group-access';
 
 import '@/services/i18n';
 
@@ -63,7 +64,12 @@ type DashboardMocks = {
   records: QueryResult<{ instrumentId: string }[]>;
   store: {
     currentGroup: CurrentGroup | null;
-    currentUser: null | { ability: { can: (action: string, subject: string) => boolean } };
+    currentUser: null | {
+      ability: {
+        can?: (action: string, subject: string) => boolean;
+        rulesFor?: (action: string, subject: string) => { conditions?: object }[];
+      };
+    };
   };
   summary: QueryResult<Summary>;
   tooltipProps: TooltipProps;
@@ -651,6 +657,24 @@ describe('Route', () => {
       expect(mocks.ensureQueryData).toHaveBeenCalledWith(
         expect.objectContaining({ queryKey: ['summary', undefined, 'default', 'default'] })
       );
+    });
+  });
+
+  describe('dashboard beforeLoad', () => {
+    const beforeLoad = Route.options.beforeLoad as () => void;
+
+    beforeEach(() => {
+      mocks.store.currentGroup = RESEARCH_GROUP;
+    });
+
+    it('should let a user who can read the current group load the dashboard', () => {
+      mocks.store.currentUser = { ability: { rulesFor: () => [{}] } };
+      expect(() => beforeLoad()).not.toThrow();
+    });
+
+    it('should deny a user who cannot read the current group the dashboard, since the dashboard reads the group', () => {
+      mocks.store.currentUser = { ability: { rulesFor: () => [] } };
+      expect(() => beforeLoad()).toThrow(GroupAccessDeniedError);
     });
   });
 });

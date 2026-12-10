@@ -29,6 +29,7 @@ import {
 
 import { config } from '@/config';
 import { useAppStore } from '@/store';
+import { canReadCurrentGroup } from '@/utils/group-access';
 
 import { useSetupStateQuery } from './useSetupStateQuery';
 
@@ -60,8 +61,10 @@ export function useNavItems() {
 
   useEffect(() => {
     const ability = currentUser?.ability;
+    const canReadGroup = canReadCurrentGroup({ currentGroup, currentUser });
     const globalItems: NavItem[] = [];
     if (
+      canReadGroup &&
       ability?.can('read', 'Instrument') &&
       ability.can('read', 'InstrumentRecord') &&
       ability.can('read', 'Subject') &&
@@ -133,6 +136,7 @@ export function useNavItems() {
       isBulkEnabled &&
       currentGroup &&
       config.setup.isGatewayEnabled &&
+      canReadGroup &&
       ability?.can('create', 'Assignment') &&
       ability.can('read', 'Assignment') &&
       ability.can('read', 'Subject')
@@ -256,7 +260,7 @@ export function useNavItems() {
     }
 
     const sessionItems: NavItem[] = [];
-    if (ability?.can('create', 'Session')) {
+    if (canReadGroup && ability?.can('create', 'Session')) {
       sessionItems.push({
         disabled: currentSession !== null,
         icon: CirclePlayIcon,
@@ -264,7 +268,7 @@ export function useNavItems() {
         url: '/session/start-session'
       });
     }
-    if (ability?.can('create', 'InstrumentRecord')) {
+    if (canReadGroup && ability?.can('create', 'InstrumentRecord')) {
       sessionItems.push({
         disabled: currentSession === null,
         icon: ComputerIcon,
@@ -273,7 +277,7 @@ export function useNavItems() {
       });
     }
     // Remote assignment requires the gateway to be enabled, since assignments are served through it
-    if (ability?.can('create', 'Assignment') && config.setup.isGatewayEnabled) {
+    if (canReadGroup && ability?.can('create', 'Assignment') && config.setup.isGatewayEnabled) {
       sessionItems.push({
         disabled: currentSession === null,
         icon: SendIcon,

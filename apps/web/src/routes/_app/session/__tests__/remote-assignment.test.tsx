@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Route } from '@/routes/_app/session/remote-assignment';
+import { GroupAccessDeniedError } from '@/utils/group-access';
 
 import '@/services/i18n';
 
@@ -27,7 +28,7 @@ type MockState = {
   store: {
     currentGroup: null | { accessibleInstrumentIds?: string[]; id: string };
     currentSession: null | Session;
-    currentUser: null | { ability: { can: (action: string, subject: string) => boolean } };
+    currentUser: null | { ability: { rulesFor: (action: string, subject: string) => { conditions?: object }[] } };
   };
 };
 
@@ -172,7 +173,7 @@ describe('Route', () => {
     mocks.group = { accessibleInstrumentIds: ['instrument-1'] };
     mocks.store.currentGroup = { id: 'group-1' };
     mocks.store.currentSession = session;
-    mocks.store.currentUser = { ability: { can: () => true } };
+    mocks.store.currentUser = { ability: { rulesFor: () => [{}] } };
     mocks.mutateAsync.mockResolvedValue(assignment);
   });
 
@@ -370,6 +371,11 @@ describe('Route', () => {
 
     it('should allow the page when the gateway is deployed', () => {
       expect(() => beforeLoad()).not.toThrow();
+    });
+
+    it('should deny a user who cannot read the current group the page, since the page reads the group', () => {
+      mocks.store.currentUser = { ability: { rulesFor: () => [] } };
+      expect(() => beforeLoad()).toThrow(GroupAccessDeniedError);
     });
   });
 });

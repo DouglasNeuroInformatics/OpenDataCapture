@@ -12,7 +12,7 @@ import { Route } from '@/routes/_app/route';
 const mocks = vi.hoisted(() => {
   const store = {
     accessToken: null as null | string,
-    currentUser: null as null | { mustResetPassword: boolean },
+    currentUser: null as null | { ability?: { rules: object[] }; mustResetPassword: boolean },
     login: (accessToken: string) => {
       store.accessToken = accessToken;
     }
@@ -125,6 +125,23 @@ describe('Route', () => {
       const thrown = await runGuard();
       expect(isRedirect(thrown)).toBe(true);
       expect(thrown).toMatchObject({ options: { to: '/auth/reset-password' } });
+    });
+
+    it('should send a user whose token grants nothing to the forbidden page, since every page here would be refused', async () => {
+      mocks.store.accessToken = 'token';
+      mocks.store.currentUser = { ability: { rules: [] }, mustResetPassword: false };
+      const thrown = await runGuard();
+      expect(isRedirect(thrown)).toBe(true);
+      expect(thrown).toMatchObject({ options: { to: '/forbidden' } });
+    });
+
+    it('should let a user through who holds any permission at all', async () => {
+      mocks.store.accessToken = 'token';
+      mocks.store.currentUser = {
+        ability: { rules: [{ action: 'read', subject: 'Subject' }] },
+        mustResetPassword: false
+      };
+      expect(await runGuard()).toBeNull();
     });
 
     it('should switch the interface to an active language before rendering, so a deactivated language is never shown', async () => {

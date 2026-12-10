@@ -10,7 +10,9 @@ import { WithFallback } from '@/components/WithFallback';
 import { useCurrentGroupDetails } from '@/hooks/useCurrentGroupDetails';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
+import { useAppStore } from '@/store';
 import { selectAdministrableInstruments } from '@/utils/administrable-instruments';
+import { requireGroupAccess } from '@/utils/group-access';
 
 const RouteComponent = () => {
   const currentGroupDetails = useCurrentGroupDetails();
@@ -51,5 +53,8 @@ const RouteComponent = () => {
 };
 
 export const Route = createFileRoute('/_app/instruments/accessible-instruments')({
+  beforeLoad: () => {
+    requireGroupAccess(useAppStore.getState());
+  },
   component: RouteComponent
 });

@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Route } from '@/routes/_app/instruments/accessible-instruments';
+import { GroupAccessDeniedError } from '@/utils/group-access';
 
 import '@/services/i18n';
 
@@ -25,7 +26,7 @@ type MockState = {
   /** The token's copy of the group, which a test may give a stale instrument list the page must ignore. */
   store: {
     currentGroup: null | { accessibleInstrumentIds?: string[]; id: string };
-    currentUser: null | { ability: { can: (action: string, subject: string) => boolean } };
+    currentUser: null | { ability: { rulesFor: (action: string, subject: string) => { conditions?: object }[] } };
   };
 };
 
@@ -101,7 +102,7 @@ describe('Route', () => {
     mocks.instrumentInfo = [allowed, excluded];
     mocks.group = { accessibleInstrumentIds: ['instrument-1'] };
     mocks.store.currentGroup = { id: 'group-1' };
-    mocks.store.currentUser = { ability: { can: () => true } };
+    mocks.store.currentUser = { ability: { rulesFor: () => [{}] } };
   });
 
   afterEach(() => {
@@ -176,5 +177,14 @@ describe('Route', () => {
       state: { info: allowed },
       to: '/instruments/render/$id'
     });
+  });
+
+  it('should let a user who can read the current group open the page', () => {
+    expect(() => (Route.options.beforeLoad as () => void)()).not.toThrow();
+  });
+
+  it('should deny a user who cannot read the current group the page, since the page reads the group', () => {
+    mocks.store.currentUser = { ability: { rulesFor: () => [] } };
+    expect(() => (Route.options.beforeLoad as () => void)()).toThrow(GroupAccessDeniedError);
   });
 });

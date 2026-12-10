@@ -43,6 +43,7 @@ import {
   useSubjectIdentificationSettingsQuery
 } from '@/hooks/useSubjectIdentificationSettingsQuery';
 import { useAppStore } from '@/store';
+import { requireGroupAccess } from '@/utils/group-access';
 import { changedGroupSettings } from '@/utils/group-settings';
 import type { GroupSettingsUpdate } from '@/utils/group-settings';
 import { buildSeriesAvailability } from '@/utils/series-availability';
@@ -1230,6 +1231,9 @@ const RouteComponent = () => {
 };
 
 export const Route = createFileRoute('/_app/group/manage')({
+  beforeLoad: () => {
+    requireGroupAccess(useAppStore.getState());
+  },
   component: RouteComponent,
   loader: async ({ context }) => {
     await context.queryClient.ensureQueryData(subjectIdentificationSettingsQueryOptions());

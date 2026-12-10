@@ -17,6 +17,7 @@ import { subjectsQueryOptions, useSubjectsQuery } from '@/hooks/useSubjectsQuery
 import { useAppStore } from '@/store';
 import { selectRemotelyAssignableInstruments } from '@/utils/administrable-instruments';
 import { getDefaultAssignmentExpiry } from '@/utils/assignment-duration';
+import { requireGroupAccess } from '@/utils/group-access';
 
 type Mode = 'CREATE' | 'DELETE' | 'LANDING';
 
@@ -158,6 +159,7 @@ export const Route = createFileRoute('/_app/group/remote-assignments')({
     if (!setupState.isBulkRemoteAssignmentsEnabled) {
       throw redirect({ to: '/dashboard' });
     }
+    requireGroupAccess(useAppStore.getState());
   },
   component: RouteComponent,
   loader: ({ context }) => {

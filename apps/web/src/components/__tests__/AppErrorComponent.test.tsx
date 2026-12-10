@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppErrorComponent } from '@/components/AppErrorComponent';
 import { useAppStore } from '@/store';
+import { GroupAccessDeniedError } from '@/utils/group-access';
 
 import '@/services/i18n';
 
@@ -46,6 +47,12 @@ describe('AppErrorComponent', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     renderErrorComponent(new Error('Cannot read properties of undefined'));
     expect(screen.getByTestId('error-page')).toBeTruthy();
+  });
+
+  it('should tell a user denied a page why, rather than show an error report, so the navigation around it stays of use', () => {
+    renderErrorComponent(new GroupAccessDeniedError());
+    expect(screen.queryByTestId('error-page')).toBeNull();
+    expect(screen.getByTestId('access-denied')).toBeTruthy();
   });
 
   it('should show a connection problem rather than the error page for a transient network failure', () => {

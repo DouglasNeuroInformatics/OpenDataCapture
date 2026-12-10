@@ -23,6 +23,7 @@ import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useAppStore } from '@/store';
 import { selectRemotelyAssignableInstruments } from '@/utils/administrable-instruments';
 import { getDefaultAssignmentExpiry } from '@/utils/assignment-duration';
+import { requireGroupAccess } from '@/utils/group-access';
 import { $RedirectUrl, omittedIfBlank } from '@/utils/validation';
 
 /** Slide-over panel shown after an assignment is created, displaying the URL, copy button, and QR code */
@@ -253,6 +254,7 @@ export const Route = createFileRoute('/_app/session/remote-assignment')({
     if (!config.setup.isGatewayEnabled) {
       throw redirect({ to: '/dashboard' });
     }
+    requireGroupAccess(useAppStore.getState());
   },
   component: RouteComponent
 });

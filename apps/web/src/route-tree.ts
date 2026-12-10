@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteRouteImport } from './routes/_app/route'
+import { Route as ForbiddenRouteImport } from './routes/forbidden'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAboutRouteImport } from './routes/_app/about'
@@ -56,6 +57,11 @@ import { Route as AppDatahubSubjectsSubjectIdTableRecordIdRouteImport } from './
 
 const AppRouteRoute = AppRouteRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForbiddenRoute = ForbiddenRouteImport.update({
+  id: '/forbidden',
+  path: '/forbidden',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SetupRoute = SetupRouteImport.update({
@@ -294,6 +300,7 @@ const AppDatahubSubjectsSubjectIdTableRecordIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/forbidden': typeof ForbiddenRoute
   '/setup': typeof SetupRoute
   '/about': typeof AppAboutRoute
   '/contact': typeof AppContactRoute
@@ -338,6 +345,7 @@ export interface FileRoutesByFullPath {
   '/datahub/subjects/$subjectId/table/': typeof AppDatahubSubjectsSubjectIdTableIndexRoute
 }
 export interface FileRoutesByTo {
+  '/forbidden': typeof ForbiddenRoute
   '/setup': typeof SetupRoute
   '/about': typeof AppAboutRoute
   '/contact': typeof AppContactRoute
@@ -384,6 +392,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteRouteWithChildren
+  '/forbidden': typeof ForbiddenRoute
   '/setup': typeof SetupRoute
   '/_app/about': typeof AppAboutRoute
   '/_app/contact': typeof AppContactRoute
@@ -432,6 +441,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/forbidden'
     | '/setup'
     | '/about'
     | '/contact'
@@ -476,6 +486,7 @@ export interface FileRouteTypes {
     | '/datahub/subjects/$subjectId/table/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/forbidden'
     | '/setup'
     | '/about'
     | '/contact'
@@ -521,6 +532,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_app'
+    | '/forbidden'
     | '/setup'
     | '/_app/about'
     | '/_app/contact'
@@ -568,6 +580,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AppRouteRoute: typeof AppRouteRouteWithChildren
+  ForbiddenRoute: typeof ForbiddenRoute
   SetupRoute: typeof SetupRoute
   AuthLoginRoute: typeof AuthLoginRoute
   AuthResetPasswordRoute: typeof AuthResetPasswordRoute
@@ -580,6 +593,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forbidden': {
+      id: '/forbidden'
+      path: '/forbidden'
+      fullPath: '/forbidden'
+      preLoaderRoute: typeof ForbiddenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/setup': {
@@ -1013,6 +1033,7 @@ const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   AppRouteRoute: AppRouteRouteWithChildren,
+  ForbiddenRoute: ForbiddenRoute,
   SetupRoute: SetupRoute,
   AuthLoginRoute: AuthLoginRoute,
   AuthResetPasswordRoute: AuthResetPasswordRoute,

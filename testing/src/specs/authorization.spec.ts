@@ -93,6 +93,52 @@ test.describe('authorization', () => {
   });
 });
 
+// An account with no base permission level is meant for the API, and holds only what it is granted.
+// The pages that read the current group are kept from one that may not read groups, rather than left
+// to fail on the API's refusal. Raw gotos, since the point is where each one lands.
+test.describe('an account with no base permission level', () => {
+  test('should send an account granted nothing to the forbidden page, whichever page it asks for', async ({
+    api,
+    authenticateAs,
+    page
+  }) => {
+    const group = await api.createGroup();
+    const { credentials } = await api.createUser({ basePermissionLevel: null, groupIds: [group.id] });
+    await authenticateAs(credentials);
+
+    for (const route of ['/dashboard', '/datahub/subjects', '/user']) {
+      await page.goto(route);
+      await expect(page).toHaveURL('/forbidden');
+      await expect(page.getByTestId('forbidden-page')).toBeVisible();
+    }
+  });
+
+  // Signing in lands on the dashboard, which reads the group, so the refusal must leave the
+  // navigation to the pages the account may still open.
+  test('should refuse the pages that read the group to an account that cannot read groups, keeping the rest in reach', async ({
+    api,
+    authenticateAs,
+    page
+  }) => {
+    const group = await api.createGroup();
+    const { credentials, user } = await api.createUser({ basePermissionLevel: null, groupIds: [group.id] });
+    await api.setUserPermissions(user.id, [
+      { action: 'create', groupId: null, subject: 'InstrumentRecord' },
+      { action: 'read', groupId: null, subject: 'InstrumentRecord' },
+      { action: 'read', groupId: null, subject: 'Subject' }
+    ]);
+    await authenticateAs(credentials);
+
+    await page.goto('/dashboard');
+    await expect(page.getByTestId('access-denied')).toBeVisible();
+    await expect(page.getByTestId('sidebar').getByRole('button', { exact: true, name: 'Data Hub' })).toBeVisible();
+    await expect(page.getByTestId('nav-button-/instruments/accessible-instruments')).toHaveCount(0);
+
+    await page.goto('/instruments/accessible-instruments');
+    await expect(page.getByTestId('access-denied')).toBeVisible();
+  });
+});
+
 /** `POST /assignments` as the holder of the given token, expiring tomorrow, with the raw response. */
 function createAssignment(request: APIRequestContext, token: string, data: Omit<$CreateAssignmentData, 'expiresAt'>) {
   return request.post(`${API}/assignments`, {

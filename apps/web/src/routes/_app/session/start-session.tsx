@@ -21,6 +21,7 @@ import {
   useSubjectIdentificationSettingsQuery
 } from '@/hooks/useSubjectIdentificationSettingsQuery';
 import { useAppStore } from '@/store';
+import { requireGroupAccess } from '@/utils/group-access';
 
 type PendingSession = {
   details: $CreateSessionData;
@@ -189,6 +190,9 @@ const RouteComponent = () => {
 };
 
 export const Route = createFileRoute('/_app/session/start-session')({
+  beforeLoad: () => {
+    requireGroupAccess(useAppStore.getState());
+  },
   component: RouteComponent,
   loader: async ({ context }) => {
     const { currentGroup } = useAppStore.getState();
