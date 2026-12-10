@@ -25,7 +25,7 @@
     "@casl/prisma": "^2.0.2",
     "@douglasneuroinformatics/libcrypto": "catalog:",
     "@douglasneuroinformatics/libjs": "catalog:",
-    "@douglasneuroinformatics/libnest": "^11.0.0",
+    "@douglasneuroinformatics/libnest": "^11.1.0",
     "@douglasneuroinformatics/libpasswd": "catalog:",
     "@douglasneuroinformatics/libstats": "catalog:",
     "@faker-js/faker": "^10.6.0",
