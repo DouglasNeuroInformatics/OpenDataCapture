@@ -319,8 +319,8 @@ describe('Zod3', () => {
 
     it('should name the cause when a record array has no fields', () => {
       expect(uploadErrorOf(() => Zod3.generateSampleData({ isOptional: false, typeName: 'ZodObject' }))).toEqual({
-        en: 'Invalid Record Array Error: Record Array is empty or does not exist',
-        fr: "Erreur de tableau d'enregistrements invalide : Erreur record array invalide"
+        en: 'Invalid record array error: Record array is empty or does not exist',
+        fr: "Erreur de tableau d'enregistrements invalide : Le tableau d'enregistrements est vide ou n'existe pas"
       });
     });
 
@@ -331,7 +331,7 @@ describe('Zod3', () => {
           return Zod3.generateSampleData({ isOptional: false, multiKeys: ['a'], multiValues, typeName: 'ZodArray' });
         })
       ).toEqual({
-        en: 'Invalid Record Array Error',
+        en: 'Invalid record array error',
         fr: "Erreur de tableau d'enregistrements invalide"
       });
     });
@@ -530,7 +530,7 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Subject ID at row 1 contains non-visible character(s) (U+200B)'
+        'Subject ID at row 1 contains non-visible characters (U+200B)'
       );
     });
 
@@ -541,7 +541,7 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Date at row 1 contains non-visible character(s) (U+200B)'
+        'Date at row 1 contains non-visible characters (U+200B)'
       );
     });
 
@@ -553,7 +553,7 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        "Value at row 2 and column 'notes' contains non-visible character(s) (U+200B)"
+        "Value at row 2 and column 'notes' contains non-visible characters (U+200B)"
       );
     });
 
@@ -584,7 +584,7 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Schema value at column 4 is not defined! Please check if Column has been edited/deleted from original template'
+        'Schema value at column 4 is not defined. Check whether the column was edited or deleted from the original template.'
       );
     });
 
@@ -602,11 +602,11 @@ describe('Zod3', () => {
     });
 
     it.each([
-      ['done', 'maybe', z3.boolean(), "Undecipherable Boolean Type: 'maybe'"],
+      ['done', 'maybe', z3.boolean(), "Undecipherable boolean type: 'maybe'"],
       ['when', 'someday', z3.date(), "Failed to parse date: 'someday'"],
       ['tags', 'SET()', z3.set(z3.string()), "Failed to extract set value from entry: 'SET()'"],
       ['tags', 'SET( , )', z3.set(z3.string()), 'Empty set is not allowed'],
-      ['items', 'RECORD_ARRAY(a)', z3.array(z3.string()), 'Record Array keys or values do not exist']
+      ['items', 'RECORD_ARRAY(a)', z3.array(z3.string()), 'Record array keys or values do not exist']
     ])(
       'should reject %s value %j as unconvertible, naming the column and row',
       async (column, value, schema, message) => {
@@ -705,7 +705,10 @@ describe('Zod3', () => {
         ['subjectID', 'date', 'unreadable'],
         ['subject1', '2024-01-01', '1']
       ]);
-      await expectRejection(processInstrumentCSV(file, instrumentWith(z3.object({ unreadable }))), 'Error parsing CSV');
+      await expectRejection(
+        processInstrumentCSV(file, instrumentWith(z3.object({ unreadable }))),
+        'Could not parse the CSV file'
+      );
     });
 
     it('should reject a row the instrument schema does not accept', async () => {
@@ -1304,7 +1307,7 @@ describe('Zod4', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Schema value at column 2 is not defined! Please check if Column has been edited/deleted from original template'
+        'Schema value at column 2 is not defined. Check whether the column was edited or deleted from the original template.'
       );
     });
 
@@ -1316,7 +1319,7 @@ describe('Zod4', () => {
       await expect(processInstrumentCSV(file, instrumentWith(z4.object({ done: z4.boolean() })))).rejects.toMatchObject(
         {
           description: {
-            en: "Undecipherable Boolean Type: 'maybe' at column name: 'done' and row number '1'",
+            en: "Undecipherable boolean type: 'maybe' at column name: 'done' and row number '1'",
             fr: "Type booléen indéchiffrable : 'maybe' au nom de colonne : 'done' et numéro de ligne '1'"
           }
         }
@@ -1360,7 +1363,7 @@ describe('Zod4', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, instrumentWith(z4.object({ items: z4.array(z4.object({ name: z4.string() })) }))),
-        'Error parsing CSV'
+        'Could not parse the CSV file'
       );
     });
 
@@ -1550,6 +1553,17 @@ describe('reformatInstrumentData', () => {
       records: [{ subjectId: 'root$subject1' }],
       username: undefined
     });
+  });
+
+  it('should leave a name hash unscoped, so its records join the existing subject rather than a duplicate', () => {
+    const nameHash = '520be817915752b50f418a743a54b692ce8e2a0a3421931598ffad246182568f';
+    expect(
+      reformatInstrumentData({
+        currentGroup: group,
+        data: [{ ...data[0], subjectID: nameHash }],
+        instrument: unilingualFormInstrument.instance
+      }).records
+    ).toMatchObject([{ subjectId: nameHash }]);
   });
 });
 

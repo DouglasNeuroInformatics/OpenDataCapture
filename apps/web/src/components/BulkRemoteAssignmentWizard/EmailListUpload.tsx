@@ -5,6 +5,7 @@ import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { removeSubjectIdScope } from '@opendatacapture/subject-utils';
 import { CheckCircleIcon, ChevronDownIcon, ChevronUpIcon, DownloadIcon, MailIcon, XCircleIcon } from 'lucide-react';
 
+import { usePluralTranslation } from '@/hooks/usePluralTranslation';
 import {
   assertFileSize,
   BulkParseFailure,
@@ -92,6 +93,7 @@ export const EmailListUpload = ({
   selectedIds
 }: EmailListUploadProps) => {
   const { t } = useTranslation();
+  const tCount = usePluralTranslation();
   const [expanded, setExpanded] = useState(false);
   const [errors, setErrors] = useState<BulkParseError[]>([]);
   const [parsed, setParsed] = useState<EmailListParseResult | null>(null);
@@ -207,8 +209,8 @@ export const EmailListUpload = ({
         <MailIcon className="text-muted-foreground h-4 w-4" />
         {t({
           en: 'Emails for Assignment Links (Optional)',
-          es: 'Correos para los enlaces de asignación (opcional)',
-          fr: 'Courriels pour les liens d’affectation (facultatif)'
+          es: 'Correos para los enlaces de las tareas (opcional)',
+          fr: 'Courriels pour les liens des tâches (facultatif)'
         })}
         <ToggleIcon className="text-muted-foreground ml-auto h-4 w-4" />
       </button>
@@ -220,19 +222,33 @@ export const EmailListUpload = ({
             data-testid="email-list-matched"
           >
             <CheckCircleIcon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-            {t(
+            {tCount(
+              matchedSubjects.length,
               selectedIds.length > 0
                 ? {
-                    en: '{} emails matched to selected subjects',
-                    es: '{} correos asociados a sujetos seleccionados',
-                    fr: '{} courriels associés aux sujets sélectionnés'
+                    one: {
+                      en: '{} email matched to selected subjects.',
+                      es: '{} correo asociado a sujetos seleccionados.',
+                      fr: '{} courriel associé aux sujets sélectionnés.'
+                    },
+                    other: {
+                      en: '{} emails matched to selected subjects.',
+                      es: '{} correos asociados a sujetos seleccionados.',
+                      fr: '{} courriels associés aux sujets sélectionnés.'
+                    }
                   }
                 : {
-                    en: '{} emails matched to subjects in this group',
-                    es: '{} correos asociados a sujetos de este grupo',
-                    fr: '{} courriels associés à des sujets de ce groupe'
-                  },
-              { args: [String(matchedSubjects.length)] }
+                    one: {
+                      en: '{} email matched to subjects in this group.',
+                      es: '{} correo asociado a sujetos de este grupo.',
+                      fr: '{} courriel associé à des sujets de ce groupe.'
+                    },
+                    other: {
+                      en: '{} emails matched to subjects in this group.',
+                      es: '{} correos asociados a sujetos de este grupo.',
+                      fr: '{} courriels associés à des sujets de ce groupe.'
+                    }
+                  }
             )}
           </p>
           {missingSubjects.length > 0 && (
@@ -277,14 +293,18 @@ export const EmailListUpload = ({
           )}
           {unmatchedSubjects.length > 0 && (
             <WarningLine
-              message={t(
-                {
-                  en: '{} subjects in the file do not exist in this group',
-                  es: '{} sujetos del archivo no existen en este grupo',
-                  fr: "{} sujets du fichier n'existent pas dans ce groupe"
+              message={tCount(unmatchedSubjects.length, {
+                one: {
+                  en: '{} subject in the file does not exist in this group.',
+                  es: '{} sujeto del archivo no existe en este grupo.',
+                  fr: "{} sujet du fichier n'existe pas dans ce groupe."
                 },
-                { args: [String(unmatchedSubjects.length)] }
-              )}
+                other: {
+                  en: '{} subjects in the file do not exist in this group.',
+                  es: '{} sujetos del archivo no existen en este grupo.',
+                  fr: "{} sujets du fichier n'existent pas dans ce groupe."
+                }
+              })}
               // As the file spells them: these match nothing, so there is no stored id to show.
               subjects={unmatchedSubjects}
               testId="email-list-unmatched"
@@ -302,7 +322,7 @@ export const EmailListUpload = ({
                 {t({
                   en: 'Download a template pre-filled with subject IDs, and add email addresses.',
                   es: 'Descargue una plantilla con los identificadores de sujeto y agregue las direcciones de correo electrónico.',
-                  fr: 'Téléchargez un modèle pré-rempli avec les identifiants de sujet, et ajoutez les adresses courriel.'
+                  fr: 'Téléchargez un modèle prérempli avec les identifiants de sujet, puis ajoutez les adresses courriel.'
                 })}
               </p>
               <div className="flex items-center gap-3">
@@ -320,9 +340,9 @@ export const EmailListUpload = ({
                 {selectedIds.length === 0 && (
                   <p className="text-muted-foreground text-sm" data-testid="email-list-empty-warning">
                     {t({
-                      en: 'No subjects selected - the template will be empty. Select subjects first to pre-fill it.',
-                      es: 'No hay sujetos seleccionados - la plantilla estará vacía. Seleccione sujetos primero para rellenarla.',
-                      fr: "Aucun sujet sélectionné - le modèle sera vide. Sélectionnez des sujets d'abord pour le pré-remplir."
+                      en: 'No subjects selected, so the template will be empty. Select subjects first to pre-fill it.',
+                      es: 'No hay sujetos seleccionados, por lo que la plantilla estará vacía. Seleccione sujetos primero para rellenarla.',
+                      fr: "Aucun sujet sélectionné : le modèle sera vide. Sélectionnez d'abord des sujets pour le préremplir."
                     })}
                   </p>
                 )}

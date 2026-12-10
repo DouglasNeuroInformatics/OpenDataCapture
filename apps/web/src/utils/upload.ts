@@ -14,7 +14,7 @@ import type { AnyUnilingualFormInstrument, FormTypes, Json } from '@opendatacapt
 import type { Group } from '@opendatacapture/schemas/group';
 import type { UnilingualInstrumentInfo } from '@opendatacapture/schemas/instrument';
 import type { UploadInstrumentRecordsData } from '@opendatacapture/schemas/instrument-records';
-import { encodeScopedSubjectId } from '@opendatacapture/subject-utils';
+import { toStoredSubjectId } from '@opendatacapture/subject-utils';
 import { mapValues } from 'lodash-es';
 import { parse, unparse } from 'papaparse';
 import type { Merge } from 'type-fest';
@@ -36,7 +36,7 @@ function parseBooleanEntry(entry: string): boolean {
     return false;
   }
   throw new UploadError({
-    en: `Undecipherable Boolean Type: '${entry}'`,
+    en: `Undecipherable boolean type: '${entry}'`,
     fr: `Type booléen indéchiffrable : '${entry}'`
   });
 }
@@ -583,8 +583,8 @@ export namespace Zod3 {
           let multiString = 'RECORD_ARRAY( ';
           if (!(multiValues && multiKeys)) {
             throw new UploadError({
-              en: 'Record Array is empty or does not exist',
-              fr: 'Erreur record array invalide'
+              en: 'Record array is empty or does not exist',
+              fr: "Le tableau d'enregistrements est vide ou n'existe pas"
             });
           }
           for (let i = 0; i < multiValues.length; i++) {
@@ -599,7 +599,7 @@ export namespace Zod3 {
           return multiString;
         } catch (e) {
           throw new UploadError({
-            en: `Invalid Record Array Error${e instanceof UploadError ? `: ${e.description.en}` : ''}`,
+            en: `Invalid record array error${e instanceof UploadError ? `: ${e.description.en}` : ''}`,
             fr: `Erreur de tableau d'enregistrements invalide${
               e instanceof UploadError ? ` : ${e.description.fr}` : ''
             }`
@@ -624,7 +624,7 @@ export namespace Zod3 {
         const { multiKeys, multiValues } = convertResult;
         if (!multiKeys || !multiValues) {
           throw new UploadError({
-            en: 'Record Array keys or values do not exist',
+            en: 'Record array keys or values do not exist',
             fr: "Les clés ou valeurs du tableau d'enregistrements n'existent pas"
           });
         }
@@ -753,8 +753,8 @@ export namespace Zod3 {
           const charCode = regexResultSubject[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
           reject(
             new UploadError({
-              en: `Subject ID at row ${rowNumber} contains non-visible character(s) (U+${charCode})`,
-              fr: `L'ID du sujet à la ligne ${rowNumber} contient des caractères non visible(s) (U+${charCode})`
+              en: `Subject ID at row ${rowNumber} contains non-visible characters (U+${charCode})`,
+              fr: `L'ID du sujet à la ligne ${rowNumber} contient des caractères non visibles (U+${charCode})`
             })
           );
           return;
@@ -763,8 +763,8 @@ export namespace Zod3 {
           const charCode = regexResultDate[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
           reject(
             new UploadError({
-              en: `Date at row ${rowNumber} contains non-visible character(s) (U+${charCode})`,
-              fr: `Date à la ligne ${rowNumber} contient des caractères non visible(s)  (U+${charCode})`
+              en: `Date at row ${rowNumber} contains non-visible characters (U+${charCode})`,
+              fr: `La date à la ligne ${rowNumber} contient des caractères non visibles (U+${charCode})`
             })
           );
           return;
@@ -792,8 +792,8 @@ export namespace Zod3 {
               const charCode = nonVisibleChars[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
               reject(
                 new UploadError({
-                  en: `Value at row ${rowNumber} and column '${key}' contains non-visible character(s) (U+${charCode})`,
-                  fr: `La valeur à la ligne ${rowNumber} et colonne '${key}' contient des caractère(s) non visibles (U+${charCode})`
+                  en: `Value at row ${rowNumber} and column '${key}' contains non-visible characters (U+${charCode})`,
+                  fr: `La valeur à la ligne ${rowNumber} et colonne '${key}' contient des caractères non visibles (U+${charCode})`
                 })
               );
               return;
@@ -802,8 +802,8 @@ export namespace Zod3 {
             if (shape[key] === undefined) {
               reject(
                 new UploadError({
-                  en: `Schema value at column ${i} is not defined! Please check if Column has been edited/deleted from original template`,
-                  fr: `La valeur du schéma à la colonne ${i} n'est pas définie ! Veuillez vérifier si la colonne a été modifiée/supprimée du modèle original`
+                  en: `Schema value at column ${i} is not defined. Check whether the column was edited or deleted from the original template.`,
+                  fr: `La valeur du schéma à la colonne ${i} n'est pas définie. Vérifiez si la colonne a été modifiée ou supprimée du modèle d'origine.`
                 })
               );
               return;
@@ -819,8 +819,8 @@ export namespace Zod3 {
               console.error(error);
               reject(
                 new UploadError({
-                  en: `Error parsing CSV`,
-                  fr: `Erreur avec la CSV`
+                  en: `Could not parse the CSV file`,
+                  fr: `Erreur d'analyse du fichier CSV`
                 })
               );
               return;
@@ -1034,7 +1034,7 @@ export namespace Zod4 {
           if (convertResult.innerType.typeName !== 'object') {
             throw new UploadError({
               en: `Unsupported type for innerType of array record '${convertResult.innerType.typeName}': must be 'object'`,
-              fr: `Type non pris en charge pour innerType d'enregistrement de tableau '${convertResult.innerType.typeName}': doit être « objet »`
+              fr: `Type non pris en charge pour innerType d'enregistrement de tableau '${convertResult.innerType.typeName}' : doit être « objet »`
             });
           }
           return mapValues(parsedRecord, (value, key): unknown => {
@@ -1195,7 +1195,7 @@ export namespace Zod4 {
           reject(
             new UploadError({
               en: `Date at row ${rowNumber} contains non-visible characters (U+${charCode})`,
-              fr: `Date à la ligne ${rowNumber} contient des caractères non visibles (U+${charCode})`
+              fr: `La date à la ligne ${rowNumber} contient des caractères non visibles (U+${charCode})`
             })
           );
           return;
@@ -1231,8 +1231,8 @@ export namespace Zod4 {
             if (shape[key] === undefined) {
               reject(
                 new UploadError({
-                  en: `Schema value at column ${i} is not defined! Please check if Column has been edited/deleted from original template`,
-                  fr: `La valeur du schéma à la colonne ${i} n'est pas définie ! Veuillez vérifier si la colonne a été modifiée/supprimée du modèle original`
+                  en: `Schema value at column ${i} is not defined. Check whether the column was edited or deleted from the original template.`,
+                  fr: `La valeur du schéma à la colonne ${i} n'est pas définie. Vérifiez si la colonne a été modifiée ou supprimée du modèle d'origine.`
                 })
               );
               return;
@@ -1248,8 +1248,8 @@ export namespace Zod4 {
               console.error(error);
               reject(
                 new UploadError({
-                  en: `Error parsing CSV`,
-                  fr: `Erreur avec la CSV`
+                  en: `Could not parse the CSV file`,
+                  fr: `Erreur d'analyse du fichier CSV`
                 })
               );
               return;
@@ -1310,7 +1310,7 @@ export function reformatInstrumentData({
     const createdRecord = {
       data: restOfData as Json,
       date: dataDate as Date,
-      subjectId: encodeScopedSubjectId(dataSubjectId as string, {
+      subjectId: toStoredSubjectId(dataSubjectId as string, {
         groupName: currentGroup?.name ?? 'root'
       })
     };

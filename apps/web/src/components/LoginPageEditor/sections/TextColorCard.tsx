@@ -21,7 +21,7 @@ export const TextColorCard = ({ editor }: { editor: BrandingEditor }) => {
           {t({
             en: 'Text Color - Left Panel',
             es: 'Color del texto: panel izquierdo',
-            fr: 'Couleur du texte - Panneau gauche'
+            fr: 'Couleur du texte - panneau gauche'
           })}
         </Card.Title>
         <Card.Description>
@@ -36,7 +36,7 @@ export const TextColorCard = ({ editor }: { editor: BrandingEditor }) => {
         <div className="sm:max-w-xs">
           <ColorField
             id="panelTextColor"
-            label={t({ en: 'Text color', es: 'Color del texto', fr: 'Couleur du texte' })}
+            label={t({ en: 'Text Color', es: 'Color del texto', fr: 'Couleur du texte' })}
             placeholder={DEFAULT_PANEL_TEXT_COLOR}
             swatchFallback={DEFAULT_PANEL_TEXT_COLOR}
             value={form.panelTextColor}

@@ -65,6 +65,25 @@ describe('ReviewStep', () => {
     expect(screen.getByText('3 subjects × 2 instruments = 6 assignments')).toBeTruthy();
   });
 
+  it('should use the singular for a count of one, so a batch of one does not read "1 subjects"', () => {
+    renderReviewStep({ subjectCount: 1, timepoints: timepoints.slice(0, 1) });
+    expect(screen.getByText('1 subject × 1 instrument = 1 assignment')).toBeTruthy();
+  });
+
+  it('should read zero subjects as plural in English, which is what remains once every subject is skipped', () => {
+    renderReviewStep({
+      failure: refusal({ kind: 'SUBJECT_UNAVAILABLE', subjectIds: ['subject-a', 'subject-b', 'subject-c'] })
+    });
+    fireEvent.click(screen.getByTestId('bulk-skip-unavailable'));
+    expect(screen.getByText('0 subjects × 2 instruments = 0 assignments')).toBeTruthy();
+  });
+
+  it('should use the French singular for a count of zero, which French does not pluralize', () => {
+    i18n.changeLanguage('fr');
+    renderReviewStep({ subjectCount: 0 });
+    expect(screen.getByText('0 sujet × 2 instruments = 0 tâche')).toBeTruthy();
+  });
+
   it('should list every instrument in the batch beside its own expiry', () => {
     renderReviewStep();
     const rows = [...screen.getByTestId('bulk-review-step').querySelectorAll('tbody tr')];
@@ -96,7 +115,7 @@ describe('ReviewStep', () => {
   it('should name conflicting subjects the way the user recognises them', () => {
     renderReviewStep({ failure: refusal(conflict) });
     expect(screen.getByTestId('bulk-error-list').textContent).toContain(
-      '2 subject(s) already have an outstanding assignment'
+      '2 subjects already have an outstanding assignment'
     );
     expect(errorItems()).toEqual(['described subject-a', 'described subject-b']);
   });
@@ -134,7 +153,7 @@ describe('ReviewStep', () => {
 
   it('should name unavailable subjects and block submission until the user opts to skip them', () => {
     renderReviewStep({ failure: refusal({ kind: 'SUBJECT_UNAVAILABLE', subjectIds: ['subject-c'] }) });
-    expect(screen.getByTestId('bulk-error-list').textContent).toContain('1 subject(s) are not available');
+    expect(screen.getByTestId('bulk-error-list').textContent).toContain('1 subject is not available');
     expect(errorItems()).toEqual(['described subject-c']);
     expect(submitButton().disabled).toBe(true);
     fireEvent.click(screen.getByTestId('bulk-skip-unavailable'));

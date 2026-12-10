@@ -78,9 +78,7 @@ export const DemoBanner = ({ onLogin }: DemoBannerProps) => {
                   <Table.Cell className="p-3 px-2.5 text-xs sm:px-3.5 sm:text-sm">{user.username}</Table.Cell>
                   <Table.Cell className="p-3 px-2.5 text-xs sm:px-3.5 sm:text-sm">
                     {user.groupNames.map((name) => (
-                      <p className="whitespace-nowrap" key={name}>
-                        {name}
-                      </p>
+                      <p key={name}>{name}</p>
                     ))}
                   </Table.Cell>
                   <Table.Cell className="p-3 px-2.5 text-xs sm:px-3.5 sm:text-sm">

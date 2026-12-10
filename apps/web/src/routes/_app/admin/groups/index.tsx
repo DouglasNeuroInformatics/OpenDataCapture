@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { Button, Checkbox, Dialog, Heading, Sheet } from '@douglasneuroinformatics/libui/components';
 import { useNotificationsStore, useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { $Group } from '@opendatacapture/schemas/group';
@@ -14,12 +13,14 @@ import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
 import { SortableHeader } from '@/components/SortableHeader';
 import { useArchiveGroupMutation } from '@/hooks/useArchiveGroupMutation';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { GROUPS_QUERY_KEY, groupsQueryOptions, useGroupsQuery } from '@/hooks/useGroupsQuery';
 import {
   INSTRUMENT_REPOS_QUERY_KEY,
   instrumentReposQueryOptions,
   useInstrumentReposQuery
 } from '@/hooks/useInstrumentReposQuery';
+import { usePluralTranslation } from '@/hooks/usePluralTranslation';
 import { useUnarchiveGroupMutation } from '@/hooks/useUnarchiveGroupMutation';
 import { resolveTheme } from '@/utils/chart-theme';
 import { getApiErrorMessage } from '@/utils/error';
@@ -27,6 +28,8 @@ import { getArchiveStatusColor, getGroupTypeColor } from '@/utils/tag-colors';
 
 const RouteComponent = () => {
   const { t } = useTranslation();
+  const { formatDate } = useDateFormatters();
+  const tCount = usePluralTranslation();
   const [theme] = useTheme();
   const queryClient = useQueryClient();
   const addNotification = useNotificationsStore((store) => store.addNotification);
@@ -168,7 +171,7 @@ const RouteComponent = () => {
             cell: (ctx) => {
               const { archivedAt } = ctx.row.original;
               if (archivedAt) {
-                const date = toBasicISOString(new Date(archivedAt));
+                const date = formatDate(new Date(archivedAt));
                 return (
                   <ColorTagCell
                     color={getArchiveStatusColor(true, resolveTheme(theme))}
@@ -222,9 +225,9 @@ const RouteComponent = () => {
             <Sheet.Title>{selectedGroup?.name}</Sheet.Title>
             <Sheet.Description>
               {t({
-                en: 'Make changes to this group here. Click save when you are done.',
+                en: 'Make changes to this group here. Click Save when you are done.',
                 es: 'Modifique este grupo aquí. Haga clic en Guardar cuando termine.',
-                fr: 'Apportez des modifications à ce groupe ici. Cliquez sur enregistrer lorsque vous avez terminé.'
+                fr: 'Apportez des modifications à ce groupe ici. Cliquez sur Enregistrer lorsque vous avez terminé.'
               })}
             </Sheet.Description>
           </Sheet.Header>
@@ -266,7 +269,11 @@ const RouteComponent = () => {
                       <div>
                         <span className="text-sm font-medium">{repo.name}</span>
                         <span className="text-muted-foreground ml-2 text-xs">
-                          ({repo.instrumentIds.length} {t({ en: 'instruments', es: 'instrumentos', fr: 'instruments' })}
+                          (
+                          {tCount(repo.instrumentIds.length, {
+                            one: { en: '{} instrument', es: '{} instrumento', fr: '{} instrument' },
+                            other: { en: '{} instruments', es: '{} instrumentos', fr: '{} instruments' }
+                          })}
                           )
                         </span>
                       </div>
@@ -309,7 +316,7 @@ const RouteComponent = () => {
               <Dialog.Title>
                 {t({
                   en: 'Are you absolutely sure?',
-                  es: '¿Está completamente seguro?',
+                  es: '¿Está absolutamente seguro?',
                   fr: 'Êtes-vous absolument sûr ?'
                 })}
               </Dialog.Title>
@@ -317,7 +324,7 @@ const RouteComponent = () => {
                 {t({
                   en: 'Members of this group will lose access to it the next time they sign in. Its data is kept, and an administrator can unarchive it at any time.',
                   es: 'Los miembros de este grupo perderán el acceso la próxima vez que inicien sesión. Sus datos se conservan y un administrador puede desarchivarlo en cualquier momento.',
-                  fr: 'Les membres de ce groupe y perdront accès à leur prochaine connexion. Ses données sont conservées et un administrateur peut le désarchiver à tout moment.'
+                  fr: 'Les membres de ce groupe perdront l’accès à celui-ci lors de leur prochaine connexion. Ses données sont conservées et un administrateur peut le désarchiver à tout moment.'
                 })}
               </Dialog.Description>
             </Dialog.Header>

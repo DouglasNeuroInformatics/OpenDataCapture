@@ -1,12 +1,17 @@
-import React, { Fragment, useCallback, useMemo, useState } from 'react';
+import React, { Fragment, useCallback, useState } from 'react';
 
 import { snakeToCamelCase, toLowerCase } from '@douglasneuroinformatics/libjs';
 import { Button, DropdownMenu, Heading } from '@douglasneuroinformatics/libui/components';
 import { useDownload, useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import { $AuditLogsQuerySearchParams, $AuditLogsSortBy } from '@opendatacapture/schemas/audit';
-import type {
+import {
   $AuditLogAction,
   $AuditLogEntity,
+  $AuditLogsQuerySearchParams,
+  $AuditLogsSortBy,
+  AUDITED_ACTIONS
+} from '@opendatacapture/schemas/audit';
+import type {
+  AuditedEntity,
   $AuditLogsQuerySearchParams as AuditLogsSearchParams
 } from '@opendatacapture/schemas/audit';
 import { createFileRoute } from '@tanstack/react-router';
@@ -18,6 +23,7 @@ import { FilterMenu } from '@/components/FilterMenu';
 import { PageHeader } from '@/components/PageHeader';
 import { SortableHeader } from '@/components/SortableHeader';
 import { auditLogsQueryOptions, fetchAllAuditLogs, useAuditLogsQuery } from '@/hooks/useAuditLogsQuery';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { groupsQueryOptions, useGroupsQuery } from '@/hooks/useGroupsQuery';
 import { usersQueryOptions, useUsersQuery } from '@/hooks/useUsersQuery';
 import { resolveTheme } from '@/utils/chart-theme';
@@ -32,17 +38,31 @@ const INITIAL_PAGE = 1;
 
 const INITIAL_SORT: { sortBy: $AuditLogsSortBy; sortOrder: SortOrder } = { sortBy: 'timestamp', sortOrder: 'desc' };
 
-const ACTIONS: $AuditLogAction[] = ['CREATE', 'DELETE', 'UPDATE', 'ARCHIVE', 'UNARCHIVE', 'LOGIN', 'SEND_EMAIL'];
+const isAuditedEntity = (entity: $AuditLogEntity): entity is AuditedEntity => Object.hasOwn(AUDITED_ACTIONS, entity);
 
-const ENTITIES: $AuditLogEntity[] = [
-  'ASSIGNMENT',
-  'GROUP',
-  'INSTRUMENT',
-  'INSTRUMENT_RECORD',
-  'SESSION',
-  'SUBJECT',
-  'USER'
-];
+const isAudited = (entity: AuditedEntity, action: $AuditLogAction) => {
+  const actions: readonly $AuditLogAction[] = AUDITED_ACTIONS[entity];
+  return actions.includes(action);
+};
+
+const ENTITIES = $AuditLogEntity.options.filter(isAuditedEntity).sort();
+
+const ACTIONS = $AuditLogAction.options.filter((action) => ENTITIES.some((entity) => isAudited(entity, action)));
+
+const actionsOn = (entity: AuditedEntity | undefined) => {
+  return entity ? ACTIONS.filter((action) => isAudited(entity, action)) : ACTIONS;
+};
+
+/**
+ * An old link or an edited URL can name an entity nothing writes, or an action never written on the
+ * chosen entity. Either is dropped, so the page never filters by a value its menus cannot show or
+ * clear.
+ */
+const $AuditedLogsSearchParams = $AuditLogsQuerySearchParams.transform(({ action, entity, ...search }) => {
+  const auditedEntity = entity && isAuditedEntity(entity) ? entity : undefined;
+  const auditedAction = action && actionsOn(auditedEntity).includes(action) ? action : undefined;
+  return { ...search, action: auditedAction, entity: auditedEntity };
+});
 
 const DateFormatMenu = ({ onChange, value }: { onChange: (value: DateFormat) => void; value: DateFormat }) => {
   const { t } = useTranslation();
@@ -90,6 +110,9 @@ const AuditLogsToolbar = () => {
   };
 
   const availableUsers = search.groupId ? users.filter((user) => user.groupIds.includes(search.groupId!)) : users;
+  const { action: selectedAction, entity: selectedEntity } = search;
+  const availableActions = actionsOn(selectedEntity);
+  const availableEntities = selectedAction ? ENTITIES.filter((entity) => isAudited(entity, selectedAction)) : ENTITIES;
   const hasFilters = Object.values(search).some((value) => value !== undefined);
 
   const localize = (value: $AuditLogAction | $AuditLogEntity) => t(`common.${snakeToCamelCase(toLowerCase(value))}`);
@@ -120,7 +143,7 @@ const AuditLogsToolbar = () => {
         allLabel={t({ en: 'Any Action', es: 'Cualquier acción', fr: 'Toute action' })}
         data-testid="audit-logs-filter-action"
         label={t('common.action')}
-        options={ACTIONS.map((action) => ({ label: localize(action), value: action }))}
+        options={availableActions.map((action) => ({ label: localize(action), value: action }))}
         value={search.action}
         onValueChange={(action) => setSearch({ action })}
       />
@@ -128,7 +151,7 @@ const AuditLogsToolbar = () => {
         allLabel={t({ en: 'Any Entity', es: 'Cualquier entidad', fr: 'Toute entité' })}
         data-testid="audit-logs-filter-entity"
         label={t('common.entity')}
-        options={ENTITIES.map((entity) => ({ label: localize(entity), value: entity }))}
+        options={availableEntities.map((entity) => ({ label: localize(entity), value: entity }))}
         value={search.entity}
         onValueChange={(entity) => setSearch({ entity })}
       />
@@ -173,23 +196,17 @@ const AuditLogsTable: React.FC<{ search: AuditLogsSearchParams }> = ({ search })
   // is told its direction, or it would read as unsorted.
   const sortOrderOf = (sortBy: $AuditLogsSortBy) => (sort.sortBy === sortBy ? sort.sortOrder : undefined);
 
-  const { resolvedLanguage, t } = useTranslation();
+  const { t } = useTranslation();
   const [theme] = useTheme();
+  const { formatDateTime } = useDateFormatters();
 
   const [dateFormat, setDateFormat] = useState<DateFormat>('local');
 
-  const datetimeFormat = useMemo(() => {
-    return new Intl.DateTimeFormat(resolvedLanguage, {
-      dateStyle: 'medium',
-      timeStyle: 'medium'
-    });
-  }, [resolvedLanguage]);
-
   const formatTimestamp = useCallback(
     (value: number) => {
-      return dateFormat === 'iso' ? new Date(value).toISOString() : datetimeFormat.format(value);
+      return dateFormat === 'iso' ? new Date(value).toISOString() : formatDateTime(value);
     },
-    [dateFormat, datetimeFormat]
+    [dateFormat, formatDateTime]
   );
 
   return (
@@ -214,7 +231,7 @@ const AuditLogsTable: React.FC<{ search: AuditLogsSearchParams }> = ({ search })
               <DateFormatMenu value={dateFormat} onChange={setDateFormat} />
             </div>
           ),
-          size: 250,
+          minSize: 220,
           // The rows already arrive newest first, so the table's first toggle of its unsorted column
           // must go to ascending, or the first click would request the order already on screen.
           sortDescFirst: false
@@ -331,5 +348,5 @@ export const Route = createFileRoute('/_app/admin/audit/logs')({
       context.queryClient.ensureQueryData(usersQueryOptions())
     ]);
   },
-  validateSearch: $AuditLogsQuerySearchParams
+  validateSearch: $AuditedLogsSearchParams
 });

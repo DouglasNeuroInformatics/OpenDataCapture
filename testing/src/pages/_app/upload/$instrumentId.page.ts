@@ -19,7 +19,7 @@ export class UploadInstrumentPage extends AppPage {
     this.pageHeader = page.getByTestId('page-header');
     this.fileInput = page.getByTestId('dropzone').locator('input[type="file"]');
     this.submitButton = page.getByRole('button', { name: 'Submit' });
-    this.errorHeading = page.getByRole('heading', { name: 'An error has happened within the request' });
+    this.errorHeading = page.getByRole('heading', { name: 'Request Failed' });
     this.tryAgainButton = page.getByRole('button', { name: 'Try Again' });
     this.templateButton = page.getByRole('button', { name: 'Template' });
     this.duplicateRowsDialog = page.getByTestId('duplicate-rows-dialog');

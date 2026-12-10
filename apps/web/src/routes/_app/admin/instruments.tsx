@@ -1,6 +1,5 @@
 import { useState } from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { Button, Dialog, Heading } from '@douglasneuroinformatics/libui/components';
 import { useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { translateInstrumentInfo } from '@opendatacapture/instrument-utils';
@@ -15,6 +14,7 @@ import { InstrumentPreviewDialog } from '@/components/InstrumentPreviewDialog';
 import type { InstrumentPreviewItem, InstrumentSource } from '@/components/InstrumentPreviewDialog';
 import { PageHeader } from '@/components/PageHeader';
 import { SortableHeader } from '@/components/SortableHeader';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { groupsQueryOptions, useGroupsQuery } from '@/hooks/useGroupsQuery';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useInstrumentKindLabels } from '@/hooks/useInstrumentKindLabels';
@@ -116,6 +116,7 @@ const useInstrumentSource = () => {
 
 const FormInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
   const { t } = useTranslation();
+  const { formatDate } = useDateFormatters();
   const groupsQuery = useGroupsQuery();
   const toSource = useInstrumentSource();
   const kindLabels = useInstrumentKindLabels();
@@ -158,14 +159,18 @@ const FormInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
             cell: (ctx) => <CellText text={ctx.getValue<string>()} />,
             header: ({ column }) => (
               <SortableHeader column={column} label={t({ en: 'Name', es: 'Nombre', fr: 'Nom' })} />
-            )
+            ),
+            // Unpinned columns share the slack in proportion to their minimums: the name, which tells
+            // instruments apart, gets the most, and the groups enough for their longest header.
+            minSize: 190
           },
           {
             accessorKey: 'sourceLabel',
             cell: (ctx) => <CellText text={ctx.getValue<string>()} />,
             header: ({ column }) => (
               <SortableHeader column={column} label={t({ en: 'Source', es: 'Origen', fr: 'Source' })} />
-            )
+            ),
+            minSize: 90
           },
           {
             accessorFn: (row: InstrumentRow) => {
@@ -180,7 +185,8 @@ const FormInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
                 label={t({ en: 'Groups Using It', es: 'Grupos que lo usan', fr: 'Groupes qui l’utilisent' })}
               />
             ),
-            id: 'groups'
+            id: 'groups',
+            minSize: 160
           },
           {
             accessorFn: (row: InstrumentRow) => kindLabels[row.kind],
@@ -197,28 +203,32 @@ const FormInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
             header: ({ column }) => (
               <SortableHeader column={column} label={t({ en: 'Edition', es: 'Edición', fr: 'Édition' })} />
             ),
-            size: 100
+            size: 110
           },
           {
-            accessorFn: (row: InstrumentRow) => (row.createdAt ? toBasicISOString(row.createdAt) : '-'),
-            cell: (ctx) => <CellText text={ctx.getValue<string>()} />,
+            // The value is the day as the cell shows it, so the search finds what the reader sees, and the
+            // order is still that of the moment.
+            accessorFn: (row: InstrumentRow) => (row.createdAt ? formatDate(row.createdAt) : undefined),
+            cell: (ctx) => <CellText text={ctx.getValue<string | undefined>() ?? '-'} />,
             header: ({ column }) => (
               <SortableHeader column={column} label={t({ en: 'Added', es: 'Agregado', fr: 'Ajouté' })} />
             ),
             id: 'createdAt',
-            size: 130
+            size: 130,
+            sortingFn: (a, b) => Number(a.original.createdAt) - Number(b.original.createdAt),
+            sortUndefined: 'last'
           }
         ]}
         data={rows}
         emptyStateProps={{
           title: t({
-            en: 'No instruments have been added yet.',
-            es: 'Aún no se ha agregado ningún instrumento.',
-            fr: 'Aucun instrument n’a encore été ajouté.'
+            en: 'No Instruments Added Yet',
+            es: 'Aún no se ha agregado ningún instrumento',
+            fr: 'Aucun instrument n’a encore été ajouté'
           })
         }}
-        // libui shares the width evenly between unpinned columns and honours `size` only on pinned ones,
-        // so the short columns are pinned to leave the name the most room.
+        // `size` is honoured only on a pinned column, so the short columns are pinned to leave the rest
+        // to the name, the source and the groups.
         initialState={{ columnPinning: { right: ['kind', 'edition', 'createdAt'] } }}
         rowActions={[
           {
@@ -244,6 +254,7 @@ const FormInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
 
 const SeriesInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
   const { resolvedLanguage, t } = useTranslation();
+  const { formatDate } = useDateFormatters();
   const [theme] = useTheme();
   const overviewQuery = useSeriesInstrumentsOverviewQuery();
   const unarchiveMutation = useUpdateSeriesInstrumentArchiveMutation();
@@ -256,7 +267,7 @@ const SeriesInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
     if (!archivedAt) {
       return t({ en: 'Active', es: 'Activo', fr: 'Actif' });
     }
-    const date = toBasicISOString(archivedAt);
+    const date = formatDate(archivedAt);
     return t({ en: `Archived on ${date}`, es: `Archivado el ${date}`, fr: `Archivé le ${date}` });
   };
   const toggleArchive = (row: SeriesRow) => {
@@ -312,13 +323,17 @@ const SeriesInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
             id: 'group'
           },
           {
-            accessorFn: (row: SeriesRow) => (row.createdAt ? toBasicISOString(row.createdAt) : '-'),
-            cell: (ctx) => <CellText text={ctx.getValue<string>()} />,
+            // The value is the day as the cell shows it, so the search finds what the reader sees, and the
+            // order is still that of the moment.
+            accessorFn: (row: SeriesRow) => (row.createdAt ? formatDate(row.createdAt) : undefined),
+            cell: (ctx) => <CellText text={ctx.getValue<string | undefined>() ?? '-'} />,
             header: ({ column }) => (
               <SortableHeader column={column} label={t({ en: 'Created', es: 'Creado', fr: 'Créé' })} />
             ),
             id: 'createdAt',
-            size: 130
+            size: 130,
+            sortingFn: (a, b) => Number(a.original.createdAt) - Number(b.original.createdAt),
+            sortUndefined: 'last'
           },
           {
             accessorFn: formatStatus,
@@ -343,13 +358,13 @@ const SeriesInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
         data={rows}
         emptyStateProps={{
           title: t({
-            en: 'No series instruments have been created yet.',
-            es: 'Aún no se ha creado ninguna serie de instrumentos.',
-            fr: 'Aucun instrument en série n’a encore été créé.'
+            en: 'No Series Instruments Created Yet',
+            es: 'Aún no se ha creado ninguna serie de instrumentos',
+            fr: 'Aucun instrument en série n’a encore été créé'
           })
         }}
-        // libui shares the width evenly between unpinned columns and honours `size` only on pinned ones,
-        // so the two short columns are pinned to leave the name the most room.
+        // `size` is honoured only on a pinned column, so the two short columns are pinned to leave the rest
+        // to the name and the group.
         initialState={{ columnPinning: { right: ['createdAt', 'status'] } }}
         rowActions={[
           {

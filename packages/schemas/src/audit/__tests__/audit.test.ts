@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { $AuditLogsQueryParams, AUDIT_LOGS_MAX_PAGE_SIZE, AUDIT_LOGS_PAGE_SIZE } from '../audit.js';
+import { $AuditLogsQueryParams, AUDIT_LOGS_MAX_PAGE_SIZE, AUDIT_LOGS_PAGE_SIZE, AUDITED_ACTIONS } from '../audit.js';
+
+describe('AUDITED_ACTIONS', () => {
+  it.each(Object.entries(AUDITED_ACTIONS))(
+    'should declare each action written on %s once, so a filter menu cannot offer it twice',
+    (_entity, actions) => {
+      expect(new Set(actions).size).toBe(actions.length);
+    }
+  );
+});
 
 describe('$AuditLogsQueryParams', () => {
   it('should read the page and limit from their query string form', () => {
@@ -35,4 +44,17 @@ describe('$AuditLogsQueryParams', () => {
       expect($AuditLogsQueryParams.safeParse({ page }).success).toBe(false);
     }
   );
+
+  it.each(['groupId', 'userId'])(
+    'should reject a malformed %s, which would otherwise reach the database and fail as a server error',
+    (key) => {
+      expect($AuditLogsQueryParams.safeParse({ [key]: 'abc' }).success).toBe(false);
+    }
+  );
+
+  it.each(['groupId', 'userId'])('should accept an ObjectID as the %s', (key) => {
+    expect($AuditLogsQueryParams.parse({ [key]: '507f1f77bcf86cd799439011' })).toMatchObject({
+      [key]: '507f1f77bcf86cd799439011'
+    });
+  });
 });

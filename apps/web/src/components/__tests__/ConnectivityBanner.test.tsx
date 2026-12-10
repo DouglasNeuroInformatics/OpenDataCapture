@@ -32,7 +32,7 @@ describe('ConnectivityBanner', () => {
   it('should report being offline when the browser has lost its connection', () => {
     useAppStore.setState({ isOnline: false, pendingRetries: 0 });
     render(<ConnectivityBanner />);
-    expect(screen.getByRole('status').textContent).toBe('Offline — waiting for connection…');
+    expect(screen.getByRole('status').textContent).toBe('Offline — Waiting for Connection…');
   });
 
   it('should appear as soon as the connection drops, so a mid-session outage is reported without a reload', () => {
@@ -41,6 +41,6 @@ describe('ConnectivityBanner', () => {
     act(() => {
       useAppStore.setState({ isOnline: false });
     });
-    expect(screen.getByRole('status').textContent).toBe('Offline — waiting for connection…');
+    expect(screen.getByRole('status').textContent).toBe('Offline — Waiting for Connection…');
   });
 });

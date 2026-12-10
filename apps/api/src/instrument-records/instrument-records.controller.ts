@@ -1,6 +1,7 @@
 /* eslint-disable perfectionist/sort-classes -- the single-segment @Get('linear-model') must stay above @Get(':id'), which alphabetical order would put below it, where :id would match it first */
 
 import { ApiOperation, CurrentUser, ParseSchemaPipe, ValidObjectIdPipe } from '@douglasneuroinformatics/libnest';
+import type { RequestUser } from '@douglasneuroinformatics/libnest';
 import {
   Body,
   Controller,
@@ -23,15 +24,20 @@ import {
   $UploadInstrumentRecordsData
 } from '@opendatacapture/schemas/instrument-records';
 
+import { AuditLogger } from '@/audit/audit.logger';
 import type { AppAbility } from '@/auth/auth.types';
 import { RouteAccess } from '@/core/decorators/route-access.decorator';
 import { MsgpackInterceptor } from '@/core/interceptors/msgpack.interceptor';
+import { OptionalObjectIdPipe } from '@/core/pipes/optional-object-id.pipe';
 
 import { InstrumentRecordsService } from './instrument-records.service';
 
 @Controller('instrument-records')
 export class InstrumentRecordsController {
-  constructor(private readonly instrumentRecordsService: InstrumentRecordsService) {}
+  constructor(
+    private readonly instrumentRecordsService: InstrumentRecordsService,
+    private readonly auditLogger: AuditLogger
+  ) {}
 
   @ApiOperation({ summary: 'Create Instrument Record' })
   @Post()
@@ -74,7 +80,7 @@ export class InstrumentRecordsController {
       })
     )
     minDate?: Date,
-    @Query('groupId') groupId?: string,
+    @Query('groupId', OptionalObjectIdPipe) groupId?: string,
     @Query('instrumentId') instrumentId?: string,
     @Query('seriesInstrumentId') seriesInstrumentId?: string,
     @Query('subjectId') subjectId?: string
@@ -89,15 +95,21 @@ export class InstrumentRecordsController {
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RouteAccess({ action: 'delete', subject: 'InstrumentRecord' })
-  async deleteById(@Param('id', ValidObjectIdPipe) id: string, @CurrentUser('ability') ability: AppAbility) {
-    await this.instrumentRecordsService.deleteById(id, { ability });
+  async deleteById(@Param('id', ValidObjectIdPipe) id: string, @CurrentUser() currentUser: RequestUser) {
+    const record = await this.instrumentRecordsService.deleteById(id, { ability: currentUser.ability });
+    // Logged here rather than in the service, which the gateway synchronizer also calls to roll back.
+    await this.auditLogger.log('DELETE', 'INSTRUMENT_RECORD', {
+      groupId: record.groupId,
+      metadata: { instrumentId: record.instrumentId, recordId: id, subjectId: record.subjectId },
+      userId: currentUser.id
+    });
   }
 
   @ApiOperation({ summary: 'Export Records' })
   @Get('export')
   @RouteAccess({ action: 'read', subject: 'InstrumentRecord' })
   @UseInterceptors(MsgpackInterceptor)
-  exportRecords(@CurrentUser('ability') ability: AppAbility, @Query('groupId') groupId?: string) {
+  exportRecords(@CurrentUser('ability') ability: AppAbility, @Query('groupId', OptionalObjectIdPipe) groupId?: string) {
     return this.instrumentRecordsService.exportRecords({ groupId }, { ability });
   }
 
@@ -107,7 +119,7 @@ export class InstrumentRecordsController {
   linearModel(
     @CurrentUser('ability') ability: AppAbility,
     @Query('instrumentId') instrumentId: string,
-    @Query('groupId') groupId?: string
+    @Query('groupId', OptionalObjectIdPipe) groupId?: string
   ): Promise<{ [key: string]: { intercept: number; slope: number; stdErr: number } }> {
     return this.instrumentRecordsService.linearModel({ groupId, instrumentId }, { ability });
   }
@@ -115,21 +127,30 @@ export class InstrumentRecordsController {
   @ApiOperation({ description: 'Per-instrument record and subject counts', summary: 'Summarize Records By Instrument' })
   @Get('summary/by-instrument')
   @RouteAccess({ action: 'read', subject: 'InstrumentRecord' })
-  summarizeByInstrument(@CurrentUser('ability') ability: AppAbility, @Query('groupId') groupId?: string) {
+  summarizeByInstrument(
+    @CurrentUser('ability') ability: AppAbility,
+    @Query('groupId', OptionalObjectIdPipe) groupId?: string
+  ) {
     return this.instrumentRecordsService.summarizeByInstrument({ groupId }, { ability });
   }
 
   @ApiOperation({ description: 'Per-series record counts', summary: 'Summarize Records By Series' })
   @Get('summary/by-series')
   @RouteAccess({ action: 'read', subject: 'InstrumentRecord' })
-  summarizeBySeries(@CurrentUser('ability') ability: AppAbility, @Query('groupId') groupId?: string) {
+  summarizeBySeries(
+    @CurrentUser('ability') ability: AppAbility,
+    @Query('groupId', OptionalObjectIdPipe) groupId?: string
+  ) {
     return this.instrumentRecordsService.summarizeBySeries({ groupId }, { ability });
   }
 
   @ApiOperation({ description: 'Per-subject record counts', summary: 'Summarize Records By Subject' })
   @Get('summary/by-subject')
   @RouteAccess({ action: 'read', subject: 'InstrumentRecord' })
-  summarizeBySubject(@CurrentUser('ability') ability: AppAbility, @Query('groupId') groupId?: string) {
+  summarizeBySubject(
+    @CurrentUser('ability') ability: AppAbility,
+    @Query('groupId', OptionalObjectIdPipe) groupId?: string
+  ) {
     return this.instrumentRecordsService.summarizeBySubject({ groupId }, { ability });
   }
 
@@ -139,9 +160,9 @@ export class InstrumentRecordsController {
   updateById(
     @Param('id', ValidObjectIdPipe) id: string,
     @Body() { data }: $UpdateInstrumentRecordData,
-    @CurrentUser('ability') ability: AppAbility
+    @CurrentUser() currentUser: RequestUser
   ) {
-    return this.instrumentRecordsService.updateById(id, data, { ability });
+    return this.instrumentRecordsService.updateById(id, data, currentUser);
   }
 
   @ApiOperation({ summary: 'Get Instrument Record' })

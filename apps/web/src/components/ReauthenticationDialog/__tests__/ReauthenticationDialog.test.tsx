@@ -92,7 +92,7 @@ describe('ReauthenticationDialog', () => {
     mocks.mutateAsync.mockResolvedValue({ kind: 'unauthorized' });
     render(<ReauthenticationDialog />);
     submitPassword('wrong');
-    expect(await screen.findByText('Invalid login credentials')).toBeTruthy();
+    expect(await screen.findByText('Invalid login credentials.')).toBeTruthy();
     expect(screen.getByTestId('reauthentication-form')).toBeTruthy();
     expect(mocks.reauthenticate).not.toHaveBeenCalled();
   });

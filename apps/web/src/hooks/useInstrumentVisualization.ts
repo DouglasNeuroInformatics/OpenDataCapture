@@ -17,6 +17,7 @@ import { useInstrumentRecords } from '@/hooks/useInstrumentRecords';
 import { useAppStore } from '@/store';
 import { downloadSubjectTableExcel } from '@/utils/excel';
 import { getEditionOptions } from '@/utils/instrument-editions';
+import { sortInstrumentsByTitle } from '@/utils/instrument-order';
 import { formatRecordValue, serializeExportValue } from '@/utils/record-value';
 
 type InstrumentVisualizationRecord = {
@@ -319,9 +320,9 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
       console.error(error);
       notifications.addNotification({
         message: t({
-          en: 'Error occurred finding records',
-          es: 'Se produjo un error al buscar los registros',
-          fr: "Une erreur s'est produite lors de la recherche des enregistrements."
+          en: 'Could not load the records.',
+          es: 'No se pudieron cargar los registros.',
+          fr: 'Impossible de charger les enregistrements.'
         }),
         type: 'error'
       });
@@ -341,7 +342,9 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
       }
     }
     const options: { [key: string]: string } = {};
-    for (const info of latestInstruments.values()) {
+    // Alphabetical by title: the catalog arrives in the order the instruments were imported, which
+    // is nothing the reader can predict once a subject has twenty of them to choose between.
+    for (const info of sortInstrumentsByTitle([...latestInstruments.values()])) {
       options[info.id] = info.details.title;
     }
     return options;

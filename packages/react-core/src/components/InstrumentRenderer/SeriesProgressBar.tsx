@@ -32,7 +32,7 @@ export const SeriesProgressBar = ({ completed, total }: SeriesProgressBarProps) 
         })}
       </p>
       <div
-        aria-label={t({ en: 'Series progress', es: 'Progreso de la serie', fr: 'Progression de la série' })}
+        aria-label={t({ en: 'Series Progress', es: 'Progreso de la serie', fr: 'Progression de la série' })}
         aria-valuemax={total}
         aria-valuemin={0}
         aria-valuenow={completed}

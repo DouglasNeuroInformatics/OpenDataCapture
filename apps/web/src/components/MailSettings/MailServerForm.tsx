@@ -89,7 +89,7 @@ export const MailServerForm = ({
             <Tooltip>
               <Tooltip.Trigger
                 aria-label={t({
-                  en: 'About encryption options',
+                  en: 'About Encryption Options',
                   es: 'Acerca de las opciones de cifrado',
                   fr: 'À propos des options de chiffrement'
                 })}
@@ -202,7 +202,7 @@ export const MailServerForm = ({
 
         <FormField
           htmlFor="mail-sender-name"
-          label={t({ en: 'Sender name', es: 'Nombre del remitente', fr: "Nom de l'expéditeur" })}
+          label={t({ en: 'Sender Name', es: 'Nombre del remitente', fr: "Nom de l'expéditeur" })}
         >
           <Input
             autoComplete="off"
@@ -217,7 +217,7 @@ export const MailServerForm = ({
         <FormField
           error={errors.senderAddress}
           htmlFor="mail-sender-address"
-          label={t({ en: 'Sender address', es: 'Dirección del remitente', fr: "Adresse de l'expéditeur" })}
+          label={t({ en: 'Sender Address', es: 'Dirección del remitente', fr: "Adresse de l'expéditeur" })}
         >
           <Input
             autoComplete="off"

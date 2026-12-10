@@ -73,6 +73,12 @@ describe('useCreateSeriesInstrumentMutation', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['instrument-info'] });
   });
 
+  it('should refresh the owning group, whose accessible instruments the server has just added the series to', async () => {
+    const { invalidateQueries, result } = renderCreateMutation();
+    await result.current.mutateAsync(DATA);
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['group', 'group-1'] });
+  });
+
   it('should stay silent on a duplicate prompt, which has not created anything yet', async () => {
     mockAxios.post.mockResolvedValue({ data: { existingTitle: 'Morning Battery', outcome: 'duplicate' } });
     const { invalidateQueries, result } = renderCreateMutation();
@@ -96,7 +102,7 @@ describe('useCreateSeriesInstrumentMutation', () => {
     mockAxios.post.mockRejectedValue(new Error('Network Error'));
     const { result } = renderCreateMutation();
     await expect(result.current.mutateAsync(DATA)).rejects.toThrow('Network Error');
-    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to create series instrument', type: 'error' });
+    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to create series instrument.', type: 'error' });
   });
 
   it('should report a rejection through its own notification without escaping to the route error boundary', async () => {
@@ -104,6 +110,6 @@ describe('useCreateSeriesInstrumentMutation', () => {
     const { result } = renderCreateMutation();
     result.current.mutate(DATA);
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to create series instrument', type: 'error' });
+    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to create series instrument.', type: 'error' });
   });
 });

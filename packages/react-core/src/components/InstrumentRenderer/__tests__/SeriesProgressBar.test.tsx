@@ -21,7 +21,7 @@ describe('SeriesProgressBar', () => {
 
   it('should report the completed count to assistive technology', () => {
     render(<SeriesProgressBar completed={1} total={3} />);
-    const progressBar = screen.getByRole('progressbar', { name: 'Series progress' });
+    const progressBar = screen.getByRole('progressbar', { name: 'Series Progress' });
     expect(progressBar.getAttribute('aria-valuemin')).toBe('0');
     expect(progressBar.getAttribute('aria-valuemax')).toBe('3');
     expect(progressBar.getAttribute('aria-valuenow')).toBe('1');

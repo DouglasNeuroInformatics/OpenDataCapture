@@ -19,6 +19,7 @@ import type {
 import type { AppAbility } from '@/auth/auth.types';
 import { AcceptsInstrumentToken } from '@/core/decorators/accepts-instrument-token.decorator';
 import { ADMIN_ONLY, RouteAccess } from '@/core/decorators/route-access.decorator';
+import { OptionalObjectIdPipe } from '@/core/pipes/optional-object-id.pipe';
 
 import { InstrumentsService } from './instruments.service';
 
@@ -57,7 +58,7 @@ export class InstrumentsController {
   async findBundleById(
     @Param('id') id: string,
     @CurrentUser() currentUser: RequestUser,
-    @Query('groupId') groupId?: string
+    @Query('groupId', OptionalObjectIdPipe) groupId?: string
   ): Promise<InstrumentBundleContainer> {
     return this.instrumentsService.findBundleById(id, currentUser, groupId);
   }
@@ -68,7 +69,7 @@ export class InstrumentsController {
   async findInfo(
     @CurrentUser() currentUser: RequestUser,
     @Query('allEditions', new ParseBoolPipe({ optional: true })) allEditions?: boolean,
-    @Query('groupId') groupId?: string,
+    @Query('groupId', OptionalObjectIdPipe) groupId?: string,
     @Query('kind') kind?: InstrumentKind,
     @Query('subjectId') subjectId?: string
   ): Promise<InstrumentInfo[]> {

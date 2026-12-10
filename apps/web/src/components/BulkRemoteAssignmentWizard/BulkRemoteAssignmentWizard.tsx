@@ -9,6 +9,7 @@ import { CheckCircleIcon, Loader2Icon, XCircleIcon } from 'lucide-react';
 import { useBulkAssignmentEmail } from '@/hooks/useBulkAssignmentEmail';
 import type { BulkEmailStatus } from '@/hooks/useBulkAssignmentEmail';
 import { useBulkAssignmentWizard } from '@/hooks/useBulkAssignmentWizard';
+import { usePluralTranslation } from '@/hooks/usePluralTranslation';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { downloadCsv, resultCsvFilename, toResultCsv } from '@/utils/bulk-assignments';
 import type { SubjectEmails } from '@/utils/bulk-assignments';
@@ -126,6 +127,7 @@ export const BulkRemoteAssignmentWizard = ({
   subjects
 }: BulkRemoteAssignmentWizardProps) => {
   const { t } = useTranslation();
+  const tCount = usePluralTranslation();
   const wizard = useBulkAssignmentWizard({ groupId, instruments, subjectIdDisplayLength });
   const setupStateQuery = useSetupStateQuery();
   const isMailEnabled = setupStateQuery.data.isMailEnabled;
@@ -213,7 +215,7 @@ export const BulkRemoteAssignmentWizard = ({
                 variant="outline"
                 onClick={() => wizard.startOver()}
               >
-                {t({ en: 'Create More', es: 'Crear más', fr: 'Créer plus' })}
+                {t({ en: 'Create More', es: 'Crear más', fr: 'En créer d’autres' })}
               </Button>
               {isMailEnabled && hasEmails && <EmailAllDialog bulkEmail={bulkEmail} />}
               <Button
@@ -237,10 +239,9 @@ export const BulkRemoteAssignmentWizard = ({
             </React.Fragment>
           }
           step={null}
-          title={t({
-            en: `${wizard.assignments.length} Assignments Created`,
-            es: `${wizard.assignments.length} tareas creadas`,
-            fr: `${wizard.assignments.length} tâches créées`
+          title={tCount(wizard.assignments.length, {
+            one: { en: '{} Assignment Created', es: '{} tarea creada', fr: '{} tâche créée' },
+            other: { en: '{} Assignments Created', es: '{} tareas creadas', fr: '{} tâches créées' }
           })}
         >
           <ResultTable

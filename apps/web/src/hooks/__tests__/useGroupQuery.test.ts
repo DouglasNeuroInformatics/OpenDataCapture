@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useGroupQuery } from '../useGroupQuery';
 
+import type { UseGroupQueryOptions } from '../useGroupQuery';
+
 const mockAxios = vi.hoisted(() => ({ get: vi.fn(), isAxiosError: vi.fn(() => false) }));
 
 vi.mock('axios', () => ({ default: mockAxios }));
@@ -25,12 +27,19 @@ const group = {
   userIds: []
 };
 
-function renderGroupQuery(groupId: null | string | undefined) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderGroupQuery(groupId: null | string | undefined, options?: UseGroupQueryOptions) {
+  // `throwOnError` mirrors `@/services/react-query`, whose default is what a caller passing no
+  // options is entitled to inherit.
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, throwOnError: true } } });
   const wrapper = ({ children }: PropsWithChildren) => {
     return createElement(QueryClientProvider, { children, client: queryClient });
   };
-  return { ...renderHook(() => useGroupQuery(groupId), { wrapper }), queryClient };
+  return { ...renderHook(() => useGroupQuery(groupId, options), { wrapper }), queryClient };
+}
+
+/** How the options the hook resolved against the client's defaults ended up, for a group read. */
+function resolvedOptions(queryClient: QueryClient) {
+  return queryClient.getQueryCache().find({ queryKey: ['group', 'group-1'] })!.observers[0]!.options;
 }
 
 describe('useGroupQuery', () => {
@@ -51,6 +60,22 @@ describe('useGroupQuery', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(queryClient.getQueryData(['group', 'group-1'])).toMatchObject({ id: 'group-1' });
+  });
+
+  // A key written as `undefined` still overwrites the client's default, so forwarding an option the
+  // caller never passed would quietly stop a failed group read from reaching the error boundary.
+  it('should leave a caller that passes no options throwing on error, as every other query does', async () => {
+    const { queryClient, result } = renderGroupQuery('group-1');
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(resolvedOptions(queryClient).throwOnError).toBe(true);
+  });
+
+  it('should let a page that only decorates itself with the group opt out of throwing', async () => {
+    const { queryClient, result } = renderGroupQuery('group-1', { throwOnError: false });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(resolvedOptions(queryClient).throwOnError).toBe(false);
   });
 
   it.each([null, undefined])('does not request anything for the group id %s', (groupId) => {

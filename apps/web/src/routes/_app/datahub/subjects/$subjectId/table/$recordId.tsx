@@ -41,11 +41,11 @@ const FileInstrumentRecordView = ({ instrument, record }: FileInstrumentRecordVi
       console.error(error);
       notifications.addNotification({
         message: t({
-          en: 'An unexpected error occurred',
-          es: 'Se produjo un error inesperado',
-          fr: "Une erreur inattendue s'est produite"
+          en: 'An unexpected error occurred.',
+          es: 'Se produjo un error inesperado.',
+          fr: "Une erreur inattendue s'est produite."
         }),
-        title: 'Error',
+        title: t({ en: 'Error', es: 'Error', fr: 'Erreur' }),
         type: 'error'
       });
     }
@@ -71,7 +71,7 @@ const FileInstrumentRecordView = ({ instrument, record }: FileInstrumentRecordVi
       {record.pending ? (
         <div className="rounded-md border border-dashed p-6 text-center">
           <p className="text-muted-foreground text-sm">
-            {t({ en: 'Upload pending', es: 'Carga pendiente', fr: 'Téléversement en attente' })}
+            {t({ en: 'Upload Pending', es: 'Carga pendiente', fr: 'Téléversement en attente' })}
           </p>
         </div>
       ) : (
@@ -83,7 +83,7 @@ const FileInstrumentRecordView = ({ instrument, record }: FileInstrumentRecordVi
                 <Heading variant="h5">{fileGroup.label}</Heading>
                 {groupFiles.length === 0 ? (
                   <p className="text-muted-foreground text-sm">
-                    {t({ en: 'No files', es: 'Sin archivos', fr: 'Aucun fichier' })}
+                    {t({ en: 'No Files', es: 'Sin archivos', fr: 'Aucun fichier' })}
                   </p>
                 ) : (
                   <ul className="divide-y rounded-md border">

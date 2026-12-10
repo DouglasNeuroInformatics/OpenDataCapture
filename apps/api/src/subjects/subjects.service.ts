@@ -2,11 +2,17 @@ import { InjectModel, InjectPrismaClient, LoggingService } from '@douglasneuroin
 import type { Model } from '@douglasneuroinformatics/libnest';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
-import { $CreateSubjectData } from '@opendatacapture/schemas/subject';
-import { encodeScopedSubjectId } from '@opendatacapture/subject-utils';
+import { $CreateSubjectData, $SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
+import type { SubjectIdentificationCounts } from '@opendatacapture/schemas/subject-identification';
+import {
+  DERIVED_SUBJECT_ID_PATTERNS,
+  encodeScopedSubjectId,
+  inferSubjectIdentificationMethod
+} from '@opendatacapture/subject-utils';
 import type { Prisma } from '@prisma/client';
+import { z } from 'zod/v4';
 
-import { accessibleQuery } from '@/auth/ability.utils';
+import { accessibleQuery, forcedAppSubject } from '@/auth/ability.utils';
 import type { AppAbility } from '@/auth/auth.types';
 import type { RuntimePrismaClient } from '@/core/prisma';
 import type { EntityOperationOptions } from '@/core/types';
@@ -24,7 +30,7 @@ function idsWithPrefix(prefix: string): Prisma.StringFilter {
 }
 
 /** A subject identified by personal information has every one of these fields set. */
-const IDENTIFIED_BY_CUSTOM_ID: Prisma.SubjectWhereInput = {
+const WITHOUT_PERSONAL_INFO: Prisma.SubjectWhereInput = {
   OR: PERSONAL_INFO_FIELDS.flatMap((field) => [{ [field]: null }, { [field]: { isSet: false } }])
 };
 
@@ -59,6 +65,40 @@ export class SubjectsService {
     return this.subjectModel.count({
       where: { AND: [accessibleQuery(ability, 'read', 'Subject'), where] }
     });
+  }
+
+  /**
+   * How many subjects in the instance, in any group, each method identifies, read from the shape of
+   * their ids: a custom-fields subject stores no name, and a custom-id one may store every field a
+   * name hash is made from, so nothing but the id tells the three apart. Unscoped, for the
+   * administrator turning a method off for everyone.
+   */
+  async countByIdentificationMethod(): Promise<SubjectIdentificationCounts> {
+    const rows = await this.subjectModel.aggregateRaw({
+      pipeline: [
+        {
+          $group: {
+            _id: {
+              $switch: {
+                branches: Object.entries(DERIVED_SUBJECT_ID_PATTERNS).map(([method, pattern]) => ({
+                  case: { $regexMatch: { input: '$_id', regex: pattern.source } },
+                  then: method
+                })),
+                default: 'CUSTOM_ID'
+              }
+            },
+            count: { $sum: 1 }
+          }
+        }
+      ]
+    });
+    const counts = z.array(z.object({ _id: $SubjectIdentificationMethod, count: z.number() })).parse(rows);
+    return {
+      CUSTOM_FIELDS: 0,
+      CUSTOM_ID: 0,
+      PERSONAL_INFO: 0,
+      ...Object.fromEntries(counts.map(({ _id, count }) => [_id, count]))
+    };
   }
 
   async create({
@@ -124,7 +164,10 @@ export class SubjectsService {
     });
   }
 
-  async deleteById(id: string, { ability, force }: EntityOperationOptions & { force?: boolean } = {}) {
+  async deleteById(
+    id: string,
+    { ability, force }: EntityOperationOptions & { force?: boolean } = {}
+  ): Promise<{ deletedRecordCount: number }> {
     const where = { AND: [accessibleQuery(ability, 'delete', 'Subject')], id };
     const subject = await this.subjectModel.findFirst({ where });
     if (!subject) {
@@ -132,7 +175,19 @@ export class SubjectsService {
     }
     if (!force) {
       await this.subjectModel.delete({ where });
-      return { success: true };
+      return { deletedRecordCount: 0 };
+    }
+    // Unscoped, so the assignments the caller cannot delete are seen and refused here, where a scoped
+    // read would hide them until the subject delete failed on them.
+    const assignments = await this.prismaClient.assignment.findMany({
+      select: { groupId: true, id: true },
+      where: { subjectId: subject.id }
+    });
+    if (
+      ability &&
+      assignments.some((assignment) => ability.cannot('delete', forcedAppSubject('Assignment', assignment)))
+    ) {
+      throw new ConflictException(`Subject '${id}' has assignments you do not have permission to delete`);
     }
     const recordWhere = { AND: [accessibleQuery(ability, 'delete', 'InstrumentRecord')], subjectId: subject.id };
     const records = await this.prismaClient.instrumentRecord.findMany({
@@ -143,10 +198,13 @@ export class SubjectsService {
     const files = await this.prismaClient.instrumentRecordFile.findMany({
       where: { recordId: { in: recordIds } }
     });
-    await this.prismaClient.$transaction([
+    const [, deletedRecords] = await this.prismaClient.$transaction([
       this.prismaClient.instrumentRecordFile.deleteMany({ where: { id: { in: files.map((file) => file.id) } } }),
       this.prismaClient.instrumentRecord.deleteMany({
         where: { ...recordWhere, id: { in: recordIds } }
+      }),
+      this.prismaClient.assignment.deleteMany({
+        where: { id: { in: assignments.map((assignment) => assignment.id) } }
       }),
       this.prismaClient.session.deleteMany({
         where: { AND: [accessibleQuery(ability, 'delete', 'Session')], subjectId: subject.id }
@@ -167,7 +225,7 @@ export class SubjectsService {
         message: `Failed to delete storage objects after deleting subject '${id}'; orphaned objects require cleanup`
       });
     }
-    return { success: true };
+    return { deletedRecordCount: deletedRecords.count };
   }
 
   async find(
@@ -204,8 +262,8 @@ export class SubjectsService {
   }
 
   /**
-   * The ids of a group's subjects that are identified by a custom id rather than by personal
-   * information, i.e. those missing at least one of the fields a personal-info id is hashed from.
+   * The ids of a group's subjects that are identified by a custom id: those missing at least one of
+   * the fields a personal-info id is hashed from, whose id has a custom id's shape.
    *
    * On MongoDB a Prisma `null` filter does not match a document where the field is absent, so each
    * field is matched on both `null` and `isSet: false`.
@@ -214,10 +272,11 @@ export class SubjectsService {
     const subjects = await this.subjectModel.findMany({
       select: { id: true },
       where: {
-        AND: [accessibleQuery(ability, 'read', 'Subject'), { groupIds: { has: groupId } }, IDENTIFIED_BY_CUSTOM_ID]
+        AND: [accessibleQuery(ability, 'read', 'Subject'), { groupIds: { has: groupId } }, WITHOUT_PERSONAL_INFO]
       }
     });
-    return subjects.map((subject) => subject.id);
+    // A custom-fields subject stores no name either, so only the shape of its id tells it apart.
+    return subjects.map((subject) => subject.id).filter((id) => inferSubjectIdentificationMethod(id) === 'CUSTOM_ID');
   }
 
   /**
@@ -232,11 +291,53 @@ export class SubjectsService {
         AND: [
           accessibleQuery(ability, 'read', 'Subject'),
           { id: idsWithPrefix(encodeScopedSubjectId('', { groupName: DEFAULT_GROUP_NAME })) },
-          IDENTIFIED_BY_CUSTOM_ID
+          WITHOUT_PERSONAL_INFO
         ]
       }
     });
     return subjects.map((subject) => subject.id);
+  }
+
+  /**
+   * The groups of the subject with this id, or null when there is none. Unscoped, because a subject
+   * in a group the caller cannot read is still the subject with this id, and only its group ids leave
+   * the service.
+   */
+  async findGroupIds(id: string): Promise<null | string[]> {
+    const subject = await this.subjectModel.findFirst({ select: { groupIds: true }, where: { id } });
+    return subject?.groupIds ?? null;
+  }
+
+  /**
+   * Whether any subject in the instance, in any group, has an id derived from the custom fields. It
+   * is deliberately unscoped: the definition locks for everyone once anyone has used it.
+   */
+  async hasCustomFieldsSubjects(): Promise<boolean> {
+    // Prisma has no regex filter, and only the whole shape tells a custom-fields id from a custom id
+    // scoped to a group named, say, "cf lab". Anchored on a literal prefix, the pattern is read from
+    // the `_id` index.
+    const subjects = await this.subjectModel.findRaw({
+      filter: { _id: { $regex: DERIVED_SUBJECT_ID_PATTERNS.CUSTOM_FIELDS.source } },
+      options: { limit: 1, projection: { _id: 1 } }
+    });
+    return z.array(z.unknown()).parse(subjects).length > 0;
+  }
+
+  /**
+   * Undoes `addGroupForSubjects` for one subject whose groups were `groupIdsBefore`, for a request
+   * rolling back what it wrote a moment ago, so unscoped. Prisma has no `$pull` for a scalar list, so
+   * the list is set back only while it is exactly what the push left: a concurrent change to it is
+   * kept. A concurrent push of the same group changes nothing, so the caller checks that no other
+   * session of the subject still needs the group.
+   */
+  async removeAddedGroup(
+    subjectId: string,
+    { groupId, groupIdsBefore }: { groupId: string; groupIdsBefore: string[] }
+  ) {
+    await this.subjectModel.updateMany({
+      data: { groupIds: { set: groupIdsBefore } },
+      where: { groupIds: { equals: [...groupIdsBefore, groupId] }, id: subjectId }
+    });
   }
 
   /**

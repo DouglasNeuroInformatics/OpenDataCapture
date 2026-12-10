@@ -19,7 +19,7 @@ import type { AppStore } from './types';
 const PERSISTED_KEYS = [
   'isDisclaimerAccepted',
   'isWalkthroughComplete',
-  'preferredGroupId'
+  'starredGroupId'
 ] as const satisfies (keyof AppStore)[];
 
 export const useAppStore = create(

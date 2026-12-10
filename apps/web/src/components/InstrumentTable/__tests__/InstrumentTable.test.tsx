@@ -105,6 +105,31 @@ describe('InstrumentTable', () => {
     expect(listedTitles()).toStrictEqual(['Happiness Questionnaire', 'Stroop Task']);
   });
 
+  it('should open in title order, so an instrument can be found in a catalog of many', () => {
+    renderTable([
+      row({ id: 'zi-1', title: 'Zebra Inventory' }),
+      row({ edition: null, id: 'series-1', kind: 'SERIES', title: 'Mood Series' }),
+      row({ id: 'as-1', title: 'Anxiety Scale' })
+    ]);
+    expect(listedTitles()).toStrictEqual(['Anxiety Scale', 'Mood Series', 'Zebra Inventory']);
+  });
+
+  // Every edition of an instrument is its own row under one title, so the title alone leaves them
+  // tied and in whatever order the catalog was imported in. The counts and the date are shared so
+  // that the only single digits in a row are its edition.
+  it('should stack the rows of one title by edition, an absent edition first', () => {
+    const tied = { recordCount: 9, subjectCount: 7 };
+    renderTable([
+      row({ ...tied, edition: 2, id: 'hq-2' }),
+      row({ ...tied, edition: null, id: 'hq-series', kind: 'SERIES' }),
+      row({ ...tied, edition: 1, id: 'hq-1' })
+    ]);
+    const rows = screen.queryAllByTestId('data-table-row');
+    expect(within(rows[0]!).getByText('None')).toBeTruthy();
+    expect(within(rows[1]!).getByText('1')).toBeTruthy();
+    expect(within(rows[2]!).getByText('2')).toBeTruthy();
+  });
+
   it('should show the record and subject counts as given, not one derived from the other', () => {
     renderTable([row({ recordCount: 3, subjectCount: 2 })]);
     const cells = screen.getAllByTestId('data-table-row')[0]!.textContent;
@@ -223,18 +248,20 @@ describe('InstrumentTable', () => {
   });
 
   // Sorting is the only way to find an instrument in a long catalog without searching for it, so the
-  // header has to reorder the rows rather than merely render a chevron.
-  it('should reorder the rows by title, ascending and then descending, as the Instrument header is clicked', () => {
+  // header has to reorder the rows rather than merely render a chevron. The table opens in title
+  // order, so the first click reverses it rather than repeating what is already on screen.
+  it('should reverse the rows by title, and restore them, as the Instrument header is clicked', () => {
     renderTable([
       row({ id: 'beta', title: 'Beta' }),
       row({ id: 'alpha', title: 'Alpha' }),
       row({ id: 'gamma', title: 'Gamma' })
     ]);
     const header = within(screen.getByTestId('data-table-head')).getByText('Instrument').closest('button')!;
-    fireEvent.click(header);
     expect(listedTitles()).toStrictEqual(['Alpha', 'Beta', 'Gamma']);
     fireEvent.click(header);
     expect(listedTitles()).toStrictEqual(['Gamma', 'Beta', 'Alpha']);
+    fireEvent.click(header);
+    expect(listedTitles()).toStrictEqual(['Alpha', 'Beta', 'Gamma']);
   });
 
   it('should match the search against the instrument title', () => {
@@ -285,7 +312,7 @@ describe('InstrumentTable', () => {
   it('should offer only the listing formats when no record export is supplied', () => {
     renderTable([row()]);
     openExport();
-    expect(screen.queryByText('Subject data')).toBeNull();
+    expect(screen.queryByText('Subject Data')).toBeNull();
     expect(exportItems()).toStrictEqual(['CSV', 'JSON', 'Excel']);
   });
 
@@ -293,7 +320,7 @@ describe('InstrumentTable', () => {
   it('should leave the menu unheaded when it holds a single section', () => {
     renderTable([row()]);
     openExport();
-    expect(screen.queryByText('Instrument list')).toBeNull();
+    expect(screen.queryByText('Instrument List')).toBeNull();
   });
 
   it('should hand the listing to the spreadsheet writer rather than downloading it as text', () => {
@@ -325,7 +352,7 @@ describe('InstrumentTable', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     openExport();
     fireEvent.click(screen.getByTestId('instrument-table-export-listing-CSV'));
-    expect(mocks.addNotification).toHaveBeenCalledWith({ message: 'There is nothing to export', type: 'error' });
+    expect(mocks.addNotification).toHaveBeenCalledWith({ message: 'There is nothing to export.', type: 'error' });
     expect(mocks.download).not.toHaveBeenCalled();
   });
 
@@ -447,8 +474,8 @@ describe('InstrumentTable', () => {
     it('should split the menu into a listing section and a subject-data section', () => {
       renderTableWithRecordExport([row()]);
       openExport();
-      expect(screen.getByText('Instrument list')).toBeTruthy();
-      expect(screen.getByText('Subject data')).toBeTruthy();
+      expect(screen.getByText('Instrument List')).toBeTruthy();
+      expect(screen.getByText('Subject Data')).toBeTruthy();
     });
 
     // Both shapes of every format: wide spreads each instrument's measures across columns, long

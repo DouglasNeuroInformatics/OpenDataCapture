@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { AuditLogger } from '@/audit/audit.logger';
 import { createAppAbility } from '@/auth/ability.utils';
+import { InstrumentsService } from '@/instruments/instruments.service';
 
 import { GroupsService } from '../groups.service';
 
@@ -30,6 +31,7 @@ describe('GroupsService', () => {
   let groupsService: GroupsService;
   let groupModel: MockedInstance<Model<'Group'>>;
   let instrumentModel: MockedInstance<Model<'Instrument'>>;
+  let instrumentsService: MockedInstance<InstrumentsService>;
 
   beforeEach(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -37,13 +39,15 @@ describe('GroupsService', () => {
         GroupsService,
         MockFactory.createForModelToken(getModelToken('Group')),
         MockFactory.createForModelToken(getModelToken('Instrument')),
-        MockFactory.createForService(AuditLogger)
+        MockFactory.createForService(AuditLogger),
+        MockFactory.createForService(InstrumentsService)
       ]
     }).compile();
     auditLogger = moduleRef.get(AuditLogger);
     groupModel = moduleRef.get(getModelToken('Group'));
     instrumentModel = moduleRef.get(getModelToken('Instrument'));
     groupsService = moduleRef.get(GroupsService);
+    instrumentsService = moduleRef.get(InstrumentsService);
     instrumentModel.findMany.mockResolvedValue([]);
   });
 
@@ -177,25 +181,86 @@ describe('GroupsService', () => {
   });
 
   describe('updateById', () => {
+    /** The id lists every stored group carries, which the logged diff compares. */
+    const groupRow = (fields: object) => ({ accessibleInstrumentIds: [], instrumentRepoIds: [], ...fields });
+
+    beforeEach(() => {
+      groupModel.update.mockResolvedValue(groupRow({ name: 'Test Group', settings: {} }));
+    });
+
+    it('should record the fields the update changed, in the group it changed', async () => {
+      groupModel.findFirst.mockResolvedValueOnce(
+        groupRow({
+          accessibleInstrumentIds: ['a', 'b'],
+          name: 'Old Name',
+          settings: {}
+        })
+      );
+      groupModel.update.mockResolvedValueOnce(
+        groupRow({ accessibleInstrumentIds: ['b', 'a'], name: 'New Name', settings: {} })
+      );
+      await groupsService.updateById('123', { name: 'New Name' }, admin);
+      expect(auditLogger.logUpdate).toHaveBeenCalledExactlyOnceWith('GROUP', ['name'], {
+        groupId: '123',
+        userId: admin.id
+      });
+    });
+
+    it("should name only the fields the write sets, since a change in any other is another writer's", async () => {
+      groupModel.findFirst.mockResolvedValueOnce(
+        groupRow({ accessibleInstrumentIds: ['a', 'b'], name: 'Old Name', settings: {}, userIds: ['user-1'] })
+      );
+      groupModel.update.mockResolvedValueOnce(
+        groupRow({
+          accessibleInstrumentIds: ['a'],
+          archivedAt: new Date(),
+          name: 'New Name',
+          settings: {},
+          subjectIds: ['subject-1'],
+          userIds: ['user-1', 'user-2']
+        })
+      );
+      await groupsService.updateById('123', { name: 'New Name' }, admin);
+      expect(auditLogger.logUpdate.mock.lastCall?.[1]).toEqual(['name']);
+    });
+
+    it('should record no update that lost to a concurrent edit', async () => {
+      groupModel.findFirst.mockResolvedValueOnce(
+        groupRow({ settings: {}, updatedAt: new Date('2026-07-01T00:00:00Z') })
+      );
+      groupModel.update.mockRejectedValueOnce(
+        new PrismaClientKnownRequestError('No record was found for an update', {
+          clientVersion: '6.19.3',
+          code: 'P2025'
+        })
+      );
+      await expect(
+        groupsService.updateById('123', { expectedUpdatedAt: new Date('2026-07-01T00:00:00Z') }, admin)
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(auditLogger.logUpdate).not.toHaveBeenCalled();
+    });
+
     it('should throw a NotFoundException when no accessible group has the provided id', async () => {
       groupModel.findFirst.mockResolvedValueOnce(null);
-      await expect(groupsService.updateById('123', { name: 'Test Group' })).rejects.toBeInstanceOf(NotFoundException);
+      await expect(groupsService.updateById('123', { name: 'Test Group' }, admin)).rejects.toBeInstanceOf(
+        NotFoundException
+      );
       expect(groupModel.update).not.toHaveBeenCalled();
     });
 
     it('should set the instrumentRepos relation from instrumentRepoIds', async () => {
-      groupModel.findFirst.mockResolvedValueOnce({ name: 'Test Group', settings: {} });
-      await groupsService.updateById('123', { instrumentRepoIds: ['repo-1', 'repo-2'] });
+      groupModel.findFirst.mockResolvedValueOnce(groupRow({ name: 'Test Group', settings: {} }));
+      await groupsService.updateById('123', { instrumentRepoIds: ['repo-1', 'repo-2'] }, admin);
       expect(groupModel.update.mock.lastCall?.[0]).toMatchObject({
         data: { instrumentRepos: { set: [{ id: 'repo-1' }, { id: 'repo-2' }] } }
       });
     });
 
     it('should drop accessibleInstrumentIds that no longer exist before setting the relation', async () => {
-      groupModel.findFirst.mockResolvedValueOnce({ name: 'Test Group', settings: {} });
+      groupModel.findFirst.mockResolvedValueOnce(groupRow({ name: 'Test Group', settings: {} }));
       // 'deleted' was removed since the client loaded the group and must not reach the relation set.
       instrumentModel.findMany.mockResolvedValueOnce([{ id: 'live-1' }, { id: 'live-2' }]);
-      await groupsService.updateById('123', { accessibleInstrumentIds: ['live-1', 'deleted', 'live-2'] });
+      await groupsService.updateById('123', { accessibleInstrumentIds: ['live-1', 'deleted', 'live-2'] }, admin);
       expect(instrumentModel.findMany).toHaveBeenCalledWith({
         select: { id: true },
         where: {
@@ -209,8 +274,8 @@ describe('GroupsService', () => {
     });
 
     it('should not throw when the name is unchanged', async () => {
-      groupModel.findFirst.mockResolvedValueOnce({ name: 'Test Group', settings: {} });
-      await groupsService.updateById('123', { name: 'Test Group' });
+      groupModel.findFirst.mockResolvedValueOnce(groupRow({ name: 'Test Group', settings: {} }));
+      await groupsService.updateById('123', { name: 'Test Group' }, admin);
       // The current name must not be treated as a collision with itself.
       expect(groupModel.exists).not.toHaveBeenCalled();
       expect(groupModel.update).toHaveBeenCalled();
@@ -218,72 +283,108 @@ describe('GroupsService', () => {
 
     it('should write the email template list as a composite set', async () => {
       const templates = [{ body: { en: 'Link {{url}}' }, id: 'tpl-1', name: 'One', subject: { en: 'Subject' } }];
-      groupModel.findFirst.mockResolvedValueOnce({ settings: {}, updatedAt: new Date('2026-07-01T00:00:00Z') });
-      await groupsService.updateById('123', {
-        activeAssignmentEmailTemplateId: 'tpl-1',
-        emailTemplates: templates,
-        expectedUpdatedAt: new Date('2026-07-01T00:00:00Z')
-      });
+      groupModel.findFirst.mockResolvedValueOnce(
+        groupRow({ settings: {}, updatedAt: new Date('2026-07-01T00:00:00Z') })
+      );
+      await groupsService.updateById(
+        '123',
+        {
+          activeAssignmentEmailTemplateId: 'tpl-1',
+          emailTemplates: templates,
+          expectedUpdatedAt: new Date('2026-07-01T00:00:00Z')
+        },
+        admin
+      );
       expect(groupModel.update.mock.lastCall?.[0]).toMatchObject({ data: { emailTemplates: { set: templates } } });
     });
 
     // A duplicate id makes `find()` shadow every match after the first.
     it('should reject duplicate template ids', async () => {
-      groupModel.findFirst.mockResolvedValueOnce({ settings: {}, updatedAt: new Date('2026-07-01T00:00:00Z') });
+      groupModel.findFirst.mockResolvedValueOnce(
+        groupRow({ settings: {}, updatedAt: new Date('2026-07-01T00:00:00Z') })
+      );
       await expect(
-        groupsService.updateById('123', {
-          emailTemplates: [template('tpl-1', 'One'), template('tpl-1', 'Two')],
-          expectedUpdatedAt: new Date('2026-07-01T00:00:00Z')
-        })
+        groupsService.updateById(
+          '123',
+          {
+            emailTemplates: [template('tpl-1', 'One'), template('tpl-1', 'Two')],
+            expectedUpdatedAt: new Date('2026-07-01T00:00:00Z')
+          },
+          admin
+        )
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
     // A dangling active id makes participants silently receive the built-in wording.
     it('should reject an active template id that resolves to nothing', async () => {
-      groupModel.findFirst.mockResolvedValueOnce({ settings: {}, updatedAt: new Date('2026-07-01T00:00:00Z') });
+      groupModel.findFirst.mockResolvedValueOnce(
+        groupRow({ settings: {}, updatedAt: new Date('2026-07-01T00:00:00Z') })
+      );
       await expect(
-        groupsService.updateById('123', {
-          activeAssignmentEmailTemplateId: 'tpl-gone',
-          emailTemplates: [template('tpl-1', 'One')],
-          expectedUpdatedAt: new Date('2026-07-01T00:00:00Z')
-        })
+        groupsService.updateById(
+          '123',
+          {
+            activeAssignmentEmailTemplateId: 'tpl-gone',
+            emailTemplates: [template('tpl-1', 'One')],
+            expectedUpdatedAt: new Date('2026-07-01T00:00:00Z')
+          },
+          admin
+        )
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('should accept a null active id, which selects the built-in default', async () => {
-      groupModel.findFirst.mockResolvedValueOnce({ settings: {}, updatedAt: new Date('2026-07-01T00:00:00Z') });
-      await groupsService.updateById('123', {
-        activeAssignmentEmailTemplateId: null,
-        emailTemplates: [template('tpl-1', 'One')],
-        expectedUpdatedAt: new Date('2026-07-01T00:00:00Z')
-      });
+      groupModel.findFirst.mockResolvedValueOnce(
+        groupRow({ settings: {}, updatedAt: new Date('2026-07-01T00:00:00Z') })
+      );
+      await groupsService.updateById(
+        '123',
+        {
+          activeAssignmentEmailTemplateId: null,
+          emailTemplates: [template('tpl-1', 'One')],
+          expectedUpdatedAt: new Date('2026-07-01T00:00:00Z')
+        },
+        admin
+      );
       expect(groupModel.update).toHaveBeenCalled();
     });
 
     // The stored active id has to stay resolvable when only the list is replaced.
     it('should reject a list that drops the currently active template', async () => {
-      groupModel.findFirst.mockResolvedValueOnce({
-        activeAssignmentEmailTemplateId: 'tpl-1',
-        settings: {},
-        updatedAt: new Date('2026-07-01T00:00:00Z')
-      });
-      await expect(
-        groupsService.updateById('123', {
-          emailTemplates: [template('tpl-2', 'Two')],
-          expectedUpdatedAt: new Date('2026-07-01T00:00:00Z')
+      groupModel.findFirst.mockResolvedValueOnce(
+        groupRow({
+          activeAssignmentEmailTemplateId: 'tpl-1',
+          settings: {},
+          updatedAt: new Date('2026-07-01T00:00:00Z')
         })
+      );
+      await expect(
+        groupsService.updateById(
+          '123',
+          {
+            emailTemplates: [template('tpl-2', 'Two')],
+            expectedUpdatedAt: new Date('2026-07-01T00:00:00Z')
+          },
+          admin
+        )
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
     // `emailTemplates` is replaced wholesale from the client's cached copy, so a concurrent edit
     // has to be rejected rather than silently overwritten.
     it('should reject an update composed against a stale revision', async () => {
-      groupModel.findFirst.mockResolvedValueOnce({ settings: {}, updatedAt: new Date('2026-07-02T00:00:00Z') });
+      groupModel.findFirst.mockResolvedValueOnce(
+        groupRow({ settings: {}, updatedAt: new Date('2026-07-02T00:00:00Z') })
+      );
       await expect(
-        groupsService.updateById('123', {
-          emailTemplates: [],
-          expectedUpdatedAt: new Date('2026-07-01T00:00:00Z')
-        })
+        groupsService.updateById(
+          '123',
+          {
+            emailTemplates: [],
+            expectedUpdatedAt: new Date('2026-07-01T00:00:00Z')
+          },
+          admin
+        )
       ).rejects.toBeInstanceOf(ConflictException);
       expect(groupModel.update).not.toHaveBeenCalled();
     });
@@ -291,8 +392,8 @@ describe('GroupsService', () => {
     // The pre-check is a separate read, so the revision has to constrain the write itself too.
     it('should carry the expected revision into the update where clause', async () => {
       const expectedUpdatedAt = new Date('2026-07-01T00:00:00Z');
-      groupModel.findFirst.mockResolvedValueOnce({ settings: {}, updatedAt: expectedUpdatedAt });
-      await groupsService.updateById('123', { emailTemplates: [], expectedUpdatedAt });
+      groupModel.findFirst.mockResolvedValueOnce(groupRow({ settings: {}, updatedAt: expectedUpdatedAt }));
+      await groupsService.updateById('123', { emailTemplates: [], expectedUpdatedAt }, admin);
       expect(groupModel.update.mock.lastCall?.[0]).toMatchObject({ where: { updatedAt: expectedUpdatedAt } });
     });
 
@@ -300,38 +401,123 @@ describe('GroupsService', () => {
     // in between. Prisma reports that as P2025, which has to read as a conflict rather than a 500.
     it('should map a lost conditional write to a conflict', async () => {
       const expectedUpdatedAt = new Date('2026-07-01T00:00:00Z');
-      groupModel.findFirst.mockResolvedValueOnce({ settings: {}, updatedAt: expectedUpdatedAt });
+      groupModel.findFirst.mockResolvedValueOnce(groupRow({ settings: {}, updatedAt: expectedUpdatedAt }));
       groupModel.update.mockRejectedValueOnce(
         new PrismaClientKnownRequestError('No record was found for an update', {
           clientVersion: '6.19.3',
           code: 'P2025'
         })
       );
-      await expect(groupsService.updateById('123', { emailTemplates: [], expectedUpdatedAt })).rejects.toBeInstanceOf(
-        ConflictException
-      );
+      await expect(
+        groupsService.updateById('123', { emailTemplates: [], expectedUpdatedAt }, admin)
+      ).rejects.toBeInstanceOf(ConflictException);
     });
 
     it('should not disguise an unrelated database error as a conflict', async () => {
       const expectedUpdatedAt = new Date('2026-07-01T00:00:00Z');
-      groupModel.findFirst.mockResolvedValueOnce({ settings: {}, updatedAt: expectedUpdatedAt });
+      groupModel.findFirst.mockResolvedValueOnce(groupRow({ settings: {}, updatedAt: expectedUpdatedAt }));
       groupModel.update.mockRejectedValueOnce(new Error('connection lost'));
-      await expect(groupsService.updateById('123', { emailTemplates: [], expectedUpdatedAt })).rejects.toThrow(
+      await expect(groupsService.updateById('123', { emailTemplates: [], expectedUpdatedAt }, admin)).rejects.toThrow(
         'connection lost'
       );
     });
 
     it('should leave the where clause unconstrained when no revision is supplied', async () => {
-      groupModel.findFirst.mockResolvedValueOnce({ settings: {} });
-      await groupsService.updateById('123', { name: 'Test Group' });
+      groupModel.findFirst.mockResolvedValueOnce(groupRow({ settings: {} }));
+      await groupsService.updateById('123', { name: 'Test Group' }, admin);
       expect(groupModel.update.mock.lastCall?.[0].where).not.toHaveProperty('updatedAt');
     });
 
     it('should throw a ConflictException when renaming to an existing name', async () => {
-      groupModel.findFirst.mockResolvedValueOnce({ name: 'Old Name', settings: {} });
+      groupModel.findFirst.mockResolvedValueOnce(groupRow({ name: 'Old Name', settings: {} }));
       groupModel.exists.mockResolvedValueOnce(true);
-      await expect(groupsService.updateById('123', { name: 'Taken Name' })).rejects.toBeInstanceOf(ConflictException);
+      await expect(groupsService.updateById('123', { name: 'Taken Name' }, admin)).rejects.toBeInstanceOf(
+        ConflictException
+      );
       expect(groupModel.exists).toHaveBeenCalledWith({ name: 'Taken Name' });
+    });
+  });
+
+  describe('updateById with a session instrument', () => {
+    const groupRequiring = (sessionInstrumentId: null | string) => ({
+      accessibleInstrumentIds: ['form-1', 'form-2'],
+      instrumentRepoIds: [],
+      name: 'Test Group',
+      settings: { sessionInstrumentId }
+    });
+
+    beforeEach(() => {
+      groupModel.update.mockResolvedValue(groupRequiring(null));
+    });
+
+    const accessibleInstruments = (...ids: string[]) => {
+      instrumentModel.findMany.mockResolvedValueOnce(ids.map((id) => ({ id })));
+    };
+
+    it("should refuse an update dropping the session instrument from the group's instruments, even one not naming the setting", async () => {
+      groupModel.findFirst.mockResolvedValueOnce(groupRequiring('form-1'));
+      accessibleInstruments('form-2');
+      await expect(groupsService.updateById('123', { accessibleInstrumentIds: ['form-2'] }, admin)).rejects.toThrow(
+        /before removing instrument 'form-1'/
+      );
+      expect(groupModel.update).not.toHaveBeenCalled();
+    });
+
+    it('should refuse a session instrument the group cannot access, saying so rather than asking to remove it', async () => {
+      groupModel.findFirst.mockResolvedValueOnce(groupRequiring(null));
+      const update = groupsService.updateById('123', { settings: { sessionInstrumentId: 'form-3' } }, admin);
+      await expect(update).rejects.toBeInstanceOf(BadRequestException);
+      await expect(update).rejects.toThrow(/instrument 'form-3' is not$/);
+      expect(groupModel.update).not.toHaveBeenCalled();
+    });
+
+    it('should refuse a session instrument that is not a form, since only a form is rendered when a session starts', async () => {
+      groupModel.findFirst.mockResolvedValueOnce(groupRequiring(null));
+      instrumentsService.findById.mockResolvedValueOnce({ kind: 'INTERACTIVE' });
+      await expect(
+        groupsService.updateById('123', { settings: { sessionInstrumentId: 'form-1' } }, admin)
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(groupModel.update).not.toHaveBeenCalled();
+    });
+
+    it("should look the new session instrument up within the caller's ability and the group", async () => {
+      const ability = createAppAbility([{ action: 'manage', subject: 'all' }]);
+      groupModel.findFirst.mockResolvedValueOnce(groupRequiring(null));
+      instrumentsService.findById.mockResolvedValueOnce({ kind: 'FORM' });
+      await groupsService.updateById('123', { settings: { sessionInstrumentId: 'form-1' } }, { ...admin, ability });
+      expect(instrumentsService.findById).toHaveBeenCalledWith('form-1', { ability }, ['123']);
+      expect(groupModel.update.mock.lastCall?.[0]).toMatchObject({
+        data: { settings: { sessionInstrumentId: 'form-1' } }
+      });
+    });
+
+    it('should accept dropping the session instrument from the group once the setting is cleared in the same update', async () => {
+      groupModel.findFirst.mockResolvedValueOnce(groupRequiring('form-1'));
+      accessibleInstruments('form-2');
+      await groupsService.updateById(
+        '123',
+        { accessibleInstrumentIds: ['form-2'], settings: { sessionInstrumentId: null } },
+        admin
+      );
+      expect(groupModel.update.mock.lastCall?.[0]).toMatchObject({ data: { settings: { sessionInstrumentId: null } } });
+    });
+
+    it('should not look the session instrument up again when the update leaves it as it was', async () => {
+      groupModel.findFirst.mockResolvedValueOnce(groupRequiring('form-1'));
+      await groupsService.updateById('123', { settings: { sessionInstrumentId: 'form-1' } }, admin);
+      expect(instrumentsService.findById).not.toHaveBeenCalled();
+      expect(groupModel.update).toHaveBeenCalled();
+    });
+
+    it('should name the settings in the entry for an update that changes the session instrument', async () => {
+      groupModel.findFirst.mockResolvedValueOnce(groupRequiring(null));
+      instrumentsService.findById.mockResolvedValueOnce({ kind: 'FORM' });
+      groupModel.update.mockResolvedValueOnce(groupRequiring('form-1'));
+      await groupsService.updateById('123', { settings: { sessionInstrumentId: 'form-1' } }, admin);
+      expect(auditLogger.logUpdate).toHaveBeenCalledExactlyOnceWith('GROUP', ['settings'], {
+        groupId: '123',
+        userId: admin.id
+      });
     });
   });
 

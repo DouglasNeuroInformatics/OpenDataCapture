@@ -101,20 +101,20 @@ describe('LoginPageEditor', () => {
 
   it('should open the fullscreen preview from the preview column', () => {
     render(<LoginPageEditor />);
-    fireEvent.click(screen.getByRole('button', { name: 'Fullscreen preview' }));
-    expect(screen.getByRole('dialog', { name: 'Login page fullscreen preview' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Fullscreen Preview' }));
+    expect(screen.getByRole('dialog', { name: 'Login Page Fullscreen Preview' })).toBeTruthy();
   });
 
   it('should carry the preview language chosen in the column into the fullscreen preview', () => {
     render(<LoginPageEditor />);
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'FR' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Fullscreen preview' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fullscreen Preview' }));
     expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'Se connecter' })).toBeTruthy();
   });
 
   it('should close the fullscreen preview when dismissed', () => {
     render(<LoginPageEditor />);
-    fireEvent.click(screen.getByRole('button', { name: 'Fullscreen preview' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fullscreen Preview' }));
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
   });

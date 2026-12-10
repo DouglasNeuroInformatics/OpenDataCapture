@@ -7,15 +7,18 @@ import type { Prisma } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 
 import { AuditLogger } from '@/audit/audit.logger';
+import { changedRowFields } from '@/audit/audit.utils';
 import { accessibleQuery } from '@/auth/ability.utils';
 import type { EntityOperationOptions } from '@/core/types';
+import { InstrumentsService } from '@/instruments/instruments.service';
 
 @Injectable()
 export class GroupsService {
   constructor(
     @InjectModel('Group') private readonly groupModel: Model<'Group'>,
     @InjectModel('Instrument') private readonly instrumentModel: Model<'Instrument'>,
-    private readonly auditLogger: AuditLogger
+    private readonly auditLogger: AuditLogger,
+    private readonly instrumentsService: InstrumentsService
   ) {}
 
   async archiveById(id: string, currentUser: RequestUser) {
@@ -87,8 +90,9 @@ export class GroupsService {
       settings,
       ...data
     }: $UpdateGroupData,
-    { ability }: EntityOperationOptions = {}
+    currentUser: RequestUser
   ) {
+    const { ability } = currentUser;
     const where: Prisma.GroupWhereInput = { AND: [accessibleQuery(ability, 'update', 'Group')], id };
     const group = await this.groupModel.findFirst({ where });
     if (!group) {
@@ -124,9 +128,18 @@ export class GroupsService {
       });
       validInstrumentIds = existingInstruments.map(({ id }) => id);
     }
+    await this.validateSessionInstrument(
+      {
+        accessibleInstrumentIds: validInstrumentIds ?? group.accessibleInstrumentIds,
+        groupId: id,
+        sessionInstrumentId: settings?.sessionInstrumentId,
+        storedSessionInstrumentId: group.settings.sessionInstrumentId
+      },
+      { ability }
+    );
 
-    try {
-      return await this.groupModel.update({
+    const updated = await this.groupModel
+      .update({
         data: {
           accessibleInstruments: validInstrumentIds
             ? {
@@ -147,16 +160,31 @@ export class GroupsService {
           ...data
         },
         where: { AND: [accessibleQuery(ability, 'update', 'Group')], id, ...revisionGuard }
+      })
+      .catch((err: unknown) => {
+        // P2025 is "no record matched the where clause". The findFirst above already matched on id
+        // and ability, so the revision guard is the only filter that can have started failing —
+        // i.e. a concurrent edit. Anything else is a real fault and has to surface.
+        if (revisionGuard.updatedAt && err instanceof PrismaClientKnownRequestError && err.code === 'P2025') {
+          throw new ConflictException(`Group with ID '${id}' has been modified since it was loaded`);
+        }
+        throw err;
       });
-    } catch (err) {
-      // P2025 is "no record matched the where clause". The findFirst above already matched on id
-      // and ability, so the revision guard is the only filter that can have started failing —
-      // i.e. a concurrent edit. Anything else is a real fault and has to surface.
-      if (revisionGuard.updatedAt && err instanceof PrismaClientKnownRequestError && err.code === 'P2025') {
-        throw new ConflictException(`Group with ID '${id}' has been modified since it was loaded`);
-      }
-      throw err;
-    }
+    // Other writers can change the row between the read above and this write (an archive, a series
+    // delete, another admin's update with no revision guard), so only the fields this write sets are
+    // named: a difference in any other field is another writer's change.
+    const writtenFields = new Set([
+      ...Object.keys(data),
+      'settings',
+      ...(validInstrumentIds ? ['accessibleInstrumentIds'] : []),
+      ...(emailTemplates ? ['emailTemplates'] : []),
+      ...(instrumentRepoIds ? ['instrumentRepoIds'] : [])
+    ]);
+    const fields = changedRowFields(group, updated, ['accessibleInstrumentIds', 'instrumentRepoIds']).filter((field) =>
+      writtenFields.has(field)
+    );
+    await this.auditLogger.logUpdate('GROUP', fields, { groupId: id, userId: currentUser.id });
+    return updated;
   }
 
   /**
@@ -202,6 +230,45 @@ export class GroupsService {
     const nextActiveId = activeId === undefined ? group.activeAssignmentEmailTemplateId : activeId;
     if (nextActiveId && !templates.some((template) => template.id === nextActiveId)) {
       throw new BadRequestException(`No email template with id '${nextActiveId}' exists in this group`);
+    }
+  }
+
+  /**
+   * Every update is checked, not only one naming the session instrument: removing the instrument from
+   * the group's accessible list would otherwise leave every Start Session in the group requiring a
+   * form no one in it can open.
+   */
+  private async validateSessionInstrument(
+    {
+      accessibleInstrumentIds,
+      groupId,
+      sessionInstrumentId,
+      storedSessionInstrumentId
+    }: {
+      accessibleInstrumentIds: string[];
+      groupId: string;
+      sessionInstrumentId: null | string | undefined;
+      storedSessionInstrumentId: null | string | undefined;
+    },
+    options: EntityOperationOptions
+  ): Promise<void> {
+    // `undefined` leaves the stored value alone; `null` removes it.
+    const nextSessionInstrumentId = sessionInstrumentId === undefined ? storedSessionInstrumentId : sessionInstrumentId;
+    if (!nextSessionInstrumentId) {
+      return;
+    }
+    if (!accessibleInstrumentIds.includes(nextSessionInstrumentId)) {
+      throw new BadRequestException(
+        nextSessionInstrumentId === storedSessionInstrumentId
+          ? `The group's Session Instrument must be one of its accessible instruments: set the Session Instrument to another form, or to none, before removing instrument '${nextSessionInstrumentId}'`
+          : `The group's Session Instrument must be one of its accessible instruments, and instrument '${nextSessionInstrumentId}' is not`
+      );
+    }
+    if (nextSessionInstrumentId !== storedSessionInstrumentId) {
+      const instrument = await this.instrumentsService.findById(nextSessionInstrumentId, options, [groupId]);
+      if (instrument.kind !== 'FORM') {
+        throw new BadRequestException(`The group's Session Instrument must be a form, not '${instrument.kind}'`);
+      }
     }
   }
 }

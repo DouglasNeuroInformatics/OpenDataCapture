@@ -3,14 +3,15 @@ import { useMemo, useState } from 'react';
 import { snakeToCamelCase } from '@douglasneuroinformatics/libjs';
 import { Button, Card, Dialog, Heading } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import { ArchiveBoxArrowDownIcon, ArchiveBoxXMarkIcon, ChevronLeftIcon } from '@heroicons/react/24/solid';
+import { ArchiveBoxArrowDownIcon, ArchiveBoxXMarkIcon } from '@heroicons/react/24/solid';
 import { isGrantablePermission } from '@opendatacapture/schemas/core';
 import type { Permissions } from '@opendatacapture/schemas/core';
 import type { $UpdateUserPermissionsData } from '@opendatacapture/schemas/user';
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 
 import { Chip } from '@/components/Chip';
 import { PageHeader } from '@/components/PageHeader';
+import { ReturnLink } from '@/components/ReturnLink';
 import { UpdateUserForm } from '@/components/UpdateUserForm';
 import type { UpdateUserFormInputData } from '@/components/UpdateUserForm';
 import { UserIcon } from '@/components/UserIcon';
@@ -89,14 +90,7 @@ const UserEditor = ({ userId }: { userId: string }) => {
       </PageHeader>
       <div className="mx-auto flex max-w-3xl flex-col gap-6 pb-6">
         <div className="flex flex-col gap-3">
-          <Link
-            className="text-muted-foreground focus-visible:ring-ring flex items-center gap-0.5 self-start rounded-sm text-[11px] font-semibold tracking-widest uppercase transition-colors hover:text-blue-600 focus-visible:ring-1 focus-visible:outline-hidden dark:hover:text-blue-400"
-            data-testid="admin-user-back"
-            to="/admin/users"
-          >
-            <ChevronLeftIcon className="h-3.5 w-3.5" />
-            {t({ en: 'Return', es: 'Volver', fr: 'Retour' })}
-          </Link>
+          <ReturnLink data-testid="admin-user-back" to="/admin/users" />
           <Card>
             <Card.Header className="gap-4 space-y-0">
               <div className="flex items-center gap-4">

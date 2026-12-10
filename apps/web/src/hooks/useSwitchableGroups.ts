@@ -2,6 +2,7 @@ import type { Group } from '@opendatacapture/schemas/group';
 import { useQuery } from '@tanstack/react-query';
 
 import { useAppStore } from '@/store';
+import { sortGroupsByName } from '@/utils/group-order';
 
 import { groupsQueryOptions } from './useGroupsQuery';
 
@@ -10,6 +11,7 @@ import { groupsQueryOptions } from './useGroupsQuery';
  * the platform, not only the ones they belong to, so theirs are fetched; until that resolves they fall
  * back to their own, so the switcher never blanks out while the chrome around it is already on screen.
  * The API already leaves archived groups off everyone's token, but an admin's fetch lists them too.
+ * Sorted by name, so the switcher lists them alphabetically.
  */
 export function useSwitchableGroups(): Group[] {
   const currentUser = useAppStore((store) => store.currentUser);
@@ -20,7 +22,7 @@ export function useSwitchableGroups(): Group[] {
     return [];
   }
   if (isAdmin && groupsQuery.data) {
-    return groupsQuery.data.filter((group) => !group.archivedAt);
+    return sortGroupsByName(groupsQuery.data.filter((group) => !group.archivedAt));
   }
   return currentUser.groups;
 }

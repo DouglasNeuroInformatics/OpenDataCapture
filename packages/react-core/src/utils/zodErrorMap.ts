@@ -100,11 +100,19 @@ const MESSAGES = {
     es: 'El valor introducido no es válido',
     fr: "La valeur saisie n'est pas valide"
   },
-  maxDate: { en: 'Must be on or before {}', es: 'Debe ser el {} o anterior', fr: 'Doit être le {} ou avant' },
+  maxDate: {
+    en: 'Must be on or before {}',
+    es: 'Debe ser el {} o una fecha anterior',
+    fr: 'Doit être au plus tard le {}'
+  },
   maxDateExclusive: { en: 'Must be before {}', es: 'Debe ser anterior al {}', fr: 'Doit être avant le {}' },
   maxNumber: { en: 'Must be {} or less', es: 'Debe ser {} o menor', fr: 'Doit être inférieur ou égal à {}' },
   maxNumberExclusive: { en: 'Must be less than {}', es: 'Debe ser menor que {}', fr: 'Doit être inférieur à {}' },
-  minDate: { en: 'Must be on or after {}', es: 'Debe ser el {} o posterior', fr: 'Doit être le {} ou après' },
+  minDate: {
+    en: 'Must be on or after {}',
+    es: 'Debe ser el {} o una fecha posterior',
+    fr: 'Doit être au plus tôt le {}'
+  },
   minDateExclusive: { en: 'Must be after {}', es: 'Debe ser posterior al {}', fr: 'Doit être après le {}' },
   minNumber: { en: 'Must be {} or greater', es: 'Debe ser {} o mayor', fr: 'Doit être supérieur ou égal à {}' },
   minNumberExclusive: { en: 'Must be greater than {}', es: 'Debe ser mayor que {}', fr: 'Doit être supérieur à {}' },

@@ -7,7 +7,7 @@ export class UploadPage extends AppPage {
 
   constructor(page: Page) {
     super(page);
-    this.searchInput = page.getByPlaceholder('Search by Instrument Title');
+    this.searchInput = page.getByPlaceholder('Search by instrument title');
   }
 
   /**
@@ -17,6 +17,6 @@ export class UploadPage extends AppPage {
    */
   async selectInstrument(title: string) {
     await this.searchInput.fill(title);
-    await this.$ref.getByRole('cell', { exact: true, name: title }).click();
+    await this.$ref.getByTestId('data-table-body').getByText(title, { exact: true }).click();
   }
 }

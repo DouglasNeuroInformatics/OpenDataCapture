@@ -82,11 +82,17 @@ const RouteComponent = () => {
     if (!hasData) {
       return (
         <p className="py-16 text-center">
-          {t({
-            en: 'No records match the current filters.',
-            es: 'Ningún registro coincide con los filtros actuales.',
-            fr: 'Aucun enregistrement ne correspond aux filtres actuels.'
-          })}
+          {isNarrowed
+            ? t({
+                en: 'No records match the current filters.',
+                es: 'Ningún registro coincide con los filtros actuales.',
+                fr: 'Aucun enregistrement ne correspond aux filtres actuels.'
+              })
+            : t({
+                en: 'There are no records to chart.',
+                es: 'No hay registros para graficar.',
+                fr: 'Aucun enregistrement à représenter.'
+              })}
         </p>
       );
     }
@@ -146,7 +152,10 @@ const RouteComponent = () => {
               void navigate({ search: (prev) => ({ ...prev, measure: value }) });
             }}
           >
-            <Select.Trigger className="min-w-48" data-testid="instrument-hub-measure-trigger">
+            <Select.Trigger
+              className="w-auto max-w-72 min-w-48 shrink-0 [&>span]:block [&>span]:truncate"
+              data-testid="instrument-hub-measure-trigger"
+            >
               <Select.Value placeholder={t('datahub.visualization.selectMeasures')} />
             </Select.Trigger>
             <Select.Content>
@@ -165,18 +174,21 @@ const RouteComponent = () => {
               void navigate({ search: (prev) => ({ ...prev, colourBy: value as ColourBy }) });
             }}
           >
-            <Select.Trigger className="min-w-40" data-testid="instrument-hub-colour-by-trigger">
+            <Select.Trigger
+              className="w-auto max-w-72 min-w-40 shrink-0 [&>span]:block [&>span]:truncate"
+              data-testid="instrument-hub-colour-by-trigger"
+            >
               <Select.Value />
             </Select.Trigger>
             <Select.Content>
               <Select.Group>
                 <Select.Item value="none">
-                  {t({ en: 'No grouping', es: 'Sin agrupar', fr: 'Sans regroupement' })}
+                  {t({ en: 'No Grouping', es: 'Sin agrupar', fr: 'Sans regroupement' })}
                 </Select.Item>
                 <Select.Item value="method">
-                  {t({ en: 'By collection method', es: 'Por método', fr: 'Par méthode' })}
+                  {t({ en: 'By Collection Method', es: 'Por método', fr: 'Par méthode' })}
                 </Select.Item>
-                <Select.Item value="series">{t({ en: 'By series', es: 'Por serie', fr: 'Par série' })}</Select.Item>
+                <Select.Item value="series">{t({ en: 'By Series', es: 'Por serie', fr: 'Par série' })}</Select.Item>
               </Select.Group>
             </Select.Content>
           </Select>

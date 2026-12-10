@@ -53,9 +53,9 @@ export const ErrorPage = ({ error }: ErrorPageProps) => {
       <h3 className="text-3xl font-extrabold tracking-tight sm:text-4xl md:text-5xl">{heading}</h3>
       <p className="text-muted-foreground mt-2 max-w-prose text-sm sm:text-base">
         {t({
-          en: 'We apologize for the inconvenience. Please copy or download the error report using the buttons below and send it to your platform administrator for further assistance.',
+          en: 'We apologize for the inconvenience. Copy or download the error report using the buttons below and send it to your platform administrator for assistance.',
           es: 'Nos disculpamos por las molestias. Copie o descargue el informe de error con los botones de abajo y envíelo al administrador de su plataforma para obtener ayuda.',
-          fr: "Nous nous excusons pour ce désagrément. Veuillez copier ou télécharger le rapport d'erreur à l'aide des boutons ci-dessous et l'envoyer à l'administrateur de votre plateforme pour obtenir de l'aide."
+          fr: "Nous nous excusons pour ce désagrément. Copiez ou téléchargez le rapport d'erreur à l'aide des boutons ci-dessous, puis envoyez-le à l'administrateur de votre plateforme pour obtenir de l'aide."
         })}
       </p>
       <div className="mt-6 flex gap-2">

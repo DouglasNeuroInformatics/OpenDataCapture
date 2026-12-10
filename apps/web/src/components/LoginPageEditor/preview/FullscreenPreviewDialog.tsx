@@ -33,7 +33,7 @@ export const FullscreenPreviewDialog = ({ editor, onOpenChange, open, previewLan
       >
         <Dialog.Title className="sr-only">
           {t({
-            en: 'Login page fullscreen preview',
+            en: 'Login Page Fullscreen Preview',
             es: 'Vista previa a pantalla completa de la página de inicio de sesión',
             fr: 'Aperçu plein écran de la page de connexion'
           })}
@@ -64,7 +64,7 @@ export const FullscreenPreviewDialog = ({ editor, onOpenChange, open, previewLan
           <Card className="w-full max-w-sm border-none shadow-none">
             <Card.Header className="flex flex-col items-center justify-center pb-2">
               <Logo className="m-1.5 h-auto w-14" variant="auto" />
-              <Heading variant="h2">{previewLang === 'fr' ? 'Se connecter' : 'Login'}</Heading>
+              <Heading variant="h2">{previewLang === 'fr' ? 'Se connecter' : 'Sign In'}</Heading>
             </Card.Header>
             <Card.Content className="flex flex-col gap-3">
               <div className="flex flex-col gap-1.5">
@@ -76,7 +76,7 @@ export const FullscreenPreviewDialog = ({ editor, onOpenChange, open, previewLan
                 <Input disabled placeholder="••••••••" type="password" />
               </div>
               <Button disabled className="mt-1 w-full">
-                {previewLang === 'fr' ? 'Se connecter' : 'Login'}
+                {previewLang === 'fr' ? 'Se connecter' : 'Sign In'}
               </Button>
             </Card.Content>
           </Card>

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 import { Heading, Spinner } from '@douglasneuroinformatics/libui/components';
-import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { InstrumentRenderer } from '@opendatacapture/react-core';
 import type { InstrumentSubmitHandler } from '@opendatacapture/react-core';
 import { $Language } from '@opendatacapture/schemas/core';
@@ -14,7 +14,9 @@ import { z } from 'zod/v4';
 
 import { NavigationBlocker } from '@/components/NavigationBlocker';
 import { PageHeader } from '@/components/PageHeader';
+import { useGroupQuery } from '@/hooks/useGroupQuery';
 import { useInstrumentBundle } from '@/hooks/useInstrumentBundle';
+import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useAppStore } from '@/store';
 
 const RouteComponent = () => {
@@ -24,13 +26,28 @@ const RouteComponent = () => {
   const params = Route.useParams();
   const { language } = Route.useSearch();
   const navigate = useNavigate();
-  const notifications = useNotificationsStore();
   const location = useLocation();
   const { t } = useTranslation();
 
   const info = location.state.info as UnilingualInstrumentInfo;
 
   const instrumentBundleQuery = useInstrumentBundle(params.id);
+  const setupStateQuery = useSetupStateQuery();
+  // Read from the server rather than from `currentGroup`, whose settings are the copy the sign-in
+  // token carried: a group whose choice was changed after this user signed in would otherwise be
+  // celebrated the way it was configured then. Never refetched, for the reason `useInstrumentBundle`
+  // gives: queries throw on error, so a focus refetch that failed mid-administration would replace
+  // the open instrument, and everything entered into it, with the error boundary — and the group's
+  // choice of celebration is not worth honouring at that price while one instrument is open. A read
+  // that fails outright falls through to the instance-wide setting for the same reason: nothing here
+  // but the celebration depends on it, so it must not be able to stop an instrument being
+  // administered.
+  const groupQuery = useGroupQuery(currentGroup?.id, { staleTime: Infinity, throwOnError: false });
+
+  // The group's own choice wins where it has made one: a study may need the celebration off for its
+  // participants whatever the rest of the instance draws.
+  const completionAnimation =
+    groupQuery.data?.settings.seriesCompletionAnimation ?? setupStateQuery.data.seriesCompletionAnimation;
 
   const title = info?.clientDetails?.title ?? info?.details.title;
 
@@ -53,7 +70,6 @@ const RouteComponent = () => {
       subjectId: currentSession!.subject!.id
     } satisfies CreateInstrumentRecordData);
     if (result.kind !== 'FILE') {
-      notifications.addNotification({ type: 'success' });
       return;
     }
     const record = createRecordResponse.data;
@@ -116,7 +132,9 @@ const RouteComponent = () => {
       </PageHeader>
       <div className="grow">
         <InstrumentRenderer
+          savesSubmissions
           className="mx-auto max-w-3xl"
+          completionAnimation={completionAnimation}
           language={language}
           NavigationBlocker={NavigationBlocker}
           subject={currentSession?.subject ?? undefined}

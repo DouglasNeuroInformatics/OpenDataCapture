@@ -87,6 +87,7 @@ function createSetupState(branding: BrandingConfig | null): SetupState {
     isMailEnabled: false,
     isSetup: true,
     release: { buildTime: 0, type: 'production', version: '1.0.0' },
+    seriesCompletionAnimation: 'confetti',
     tableColorMode: 'tags',
     uptime: 0
   };
@@ -333,14 +334,14 @@ describe('useBrandingForm', () => {
     it('should reject a file that is not a supported image, since the accept hint can be overridden', () => {
       const { result } = renderBrandingForm();
       act(() => result.current.handleLogoFile(new File(['x'], 'logo.gif', { type: 'image/gif' })));
-      expect(addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Unsupported file type' }));
+      expect(addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Unsupported File Type' }));
       expect(readLogoAsWebpDataUrl).not.toHaveBeenCalled();
     });
 
     it('should reject an image larger than the limit before reading it', () => {
       const { result } = renderBrandingForm();
       act(() => result.current.handleLogoFile(pngFile(MAX_LOGO_BYTES + 1)));
-      expect(addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'File too large' }));
+      expect(addNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'File Too Large' }));
       expect(readLogoAsWebpDataUrl).not.toHaveBeenCalled();
     });
 
@@ -369,7 +370,7 @@ describe('useBrandingForm', () => {
       act(() => result.current.handleLogoFile(pngFile()));
       await waitFor(() => {
         expect(addNotification).toHaveBeenCalledWith(
-          expect.objectContaining({ title: 'Invalid image', type: 'error' })
+          expect.objectContaining({ title: 'Invalid Image', type: 'error' })
         );
       });
       expect(consoleError).toHaveBeenCalledWith(new Error('decode failed'));

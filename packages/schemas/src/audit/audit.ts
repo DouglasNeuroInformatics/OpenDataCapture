@@ -1,6 +1,7 @@
 import { $NumberLike } from '@douglasneuroinformatics/libjs';
 import { z } from 'zod/v4';
 
+import { $ObjectId } from '../core/core.js';
 import { $Group } from '../group/group.js';
 import { $User } from '../user/user.js';
 
@@ -18,6 +19,24 @@ export const $AuditLogEntity = z.enum([
   'USER'
 ]);
 
+export type AuditedEntity = keyof typeof AUDITED_ACTIONS;
+
+export type AuditedAction<TEntity extends AuditedEntity = AuditedEntity> = (typeof AUDITED_ACTIONS)[TEntity][number];
+
+/**
+ * The (entity, action) pairs the API writes. `AuditLogger.log` accepts no other pair, and the audit
+ * log page offers no other filter. The two enums above are wider, because they also parse what the
+ * stored rows hold.
+ */
+export const AUDITED_ACTIONS = {
+  ASSIGNMENT: ['CREATE', 'DELETE', 'SEND_EMAIL', 'UPDATE'],
+  GROUP: ['ARCHIVE', 'CREATE', 'UNARCHIVE', 'UPDATE'],
+  INSTRUMENT: ['ARCHIVE', 'CREATE', 'DELETE', 'UNARCHIVE'],
+  INSTRUMENT_RECORD: ['DELETE', 'UPDATE'],
+  SUBJECT: ['DELETE'],
+  USER: ['ARCHIVE', 'CREATE', 'LOGIN', 'UNARCHIVE', 'UPDATE']
+} as const satisfies { [TEntity in $AuditLogEntity]?: readonly $AuditLogAction[] };
+
 /** The number of audit logs shown per page, matching the page size used by the client's data table. */
 export const AUDIT_LOGS_PAGE_SIZE = 10;
 
@@ -30,8 +49,8 @@ export type $AuditLogsQuerySearchParams = z.infer<typeof $AuditLogsQuerySearchPa
 export const $AuditLogsQuerySearchParams = z.object({
   action: $AuditLogAction.optional(),
   entity: $AuditLogEntity.optional(),
-  groupId: z.string().optional(),
-  userId: z.string().optional()
+  groupId: $ObjectId.optional(),
+  userId: $ObjectId.optional()
 });
 
 export type $AuditLogsSortBy = z.infer<typeof $AuditLogsSortBy>;

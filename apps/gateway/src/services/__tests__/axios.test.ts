@@ -66,7 +66,9 @@ describe('axios', () => {
       await expect(axios.get('/api/test', { adapter: rejectWith(createAxiosError(404)) })).rejects.toBeInstanceOf(
         AxiosError
       );
-      expect(getNotifications()).toMatchObject([{ message: 'HTTP Request Failed', title: '404', type: 'error' }]);
+      expect(getNotifications()).toMatchObject([
+        { message: 'The request could not be completed.', title: '404', type: 'error' }
+      ]);
     });
 
     it('should translate the failure notification into the current language, so a french patient can read it', async () => {
@@ -74,20 +76,22 @@ describe('axios', () => {
       await expect(axios.get('/api/test', { adapter: rejectWith(createAxiosError(404)) })).rejects.toBeInstanceOf(
         AxiosError
       );
-      expect(getNotifications()).toMatchObject([{ message: 'Échec de la requête HTTP' }]);
+      expect(getNotifications()).toMatchObject([{ message: "La requête n'a pas pu être traitée." }]);
     });
 
     it('should notify without a title when a failed request has no response, as when the network is down', async () => {
       await expect(axios.get('/api/test', { adapter: rejectWith(createAxiosError()) })).rejects.toBeInstanceOf(
         AxiosError
       );
-      expect(getNotifications()).toMatchObject([{ message: 'HTTP Request Failed', title: undefined, type: 'error' }]);
+      expect(getNotifications()).toMatchObject([
+        { message: 'The request could not be completed.', title: undefined, type: 'error' }
+      ]);
     });
 
     it('should notify of an unknown error when the failure is not from axios, so the patient still learns the request failed', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       await expect(axios.get('/api/test', { adapter: rejectWith(new TypeError('bad')) })).rejects.toThrow('bad');
-      expect(getNotifications()).toMatchObject([{ message: 'Unknown Error', type: 'error' }]);
+      expect(getNotifications()).toMatchObject([{ message: 'An unknown error occurred.', type: 'error' }]);
     });
 
     it('should log an error that is not from axios, since it has no http status to explain it', async () => {

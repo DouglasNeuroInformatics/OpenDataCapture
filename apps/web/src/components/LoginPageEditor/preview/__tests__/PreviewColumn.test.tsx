@@ -68,7 +68,7 @@ describe('PreviewColumn', () => {
   it('should request the fullscreen preview when its button is clicked', () => {
     const onOpenFullscreen = vi.fn();
     render(<PreviewColumnHarness onOpenFullscreen={onOpenFullscreen} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Fullscreen preview' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fullscreen Preview' }));
     expect(onOpenFullscreen).toHaveBeenCalledOnce();
   });
 

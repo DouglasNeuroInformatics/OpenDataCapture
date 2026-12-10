@@ -79,7 +79,7 @@ export function useNavItems() {
     if (ability?.can('read', 'Subject') && ability.can('read', 'InstrumentRecord')) {
       datahubItems.push({
         icon: UsersIcon,
-        label: t({ en: 'Subjects', es: 'Sujetos', fr: 'Clients' }),
+        label: t({ en: 'Subjects', es: 'Sujetos', fr: 'Sujets' }),
         url: '/datahub/subjects'
       });
       if (ability.can('read', 'Instrument')) {
@@ -244,11 +244,6 @@ export function useNavItems() {
                   fr: 'Image de marque'
                 }),
                 url: '/admin/branding'
-              },
-              {
-                icon: MailIcon,
-                label: t({ en: 'Mail Server', es: 'Servidor de correo', fr: 'Serveur de courriel' }),
-                url: '/admin/mail'
               }
             ],
             icon: ServerIcon,

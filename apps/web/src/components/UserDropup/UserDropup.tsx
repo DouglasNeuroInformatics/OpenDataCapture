@@ -2,14 +2,21 @@ import { useState } from 'react';
 
 import { ArrowToggle, DropdownMenu } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { cn } from '@douglasneuroinformatics/libui/utils';
 import { useNavigate } from '@tanstack/react-router';
 import { Info, LogOutIcon, SchoolIcon, UserCogIcon } from 'lucide-react';
 
 import { useAppStore } from '@/store';
+import { NAV_SURFACE_CLASSES } from '@/utils/nav-surface';
+import type { NavSurface } from '@/utils/nav-surface';
 
 import { UserIcon } from '../UserIcon';
 
-export const UserDropup = () => {
+type UserDropupProps = {
+  surface: NavSurface;
+};
+
+export const UserDropup = ({ surface }: UserDropupProps) => {
   const currentUser = useAppStore((store) => store.currentUser);
   const currentSession = useAppStore((store) => store.currentSession);
   const logout = useAppStore((store) => store.logout);
@@ -18,6 +25,7 @@ export const UserDropup = () => {
   const [isOpen, setIsOpen] = useState(false);
 
   const { t } = useTranslation();
+  const classes = NAV_SURFACE_CLASSES[surface];
 
   return (
     <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
@@ -27,7 +35,7 @@ export const UserDropup = () => {
         data-testid="user-dropup-trigger"
       >
         <ArrowToggle
-          className="flex flex-row-reverse items-center p-2 hover:bg-slate-700 hover:text-slate-100"
+          className={cn('flex flex-row-reverse items-center p-2', classes.hover)}
           isToggled={isOpen}
           position="right"
           rotation={-90}
@@ -39,15 +47,15 @@ export const UserDropup = () => {
       </DropdownMenu.Trigger>
       <DropdownMenu.Content
         align="start"
-        className="w-56 border-slate-700 bg-slate-800 text-slate-300 shadow-md"
+        className={cn('w-56 shadow-md', classes.panel, classes.text)}
         data-testid="user-dropup-menu"
         side="top"
       >
-        <DropdownMenu.Label className="text-slate-300">{currentUser?.username}</DropdownMenu.Label>
-        <DropdownMenu.Separator className="bg-slate-700" />
+        <DropdownMenu.Label className={classes.text}>{currentUser?.username}</DropdownMenu.Label>
+        <DropdownMenu.Separator className={classes.divider} />
         <DropdownMenu.Group>
           <DropdownMenu.Item
-            className="gap-2 hover:bg-slate-700 hover:text-slate-100 focus:bg-slate-700 focus:text-slate-100 focus:ring-0"
+            className={cn('gap-2 focus:ring-0', classes.hover, classes.focus)}
             data-testid="user-dropup-about"
             onClick={() => {
               void navigate({ to: '/about' });
@@ -57,11 +65,11 @@ export const UserDropup = () => {
             {t({
               en: 'About',
               es: 'Acerca de',
-              fr: 'Information'
+              fr: 'À propos'
             })}
           </DropdownMenu.Item>
           <DropdownMenu.Item
-            className="gap-2 hover:bg-slate-700 hover:text-slate-100 focus:bg-slate-700 focus:text-slate-100"
+            className={cn('gap-2', classes.hover, classes.focus)}
             data-testid="user-dropup-account"
             onClick={() => {
               void navigate({ to: '/user' });
@@ -71,7 +79,7 @@ export const UserDropup = () => {
             {t('user.account')}
           </DropdownMenu.Item>
           <DropdownMenu.Item
-            className="gap-2 hover:bg-slate-700 hover:text-slate-100 focus:bg-slate-700 focus:text-slate-100"
+            className={cn('gap-2', classes.hover, classes.focus)}
             data-testid="user-dropup-tutorial"
             disabled={currentSession !== null}
             onClick={() => {
@@ -86,13 +94,13 @@ export const UserDropup = () => {
             })}
           </DropdownMenu.Item>
           <DropdownMenu.Item
-            className="gap-2 hover:bg-slate-700 hover:text-slate-100 focus:bg-slate-700 focus:text-slate-100 focus:ring-0"
+            className={cn('gap-2 focus:ring-0', classes.hover, classes.focus)}
             data-testid="user-dropup-logout"
             onClick={logout}
           >
             <LogOutIcon />
             {t({
-              en: 'Logout',
+              en: 'Sign Out',
               es: 'Cerrar sesión',
               fr: 'Se déconnecter'
             })}

@@ -20,6 +20,7 @@ import { useInstrumentKindLabels } from '@/hooks/useInstrumentKindLabels';
 import { DEFAULT_COLLECTED_FILTER, matchesCollectedFilter } from '@/utils/collected-filter';
 import type { CollectedFilter } from '@/utils/collected-filter';
 import { downloadSubjectTableExcel } from '@/utils/excel';
+import { compareInstrumentTitles } from '@/utils/instrument-order';
 
 /** Listed in the order a reader is most likely to meet them, not the enum's own order. */
 const INSTRUMENT_KINDS = ['FORM', 'INTERACTIVE', 'FILE', 'SERIES'] as const satisfies readonly InstrumentKind[];
@@ -99,9 +100,9 @@ const Toolbar = ({
     if (listed.length === 0) {
       addNotification({
         message: t({
-          en: 'There is nothing to export',
-          es: 'No hay nada que exportar',
-          fr: "Il n'y a rien à exporter"
+          en: 'There is nothing to export.',
+          es: 'No hay nada que exportar.',
+          fr: "Il n'y a rien à exporter."
         }),
         type: 'error'
       });
@@ -170,7 +171,7 @@ const Toolbar = ({
           <DropdownMenu.Label>{t({ en: 'Records', es: 'Registros', fr: 'Enregistrements' })}</DropdownMenu.Label>
           <DropdownMenu.Group>
             <div className="relative flex items-center justify-between gap-1 rounded-xs px-2 pt-1.5 pb-1 text-sm transition-colors">
-              <span className="pb-1">{t({ en: 'At least:', es: 'Al menos:', fr: 'Au moins :' })}</span>
+              <span className="pb-1">{t({ en: 'At Least:', es: 'Al menos:', fr: 'Au moins :' })}</span>
               <input
                 className="bg-popover text-foreground pointer-events-auto w-16 rounded-sm border-b pb-0.5"
                 data-testid="instrument-table-filter-min-records"
@@ -210,7 +211,7 @@ const Toolbar = ({
               first; over one list of formats it says nothing the button did not already say. */}
           {recordExport && (
             <DropdownMenu.Label>
-              {t({ en: 'Instrument list', es: 'Lista de instrumentos', fr: 'Liste des instruments' })}
+              {t({ en: 'Instrument List', es: 'Lista de instrumentos', fr: 'Liste des instruments' })}
             </DropdownMenu.Label>
           )}
           <DropdownMenu.Group>
@@ -228,7 +229,7 @@ const Toolbar = ({
             <React.Fragment>
               <DropdownMenu.Separator />
               <DropdownMenu.Label>
-                {t({ en: 'Subject data', es: 'Datos de sujetos', fr: 'Données des clients' })}
+                {t({ en: 'Subject Data', es: 'Datos de sujetos', fr: 'Données des sujets' })}
               </DropdownMenu.Label>
               <DropdownMenu.Group>
                 {RECORD_FORMATS.map(({ label, option }) => (
@@ -358,12 +359,20 @@ export const InstrumentTable = ({
             ),
             // `size` is honoured only for a pinned column: `calculateColumnSizing` overwrites every
             // unpinned one with an equal share of the remaining width.
-            size: 420
+            size: 420,
+            // Every edition of an instrument is its own row and shares its title, so the tie is
+            // broken by edition rather than left to the order the catalog was imported in.
+            sortingFn: (a, b) => {
+              return (
+                compareInstrumentTitles(a.original.title, b.original.title) ||
+                (a.original.edition ?? 0) - (b.original.edition ?? 0)
+              );
+            }
           },
           {
             accessorKey: 'subjectCount',
             header: ({ column }) => (
-              <SortableHeader column={column} label={t({ en: 'Subjects', es: 'Sujetos', fr: 'Clients' })} />
+              <SortableHeader column={column} label={t({ en: 'Subjects', es: 'Sujetos', fr: 'Sujets' })} />
             )
           },
           {
@@ -428,7 +437,11 @@ export const InstrumentTable = ({
             { id: 'recordCount', value: controlledMinRecords ?? 0 },
             { id: 'lastCollectedAt', value: DEFAULT_COLLECTED_FILTER }
           ],
-          columnPinning: { left: ['title'] }
+          columnPinning: { left: ['title'] },
+          // The catalog arrives in the order the instruments were imported, which is nothing the
+          // reader can predict. Declared as the table's own sort, so the header reads as sorted and
+          // one click reverses it; a sort the reader chooses is remembered and wins over this.
+          sorting: [{ desc: false, id: 'title' }]
         }}
         rowActions={[
           { label: t('common.view'), onSelect: onOpen },

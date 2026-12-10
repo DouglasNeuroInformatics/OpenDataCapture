@@ -51,7 +51,12 @@ type InstrumentPreviewDialogProps = {
   onClose: () => void;
 };
 
-/** An instrument's details, and a rendering of its form that submits nothing. */
+/**
+ * An instrument's details, and a rendering of its form that submits nothing. A series previewed here
+ * reaches its completion screen without celebrating: the dialog is opened to read an instrument, so
+ * the renderer's default celebration would burst over a manager inspecting it — including on
+ * `/group/manage`, where the manager may have just turned celebrations off.
+ */
 export const InstrumentPreviewDialog = ({ item, items, onClose }: InstrumentPreviewDialogProps) => {
   const { t } = useTranslation();
   const [showForm, setShowForm] = useState(false);
@@ -91,6 +96,7 @@ export const InstrumentPreviewDialog = ({ item, items, onClose }: InstrumentPrev
             )}
             {bundleQuery.data && (
               <InstrumentRenderer
+                completionAnimation="none"
                 submitButtonLabel={PREVIEW_SUBMIT_LABEL}
                 target={bundleQuery.data}
                 onSubmit={() => {
@@ -117,7 +123,7 @@ export const InstrumentPreviewDialog = ({ item, items, onClose }: InstrumentPrev
               {item.kind === 'SERIES' && (
                 <div>
                   <span className="font-medium">
-                    {t({ en: 'Series order', es: 'Orden de la serie', fr: 'Ordre de la série' })}
+                    {t({ en: 'Series Order', es: 'Orden de la serie', fr: 'Ordre de la série' })}
                     {seriesItemTitles.length > 0 && ` (${seriesItemTitles.length})`}:{' '}
                   </span>
                   {seriesItemTitles.length === 0 ? (
@@ -157,7 +163,7 @@ export const InstrumentPreviewDialog = ({ item, items, onClose }: InstrumentPrev
                   {item.source.kind === 'repo'
                     ? item.source.name
                     : t({
-                        en: 'No repo; it was manually added to the platform',
+                        en: 'No repository; added manually to the platform',
                         es: 'Sin repositorio; se agregó manualmente a la plataforma',
                         fr: 'Aucun dépôt ; ajouté manuellement à la plateforme'
                       })}

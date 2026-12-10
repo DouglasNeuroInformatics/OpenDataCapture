@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-import { snakeToCamelCase, toBasicISOString } from '@douglasneuroinformatics/libjs';
+import { snakeToCamelCase } from '@douglasneuroinformatics/libjs';
 import { Button, Dialog, Heading, Tooltip } from '@douglasneuroinformatics/libui/components';
 import { useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { User } from '@opendatacapture/schemas/user';
@@ -11,6 +11,7 @@ import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
 import { SortableHeader } from '@/components/SortableHeader';
 import { useArchiveUserMutation } from '@/hooks/useArchiveUserMutation';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { groupsQueryOptions, useGroupsQuery } from '@/hooks/useGroupsQuery';
 import { useUnarchiveUserMutation } from '@/hooks/useUnarchiveUserMutation';
 import { usersQueryOptions, useUsersQuery } from '@/hooks/useUsersQuery';
@@ -22,6 +23,7 @@ type ArchiveAction = { kind: 'archive'; user: User };
 
 const RouteComponent = () => {
   const { t } = useTranslation();
+  const { formatDate } = useDateFormatters();
   const [theme] = useTheme();
   const navigate = useNavigate();
   const usersQuery = useUsersQuery();
@@ -66,7 +68,9 @@ const RouteComponent = () => {
                 </span>
               );
             },
-            header: ({ column }) => <SortableHeader column={column} label={t('common.username')} />
+            header: ({ column }) => <SortableHeader column={column} label={t('common.username')} />,
+            // Each column's share of the width follows its minimum, which fits its English header.
+            minSize: 120
           },
           {
             accessorKey: 'basePermissionLevel',
@@ -76,12 +80,13 @@ const RouteComponent = () => {
                 return t({
                   en: 'None',
                   es: 'Ninguno',
-                  fr: 'Aucune'
+                  fr: 'Aucun'
                 });
               }
               return t(`common.${snakeToCamelCase(basePermissionLevel)}`);
             },
-            header: ({ column }) => <SortableHeader column={column} label={t('common.basePermissionLevel')} />
+            header: ({ column }) => <SortableHeader column={column} label={t('common.basePermissionLevel')} />,
+            minSize: 190
           },
           {
             accessorFn: (user) => getGroupNames(user).join(', '),
@@ -95,7 +100,6 @@ const RouteComponent = () => {
                   <Tooltip.Trigger
                     className="h-auto max-w-full p-0 font-normal hover:bg-transparent"
                     data-testid="user-groups"
-                    size="sm"
                     variant="ghost"
                   >
                     <span className="truncate">
@@ -132,7 +136,8 @@ const RouteComponent = () => {
                 label={t({ en: 'Enabled / Disabled', es: 'Activado / Desactivado', fr: 'Activé / Désactivé' })}
               />
             ),
-            id: 'disabled'
+            id: 'disabled',
+            minSize: 170
           },
           {
             accessorKey: 'archivedAt',
@@ -144,9 +149,9 @@ const RouteComponent = () => {
                     color={getArchiveStatusColor(true, resolveTheme(theme))}
                     data-testid="user-status-archived"
                     label={t({
-                      en: `Archived on ${toBasicISOString(new Date(user.archivedAt))}`,
-                      es: `Archivado el ${toBasicISOString(new Date(user.archivedAt))}`,
-                      fr: `Archivé le ${toBasicISOString(new Date(user.archivedAt))}`
+                      en: `Archived on ${formatDate(new Date(user.archivedAt))}`,
+                      es: `Archivado el ${formatDate(new Date(user.archivedAt))}`,
+                      fr: `Archivé le ${formatDate(new Date(user.archivedAt))}`
                     })}
                   />
                 );

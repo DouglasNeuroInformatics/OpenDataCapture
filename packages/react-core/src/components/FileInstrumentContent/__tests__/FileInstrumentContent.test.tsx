@@ -96,7 +96,7 @@ describe('FileInstrumentContent', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('Something went wrong')).toBeTruthy();
+      expect(screen.getByText('Something Went Wrong')).toBeTruthy();
     });
     expect(screen.getByRole('button', { name: 'Submit' }).hasAttribute('disabled')).toBe(false);
     errorSpy.mockRestore();

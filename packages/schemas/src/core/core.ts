@@ -168,6 +168,9 @@ export const $AuthoredLocalizedString = $LocalizedString.refine(
  */
 export const $DateLike = z.union([z.date(), z.iso.datetime({ offset: true }).transform((value) => new Date(value))]);
 
+/** The 24 hexadecimal characters of a MongoDB ObjectID, the only value Prisma accepts for an `@db.ObjectId` field. */
+export const $ObjectId = z.string().regex(/^[a-fA-F0-9]{24}$/, 'Invalid ObjectID');
+
 export const $BaseModel = z.object({
   createdAt: $DateLike,
   id: z.string(),
@@ -183,6 +186,17 @@ export const $LicenseIdentifier = z
   .refine((arg) => licenses.has(arg as LicenseIdentifier)) as z.ZodType<LicenseIdentifier>;
 
 export type WithID<T extends { [key: string]: any }> = Simplify<T & { id: string }>;
+
+/**
+ * The celebration drawn for a subject who has just finished a series instrument. `none` draws
+ * nothing at all, for studies where a celebration would land badly on the participant in front of
+ * it. Shared by the instance-wide setting, a group's override of it, and the renderer that draws it.
+ */
+export type SeriesCompletionAnimation = z.infer<typeof $SeriesCompletionAnimation>;
+export const $SeriesCompletionAnimation = z.enum(['confetti', 'fireworks', 'balloons', 'ripple', 'stars', 'none']);
+
+/** What is drawn where neither the instance nor the group has chosen. */
+export const DEFAULT_SERIES_COMPLETION_ANIMATION = 'confetti' satisfies SeriesCompletionAnimation;
 
 export const $RegexString = z.string().refine(
   (arg) => {

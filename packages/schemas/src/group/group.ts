@@ -1,6 +1,13 @@
 import { z } from 'zod/v4';
 
-import { $AuthoredLocalizedString, $BaseModel, $DateLike, $LocalizedString, $RegexString } from '../core/core.js';
+import {
+  $AuthoredLocalizedString,
+  $BaseModel,
+  $DateLike,
+  $LocalizedString,
+  $RegexString,
+  $SeriesCompletionAnimation
+} from '../core/core.js';
 import { $SubjectIdentificationMethod } from '../subject/subject.js';
 
 const $GroupSettings = z.object({
@@ -8,6 +15,12 @@ const $GroupSettings = z.object({
   idValidationRegex: $RegexString.nullish(),
   idValidationRegexErrorMessage: $LocalizedString.nullish(),
   minimumAge: z.number().int().positive().nullish(),
+  /**
+   * The celebration drawn when this group's subjects finish a series instrument, overriding the
+   * instance-wide setting. Unset leaves the group on whatever the instance draws.
+   */
+  seriesCompletionAnimation: $SeriesCompletionAnimation.nullish(),
+  sessionInstrumentId: z.string().nullish(),
   subjectIdDisplayLength: z.number().nullish()
 });
 
@@ -50,7 +63,9 @@ export const $Group = $BaseModel.extend({
 export type $CreateGroupData = z.infer<typeof $CreateGroupData>;
 export const $CreateGroupData = z.object({
   name: z.string().min(1),
-  settings: $GroupSettings.optional(),
+  // The session instrument must be one the group can access, which is checked only when a group is
+  // updated, so a group is created without one.
+  settings: $GroupSettings.omit({ sessionInstrumentId: true }).optional(),
   type: $GroupType
 });
 
@@ -75,13 +90,18 @@ export const $UpdateGroupData = $Group
     expectedUpdatedAt: $DateLike.optional()
   })
   .check((ctx) => {
-    // `emailTemplates` is replaced wholesale from the client's cached copy, so without a revision
-    // to check against, two managers editing concurrently would each silently discard the other's.
-    if (ctx.value.emailTemplates && !ctx.value.expectedUpdatedAt) {
+    // `accessibleInstrumentIds` and `emailTemplates` are each replaced wholesale from the client's
+    // cached copy, so without a revision to check against, two managers editing concurrently would
+    // each silently discard the other's. `instrumentRepoIds` is replaced the same way and is not
+    // required to name one: its only client, the admin groups page, does not send one yet, and
+    // requiring it here would refuse every repository assignment.
+    const replacesInstrumentsOrTemplates =
+      ctx.value.accessibleInstrumentIds !== undefined || ctx.value.emailTemplates !== undefined;
+    if (replacesInstrumentsOrTemplates && !ctx.value.expectedUpdatedAt) {
       ctx.issues.push({
         code: 'custom',
         input: ctx.value.expectedUpdatedAt,
-        message: 'expectedUpdatedAt is required when updating emailTemplates',
+        message: 'expectedUpdatedAt is required when updating accessibleInstrumentIds or emailTemplates',
         path: ['expectedUpdatedAt']
       });
     }

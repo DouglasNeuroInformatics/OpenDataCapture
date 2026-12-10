@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 
-import { camelToSnakeCase, toBasicISOString } from '@douglasneuroinformatics/libjs';
+import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { ActionDropdown, Button, DropdownMenu, TanstackTable } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { InstrumentKind } from '@opendatacapture/runtime-core';
@@ -22,6 +22,7 @@ import { NO_SERIES, useInstrumentHubFacets } from '@/hooks/useInstrumentHubFacet
 import { useInstrumentHubRecords } from '@/hooks/useInstrumentHubRecords';
 import { useInstrumentInfoById } from '@/hooks/useInstrumentInfoById';
 import type { InstrumentVisualizationRecord } from '@/hooks/useInstrumentVisualization';
+import { useRecordFieldLabel } from '@/hooks/useRecordFieldLabel';
 import { useRecordMetadataColumns } from '@/hooks/useRecordMetadataColumns';
 import { useAppStore } from '@/store';
 import { extractRecordColumnKeys, formatRecordValue } from '@/utils/record-value';
@@ -61,9 +62,7 @@ const Filters = ({ seriesOptions }: { seriesOptions: Map<string, null | string> 
         </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Content align="end" className="w-64">
-        <DropdownMenu.Label>
-          {t({ en: 'Collection method', es: 'Método de recopilación', fr: 'Méthode de collecte' })}
-        </DropdownMenu.Label>
+        <DropdownMenu.Label>{t('datahub.records.collectionMethod')}</DropdownMenu.Label>
         <DropdownMenu.Group>
           {COLLECTION_METHODS.map((method) => (
             <DropdownMenu.CheckboxItem
@@ -138,6 +137,7 @@ const RouteComponent = () => {
   const { dl, records } = useInstrumentHubRecords();
   const { editionOptions, isSeries, seriesOptions } = useInstrumentHubFacets();
   const instrumentInfoById = useInstrumentInfoById({ allEditions: true });
+  const fieldLabel = useRecordFieldLabel();
   const metadataColumns = useRecordMetadataColumns({ omitSeries: isSeries });
   const subjectIdDisplaySetting = useAppStore((store) => store.currentGroup?.settings.subjectIdDisplayLength);
   const search = Route.useSearch();
@@ -154,10 +154,10 @@ const RouteComponent = () => {
         const value = formatRecordValue(ctx.getValue());
         return <TruncatedCell data-testid={`instrument-table-cell-${key}`} title={value} value={value} />;
       },
-      header: ({ column }) => <SortableHeader column={column} label={camelToSnakeCase(key).toUpperCase()} />,
+      header: ({ column }) => <SortableHeader column={column} label={fieldLabel(key)} />,
       id: key
     }));
-  }, [measureKeys]);
+  }, [fieldLabel, measureKeys]);
 
   // Both subject destinations carry where they were opened from, so the subject hub's return comes
   // back to this record table rather than dropping the reader on the subject index.
@@ -244,7 +244,9 @@ const RouteComponent = () => {
                   />
                 </span>
               ),
-              header: ({ column }) => <SortableHeader column={column} label="SUBJECT" />,
+              header: ({ column }) => (
+                <SortableHeader column={column} label={t({ en: 'Subject', es: 'Sujeto', fr: 'Sujet' })} />
+              ),
               id: '__subjectId__'
             },
             {
@@ -253,7 +255,7 @@ const RouteComponent = () => {
                 const value = ctx.getValue();
                 return value instanceof Date ? toBasicISOString(value) : value;
               },
-              header: ({ column }) => <SortableHeader column={column} label="DATE_COLLECTED" />,
+              header: ({ column }) => <SortableHeader column={column} label={t('datahub.records.dateCollected')} />,
               id: '__date__'
             },
             ...metadataColumns,
@@ -267,7 +269,7 @@ const RouteComponent = () => {
               onSelect: handleViewRecord
             },
             {
-              label: t({ en: 'View Subject', es: 'Ver sujeto', fr: 'Voir le client' }),
+              label: t({ en: 'View Subject', es: 'Ver sujeto', fr: 'Voir le sujet' }),
               onSelect: (record) => {
                 void navigate({
                   params: { subjectId: record.__subjectId__ },

@@ -50,6 +50,34 @@ describe('useDeleteSeriesInstrumentMutation', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['instrument-info'] });
   });
 
+  it('should refresh every cached group, each of which the server has detached the instrument from', async () => {
+    mockAxios.delete.mockResolvedValue({ data: { id: 'series-1' } });
+    const { queryClient, result } = renderDeleteMutation();
+    const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries');
+    result.current.mutate({ id: 'series-1' });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['group'] });
+  });
+
+  it('should settle only once the groups are refetched, so a save composed after the delete names the revision it made', async () => {
+    mockAxios.delete.mockResolvedValue({ data: { id: 'series-1' } });
+    const { queryClient, result } = renderDeleteMutation();
+    let finishRefetch: (() => void) | undefined;
+    vi.spyOn(queryClient, 'invalidateQueries').mockImplementation(({ queryKey } = {}) => {
+      return queryKey?.[0] === 'group'
+        ? new Promise<void>((resolve) => {
+            finishRefetch = resolve;
+          })
+        : Promise.resolve();
+    });
+    const onSettled = vi.fn();
+    result.current.mutate({ id: 'series-1' }, { onSettled });
+    await waitFor(() => expect(addNotification).toHaveBeenCalledWith({ type: 'success' }));
+    expect(onSettled).not.toHaveBeenCalled();
+    finishRefetch?.();
+    await waitFor(() => expect(onSettled).toHaveBeenCalled());
+  });
+
   // A series id is a hash of its title, items and owning group, so a series recreated with the same
   // title and items reuses the id of the deleted one, and its bundle is never revalidated.
   it('removes the cached bundles, so a series recreated under the same id is not served the old bundle', async () => {
@@ -90,6 +118,6 @@ describe('useDeleteSeriesInstrumentMutation', () => {
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(onSettled).toHaveBeenCalledOnce();
     expect(onSuccess).not.toHaveBeenCalled();
-    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to delete instrument', type: 'error' });
+    expect(addNotification).toHaveBeenCalledWith({ message: 'Failed to delete instrument.', type: 'error' });
   });
 });

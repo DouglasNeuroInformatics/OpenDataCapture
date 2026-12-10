@@ -21,9 +21,9 @@ export function useUpdateSeriesInstrumentArchiveMutation() {
         message: getApiErrorMessage(
           err,
           t({
-            en: 'Failed to update the series instrument',
-            es: 'Error al actualizar el instrumento en serie',
-            fr: "Échec de la mise à jour de l'instrument en série"
+            en: 'Failed to update the series instrument.',
+            es: 'Error al actualizar el instrumento en serie.',
+            fr: "Échec de la mise à jour de l'instrument en série."
           })
         ),
         type: 'error'

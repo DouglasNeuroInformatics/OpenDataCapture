@@ -31,6 +31,78 @@ const TEXT_ONLY_TABLE = cn(
   '[&_[data-testid=data-table-head]]:text-lg [&_[data-testid=data-table-head]]:font-bold'
 );
 
+// Two cards share a row on a phone, where there is no room for the icon beside the count.
+const STATISTIC_CARD_CLASSNAME = 'h-full p-3 text-sm sm:p-4 sm:text-base';
+
+const CHART_CARD_ACCENTS = {
+  amber: {
+    card: 'hover:border-amber-300/60 dark:hover:border-amber-600/60',
+    icon: 'from-amber-500/20 to-orange-600/20 group-hover:from-amber-500/30 group-hover:to-orange-600/30'
+  },
+  blue: {
+    card: 'hover:border-blue-300/60 dark:hover:border-blue-600/60',
+    icon: 'from-blue-500/20 to-indigo-600/20 group-hover:from-blue-500/30 group-hover:to-indigo-600/30'
+  }
+};
+
+type ChartCardProps = {
+  accent: keyof typeof CHART_CARD_ACCENTS;
+  children: React.ReactNode;
+  'data-testid': string;
+  icon: React.ReactNode;
+  subtitle: string;
+  title: string;
+  windowSelect: React.ReactNode;
+};
+
+/**
+ * A trend chart below its title and time window. The card spans two rows of the dashboard's grid and
+ * takes them as its own, so cards side by side keep their plots level however their titles wrap. It
+ * lays itself out by its own width rather than the viewport's, which the sidebar and the column count
+ * both cut into.
+ */
+const ChartCard = ({
+  accent,
+  children,
+  'data-testid': testId,
+  icon,
+  subtitle,
+  title,
+  windowSelect
+}: ChartCardProps) => (
+  <div
+    className={cn(
+      'group row-span-2 grid grid-rows-subgrid gap-0 rounded-2xl border border-slate-200/60 bg-white/90 shadow-xl backdrop-blur-sm transition-all duration-300 hover:shadow-2xl dark:border-slate-700/60 dark:bg-slate-800/90',
+      CHART_CARD_ACCENTS[accent].card
+    )}
+    data-testid={testId}
+  >
+    {/* Each row is its own query container: containment on the card itself would stop it being a subgrid. */}
+    <div className="@container">
+      <div className="flex h-full flex-col gap-3 p-4 pb-2 @sm:flex-row @sm:items-center @sm:gap-4 @md:p-6 @md:pb-3">
+        <div
+          className={cn(
+            'hidden shrink-0 rounded-xl bg-linear-to-br p-3 transition-all duration-300 @md:block',
+            CHART_CARD_ACCENTS[accent].icon
+          )}
+        >
+          {icon}
+        </div>
+        <div className="min-w-0 grow">
+          <Heading className="text-slate-800 dark:text-slate-200" variant="h4">
+            {title}
+          </Heading>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{subtitle}</p>
+        </div>
+        <div className="shrink-0">{windowSelect}</div>
+      </div>
+    </div>
+    <div className="@container">
+      <div className="px-2 pb-4 @md:px-6 @md:pb-6">{children}</div>
+    </div>
+  </div>
+);
+
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
 /** A chart axis label: day and month within a year, month and year for a trend reaching further back. */
@@ -196,14 +268,13 @@ const RouteComponent = () => {
           })}
         </Heading>
       </PageHeader>
-      <section className="flex grow flex-col gap-8 p-6">
+      {/* The layout's container sets the side gutter, as on every other page, so the section adds none. */}
+      <section className="flex grow flex-col gap-6 pb-6 md:gap-8 md:py-6">
         <div data-testid="dashboard-welcome-heading">
-          <Heading className="whitespace-nowrap" variant="h3">
-            {welcome}
-          </Heading>
+          <Heading variant="h3">{welcome}</Heading>
         </div>
         <div className="body-font" data-testid="dashboard-statistics">
-          <div className="grid grid-cols-1 gap-6 text-center lg:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 text-center sm:gap-6 xl:grid-cols-4">
             <div
               className="group flex transform transition-all duration-300 hover:scale-105"
               data-testid="statistic-users"
@@ -211,8 +282,9 @@ const RouteComponent = () => {
               <Dialog open={isUserModalOpen} onOpenChange={setIsUserModalOpen}>
                 <Dialog.Trigger className="grow">
                   <StatisticCard
+                    className={STATISTIC_CARD_CLASSNAME}
                     icon={
-                      <UsersIcon className="h-12 w-12 text-blue-600 transition-transform duration-300 group-hover:scale-110 dark:text-blue-400" />
+                      <UsersIcon className="hidden h-12 w-12 text-blue-600 transition-transform duration-300 group-hover:scale-110 sm:block dark:text-blue-400" />
                     }
                     label={t({
                       en: 'Total Users',
@@ -236,9 +308,9 @@ const RouteComponent = () => {
                   {userInfoQuery.isError && (
                     <p>
                       {t({
-                        en: 'Error finding users',
-                        es: 'Error al buscar los usuarios',
-                        fr: "Erreur lors de la recherche d'utilisateurs"
+                        en: 'The users could not be loaded.',
+                        es: 'No se pudieron cargar los usuarios.',
+                        fr: 'Impossible de charger les utilisateurs.'
                       })}
                     </p>
                   )}
@@ -279,9 +351,9 @@ const RouteComponent = () => {
               }}
             >
               <StatisticCard
-                className="grow"
+                className={cn('grow', STATISTIC_CARD_CLASSNAME)}
                 icon={
-                  <UserIcon className="h-12 w-12 text-emerald-600 transition-transform duration-300 group-hover:scale-110 dark:text-emerald-400" />
+                  <UserIcon className="hidden h-12 w-12 text-emerald-600 transition-transform duration-300 group-hover:scale-110 sm:block dark:text-emerald-400" />
                 }
                 label={t({
                   en: 'Total Subjects',
@@ -298,8 +370,9 @@ const RouteComponent = () => {
               <Dialog open={isInstrumentModalOpen} onOpenChange={setIsInstrumentModalOpen}>
                 <Dialog.Trigger className="grow">
                   <StatisticCard
+                    className={STATISTIC_CARD_CLASSNAME}
                     icon={
-                      <ClipboardDocumentIcon className="h-12 w-12 text-amber-600 transition-transform duration-300 group-hover:scale-110 dark:text-amber-400" />
+                      <ClipboardDocumentIcon className="hidden h-12 w-12 text-amber-600 transition-transform duration-300 group-hover:scale-110 sm:block dark:text-amber-400" />
                     }
                     label={t({
                       en: 'Total Instruments',
@@ -354,9 +427,9 @@ const RouteComponent = () => {
                   ) : (
                     <p>
                       {t({
-                        en: 'Error finding instruments',
-                        es: 'Error al buscar los instrumentos',
-                        fr: 'Erreur lors de la recherche des instruments'
+                        en: 'The instruments could not be loaded.',
+                        es: 'No se pudieron cargar los instrumentos.',
+                        fr: 'Impossible de charger les instruments.'
                       })}
                     </p>
                   )}
@@ -370,8 +443,9 @@ const RouteComponent = () => {
               <Dialog open={isRecordModalOpen} onOpenChange={setIsRecordModalOpen}>
                 <Dialog.Trigger className="grow">
                   <StatisticCard
+                    className={STATISTIC_CARD_CLASSNAME}
                     icon={
-                      <DocumentTextIcon className="h-12 w-12 text-purple-600 transition-transform duration-300 group-hover:scale-110 dark:text-purple-400" />
+                      <DocumentTextIcon className="hidden h-12 w-12 text-purple-600 transition-transform duration-300 group-hover:scale-110 sm:block dark:text-purple-400" />
                     }
                     label={t({
                       en: 'Total Records',
@@ -411,7 +485,8 @@ const RouteComponent = () => {
                               <SortableHeader column={column} label={t({ en: 'Number', es: 'Número', fr: 'Nombre' })} />
                             ),
                             id: 'count',
-                            size: 110
+                            // The longest translated header in this table's large bold type, plus the sort icon.
+                            size: 140
                           }
                         ]}
                         data={recordCounter}
@@ -422,9 +497,9 @@ const RouteComponent = () => {
                   ) : (
                     <p>
                       {t({
-                        en: 'Error finding records',
-                        es: 'Error al buscar los registros',
-                        fr: "Erreur lors de la recherche d'enregistrements"
+                        en: 'The records could not be loaded.',
+                        es: 'No se pudieron cargar los registros.',
+                        fr: 'Impossible de charger les enregistrements.'
                       })}
                     </p>
                   )}
@@ -433,49 +508,35 @@ const RouteComponent = () => {
             </div>
           </div>
         </div>
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-          <div
-            className="group rounded-2xl border border-slate-200/60 bg-white/90 shadow-xl backdrop-blur-sm transition-all duration-300 hover:border-blue-300/60 hover:shadow-2xl dark:border-slate-700/60 dark:bg-slate-800/90 dark:hover:border-blue-600/60"
+        <div className="grid grid-cols-1 gap-3 sm:gap-6 lg:grid-cols-2">
+          <ChartCard
+            accent="blue"
             data-testid="dashboard-chart-records-sessions"
+            icon={<DocumentTextIcon className="h-6 w-6 text-blue-600 dark:text-blue-400" />}
+            subtitle={t({
+              en: 'Activity over time',
+              es: 'Actividad a lo largo del tiempo',
+              fr: 'Activité au fil du temps'
+            })}
+            title={t({
+              en: 'Records & Sessions Trend',
+              es: 'Evolución de registros y sesiones',
+              fr: 'Tendance des enregistrements et des sessions'
+            })}
+            windowSelect={
+              <TrendWindowSelect
+                className="w-full @sm:w-40"
+                data-testid="dashboard-records-trend-window"
+                value={recordTrendWindow}
+                onChange={setRecordTrendWindow}
+              />
+            }
           >
-            <div className="p-8 pb-4">
-              <div className="flex items-center gap-4">
-                <div className="rounded-xl bg-linear-to-br from-blue-500/20 to-indigo-600/20 p-3 transition-all duration-300 group-hover:from-blue-500/30 group-hover:to-indigo-600/30">
-                  <DocumentTextIcon className="h-6 w-6 text-blue-600 dark:text-blue-400" />
-                </div>
-                <div className="grow">
-                  {/* The window picker shares the title row so its label lines up with the title. */}
-                  <div className="-mr-4 flex items-center justify-between gap-4">
-                    <Heading className="text-slate-800 dark:text-slate-200" variant="h4">
-                      {t({
-                        en: 'Records & Sessions Trend',
-                        es: 'Evolución de registros y sesiones',
-                        fr: 'Tendance des enregistrements et des sessions'
-                      })}
-                    </Heading>
-                    <div className="-my-1 shrink-0">
-                      <TrendWindowSelect
-                        data-testid="dashboard-records-trend-window"
-                        value={recordTrendWindow}
-                        onChange={setRecordTrendWindow}
-                      />
-                    </div>
-                  </div>
-                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                    {t({
-                      en: 'Activity over time',
-                      es: 'Actividad a lo largo del tiempo',
-                      fr: 'Activité au fil du temps'
-                    })}
-                  </p>
-                </div>
-              </div>
-            </div>
             {/* recharts spaces legend items with an inline right margin, which also pushes the legend off
                 centre; only an important class can replace it with an even margin on both sides. */}
-            <div className="p-8 pt-2 [&_.recharts-legend-item]:mx-4!">
+            <div className="[&_.recharts-legend-item]:mx-4!">
               <ResponsiveContainer height={320} width="100%">
-                <AreaChart data={combinedTrendsData} margin={{ bottom: 0, left: 0, right: 30, top: 10 }}>
+                <AreaChart data={combinedTrendsData} margin={{ bottom: 0, left: 0, right: 20, top: 10 }}>
                   <defs>
                     <linearGradient id="recordsGradient" x1="0" x2="0" y1="0" y2="1">
                       <stop offset="5%" stopColor={chartColors.records.stroke} stopOpacity={0.3} />
@@ -506,7 +567,7 @@ const RouteComponent = () => {
                     stroke={strokeColors[theme]}
                     tick={{ fontSize: 12 }}
                     tickLine={false}
-                    width={50}
+                    width={40}
                   />
                   <Tooltip
                     content={({ active, label, payload }) => {
@@ -563,118 +624,103 @@ const RouteComponent = () => {
                 </AreaChart>
               </ResponsiveContainer>
             </div>
-          </div>
-          <div
-            className="group rounded-2xl border border-slate-200/60 bg-white/90 shadow-xl backdrop-blur-sm transition-all duration-300 hover:border-amber-300/60 hover:shadow-2xl dark:border-slate-700/60 dark:bg-slate-800/90 dark:hover:border-amber-600/60"
+          </ChartCard>
+          <ChartCard
+            accent="amber"
             data-testid="dashboard-chart-subjects-growth"
+            icon={<UserIcon className="h-6 w-6 text-amber-600 dark:text-amber-400" />}
+            subtitle={t({
+              en: 'Growth trajectory',
+              es: 'Trayectoria de crecimiento',
+              fr: 'Trajectoire de croissance'
+            })}
+            title={t({
+              en: 'Subjects Growth',
+              es: 'Crecimiento de sujetos',
+              fr: 'Croissance des sujets'
+            })}
+            windowSelect={
+              <TrendWindowSelect
+                className="w-full @sm:w-40"
+                data-testid="dashboard-subjects-trend-window"
+                value={subjectTrendWindow}
+                onChange={setSubjectTrendWindow}
+              />
+            }
           >
-            <div className="p-8 pb-4">
-              <div className="flex items-center gap-4">
-                <div className="rounded-xl bg-linear-to-br from-amber-500/20 to-orange-600/20 p-3 transition-all duration-300 group-hover:from-amber-500/30 group-hover:to-orange-600/30">
-                  <UserIcon className="h-6 w-6 text-amber-600 dark:text-amber-400" />
-                </div>
-                <div className="grow">
-                  {/* The window picker shares the title row so its label lines up with the title. */}
-                  <div className="-mr-4 flex items-center justify-between gap-4">
-                    <Heading className="text-slate-800 dark:text-slate-200" variant="h4">
-                      {t({
-                        en: 'Subjects Growth',
-                        es: 'Crecimiento de sujetos',
-                        fr: 'Croissance des sujets'
-                      })}
-                    </Heading>
-                    <div className="-my-1 shrink-0">
-                      <TrendWindowSelect
-                        data-testid="dashboard-subjects-trend-window"
-                        value={subjectTrendWindow}
-                        onChange={setSubjectTrendWindow}
-                      />
-                    </div>
-                  </div>
-                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                    {t({
-                      en: 'Growth trajectory',
-                      es: 'Trayectoria de crecimiento',
-                      fr: 'Trajectoire de croissance'
-                    })}
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="p-8 pt-2">
-              <ResponsiveContainer height={320} width="100%">
-                <AreaChart
-                  data={summaryQuery.data.trends.subjects.slice().reverse()}
-                  margin={{ bottom: 20, left: 0, right: 30, top: 10 }}
-                >
-                  <defs>
-                    <linearGradient id="subjectsGradient" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="5%" stopColor={chartColors.subjects.stroke} stopOpacity={0.3} />
-                      <stop offset="95%" stopColor={chartColors.subjects.stroke} stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid
-                    stroke={theme === 'dark' ? '#334155' : '#e2e8f0'}
-                    strokeDasharray="3 3"
-                    strokeOpacity={0.6}
-                  />
-                  <XAxis
-                    axisLine={false}
-                    dataKey="timestamp"
-                    domain={['auto', 'auto']}
-                    stroke={strokeColors[theme]}
-                    tick={{ fontSize: 12 }}
-                    tickFormatter={(timestamp: number) => formatTrendTick(timestamp, summaryQuery.data.trends.subjects)}
-                    tickLine={false}
-                    type="number"
-                  />
-                  <YAxis
-                    axisLine={false}
-                    stroke={strokeColors[theme]}
-                    tick={{ fontSize: 12 }}
-                    tickLine={false}
-                    width={50}
-                  />
-                  <Tooltip
-                    content={({ active, label, payload }) => {
-                      if (active && payload?.length) {
-                        const date = new Date(label as number);
-                        return (
-                          <div style={tooltipStyles[theme]}>
-                            <p className="mb-2 text-sm font-medium">
-                              {date.toLocaleDateString(undefined, {
-                                day: 'numeric',
-                                month: 'long',
-                                year: 'numeric'
-                              })}
-                            </p>
-                            <p className="font-semibold text-amber-600 dark:text-amber-400">
-                              {t({
-                                en: 'Subjects',
-                                es: 'Sujetos',
-                                fr: 'Sujets'
-                              })}
-                              : {payload[0]?.value}
-                            </p>
-                          </div>
-                        );
-                      }
-                      return null;
-                    }}
-                  />
-                  <Area
-                    activeDot={{ fill: chartColors.subjects.stroke, r: 6, stroke: '#fff', strokeWidth: 2 }}
-                    dataKey="value"
-                    dot={{ fill: chartColors.subjects.stroke, r: 4, strokeWidth: 2 }}
-                    fill="url(#subjectsGradient)"
-                    stroke={chartColors.subjects.stroke}
-                    strokeWidth={3}
-                    type="monotone"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+            <ResponsiveContainer height={320} width="100%">
+              <AreaChart
+                data={summaryQuery.data.trends.subjects.slice().reverse()}
+                // The bottom margin stands in for the records chart's legend, so the two x axes line up.
+                margin={{ bottom: 40, left: 0, right: 20, top: 10 }}
+              >
+                <defs>
+                  <linearGradient id="subjectsGradient" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="5%" stopColor={chartColors.subjects.stroke} stopOpacity={0.3} />
+                    <stop offset="95%" stopColor={chartColors.subjects.stroke} stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid
+                  stroke={theme === 'dark' ? '#334155' : '#e2e8f0'}
+                  strokeDasharray="3 3"
+                  strokeOpacity={0.6}
+                />
+                <XAxis
+                  axisLine={false}
+                  dataKey="timestamp"
+                  domain={['auto', 'auto']}
+                  stroke={strokeColors[theme]}
+                  tick={{ fontSize: 12 }}
+                  tickFormatter={(timestamp: number) => formatTrendTick(timestamp, summaryQuery.data.trends.subjects)}
+                  tickLine={false}
+                  type="number"
+                />
+                <YAxis
+                  axisLine={false}
+                  stroke={strokeColors[theme]}
+                  tick={{ fontSize: 12 }}
+                  tickLine={false}
+                  width={40}
+                />
+                <Tooltip
+                  content={({ active, label, payload }) => {
+                    if (active && payload?.length) {
+                      const date = new Date(label as number);
+                      return (
+                        <div style={tooltipStyles[theme]}>
+                          <p className="mb-2 text-sm font-medium">
+                            {date.toLocaleDateString(undefined, {
+                              day: 'numeric',
+                              month: 'long',
+                              year: 'numeric'
+                            })}
+                          </p>
+                          <p className="font-semibold text-amber-600 dark:text-amber-400">
+                            {t({
+                              en: 'Subjects',
+                              es: 'Sujetos',
+                              fr: 'Sujets'
+                            })}
+                            : {payload[0]?.value}
+                          </p>
+                        </div>
+                      );
+                    }
+                    return null;
+                  }}
+                />
+                <Area
+                  activeDot={{ fill: chartColors.subjects.stroke, r: 6, stroke: '#fff', strokeWidth: 2 }}
+                  dataKey="value"
+                  dot={{ fill: chartColors.subjects.stroke, r: 4, strokeWidth: 2 }}
+                  fill="url(#subjectsGradient)"
+                  stroke={chartColors.subjects.stroke}
+                  strokeWidth={3}
+                  type="monotone"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </ChartCard>
         </div>
       </section>
     </div>

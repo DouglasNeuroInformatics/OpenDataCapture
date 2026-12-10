@@ -10,6 +10,7 @@ import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useNavItems } from '@/hooks/useNavItems';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 
+import { CurrentSessionCard } from '../CurrentSessionCard';
 import { EndSessionButton } from '../EndSessionButton';
 import { GroupSwitcher, useIsGroupSwitcherVisible } from '../GroupSwitcher';
 import { NavButton } from '../NavButton';
@@ -63,7 +64,7 @@ export const Navbar = () => {
         {/* The mobile layout has no sidebar, so the nav sheet is the only place the control can live. */}
         {isGroupSwitcherVisible && (
           <div className="py-2">
-            <GroupSwitcher />
+            <GroupSwitcher surface="drawer" />
           </div>
         )}
         <Separator />
@@ -110,9 +111,10 @@ export const Navbar = () => {
             </div>
           ))}
         </nav>
+        <CurrentSessionCard surface="drawer" />
         <Sheet.Footer className="mt-auto">
           <div className="flex w-full justify-between gap-2 md:justify-end">
-            <UserDropup />
+            <UserDropup surface="drawer" />
             <div className="flex gap-2">
               <LanguageToggle activeLanguages={activeLanguages} variant="outline" />
               <ThemeToggle variant="outline" />

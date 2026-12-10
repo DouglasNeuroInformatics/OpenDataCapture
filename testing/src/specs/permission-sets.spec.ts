@@ -33,7 +33,7 @@ test.describe('permission sets', () => {
     await listPage.chooseRowAction(name, 'Manage');
     const setPage = new PermissionSetPage(page);
     await expect(setPage.ruleRows).toHaveCount(2);
-    await expect(setPage.ruleRows.nth(0).getByTestId('permission-set-rule-scope')).toHaveText("Holder's groups");
-    await expect(setPage.ruleRows.nth(1).getByTestId('permission-set-rule-scope')).toHaveText('Every group');
+    await expect(setPage.ruleRows.nth(0).getByTestId('permission-set-rule-scope')).toHaveText("Holder's Groups");
+    await expect(setPage.ruleRows.nth(1).getByTestId('permission-set-rule-scope')).toHaveText('Every Group');
   });
 });

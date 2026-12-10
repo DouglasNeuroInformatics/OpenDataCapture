@@ -8,7 +8,7 @@ import '@/services/i18n';
 const fillAndSubmit = (credentials: { password: string; username: string }) => {
   fireEvent.change(screen.getByLabelText('Username'), { target: { value: credentials.username } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: credentials.password } });
-  fireEvent.click(screen.getByText('Login'));
+  fireEvent.click(screen.getByText('Sign In'));
 };
 
 describe('LoginForm', () => {

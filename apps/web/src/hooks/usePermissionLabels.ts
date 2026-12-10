@@ -8,14 +8,14 @@ export function usePermissionLabels() {
   const actionLabels: { [K in AppAction]: string } = {
     create: t({ en: 'Create', es: 'Crear', fr: 'Créer' }),
     delete: t({ en: 'Delete', es: 'Eliminar', fr: 'Supprimer' }),
-    manage: t({ en: 'Manage (All)', es: 'Gestionar (todo)', fr: 'Gérer (Tout)' }),
+    manage: t({ en: 'Manage (All)', es: 'Gestionar (todo)', fr: 'Gérer (tout)' }),
     read: t({ en: 'Read', es: 'Leer', fr: 'Lire' }),
     update: t({ en: 'Update', es: 'Actualizar', fr: 'Modifier' })
   };
 
   const subjectLabels: { [K in AppSubjectName]: string } = {
     all: t({ en: 'All', es: 'Todo', fr: 'Tous' }),
-    Assignment: t({ en: 'Assignment', es: 'Asignación', fr: 'Assignation' }),
+    Assignment: t({ en: 'Assignment', es: 'Tarea', fr: 'Tâche' }),
     Group: t({ en: 'Group', es: 'Grupo', fr: 'Groupe' }),
     Instrument: t({ en: 'Instrument', es: 'Instrumento', fr: 'Instrument' }),
     InstrumentRecord: t({
@@ -25,7 +25,7 @@ export function usePermissionLabels() {
     }),
     InstrumentRepo: t({ en: 'Instrument Repository', es: 'Repositorio de instrumentos', fr: "Dépôt d'instruments" }),
     Session: t({ en: 'Session', es: 'Sesión', fr: 'Session' }),
-    Subject: t({ en: 'Subject', es: 'Sujeto', fr: 'Client' }),
+    Subject: t({ en: 'Subject', es: 'Sujeto', fr: 'Sujet' }),
     User: t({ en: 'User', es: 'Usuario', fr: 'Utilisateur' })
   };
 

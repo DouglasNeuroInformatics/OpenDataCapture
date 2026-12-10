@@ -1,25 +1,42 @@
 import type { ReactNode } from 'react';
 
-import type { $UpdateGroupData, Group } from '@opendatacapture/schemas/group';
+import type { SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
+import type { Group } from '@opendatacapture/schemas/group';
 import type { CreateSeriesInstrumentResult, TranslatedInstrumentInfo } from '@opendatacapture/schemas/instrument';
+import type { SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
+import type { CustomFieldsDefinition } from '@opendatacapture/schemas/subject-identification';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { InstrumentPreviewItem } from '@/components/InstrumentPreviewDialog';
+import type { RevisionPinnedUpdate, SaveGroupRevisionResult } from '@/hooks/useSaveGroupRevision';
 import { Route } from '@/routes/_app/group/manage';
 
 import '@/services/i18n';
 
 type DeleteCallbacks = { onSettled: () => void; onSuccess: () => void };
 
+type Loader = (ctx: {
+  context: { queryClient: { ensureQueryData: (options: object) => Promise<unknown> } };
+}) => Promise<void>;
+
 const mocks = vi.hoisted(() => ({
-  changeGroup: vi.fn(),
   createMutateAsync: vi.fn(),
+  customFields: null as CustomFieldsDefinition | null,
   deleteMutate: vi.fn(),
+  // The group as the API reports it. The page reads this rather than the store's copy, which is
+  // decoded from the access token and so lags every write.
+  group: null as Group | null,
+  instanceAnimation: 'confetti' as SeriesCompletionAnimation,
   instruments: undefined as TranslatedInstrumentInfo[] | undefined,
   isDemo: false,
+  offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'] as [SubjectIdentificationMethod, ...SubjectIdentificationMethod[]],
+  refreshCurrentGroup: vi.fn(),
+  save: vi.fn<(data: RevisionPinnedUpdate) => Promise<SaveGroupRevisionResult>>(),
   store: { currentGroup: null as Group | null },
-  updateMutateAsync: vi.fn<(data: Partial<$UpdateGroupData>) => Promise<Group>>()
+  useGroupQuery: vi.fn(),
+  useSaveGroupRevision: vi.fn()
 }));
 
 vi.mock('@/hooks/useInstrumentInfoQuery', () => ({
@@ -32,16 +49,34 @@ vi.mock('@/hooks/useDeleteSeriesInstrumentMutation', () => ({
   useDeleteSeriesInstrumentMutation: () => ({ isPending: false, mutate: mocks.deleteMutate })
 }));
 vi.mock('@/hooks/useSetupStateQuery', () => ({
-  useSetupStateQuery: () => ({ data: { isDemo: mocks.isDemo } })
+  useSetupStateQuery: () => ({
+    data: { isDemo: mocks.isDemo, seriesCompletionAnimation: mocks.instanceAnimation }
+  })
 }));
-vi.mock('@/hooks/useUpdateGroupMutation', () => ({
-  useUpdateGroupMutation: () => ({ mutateAsync: mocks.updateMutateAsync })
+vi.mock('@/hooks/useSaveGroupRevision', () => ({
+  useSaveGroupRevision: (...args: unknown[]) => {
+    mocks.useSaveGroupRevision(...args);
+    return { isSaving: false, save: mocks.save };
+  }
+}));
+vi.mock('@/hooks/useGroupQuery', () => ({
+  groupQueryOptions: (groupId: string | undefined) => ({ queryKey: ['group', groupId] }),
+  useGroupQuery: (...args: unknown[]) => {
+    mocks.useGroupQuery(...args);
+    return { data: mocks.group };
+  }
+}));
+vi.mock('@/hooks/useSubjectIdentificationSettingsQuery', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useSubjectIdentificationSettingsQuery')>()),
+  useSubjectIdentificationSettingsQuery: () => ({
+    data: { customFields: mocks.customFields, offeredMethods: mocks.offeredMethods }
+  })
 }));
 vi.mock('@/store', () => ({
   useAppStore: (
-    selector: (store: { changeGroup: typeof mocks.changeGroup; currentGroup: Group | null }) => unknown
+    selector: (store: { currentGroup: Group | null; refreshCurrentGroup: typeof mocks.refreshCurrentGroup }) => unknown
   ) => {
-    return selector({ changeGroup: mocks.changeGroup, currentGroup: mocks.store.currentGroup });
+    return selector({ currentGroup: mocks.store.currentGroup, refreshCurrentGroup: mocks.refreshCurrentGroup });
   }
 }));
 vi.mock('@/components/LoadingFallback', () => ({
@@ -67,12 +102,14 @@ const scalar = ({
   createdAt = null,
   id,
   kind = 'FORM',
+  name = id,
   sourceRepo = null,
   title
 }: {
   createdAt?: Date | null;
   id: string;
   kind?: 'FILE' | 'FORM' | 'INTERACTIVE';
+  name?: string;
   sourceRepo?: null | { id: string; name: null | string };
   title: string;
 }): TranslatedInstrumentInfo => ({
@@ -80,7 +117,7 @@ const scalar = ({
   createdAt,
   details: { authors: null, description: `${title} description`, license: 'MIT', title },
   id,
-  internal: { edition: 1, name: id },
+  internal: { edition: 1, name },
   kind,
   language: 'en',
   sourceRepo,
@@ -139,17 +176,25 @@ const defaultInstruments = () => [
 
 const RouteComponent = Route.options.component!;
 
-const renderPage = () => render(<RouteComponent />);
+const loader = Route.options.loader as Loader;
 
-const rerenderPage = (rerender: (ui: ReactNode) => void) => rerender(<RouteComponent />);
+// The page writes the saved group back into the query cache, so the real client is what shows that
+// the next save is composed against the revision the server returned.
+let queryClient: QueryClient;
+
+const withClient = (ui: ReactNode) => <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>;
+
+const renderPage = () => render(withClient(<RouteComponent />));
+
+const rerenderPage = (rerender: (ui: ReactNode) => void) => rerender(withClient(<RouteComponent />));
 
 const checkbox = (title: string) => screen.getByTestId(`instrument-checkbox-${title}`);
 const isChecked = (title: string) => checkbox(title).getAttribute('aria-checked') === 'true';
 const submitSettings = () => fireEvent.click(screen.getByLabelText('Submit'));
-const savedIds = () => mocks.updateMutateAsync.mock.lastCall?.[0].accessibleInstrumentIds;
+const savedIds = () => mocks.save.mock.lastCall?.[0].accessibleInstrumentIds;
 
 const openCreateDialog = () => {
-  fireEvent.click(screen.getByRole('button', { name: 'Create series' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create Series' }));
   return screen.getByRole('dialog', { name: 'Create Series Instrument' });
 };
 
@@ -175,10 +220,15 @@ const resolveCreate = (result: CreateSeriesInstrumentResult) => mocks.createMuta
 describe('Route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.customFields = null;
+    mocks.instanceAnimation = 'confetti';
+    mocks.offeredMethods = ['CUSTOM_ID', 'PERSONAL_INFO'];
     mocks.instruments = defaultInstruments();
     mocks.isDemo = false;
+    mocks.group = makeGroup();
     mocks.store.currentGroup = makeGroup();
-    mocks.updateMutateAsync.mockResolvedValue({ ...makeGroup(), name: 'Updated Group' });
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mocks.save.mockResolvedValue({ outcome: 'saved' });
     mocks.deleteMutate.mockImplementation((_: unknown, callbacks: DeleteCallbacks) => {
       callbacks.onSuccess();
       callbacks.onSettled();
@@ -199,6 +249,7 @@ describe('Route', () => {
     });
 
     it('should show a loading fallback when no group is selected, since there is nothing to manage', () => {
+      mocks.group = null;
       mocks.store.currentGroup = null;
       renderPage();
       expect(screen.getByTestId('loading-fallback')).toBeTruthy();
@@ -211,7 +262,7 @@ describe('Route', () => {
         scalar({ id: 'form-3', sourceRepo: { id: 'repo-other', name: 'Other' }, title: 'Hidden Form' }),
         scalar({ id: 'form-4', sourceRepo: { id: 'repo-other', name: 'Other' }, title: 'Kept Form' })
       ];
-      mocks.store.currentGroup = makeGroup({ accessibleInstrumentIds: ['form-4'] });
+      mocks.group = makeGroup({ accessibleInstrumentIds: ['form-4'] });
       renderPage();
       expect(screen.getByTestId('instrument-checkbox-Kept Form')).toBeTruthy();
       expect(screen.getByTestId('instrument-checkbox-Breakfast Survey')).toBeTruthy();
@@ -236,13 +287,13 @@ describe('Route', () => {
     it('should tag repo instruments with their repo name and manual ones as having no repo', () => {
       renderPage();
       expect(screen.getByText('Core Repo')).toBeTruthy();
-      expect(screen.getAllByText('No repo')).toHaveLength(4);
+      expect(screen.getAllByText('No Repository')).toHaveLength(4);
     });
 
     it('should tag a repo instrument whose repo name was never stored as from an unknown repository', () => {
       mocks.instruments = [scalar({ id: 'form-9', sourceRepo: { id: 'repo-core', name: null }, title: 'Legacy' })];
       renderPage();
-      expect(screen.getByText('Unknown repository')).toBeTruthy();
+      expect(screen.getByText('Unknown Repository')).toBeTruthy();
     });
 
     it('should show a creation date only for instruments that have one', () => {
@@ -256,6 +307,18 @@ describe('Route', () => {
       expect(isChecked('Happiness Questionnaire')).toBe(true);
       expect(isChecked('Baseline Battery')).toBe(true);
       expect(isChecked('Breakfast Survey')).toBe(false);
+    });
+
+    it('should check what the API reports as accessible rather than the older set on the access token, so a series just created here is not shown as one the group cannot administer', () => {
+      mocks.store.currentGroup = makeGroup({ accessibleInstrumentIds: ['form-1'] });
+      mocks.group = makeGroup({ accessibleInstrumentIds: ['form-1', 'series-own'] });
+      renderPage();
+      expect(isChecked('Baseline Battery')).toBe(true);
+    });
+
+    it('should put the group it read into the store, so the dashboard and the start-session list do not wait for the next token renewal', () => {
+      renderPage();
+      expect(mocks.refreshCurrentGroup).toHaveBeenCalledWith(mocks.group);
     });
 
     it('should tell the user when a section has no instruments', () => {
@@ -319,8 +382,8 @@ describe('Route', () => {
 
     it('should hide the create and delete controls in a production demo', () => {
       renderPage();
-      expect(screen.queryByRole('button', { name: 'Create series' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Delete instrument' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Create Series' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Delete Instrument' })).toBeNull();
     });
 
     it('should keep selection enabled in a demo that is not a production build', () => {
@@ -332,7 +395,7 @@ describe('Route', () => {
     it('should keep the create control in a demo that is not a production build', () => {
       vi.stubEnv('PROD', false);
       renderPage();
-      expect(screen.getByRole('button', { name: 'Create series' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Create Series' })).toBeTruthy();
     });
 
     it('should leave out the demo-mode note in a demo that is not a production build', () => {
@@ -345,40 +408,70 @@ describe('Route', () => {
   describe('deleting a series', () => {
     it('should offer deletion only for the series this group owns', () => {
       renderPage();
-      expect(screen.getAllByRole('button', { name: 'Delete instrument' })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: 'Delete Instrument' })).toHaveLength(1);
     });
 
     it('should delete the series once the user confirms', () => {
       renderPage();
-      fireEvent.click(screen.getByRole('button', { name: 'Delete instrument' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Instrument' }));
       expect(screen.getByText(/delete "Baseline Battery"/)).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, Delete' }));
       expect(mocks.deleteMutate).toHaveBeenCalledWith({ id: 'series-own' }, expect.anything());
       expect(screen.queryByRole('dialog')).toBeNull();
     });
 
     it('should not re-send a deleted series on save, since the server has already detached it', async () => {
       renderPage();
-      fireEvent.click(screen.getByRole('button', { name: 'Delete instrument' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Instrument' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, Delete' }));
       submitSettings();
-      await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
       expect(savedIds()).not.toContain('series-own');
+    });
+
+    it("should save against the revision its own delete produced, so the page does not conflict with the user's own action", async () => {
+      const { rerender } = renderPage();
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Instrument' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, Delete' }));
+      // The delete detaches the series from the group, which moves the group's revision; the refetch
+      // the mutation triggers brings both.
+      mocks.group = {
+        ...makeGroup({ accessibleInstrumentIds: ['form-1', 'missing-1'] }),
+        updatedAt: new Date('2026-03-01')
+      };
+      rerenderPage(rerender);
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ expectedUpdatedAt: new Date('2026-03-01') }));
+      expect(savedIds()).not.toContain('series-own');
+    });
+
+    it('should select a series re-created here after being deleted, which the server has granted the group again', async () => {
+      renderPage();
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Instrument' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, Delete' }));
+      expect(isChecked('Baseline Battery')).toBe(false);
+      // A series id is a hash of its title, items and owning group, so recreating it yields the same id.
+      resolveCreate({ instrumentId: 'series-own', outcome: 'created' });
+      const dialog = openCreateDialog();
+      fillSeries(dialog, { picks: ['Happiness Questionnaire', 'Breakfast Survey'], title: 'Baseline Battery Again' });
+      fireEvent.click(createButton(dialog));
+      await waitFor(() => expect(isChecked('Baseline Battery')).toBe(true));
     });
 
     it('should keep a series the server refused to delete in the saved selection', async () => {
       mocks.deleteMutate.mockImplementation((_: unknown, callbacks: DeleteCallbacks) => callbacks.onSettled());
       renderPage();
-      fireEvent.click(screen.getByRole('button', { name: 'Delete instrument' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Instrument' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Yes, Delete' }));
       submitSettings();
-      await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
       expect(savedIds()).toContain('series-own');
     });
 
     it('should close the confirmation without deleting when the user declines', () => {
       renderPage();
-      fireEvent.click(screen.getByRole('button', { name: 'Delete instrument' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Instrument' }));
       fireEvent.click(screen.getByRole('button', { name: 'No' }));
       expect(mocks.deleteMutate).not.toHaveBeenCalled();
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -386,7 +479,7 @@ describe('Route', () => {
 
     it('should close the confirmation without deleting when it is dismissed', () => {
       renderPage();
-      fireEvent.click(screen.getByRole('button', { name: 'Delete instrument' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Instrument' }));
       fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
       expect(mocks.deleteMutate).not.toHaveBeenCalled();
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -436,7 +529,7 @@ describe('Route', () => {
       renderPage();
       const dialog = openCreateDialog();
       fillSeries(dialog, { picks: ['Reaction Task', 'Breakfast Survey', 'Reaction Task'], title: '' });
-      expect(within(dialog).getByText(/Available instruments/).textContent).toBe('Available instruments (1)');
+      expect(within(dialog).getByText(/Available Instruments/).textContent).toBe('Available Instruments (1)');
     });
 
     it('should refuse a name another instrument already uses, ignoring case and whitespace', () => {
@@ -493,7 +586,7 @@ describe('Route', () => {
       fireEvent.click(createButton(screen.getByRole('dialog')));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       submitSettings();
-      await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
       expect(savedIds()).toContain('series-new');
     });
 
@@ -555,28 +648,28 @@ describe('Route', () => {
     it('should create the series anyway, selected, once the user confirms the duplicate', async () => {
       const { prompt } = await submitDuplicate('Shared Battery');
       resolveCreate({ instrumentId: 'series-new', outcome: 'created' });
-      fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, create anyway' }));
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, Create Anyway' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(mocks.createMutateAsync).toHaveBeenLastCalledWith(expect.objectContaining({ confirmDuplicate: true }));
       submitSettings();
-      await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
       expect(savedIds()).toContain('series-new');
     });
 
     it('should close without selecting anything when the confirmed request still reports a duplicate', async () => {
       const { prompt } = await submitDuplicate('Shared Battery');
       resolveCreate({ existingTitle: 'Shared Battery', outcome: 'duplicate' });
-      fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, create anyway' }));
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, Create Anyway' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       submitSettings();
-      await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
       expect(savedIds()).not.toContain('series-new');
     });
 
     it('should keep both dialogs open for a retry when the confirmed request fails', async () => {
       const { prompt } = await submitDuplicate('Shared Battery');
       mocks.createMutateAsync.mockRejectedValueOnce(new Error('Network Error'));
-      fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, create anyway' }));
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, Create Anyway' }));
       await waitFor(() => expect(mocks.createMutateAsync).toHaveBeenCalledTimes(2));
       expect(screen.getByRole('dialog', { name: 'Series Already Exists' })).toBeTruthy();
       expect(screen.getByRole('heading', { hidden: true, name: 'Create Series Instrument' })).toBeTruthy();
@@ -586,7 +679,7 @@ describe('Route', () => {
       const { prompt, rerender } = await submitDuplicate('Shared Battery');
       mocks.instruments = defaultInstruments().filter((instrument) => instrument.id !== 'form-2');
       rerenderPage(rerender);
-      fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, create anyway' }));
+      fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, Create Anyway' }));
       expect(mocks.createMutateAsync).toHaveBeenCalledTimes(1);
     });
 
@@ -609,19 +702,107 @@ describe('Route', () => {
     it('should save the selection with series items expanded and undisplayed accessible ids preserved', async () => {
       renderPage();
       submitSettings();
-      await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
       expect(savedIds()?.toSorted()).toEqual(['form-1', 'form-2', 'missing-1', 'series-own']);
     });
 
-    it('should adopt the updated group returned by the server', async () => {
+    it('should pin the save to the revision it read, so a concurrent edit is rejected rather than overwritten', async () => {
       renderPage();
       submitSettings();
-      await waitFor(() => expect(mocks.changeGroup).toHaveBeenCalled());
-      expect(mocks.changeGroup).toHaveBeenCalledWith(expect.objectContaining({ name: 'Updated Group' }));
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ expectedUpdatedAt: new Date('2026-01-01') }));
     });
 
-    it('should save the group settings from the form', async () => {
-      mocks.store.currentGroup = makeGroup({
+    it('should compose the saved list from the revision it names, so a grant another manager made is not discarded', async () => {
+      const { rerender } = renderPage();
+      fireEvent.click(screen.getByTitle('Breakfast Survey'));
+      // The group moves on under the page: another manager grants an interactive instrument.
+      mocks.group = {
+        ...makeGroup({ accessibleInstrumentIds: ['form-1', 'series-own', 'missing-1', 'interactive-1'] }),
+        updatedAt: new Date('2026-03-01')
+      };
+      rerenderPage(rerender);
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ expectedUpdatedAt: new Date('2026-03-01') }));
+      expect(savedIds()).toContain('interactive-1');
+      expect(savedIds()).toContain('form-2');
+    });
+
+    it('should keep what the user took away when the group moves on under the page', async () => {
+      const { rerender } = renderPage();
+      fireEvent.click(checkbox('Baseline Battery'));
+      mocks.group = { ...makeGroup(), updatedAt: new Date('2026-03-01') };
+      rerenderPage(rerender);
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(savedIds()).not.toContain('series-own');
+    });
+
+    it("should save an item of a selected series with it, whichever way the item's own row was left", async () => {
+      renderPage();
+      fireEvent.click(checkbox('Happiness Questionnaire'));
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(savedIds()).toContain('form-1');
+    });
+
+    it("should stop re-applying an edit the save has made the group's own state", async () => {
+      const { rerender } = renderPage();
+      fireEvent.click(checkbox('Baseline Battery'));
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+      // The save went through and another manager has since granted the series back.
+      mocks.group = {
+        ...makeGroup({ accessibleInstrumentIds: ['form-1', 'series-own'] }),
+        updatedAt: new Date('2026-03-01')
+      };
+      rerenderPage(rerender);
+      expect(isChecked('Baseline Battery')).toBe(true);
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
+      expect(savedIds()).toContain('series-own');
+    });
+
+    it('should keep an edit the save was refused, so it is not lost to a conflict', async () => {
+      mocks.save.mockResolvedValueOnce({ outcome: 'conflict' });
+      renderPage();
+      fireEvent.click(checkbox('Baseline Battery'));
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+      expect(isChecked('Baseline Battery')).toBe(false);
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
+      expect(savedIds()).not.toContain('series-own');
+    });
+
+    it('should send only a failed first read of the group to the error boundary, so a failed refetch keeps unsaved edits', () => {
+      renderPage();
+      const [, options] = mocks.useGroupQuery.mock.lastCall as [
+        string,
+        { throwOnError: (...args: unknown[]) => boolean }
+      ];
+      const queryHolding = (data: unknown) => ({ state: { data } });
+      expect(options.throwOnError(new Error('Offline'), queryHolding(undefined))).toBe(true);
+      expect(options.throwOnError(new Error('Offline'), queryHolding(mocks.group))).toBe(false);
+    });
+
+    it('should tell the user a conflicting save kept their changes for another attempt', () => {
+      renderPage();
+      expect(mocks.useSaveGroupRevision).toHaveBeenCalledWith(
+        expect.objectContaining({ conflictMessage: expect.stringContaining('press Save again') })
+      );
+    });
+
+    it('should name the group in the message a conflicting save reports', () => {
+      renderPage();
+      expect(mocks.useSaveGroupRevision).toHaveBeenCalledWith(
+        expect.objectContaining({ conflictMessage: expect.stringContaining('Someone else changed this group') })
+      );
+    });
+
+    it('should leave the settings alone when the user changed none of them, so a setting another manager changed is not overwritten', async () => {
+      mocks.group = makeGroup({
         settings: {
           defaultIdentificationMethod: 'PERSONAL_INFO',
           idValidationRegex: '^[0-9]+$',
@@ -632,39 +813,64 @@ describe('Route', () => {
       });
       renderPage();
       submitSettings();
-      await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
-      expect(mocks.updateMutateAsync).toHaveBeenCalledWith(
-        expect.objectContaining({
-          settings: {
-            defaultIdentificationMethod: 'PERSONAL_INFO',
-            idValidationRegex: '^[0-9]+$',
-            idValidationRegexErrorMessage: { en: 'Digits only', fr: 'Chiffres seulement' },
-            minimumAge: 18,
-            subjectIdDisplayLength: 6
-          }
-        })
-      );
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: undefined }));
     });
 
-    it('should clear the minimum age when it is not applied', async () => {
+    it('should save a setting the user changed, and only that one', async () => {
+      mocks.group = makeGroup({
+        settings: { defaultIdentificationMethod: 'PERSONAL_INFO', minimumAge: 18, subjectIdDisplayLength: 6 }
+      });
       renderPage();
+      fireEvent.change(screen.getByLabelText('Preferred Subject ID Display Length'), { target: { value: '4' } });
       submitSettings();
-      await waitFor(() => expect(mocks.updateMutateAsync).toHaveBeenCalled());
-      expect(mocks.updateMutateAsync).toHaveBeenCalledWith(
-        expect.objectContaining({ settings: expect.objectContaining({ minimumAge: null }) })
-      );
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { subjectIdDisplayLength: 4 } }));
+    });
+
+    it('should ask for a cleared setting to be stored as cleared, which an omitted key would not', async () => {
+      mocks.group = makeGroup({
+        settings: { defaultIdentificationMethod: 'CUSTOM_ID', subjectIdDisplayLength: 6 }
+      });
+      renderPage();
+      fireEvent.change(screen.getByLabelText('Preferred Subject ID Display Length'), { target: { value: '' } });
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { subjectIdDisplayLength: null } }));
+    });
+
+    it('should stop re-sending a setting its own save stored, so a later save leaves another manager’s change to it alone', async () => {
+      mocks.group = makeGroup({
+        settings: { defaultIdentificationMethod: 'CUSTOM_ID', subjectIdDisplayLength: 6 }
+      });
+      renderPage();
+      fireEvent.change(screen.getByLabelText('Preferred Subject ID Display Length'), { target: { value: '4' } });
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
+      expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({ settings: undefined }));
+    });
+
+    it('should clear a minimum age the user stopped applying', async () => {
+      mocks.group = makeGroup({ settings: { defaultIdentificationMethod: 'CUSTOM_ID', minimumAge: 18 } });
+      renderPage();
+      fireEvent.click(within(screen.getByRole('radiogroup')).getByRole('radio', { name: 'False' }));
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { minimumAge: null } }));
     });
 
     it('should require an age once the minimum age is applied', async () => {
       renderPage();
       fireEvent.click(within(screen.getByRole('radiogroup')).getByRole('radio', { name: 'True' }));
       submitSettings();
-      expect(await screen.findByText('Please enter an age')).toBeTruthy();
-      expect(mocks.updateMutateAsync).not.toHaveBeenCalled();
+      expect(await screen.findByText('Enter an age')).toBeTruthy();
+      expect(mocks.save).not.toHaveBeenCalled();
     });
 
     it('should ask for custom validation messages only once a validation pattern is set', () => {
-      mocks.store.currentGroup = makeGroup({
+      mocks.group = makeGroup({
         settings: { defaultIdentificationMethod: 'CUSTOM_ID', idValidationRegex: '^[0-9]+$' }
       });
       renderPage();
@@ -675,6 +881,237 @@ describe('Route', () => {
     it('should not ask for custom validation messages without a validation pattern', () => {
       renderPage();
       expect(screen.queryByText('Custom ID Validation Message (English)')).toBeNull();
+    });
+  });
+
+  describe('series completion animation', () => {
+    const animationSelect = () => screen.getByTestId('group-series-completion-animation-select');
+
+    const chooseAnimation = (value: string) => {
+      fireEvent.keyDown(animationSelect(), { key: 'Enter' });
+      fireEvent.click(screen.getByTestId(`group-series-completion-animation-select-option-${value}`));
+    };
+
+    it('should defer to the instance while this group has chosen nothing', () => {
+      renderPage();
+      expect(animationSelect().textContent).toContain('Use admin setting');
+    });
+
+    it('should show the animation this group has chosen for itself', () => {
+      mocks.group = makeGroup({
+        settings: { defaultIdentificationMethod: 'CUSTOM_ID', seriesCompletionAnimation: 'ripple' }
+      });
+      renderPage();
+      expect(animationSelect().textContent).toContain('Ripple');
+    });
+
+    it('should hold the choice until the manager saves it, rather than writing it on selection', () => {
+      renderPage();
+      chooseAnimation('none');
+      expect(mocks.save).not.toHaveBeenCalled();
+      expect(animationSelect().textContent).toContain('None');
+    });
+
+    it('should save the held choice with the rest of the settings, which one Save writes together', async () => {
+      renderPage();
+      chooseAnimation('none');
+      submitSettings();
+      await waitFor(() => {
+        // One payload carries both halves of the page, which is what the single Save means.
+        expect(mocks.save.mock.lastCall?.[0]).toMatchObject({
+          accessibleInstrumentIds: expect.any(Array),
+          settings: expect.objectContaining({ seriesCompletionAnimation: 'none' })
+        });
+      });
+    });
+
+    it('should save the group back onto the administrator’s choice', async () => {
+      mocks.group = makeGroup({
+        settings: { defaultIdentificationMethod: 'CUSTOM_ID', seriesCompletionAnimation: 'stars' }
+      });
+      renderPage();
+      fireEvent.keyDown(animationSelect(), { key: 'Enter' });
+      fireEvent.click(screen.getByTestId('group-series-completion-animation-select-option-inherit'));
+      submitSettings();
+      await waitFor(() => {
+        expect(mocks.save.mock.lastCall?.[0].settings).toMatchObject({
+          seriesCompletionAnimation: null
+        });
+      });
+    });
+
+    it('should refuse the choice in a production demo, where the rest of the page is read-only too', () => {
+      mocks.isDemo = true;
+      vi.stubEnv('PROD', true);
+      renderPage();
+      expect(animationSelect().hasAttribute('disabled')).toBe(true);
+    });
+
+    it('should explain the setting where a manager can read it before choosing', () => {
+      renderPage();
+      expect(screen.getByTestId('series-completion-animation-help')).toBeTruthy();
+    });
+
+    it('should preview what the administrator chose while this group follows it', () => {
+      mocks.instanceAnimation = 'stars';
+      renderPage();
+      fireEvent.click(screen.getByTestId('series-completion-animation-preview-button'));
+      expect(screen.getByTestId('completion-stars')).toBeTruthy();
+    });
+
+    it('should preview the group’s own choice rather than the administrator’s', () => {
+      mocks.instanceAnimation = 'stars';
+      mocks.group = makeGroup({
+        settings: { defaultIdentificationMethod: 'CUSTOM_ID', seriesCompletionAnimation: 'balloons' }
+      });
+      renderPage();
+      fireEvent.click(screen.getByTestId('series-completion-animation-preview-button'));
+      expect(screen.getByTestId('completion-balloons')).toBeTruthy();
+    });
+  });
+
+  describe('default identification method', () => {
+    /** Opens the select from the keyboard, since happy-dom dispatches no pointer capture. */
+    const chooseDefaultMethod = (method: string) => {
+      fireEvent.keyDown(screen.getByTestId('defaultIdentificationMethod-select-trigger'), { key: 'Enter' });
+      fireEvent.click(screen.getByTestId(`defaultIdentificationMethod-select-item-${method}`));
+    };
+
+    const methodSelect = () => {
+      return document.querySelector<HTMLSelectElement>('select[name="defaultIdentificationMethod"]')!;
+    };
+
+    const methodOptions = () => {
+      return Array.from(methodSelect().options, (option) => option.textContent).filter(Boolean);
+    };
+
+    it('should not offer custom fields as the default before any are defined', () => {
+      renderPage();
+      expect(methodOptions()).toEqual(['Custom Identifier', 'Personal Information']);
+    });
+
+    it("should offer custom fields under the administrator's label once they are defined, and save them as the default", async () => {
+      mocks.customFields = {
+        fields: [{ label: { en: 'Animal ID' }, pattern: '[0-9]+' }],
+        iterations: 1000,
+        label: { en: 'Animal information' },
+        salt: '0f'.repeat(32)
+      };
+      mocks.offeredMethods = ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'];
+      renderPage();
+      expect(methodOptions()).toEqual(['Custom Identifier', 'Personal Information', 'Animal information']);
+      chooseDefaultMethod('CUSTOM_FIELDS');
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save.mock.lastCall?.[0].settings).toEqual({ defaultIdentificationMethod: 'CUSTOM_FIELDS' });
+    });
+  });
+
+  describe('offered methods', () => {
+    it('should offer only the methods the instance offers as the default', () => {
+      mocks.offeredMethods = ['PERSONAL_INFO'];
+      mocks.group = makeGroup({ settings: { defaultIdentificationMethod: 'PERSONAL_INFO' } });
+      renderPage();
+      const select = document.querySelector<HTMLSelectElement>('select[name="defaultIdentificationMethod"]')!;
+      expect(Array.from(select.options, (option) => option.value).filter(Boolean)).toEqual(['PERSONAL_INFO']);
+    });
+
+    it('should keep a default the instance no longer offers when the manager leaves the select as it was', async () => {
+      mocks.offeredMethods = ['PERSONAL_INFO'];
+      renderPage();
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save.mock.lastCall?.[0].settings?.defaultIdentificationMethod).toBeUndefined();
+    });
+  });
+
+  describe('session instrument', () => {
+    const requiring = (sessionInstrumentId: string) => {
+      return makeGroup({ settings: { defaultIdentificationMethod: 'CUSTOM_ID', sessionInstrumentId } });
+    };
+
+    const sessionInstrumentSelect = () => {
+      return document.querySelector<HTMLSelectElement>('select[name="sessionInstrumentId"]')!;
+    };
+
+    const sessionInstrumentOptions = () => {
+      return Array.from(sessionInstrumentSelect().options, (option) => option.textContent).filter(Boolean);
+    };
+
+    const chooseSessionInstrument = (value: string) => {
+      fireEvent.change(sessionInstrumentSelect(), { target: { value } });
+    };
+
+    it('should save the session instrument the manager chose', async () => {
+      renderPage();
+      chooseSessionInstrument('form-1');
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { sessionInstrumentId: 'form-1' } }));
+    });
+
+    it('should save a withdrawn session instrument as cleared, so the group stops requiring it', async () => {
+      mocks.group = requiring('form-1');
+      renderPage();
+      chooseSessionInstrument('NONE');
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { sessionInstrumentId: null } }));
+    });
+
+    it('should leave the session instrument the group requires alone when the manager did not change it', async () => {
+      mocks.group = requiring('form-1');
+      renderPage();
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: undefined }));
+    });
+
+    it('should offer only the forms the group has selected, since only those can be required', () => {
+      renderPage();
+      expect(sessionInstrumentOptions()).toEqual(['None', 'Happiness Questionnaire']);
+      fireEvent.click(checkbox('Breakfast Survey'));
+      expect(sessionInstrumentOptions()).toEqual(['None', 'Happiness Questionnaire', 'Breakfast Survey']);
+    });
+
+    it('should tell two forms with the same title apart by their names', () => {
+      mocks.instruments = [
+        ...defaultInstruments(),
+        scalar({ id: 'form-3', name: 'HAPPINESS_SHORT', title: 'Happiness Questionnaire' })
+      ];
+      mocks.group = makeGroup({ accessibleInstrumentIds: ['form-1', 'form-3'] });
+      renderPage();
+      expect(sessionInstrumentOptions()).toEqual([
+        'None',
+        'Happiness Questionnaire (form-1)',
+        'Happiness Questionnaire (HAPPINESS_SHORT)'
+      ]);
+    });
+
+    it('should refuse to save once the session instrument is no longer selected, rather than lose the group access to it', async () => {
+      mocks.group = requiring('form-1');
+      renderPage();
+      fireEvent.click(checkbox('Happiness Questionnaire'));
+      submitSettings();
+      expect(await screen.findByText(/The session instrument must be one of the group's instruments/)).toBeTruthy();
+      expect(mocks.save).not.toHaveBeenCalled();
+    });
+
+    it('should accept a session instrument the list does not display but the group can still access', async () => {
+      mocks.group = requiring('missing-1');
+      renderPage();
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+    });
+  });
+
+  describe('loader', () => {
+    it('should prefetch the subject identification settings, which name the custom-fields method', async () => {
+      const ensureQueryData = vi.fn(() => Promise.resolve());
+      await loader({ context: { queryClient: { ensureQueryData } } });
+      expect(ensureQueryData).toHaveBeenCalledWith(
+        expect.objectContaining({ queryKey: ['subject-identification-settings'] })
+      );
     });
   });
 });

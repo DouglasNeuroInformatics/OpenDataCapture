@@ -17,7 +17,7 @@ export const DeleteTemplateDialog = ({ isPending, onConfirm, onOpenChange, templ
       <Dialog.Content className="max-w-md">
         <Dialog.Header>
           <Dialog.Title>
-            {t({ en: 'Delete template', es: 'Eliminar plantilla', fr: 'Supprimer le modèle' })}
+            {t({ en: 'Delete Template', es: 'Eliminar plantilla', fr: 'Supprimer le modèle' })}
           </Dialog.Title>
         </Dialog.Header>
         <Dialog.Description>

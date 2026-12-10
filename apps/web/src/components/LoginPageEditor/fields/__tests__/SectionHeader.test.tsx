@@ -26,6 +26,7 @@ const SETUP_STATE: SetupState = {
   isMailEnabled: false,
   isSetup: true,
   release: { buildTime: 0, type: 'production', version: '1.0.0' },
+  seriesCompletionAnimation: 'confetti',
   tableColorMode: 'tags',
   uptime: 0
 };
@@ -50,8 +51,8 @@ function renderSectionHeader(section: PanelSection, options: HeaderOptions = {})
   );
 }
 
-const moveUpButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Move up' });
-const moveDownButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Move down' });
+const moveUpButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Move Up' });
+const moveDownButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Move Down' });
 const sectionsOrder = () => screen.getByTestId('sections-order').textContent;
 
 describe('SectionHeader', () => {

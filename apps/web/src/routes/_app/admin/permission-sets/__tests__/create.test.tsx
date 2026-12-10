@@ -1,3 +1,5 @@
+import type { PropsWithChildren } from 'react';
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +15,11 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  Link: ({ children, to, ...props }: PropsWithChildren<{ 'data-testid'?: string; to: string }>) => (
+    <a data-testid={props['data-testid']} href={to}>
+      {children}
+    </a>
+  ),
   useNavigate: () => mocks.navigate
 }));
 vi.mock('@/hooks/useCreatePermissionSetMutation', () => ({
@@ -51,9 +58,19 @@ describe('Route', () => {
 
   afterEach(cleanup);
 
+  it('should link back to the list, as the page that manages an entry does', () => {
+    render(<CreatePermissionSetPage />);
+    expect(screen.getByTestId('admin-permission-set-create-back').getAttribute('href')).toBe('/admin/permission-sets');
+  });
+
   it('should title the page as adding a permission set', () => {
     render(<CreatePermissionSetPage />);
     expect(screen.getByRole('heading', { level: 2, name: 'Add Permission Set' })).toBeTruthy();
+  });
+
+  it('should label the submit button with the action the page is titled for', () => {
+    render(<CreatePermissionSetPage />);
+    expect(screen.getByLabelText('Submit').textContent).toBe('Add Permission Set');
   });
 
   it('should create the set with its name and rules', async () => {

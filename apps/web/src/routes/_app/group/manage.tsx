@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import {
@@ -10,30 +10,41 @@ import {
   Heading,
   Input,
   SearchBar,
+  Separator,
   TextArea
 } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { ScalarInstrumentInternal } from '@opendatacapture/runtime-core';
 import { $RegexString, toInstrumentAuthoringLanguage } from '@opendatacapture/schemas/core';
-import type { $UpdateGroupData } from '@opendatacapture/schemas/group';
+import type { SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { $CreateSeriesInstrumentData } from '@opendatacapture/schemas/instrument';
 import { $SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
-import type { SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
 import { createFileRoute } from '@tanstack/react-router';
 import { EyeIcon, TrashIcon } from 'lucide-react';
-import type { Promisable } from 'type-fest';
 import { z } from 'zod/v4';
 
+import { HelpBubble } from '@/components/HelpBubble';
 import { InstrumentPreviewDialog } from '@/components/InstrumentPreviewDialog';
 import type { InstrumentPreviewItem, InstrumentSource } from '@/components/InstrumentPreviewDialog';
 import { PageHeader } from '@/components/PageHeader';
+import { SelectSeriesCompletionAnimation } from '@/components/SelectSeriesCompletionAnimation';
+import { SeriesCompletionAnimationPreview } from '@/components/SeriesCompletionAnimationPreview';
 import { WithFallback } from '@/components/WithFallback';
 import { useCreateSeriesInstrumentMutation } from '@/hooks/useCreateSeriesInstrumentMutation';
 import { useDeleteSeriesInstrumentMutation } from '@/hooks/useDeleteSeriesInstrumentMutation';
+import { useGroupQuery } from '@/hooks/useGroupQuery';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
+import { useSaveGroupRevision } from '@/hooks/useSaveGroupRevision';
+import type { RevisionPinnedUpdate, SaveGroupRevisionResult } from '@/hooks/useSaveGroupRevision';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
-import { useUpdateGroupMutation } from '@/hooks/useUpdateGroupMutation';
+import { useSubjectIdentificationMethodOptions } from '@/hooks/useSubjectIdentificationMethodOptions';
+import {
+  subjectIdentificationSettingsQueryOptions,
+  useSubjectIdentificationSettingsQuery
+} from '@/hooks/useSubjectIdentificationSettingsQuery';
 import { useAppStore } from '@/store';
+import { changedGroupSettings } from '@/utils/group-settings';
+import type { GroupSettingsUpdate } from '@/utils/group-settings';
 import { buildSeriesAvailability } from '@/utils/series-availability';
 
 /**
@@ -41,7 +52,7 @@ import { buildSeriesAvailability } from '@/utils/series-availability';
  * hung in padding of its own width plus the column gap, and the create-series button spans the date
  * and the eye. Written once because the four places that use them only line up while they agree.
  */
-const DATE_COLUMN_WIDTH = '5.5rem';
+const DATE_COLUMN_WIDTH = '6.25rem';
 const COLUMN_GAP = '0.75rem';
 const ACTION_WIDTH = '1.5rem';
 const ACTION_GUTTER = `calc(${ACTION_WIDTH} + ${COLUMN_GAP})`;
@@ -80,28 +91,51 @@ const expandSelectedSeriesIds = ({
   return expandedIds;
 };
 
+/** The select's value for a group requiring no session instrument; instrument ids are hashes, so none is this. */
+const NO_SESSION_INSTRUMENT = 'NONE';
+
+const storedSessionInstrumentId = (selected: string | undefined) => {
+  return selected === NO_SESSION_INSTRUMENT ? null : selected;
+};
+
+// The select holds a string, since which methods it offers is known only at runtime.
+const storedIdentificationMethod = (selected: string | undefined) => {
+  return $SubjectIdentificationMethod.optional().parse(selected);
+};
+
 type SettingsValues = {
-  defaultIdentificationMethod?: SubjectIdentificationMethod;
+  defaultIdentificationMethod?: string;
   idValidationRegex?: null | string;
   idValidationRegexErrorMessageEn?: null | string;
   idValidationRegexErrorMessageFr?: null | string;
   minimumAge?: null | number;
   minimumAgeApplied?: boolean | null;
+  sessionInstrumentId?: string;
   subjectIdDisplayLength?: null | number;
 };
 
 type ManageGroupFormProps = {
   data: {
+    // Every visible instrument the group can administer, as the API last reported it, and the
+    // `updatedAt` of that same revision: the save replaces the whole list, so the server refuses one
+    // composed against a revision it has moved on from.
+    accessibleIds: string[];
     // The titles of every visible instrument, used to enforce unique new series instrument names.
     existingTitles: string[];
+    expectedUpdatedAt: Date;
     groupId: string;
     // Accessible instrument ids that are not in the visible list; preserved as-is on save.
     hiddenAccessibleIds: string[];
-    initialSelectedIds: string[];
+    /** What the instance draws, which is what this group follows until it chooses for itself. */
+    instanceAnimation: SeriesCompletionAnimation;
     instruments: CategorizedInstruments;
+    /** The group's own choice of completion animation, or null while it follows the instance. */
+    seriesCompletionAnimation: null | SeriesCompletionAnimation;
     settingsInitialValues: SettingsValues;
   };
-  onSubmit: (data: Partial<$UpdateGroupData>) => Promisable<any>;
+  identificationMethodOptions: { [method: string]: string };
+  // Reports what became of the save, so an edit that is now the group's own state stops being pending.
+  onSubmit: (data: RevisionPinnedUpdate) => Promise<SaveGroupRevisionResult>;
   readOnly: boolean;
 };
 
@@ -147,15 +181,16 @@ const InstrumentSection = ({
         </p>
       ) : (
         // The tracks live on the section, not the row: a row that is its own grid sizes its columns
-        // from its own content and lines up with nothing.
-        <div className="grid grid-cols-[auto_1fr_auto_auto_auto] gap-y-1">
+        // from its own content and lines up with nothing. On a phone the two tags move under the
+        // title, which would otherwise be left a few letters wide.
+        <div className="grid grid-cols-[auto_1fr_auto] gap-y-1 sm:grid-cols-[auto_1fr_auto_auto_auto]">
           {filtered.map((item) => (
             <div
               // The hover background is set explicitly, so pin the text against it rather than leaving it
               // to whatever `--foreground` the surface resolves to.
               // The trash is hung in the right padding, so the eye stops short of the section edge and
               // the trash lands on it.
-              className="hover:text-foreground relative col-span-5 grid grid-cols-subgrid items-center gap-x-3 rounded-md py-1.5 pl-2 hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="hover:text-foreground relative col-span-3 grid grid-cols-subgrid items-center gap-x-3 rounded-md py-1.5 pl-2 hover:bg-slate-50 sm:col-span-5 dark:hover:bg-slate-800"
               key={item.id}
               style={{ paddingRight: ACTION_GUTTER }}
             >
@@ -174,28 +209,36 @@ const InstrumentSection = ({
               >
                 {item.title}
               </button>
-              {/* Repo names vary in length, so only their right edge can form a column. */}
-              <div className="flex justify-end">
-                <Badge variant={item.source.kind === 'repo' ? 'secondary' : 'outline'}>
-                  {item.source.kind === 'repo'
-                    ? item.source.name
-                    : t({ en: 'No repo', es: 'Sin repositorio', fr: 'Aucun dépôt' })}
-                </Badge>
-              </div>
-              {/* Fixed rather than content width, so a section whose rows have no date still reserves
-                  the column and its repo tags stay on the same line as every other section's. */}
-              <div className="flex justify-end" style={{ width: DATE_COLUMN_WIDTH }}>
-                {item.createdAt && (
-                  <Badge data-testid={`instrument-created-at-${item.title}`} variant="outline">
-                    {toBasicISOString(item.createdAt)}
+              {/* A line of its own under the title on a phone; from `sm` up, `contents` hands the two
+                  tags back to the section's grid as columns of their own. */}
+              <div className="col-start-2 row-start-2 flex gap-3 sm:contents">
+                {/* Repo names vary in length, so only their right edge can form a column. */}
+                <div className="flex justify-start sm:justify-end">
+                  <Badge variant={item.source.kind === 'repo' ? 'secondary' : 'outline'}>
+                    {item.source.kind === 'repo'
+                      ? item.source.name
+                      : t({ en: 'No Repository', es: 'Sin repositorio', fr: 'Aucun dépôt' })}
                   </Badge>
-                )}
+                </div>
+                {/* Fixed rather than content width, so a section whose rows have no date still reserves
+                    the column and its repo tags stay on the same line as every other section's. */}
+                <div className="flex justify-start sm:justify-end" style={{ width: DATE_COLUMN_WIDTH }}>
+                  {item.createdAt && (
+                    <Badge
+                      className="whitespace-nowrap"
+                      data-testid={`instrument-created-at-${item.title}`}
+                      variant="outline"
+                    >
+                      {toBasicISOString(item.createdAt)}
+                    </Badge>
+                  )}
+                </div>
               </div>
               {/* Lucide's eye leaves its iris `circle` unfilled; `fill-current` fills it with whatever
                   colour the hover rule above has already set. */}
               <button
                 aria-label={t({
-                  en: 'Preview instrument',
+                  en: 'Preview Instrument',
                   es: 'Vista previa del instrumento',
                   fr: "Aperçu de l'instrument"
                 })}
@@ -214,7 +257,7 @@ const InstrumentSection = ({
               {onDelete && !readOnly && item.isDeletable && (
                 <button
                   aria-label={t({
-                    en: 'Delete instrument',
+                    en: 'Delete Instrument',
                     es: 'Eliminar instrumento',
                     fr: "Supprimer l'instrument"
                   })}
@@ -422,7 +465,7 @@ const CreateSeriesInstrumentDialog = ({
             </div>
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium">
-                {t({ en: 'Available instruments', es: 'Instrumentos disponibles', fr: 'Instruments disponibles' })}
+                {t({ en: 'Available Instruments', es: 'Instrumentos disponibles', fr: 'Instruments disponibles' })}
                 {selectedIds.length > 0 && ` (${selectedIds.length})`}
               </span>
               <SearchBar
@@ -436,7 +479,7 @@ const CreateSeriesInstrumentDialog = ({
               />
               <div className="text-muted-foreground flex items-center justify-between px-2 text-xs font-medium uppercase">
                 <span>{t({ en: 'Instrument', es: 'Instrumento', fr: 'Instrument' })}</span>
-                <span>{t({ en: 'Series order', es: 'Orden de la serie', fr: 'Ordre de la série' })}</span>
+                <span>{t({ en: 'Series Order', es: 'Orden de la serie', fr: 'Ordre de la série' })}</span>
               </div>
               <div className="max-h-[40vh] space-y-1 overflow-auto">
                 {filteredForms.length === 0 ? (
@@ -497,7 +540,7 @@ const CreateSeriesInstrumentDialog = ({
                 {t({ en: 'No', es: 'No', fr: 'Non' })}
               </Button>
               <Button disabled={createMutation.isPending} type="button" onClick={() => void handleConfirmDuplicate()}>
-                {t({ en: 'Yes, create anyway', es: 'Sí, crearla de todos modos', fr: 'Oui, créer quand même' })}
+                {t({ en: 'Yes, Create Anyway', es: 'Sí, crearla de todos modos', fr: 'Oui, créer quand même' })}
               </Button>
             </Dialog.Footer>
           </Dialog.Content>
@@ -549,7 +592,7 @@ const DeleteInstrumentDialog = ({
             {t({ en: 'No', es: 'No', fr: 'Non' })}
           </Button>
           <Button disabled={deleteMutation.isPending} type="button" variant="danger" onClick={handleDelete}>
-            {t({ en: 'Yes, delete', es: 'Sí, eliminar', fr: 'Oui, supprimer' })}
+            {t({ en: 'Yes, Delete', es: 'Sí, eliminar', fr: 'Oui, supprimer' })}
           </Button>
         </Dialog.Footer>
       </Dialog.Content>
@@ -557,30 +600,142 @@ const DeleteInstrumentDialog = ({
   );
 };
 
-const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => {
-  const { existingTitles, groupId, hiddenAccessibleIds, initialSelectedIds, instruments, settingsInitialValues } = data;
+const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly }: ManageGroupFormProps) => {
+  const {
+    accessibleIds,
+    existingTitles,
+    expectedUpdatedAt,
+    groupId,
+    hiddenAccessibleIds,
+    instanceAnimation,
+    instruments,
+    seriesCompletionAnimation,
+    settingsInitialValues
+  } = data;
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(initialSelectedIds));
   const [previewItem, setPreviewItem] = useState<InstrumentItem | null>(null);
   const [showCreateSeries, setShowCreateSeries] = useState(false);
   const [deletingItem, setDeletingItem] = useState<InstrumentItem | null>(null);
-  // Ids deleted during this session. The server has already detached them from the group, but our copy of
-  // the group's accessible ids (seeded from the auth store) may still list them; we drop them at save time
-  // so a just-deleted instrument is never re-sent as a dangling relation.
-  const [deletedIds, setDeletedIds] = useState<Set<string>>(() => new Set());
+  // What the user has changed and not yet saved, as a difference against the `accessibleIds` the API
+  // reports rather than a copy of them. The list a save replaces is therefore always composed from the
+  // revision it names: a grant another manager made in the meantime survives unless this user took
+  // that same instrument away, and a save after a series was created or deleted here — each of which
+  // moves the group's own revision — is not a conflict with the user's own action. The two sets are
+  // disjoint, and empty again once a save has made them the group's own state.
+  const [pending, setPending] = useState<{ granted: Set<string>; revoked: Set<string> }>(() => ({
+    granted: new Set(),
+    revoked: new Set()
+  }));
+  // The settings the fields below were seeded with. The libui `Form` seeds its values once, so this is
+  // what a submitted value has to be compared against to say whether the user changed it.
+  const [seededSettings, setSeededSettings] = useState<GroupSettingsUpdate>(() => ({
+    defaultIdentificationMethod: storedIdentificationMethod(settingsInitialValues.defaultIdentificationMethod),
+    idValidationRegex: settingsInitialValues.idValidationRegex,
+    idValidationRegexErrorMessage: {
+      en: settingsInitialValues.idValidationRegexErrorMessageEn,
+      fr: settingsInitialValues.idValidationRegexErrorMessageFr
+    },
+    minimumAge: settingsInitialValues.minimumAge,
+    seriesCompletionAnimation,
+    sessionInstrumentId: storedSessionInstrumentId(settingsInitialValues.sessionInstrumentId),
+    subjectIdDisplayLength: settingsInitialValues.subjectIdDisplayLength
+  }));
 
-  const handleToggle = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
+  const selectedIds = useMemo(() => {
+    const ids = new Set(accessibleIds);
+    for (const id of pending.granted) {
+      ids.add(id);
+    }
+    for (const id of pending.revoked) {
+      ids.delete(id);
+    }
+    return ids;
+  }, [accessibleIds, pending]);
+
+  const handleSelect = (id: string) => {
+    setPending(({ granted, revoked }) => ({
+      granted: new Set(granted).add(id),
+      revoked: new Set([...revoked].filter((value) => value !== id))
+    }));
   };
+
+  const handleDeselect = (id: string) => {
+    setPending(({ granted, revoked }) => ({
+      granted: new Set([...granted].filter((value) => value !== id)),
+      revoked: new Set(revoked).add(id)
+    }));
+  };
+
+  const handleToggle = (id: string) => (selectedIds.has(id) ? handleDeselect(id) : handleSelect(id));
+
+  const handleSubmit = async (update: RevisionPinnedUpdate, submittedSettings: GroupSettingsUpdate) => {
+    const result = await onSubmit(update);
+    if (result.outcome === 'saved') {
+      // The response is now the group's state, so what was pending is in `accessibleIds` and the
+      // fields on screen are what the group holds. Keeping either as pending would re-apply this edit
+      // over every later revision, undoing whatever changed it since.
+      setPending({ granted: new Set(), revoked: new Set() });
+      setSeededSettings(submittedSettings);
+    }
+  };
+
+  // Held as a draft and written with the rest of the page's settings when the manager saves them;
+  // null is the group following the administrator's choice again.
+  const [animationDraft, setAnimationDraft] = useState<null | SeriesCompletionAnimation>(seriesCompletionAnimation);
+
+  // The group's UI preferences, rendered as the form's own footer — between its fields and its Save
+  // button — so that one Save writes the group's settings and this preference together.
+  const uiPreferences = (
+    // The padding at the foot is what keeps the form's Save button off the animation row above it.
+    <section className="mt-2 flex flex-col gap-4 pb-12">
+      <Separator />
+      <Heading variant="h4">
+        {t({
+          en: 'UI Preferences',
+          es: 'Preferencias de la interfaz',
+          fr: 'Préférences de l’interface'
+        })}
+      </Heading>
+      <div className="flex flex-wrap items-center gap-x-10 gap-y-3">
+        <div className="flex items-center gap-2">
+          <p className="text-sm font-medium">
+            {t({
+              en: 'Series Completion Animation',
+              es: 'Animación al completar una serie',
+              fr: 'Animation à la fin d’une série'
+            })}
+          </p>
+          <HelpBubble data-testid="series-completion-animation-help">
+            {t({
+              en: 'What is drawn over the thank-you message when one of this group’s subjects completes a series instrument in person. Whatever is chosen here overrides the instance-wide setting for this group alone. Choose “None” for studies where a celebration could distress the person in front of it. A remote assignment celebrates nothing either way. A screen whose system asks for reduced motion is shown nothing, whatever is chosen here.',
+              es: 'Lo que se muestra sobre el mensaje de agradecimiento cuando un sujeto de este grupo completa una serie de instrumentos en persona. Lo que se elija aquí anula la configuración de toda la instancia únicamente para este grupo. Elija «Ninguna» en los estudios en los que una celebración podría incomodar a la persona que la ve. Una tarea remota no celebra nada en ningún caso. Una pantalla cuyo sistema solicita movimiento reducido no muestra nada, sea cual sea la opción elegida aquí.',
+              fr: 'Ce qui est affiché par-dessus le message de remerciement lorsqu’un sujet de ce groupe complète un instrument en série en personne. Ce choix remplace le paramètre de l’instance pour ce groupe seulement. Choisissez « Aucune » pour les études où une célébration pourrait troubler la personne devant l’écran. Une tâche à distance ne célèbre rien dans tous les cas. Un écran dont le système demande un mouvement réduit n’affiche rien, quel que soit le choix fait ici.'
+            })}
+          </HelpBubble>
+        </div>
+        <div className="flex items-center gap-3">
+          <SelectSeriesCompletionAnimation
+            data-testid="group-series-completion-animation-select"
+            disabled={readOnly}
+            inherit={{
+              label: t({
+                en: 'Use admin setting',
+                es: 'Usar la configuración del administrador',
+                fr: 'Utiliser le paramètre de l’administrateur'
+              }),
+              onSelect: () => setAnimationDraft(null)
+            }}
+            value={animationDraft}
+            onSelect={setAnimationDraft}
+          />
+          {/* What this group's subjects would be shown by the choice on screen: the group's own, or
+              the administrator's where it has made none. */}
+          <SeriesCompletionAnimationPreview animation={animationDraft ?? instanceAnimation} />
+        </div>
+      </div>
+    </section>
+  );
 
   let description = t('group.manage.accessibleInstrumentsDesc');
   if (readOnly) {
@@ -594,6 +749,17 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
     [instruments]
   );
 
+  // Only a form the group will be able to access may be required, so the options follow the selection.
+  // The list holds the latest edition of each form, so a shared title is two forms, told apart by name.
+  const selectedForms = instruments.form.filter((item) => selectedIds.has(item.id));
+  const sessionInstrumentOptions = Object.fromEntries(
+    selectedForms.map((item) => {
+      const isTitleShared = selectedForms.some((other) => other !== item && other.title === item.title);
+      const label = isTitleShared && item.internal ? `${item.title} (${item.internal.name})` : item.title;
+      return [item.id, label];
+    })
+  );
+
   return (
     <div className="mx-auto max-w-4xl">
       {previewItem && (
@@ -605,14 +771,16 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
           forms={[...instruments.form, ...instruments.interactive]}
           groupId={groupId}
           onClose={() => setShowCreateSeries(false)}
-          onCreated={(id) => setSelectedIds((previous) => new Set(previous).add(id))}
+          onCreated={handleSelect}
         />
       )}
       {deletingItem && (
         <DeleteInstrumentDialog
           item={deletingItem}
           onClose={() => setDeletingItem(null)}
-          onDeleted={(id) => setDeletedIds((prev) => new Set(prev).add(id))}
+          // The server has detached it from the group already; deselecting it here keeps it out of the
+          // saved list until the delete's own refetch drops it from `accessibleIds`.
+          onDeleted={handleDeselect}
         />
       )}
       <Heading variant="h4">{t('group.manage.accessibleInstruments')}</Heading>
@@ -660,7 +828,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
             variant="primary"
             onClick={() => setShowCreateSeries(true)}
           >
-            {t({ en: 'Create series', es: 'Crear serie', fr: 'Créer une série' })}
+            {t({ en: 'Create Series', es: 'Crear serie', fr: 'Créer une série' })}
           </Button>
         )}
       </div>
@@ -684,7 +852,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
                 label: t({
                   en: 'Preferred Subject ID Display Length',
                   es: 'Longitud preferida del identificador de sujeto que se muestra',
-                  fr: "La longueur d'affichage préférée de l'ID"
+                  fr: "Longueur d'affichage préférée de l'identifiant du sujet"
                 }),
                 variant: 'input'
               }
@@ -700,7 +868,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
               minimumAgeApplied: {
                 kind: 'boolean',
                 label: t({
-                  en: 'Apply Minimum Age For Subjects',
+                  en: 'Apply Minimum Age for Subjects',
                   es: 'Aplicar una edad mínima a los sujetos',
                   fr: 'Appliquer un âge minimum aux sujets'
                 }),
@@ -737,10 +905,7 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
               defaultIdentificationMethod: {
                 kind: 'string',
                 label: t('group.manage.defaultSubjectIdMethod'),
-                options: {
-                  CUSTOM_ID: t('common.customIdentifier'),
-                  PERSONAL_INFO: t('common.personalInfo')
-                },
+                options: identificationMethodOptions,
                 variant: 'select'
               },
               idValidationRegex: {
@@ -795,29 +960,67 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
               }
             },
             title: t('group.manage.groupSettings')
+          },
+          {
+            fields: {
+              sessionInstrumentId: {
+                description: t({
+                  en: 'A form completed as part of starting every session in this group. The session is created only once the form is submitted.',
+                  es: 'Un formulario que se completa al iniciar cada sesión en este grupo. La sesión se crea solo cuando se envía el formulario.',
+                  fr: "Un formulaire rempli au démarrage de chaque session dans ce groupe. La session n'est créée qu'une fois le formulaire soumis."
+                }),
+                kind: 'string',
+                label: t({ en: 'Session Instrument', es: 'Instrumento de sesión', fr: 'Instrument de session' }),
+                options: {
+                  [NO_SESSION_INSTRUMENT]: t({ en: 'None', es: 'Ninguno', fr: 'Aucun' }),
+                  ...sessionInstrumentOptions
+                },
+                variant: 'select'
+              }
+            },
+            title: t({ en: 'Starting a Session', es: 'Inicio de una sesión', fr: "Démarrage d'une session" })
           }
         ]}
+        fieldsFooter={uiPreferences}
         initialValues={settingsInitialValues}
         readOnly={readOnly}
         validationSchema={z
           .object({
-            defaultIdentificationMethod: $SubjectIdentificationMethod.optional(),
+            defaultIdentificationMethod: z.enum(Object.keys(identificationMethodOptions)).optional(),
             idValidationRegex: $RegexString.optional(),
             idValidationRegexErrorMessageEn: z.string().optional(),
             idValidationRegexErrorMessageFr: z.string().optional(),
             minimumAge: z.number().int().positive().optional(),
             minimumAgeApplied: z.boolean().optional(),
+            sessionInstrumentId: z.string().optional(),
             subjectIdDisplayLength: z.number().int().min(1).optional()
           })
           .check((ctx) => {
+            const { sessionInstrumentId } = ctx.value;
+            if (
+              sessionInstrumentId &&
+              sessionInstrumentId !== NO_SESSION_INSTRUMENT &&
+              !(selectedIds.has(sessionInstrumentId) || hiddenAccessibleIds.includes(sessionInstrumentId))
+            ) {
+              ctx.issues.push({
+                code: 'custom',
+                input: sessionInstrumentId,
+                message: t({
+                  en: "The session instrument must be one of the group's instruments. Select it above, or choose another session instrument.",
+                  es: 'El instrumento de sesión debe ser uno de los instrumentos del grupo. Selecciónelo arriba o elija otro instrumento de sesión.',
+                  fr: "L'instrument de session doit faire partie des instruments du groupe. Sélectionnez-le ci-dessus ou choisissez un autre instrument de session."
+                }),
+                path: ['sessionInstrumentId']
+              });
+            }
             if (ctx.value.minimumAgeApplied && !ctx.value.minimumAge) {
               ctx.issues.push({
                 code: 'custom',
                 input: ctx.value.minimumAge,
                 message: t({
-                  en: 'Please enter an age',
+                  en: 'Enter an age',
                   es: 'Introduzca una edad',
-                  fr: 'Veuillez entrer un âge'
+                  fr: 'Entrez un âge'
                 }),
                 path: ['minimumAge']
               });
@@ -825,25 +1028,42 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
             return;
           })}
         onSubmit={(formData) => {
-          void onSubmit({
-            accessibleInstrumentIds: [
-              ...hiddenAccessibleIds,
-              ...expandSelectedSeriesIds({
-                selectedIds,
-                series: instruments.series
-              })
-            ].filter((id) => !deletedIds.has(id)),
-            settings: {
-              defaultIdentificationMethod: formData.defaultIdentificationMethod,
-              idValidationRegex: formData.idValidationRegex,
-              idValidationRegexErrorMessage: {
-                en: formData.idValidationRegexErrorMessageEn,
-                fr: formData.idValidationRegexErrorMessageFr
-              },
-              minimumAge: formData.minimumAgeApplied ? formData.minimumAge : null,
-              subjectIdDisplayLength: formData.subjectIdDisplayLength
-            }
-          });
+          const submittedSettings: GroupSettingsUpdate = {
+            defaultIdentificationMethod: storedIdentificationMethod(formData.defaultIdentificationMethod),
+            idValidationRegex: formData.idValidationRegex,
+            idValidationRegexErrorMessage: {
+              en: formData.idValidationRegexErrorMessageEn,
+              fr: formData.idValidationRegexErrorMessageFr
+            },
+            minimumAge: formData.minimumAgeApplied ? formData.minimumAge : null,
+            seriesCompletionAnimation: animationDraft,
+            sessionInstrumentId: storedSessionInstrumentId(formData.sessionInstrumentId),
+            subjectIdDisplayLength: formData.subjectIdDisplayLength
+          };
+          // Returned rather than voided, so the form's own submit overlay stands until the save
+          // settles: a second click would otherwise send the same revision and be refused as though
+          // another manager had changed the group.
+          return handleSubmit(
+            {
+              accessibleInstrumentIds: [
+                // An id the user revoked is dropped from the hidden ids alone: a series deleted here is
+                // hidden rather than listed when the instrument list refetches before the group does.
+                // The expansion below then decides every visible id, so an item of a selected series is
+                // saved with it however that item's own row was left.
+                ...hiddenAccessibleIds.filter((id) => !pending.revoked.has(id)),
+                ...expandSelectedSeriesIds({
+                  selectedIds,
+                  series: instruments.series
+                })
+              ],
+              expectedUpdatedAt,
+              // Only the settings the user changed since the fields were seeded: the form keeps its
+              // values after a save and reseeds on nothing, so sending them all back would overwrite
+              // a setting another manager changed since with the value this form still shows.
+              settings: changedGroupSettings(submittedSettings, seededSettings)
+            },
+            submittedSettings
+          );
         }}
       />
     </div>
@@ -853,24 +1073,52 @@ const ManageGroupForm = ({ data, onSubmit, readOnly }: ManageGroupFormProps) => 
 const RouteComponent = () => {
   const { resolvedLanguage, t } = useTranslation('group');
   const instrumentInfoQuery = useInstrumentInfoQuery();
-  const updateGroupMutation = useUpdateGroupMutation();
-  const currentGroup = useAppStore((store) => store.currentGroup);
-  const changeGroup = useAppStore((store) => store.changeGroup);
+  const currentGroupId = useAppStore((store) => store.currentGroup?.id);
+  const refreshCurrentGroup = useAppStore((store) => store.refreshCurrentGroup);
   const setupState = useSetupStateQuery();
+  const { save: saveGroup } = useSaveGroupRevision({
+    conflictMessage: t({
+      en: 'Someone else changed this group while you were editing. Your changes were not saved, but they have been kept — press Save again to apply them.',
+      es: 'Otra persona modificó este grupo mientras usted editaba. Sus cambios no se guardaron, pero se han conservado: vuelva a pulsar Guardar para aplicarlos.',
+      fr: "Quelqu'un d'autre a modifié ce groupe pendant votre édition. Vos modifications n'ont pas été enregistrées, mais elles ont été conservées — appuyez de nouveau sur Enregistrer pour les appliquer."
+    })
+  });
+  // The group is read from the API rather than taken from the store, whose copy is decoded from the
+  // access token: that token is renewed only on activity, so it does not carry a change this page or
+  // the series endpoints have just made, and a selection seeded from it would show the group's own
+  // instruments as ones it cannot administer — then revoke them on the next save.
+  // Only a first read that fails reaches the error boundary: a background refetch that fails keeps
+  // the group already on screen, since the boundary would throw away every edit the user has not saved.
+  const groupQuery = useGroupQuery(currentGroupId, { throwOnError: (_, query) => query.state.data === undefined });
+  const instanceAnimation = setupState.data.seriesCompletionAnimation;
+  const subjectIdentificationSettingsQuery = useSubjectIdentificationSettingsQuery();
+  const { options: identificationMethodOptions, preferMethod } = useSubjectIdentificationMethodOptions(
+    subjectIdentificationSettingsQuery.data
+  );
 
   const availableInstruments = instrumentInfoQuery.data;
+  const currentGroup = groupQuery.data;
 
-  const accessibleInstrumentIds = currentGroup?.accessibleInstrumentIds;
-  const instrumentRepoIds = currentGroup?.instrumentRepoIds;
-  const defaultIdentificationMethod = currentGroup?.settings.defaultIdentificationMethod;
+  // The dashboard and the start-session list read the group off the store, so what this page has just
+  // read, and what it saves, is pushed there rather than waited for on the next token renewal.
+  useEffect(() => {
+    if (currentGroup) {
+      refreshCurrentGroup(currentGroup);
+    }
+  }, [currentGroup, refreshCurrentGroup]);
+
+  // A default the instance no longer offers would leave the select empty, so it shows the first offered.
+  // The form saves only the settings a manager changed, so that stand-in never replaces the group's
+  // own preference unless the manager picks another method.
+  const defaultIdentificationMethod = preferMethod(currentGroup?.settings.defaultIdentificationMethod);
 
   const data = useMemo(() => {
-    if (!availableInstruments) {
+    if (!availableInstruments || !currentGroup) {
       return null;
     }
 
-    const accessibleSet = new Set(accessibleInstrumentIds ?? []);
-    const assignedRepos = new Set(instrumentRepoIds ?? []);
+    const accessibleSet = new Set(currentGroup.accessibleInstrumentIds);
+    const assignedRepos = new Set(currentGroup.instrumentRepoIds);
 
     const instruments: CategorizedInstruments = { form: [], interactive: [], series: [] };
     const visibleIds = new Set<string>();
@@ -897,7 +1145,7 @@ const RouteComponent = () => {
             kind: 'repo',
             name:
               instrument.sourceRepo?.name ??
-              t({ en: 'Unknown repository', es: 'Repositorio desconocido', fr: 'Dépôt inconnu' })
+              t({ en: 'Unknown Repository', es: 'Repositorio desconocido', fr: 'Dépôt inconnu' })
           }
         : { kind: 'manual' };
       const seriesGroupId = instrument.kind === 'SERIES' ? (instrument.seriesGroupId ?? null) : null;
@@ -908,7 +1156,7 @@ const RouteComponent = () => {
         description: instrument.details.description,
         id: instrument.id,
         internal: instrument.kind === 'SERIES' ? null : instrument.internal,
-        isDeletable: instrument.kind === 'SERIES' && seriesGroupId === currentGroup?.id,
+        isDeletable: instrument.kind === 'SERIES' && seriesGroupId === currentGroup.id,
         kind: instrument.kind,
         seriesItems: instrument.kind === 'SERIES' ? instrument.seriesItems : undefined,
         source,
@@ -923,46 +1171,38 @@ const RouteComponent = () => {
       }
     }
 
-    const initialSelectedIds = [...accessibleSet].filter((id) => visibleIds.has(id));
+    const accessibleIds = [...accessibleSet].filter((id) => visibleIds.has(id));
     // Preserve any accessible ids we are not displaying (defensive: e.g. instruments that failed to load).
     const hiddenAccessibleIds = [...accessibleSet].filter((id) => !visibleIds.has(id));
 
-    const settings = currentGroup?.settings;
+    const settings = currentGroup.settings;
     const settingsInitialValues: SettingsValues = {
       defaultIdentificationMethod,
-      idValidationRegex: settings?.idValidationRegex,
-      idValidationRegexErrorMessageEn: settings?.idValidationRegexErrorMessage?.en,
-      idValidationRegexErrorMessageFr: settings?.idValidationRegexErrorMessage?.fr,
-      minimumAge: settings?.minimumAge,
-      minimumAgeApplied: typeof settings?.minimumAge === 'number',
-      subjectIdDisplayLength: settings?.subjectIdDisplayLength
+      idValidationRegex: settings.idValidationRegex,
+      idValidationRegexErrorMessageEn: settings.idValidationRegexErrorMessage?.en,
+      idValidationRegexErrorMessageFr: settings.idValidationRegexErrorMessage?.fr,
+      minimumAge: settings.minimumAge,
+      minimumAgeApplied: typeof settings.minimumAge === 'number',
+      sessionInstrumentId: settings.sessionInstrumentId ?? NO_SESSION_INSTRUMENT,
+      subjectIdDisplayLength: settings.subjectIdDisplayLength
     };
 
     const existingTitles = [...instruments.form, ...instruments.interactive, ...instruments.series].map(
       (item) => item.title
     );
 
-    return currentGroup
-      ? {
-          existingTitles,
-          groupId: currentGroup.id,
-          hiddenAccessibleIds,
-          initialSelectedIds,
-          instruments,
-          settingsInitialValues
-        }
-      : null;
-  }, [
-    accessibleInstrumentIds,
-    availableInstruments,
-    currentGroup?.id,
-    currentGroup?.name,
-    defaultIdentificationMethod,
-    instrumentRepoIds,
-    resolvedLanguage,
-    t,
-    currentGroup?.settings
-  ]);
+    return {
+      accessibleIds,
+      existingTitles,
+      expectedUpdatedAt: currentGroup.updatedAt,
+      groupId: currentGroup.id,
+      hiddenAccessibleIds,
+      instanceAnimation,
+      instruments,
+      seriesCompletionAnimation: settings.seriesCompletionAnimation ?? null,
+      settingsInitialValues
+    };
+  }, [availableInstruments, currentGroup, defaultIdentificationMethod, instanceAnimation, resolvedLanguage, t]);
 
   return (
     <React.Fragment>
@@ -971,17 +1211,18 @@ const RouteComponent = () => {
           {t('manage.pageTitle')}
         </Heading>
       </PageHeader>
-      {/* The key remounts the form on a group switch, the only time its selection may be reseeded:
-          `initialSelectedIds` changes identity on every refetch, and reseeding then would drop unsaved edits. */}
+      {/* The key remounts the form on a group switch, which discards the difference the user has
+          built up: it describes the instruments of the group they were in. */}
       <WithFallback
         Component={ManageGroupForm}
-        key={currentGroup?.id}
+        key={currentGroupId}
         props={{
           data,
-          onSubmit: async (data) => {
-            const updatedGroup = await updateGroupMutation.mutateAsync(data);
-            changeGroup(updatedGroup);
-          },
+          identificationMethodOptions,
+          // The user's edit is held as a difference, so the group the save hook reads back after a
+          // conflict is enough: saving again applies that same edit over the revision that refused it
+          // instead of discarding what it conflicted with.
+          onSubmit: saveGroup,
           readOnly: Boolean(setupState.data?.isDemo && import.meta.env.PROD)
         }}
       />
@@ -990,5 +1231,8 @@ const RouteComponent = () => {
 };
 
 export const Route = createFileRoute('/_app/group/manage')({
-  component: RouteComponent
+  component: RouteComponent,
+  loader: async ({ context }) => {
+    await context.queryClient.ensureQueryData(subjectIdentificationSettingsQueryOptions());
+  }
 });

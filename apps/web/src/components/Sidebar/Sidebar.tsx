@@ -1,15 +1,11 @@
-import { toBasicISOString, toLowerCase } from '@douglasneuroinformatics/libjs';
 import { ThemeToggle } from '@douglasneuroinformatics/libui/components';
-import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { Branding, LanguageToggle } from '@opendatacapture/react-core';
-import { isSubjectWithPersonalInfo, removeSubjectIdScope } from '@opendatacapture/subject-utils';
 import { useLocation } from '@tanstack/react-router';
-import { AnimatePresence, motion } from 'motion/react';
 
 import { useNavItems } from '@/hooks/useNavItems';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
-import { useAppStore } from '@/store';
 
+import { CurrentSessionCard } from '../CurrentSessionCard';
 import { EndSessionButton } from '../EndSessionButton';
 import { GroupSwitcher, useIsGroupSwitcherVisible } from '../GroupSwitcher';
 import { NavButton } from '../NavButton';
@@ -19,11 +15,8 @@ import { UserDropup } from '../UserDropup';
 export const Sidebar = () => {
   const isGroupSwitcherVisible = useIsGroupSwitcherVisible();
   const navItems = useNavItems();
-  const currentSession = useAppStore((store) => store.currentSession);
   const location = useLocation();
   const { activeLanguages } = useSetupStateQuery().data;
-
-  const { t } = useTranslation();
 
   return (
     <div
@@ -36,7 +29,7 @@ export const Sidebar = () => {
       <hr className="my-2 h-px border-none bg-slate-700" />
       {isGroupSwitcherVisible && (
         <div className="mb-2">
-          <GroupSwitcher />
+          <GroupSwitcher surface="sidebar" />
           <hr className="mt-2 h-px border-none bg-slate-700" />
         </div>
       )}
@@ -60,66 +53,10 @@ export const Sidebar = () => {
           </div>
         ))}
       </nav>
-      <AnimatePresence>
-        {currentSession && (
-          <motion.div
-            animate={{ opacity: 1 }}
-            className="my-2 rounded-md border border-slate-700 bg-slate-800 p-2 text-sm tracking-tight text-slate-300"
-            exit={{ opacity: 0 }}
-            id="current-session-card"
-            initial={{ opacity: 0 }}
-          >
-            <h5 className="text-sm font-medium">{t('common.sessionInProgress')}</h5>
-            <hr className="my-1.5 h-px border-none bg-slate-700" />
-            {isSubjectWithPersonalInfo(currentSession.subject!) ? (
-              <div data-testid="current-session-info">
-                <p>
-                  {t(
-                    { en: '{}: {} {}', es: '{}: {} {}', fr: '{} : {} {}' },
-                    {
-                      args: [t('core.fullName'), currentSession.subject.firstName, currentSession.subject.lastName]
-                    }
-                  )}
-                </p>
-                <p>
-                  {t(
-                    { en: '{}: {}', es: '{}: {}', fr: '{} : {}' },
-                    {
-                      args: [
-                        t('core.identificationData.dateOfBirth.label'),
-                        toBasicISOString(currentSession.subject.dateOfBirth)
-                      ]
-                    }
-                  )}{' '}
-                </p>
-                <p>
-                  {t(
-                    { en: '{}: {}', es: '{}: {}', fr: '{} : {}' },
-                    {
-                      args: [
-                        t('core.identificationData.sex.label'),
-                        t(`core.identificationData.sex.${toLowerCase(currentSession.subject.sex)}`)
-                      ]
-                    }
-                  )}
-                </p>
-              </div>
-            ) : (
-              <div data-testid="current-session-info">
-                <p>
-                  {t(
-                    { en: 'ID: {}', es: 'ID: {}', fr: 'ID : {}' },
-                    { args: [removeSubjectIdScope(currentSession.subject!.id)] }
-                  )}
-                </p>
-              </div>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <CurrentSessionCard id="current-session-card" surface="sidebar" />
       <hr className="my-1 h-px border-none bg-slate-700" />
       <div className="flex items-center justify-between py-2">
-        <UserDropup />
+        <UserDropup surface="sidebar" />
         <div className="flex h-full items-center gap-2">
           <LanguageToggle
             activeLanguages={activeLanguages}

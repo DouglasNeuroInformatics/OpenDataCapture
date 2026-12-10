@@ -36,6 +36,12 @@ export type AuthSlice = {
    * confined to resetting a password the tab was not already resetting.
    */
   reauthenticate: (accessToken: string) => 'accepted' | 'differentUser' | 'mustResetPassword';
+  /**
+   * Replaces the group being worked in with a newer copy of that same group, read from the API. Unlike
+   * `changeGroup` it is not a switch: the session in progress belongs to this group and is kept. A copy
+   * of any other group is ignored, so a response that arrives after a switch cannot undo it.
+   */
+  refreshCurrentGroup: (group: Group) => void;
   requireReauthentication: () => void;
 };
 
@@ -63,8 +69,9 @@ export type SessionSlice = {
 };
 
 export type PreferencesSlice = {
-  /** The group last selected on this device, reselected at login when the user still belongs to it. */
-  preferredGroupId: null | string;
+  setStarredGroupId: (starredGroupId: null | string) => void;
+  /** The group starred on this device, selected at login when the user still belongs to it. */
+  starredGroupId: null | string;
 };
 
 export type WalkthroughSlice = {

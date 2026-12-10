@@ -207,9 +207,7 @@ describe('Route', () => {
     it('should leave the measure control empty for an instrument with no measures', () => {
       mocks.useMeasureOptions.mockReturnValue([]);
       renderGraph();
-      expect(screen.getByTestId('instrument-hub-measure-trigger').textContent).toBe(
-        'Please select one or more measures'
-      );
+      expect(screen.getByTestId('instrument-hub-measure-trigger').textContent).toBe('Select one or more measures');
     });
 
     it('should offer the measures of the opened instrument', () => {
@@ -219,7 +217,7 @@ describe('Route', () => {
 
     it.each([
       ['measure', 'instrument-hub-measure-trigger', 'Mood', { measure: 'mood' }],
-      ['grouping', 'instrument-hub-colour-by-trigger', 'By series', { colourBy: 'series' }]
+      ['grouping', 'instrument-hub-colour-by-trigger', 'By Series', { colourBy: 'series' }]
     ])('should record the chosen %s in the url', (_, testId, option, expected) => {
       renderGraph();
       fireEvent.keyDown(screen.getByTestId(testId), { key: 'Enter' });
@@ -267,10 +265,20 @@ describe('Route', () => {
       expect(screen.getByTestId('distribution-chart').dataset.isNumeric).toBe('false');
     });
 
-    it('should say that nothing matches rather than drawing an empty chart', () => {
-      renderGraph({ series: [{ color: '#111111', key: 'ALL', label: 'ALL', points: [] }] });
+    it('should say that nothing matches when a filter has excluded every record, rather than drawing an empty chart', () => {
+      renderGraph({
+        recordsBeforeFilter: [{ __id__: 'record-1' }],
+        recordsOnPage: [],
+        series: [{ color: '#111111', key: 'ALL', label: 'ALL', points: [] }]
+      });
       expect(screen.queryByTestId('scatter-chart')).toBeNull();
       expect(screen.getByText('No records match the current filters.')).toBeTruthy();
+    });
+
+    it('should not blame the filters when none are set and there is nothing to chart', () => {
+      renderGraph({ series: [{ color: '#111111', key: 'ALL', label: 'ALL', points: [] }] });
+      expect(screen.queryByTestId('scatter-chart')).toBeNull();
+      expect(screen.getByText('There are no records to chart.')).toBeTruthy();
     });
 
     it('should plot the collection date on the x axis', () => {

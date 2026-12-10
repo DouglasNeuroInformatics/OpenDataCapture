@@ -4,13 +4,11 @@ import { Button, Heading } from '@douglasneuroinformatics/libui/components';
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { GroupEmailTemplate } from '@opendatacapture/schemas/group';
 import type { MailTemplate } from '@opendatacapture/schemas/mail';
-import { useQueryClient } from '@tanstack/react-query';
-import { isAxiosError } from 'axios';
 import { EyeIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 
-import { groupQueryOptions, useGroupQuery } from '@/hooks/useGroupQuery';
+import { useGroupQuery } from '@/hooks/useGroupQuery';
+import { useSaveGroupRevision } from '@/hooks/useSaveGroupRevision';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
-import { useUpdateGroupMutation } from '@/hooks/useUpdateGroupMutation';
 import { useAppStore } from '@/store';
 import { ASSIGNMENT_TEMPLATE_VARS, checkTemplateIssue } from '@/utils/email-template';
 import { omitBlankLanguages } from '@/utils/language';
@@ -36,10 +34,14 @@ export const GroupEmailTemplates = () => {
   const activeLanguages = setupState.activeLanguages;
   const currentGroup = useAppStore((store) => store.currentGroup);
   const groupId = currentGroup?.id;
-  const queryClient = useQueryClient();
-  // A conflict has to be recoverable in place, so it must not reach the router error boundary.
-  const updateGroupMutation = useUpdateGroupMutation({ successNotification: false, throwOnError: false });
   const groupQuery = useGroupQuery(groupId);
+  const { isSaving, save: saveGroup } = useSaveGroupRevision({
+    conflictMessage: t({
+      en: 'Someone else changed these templates while you were editing. Your changes were not saved — reload the page and try again.',
+      es: 'Otra persona modificó estas plantillas mientras usted editaba. Sus cambios no se guardaron: recargue la página e inténtelo de nuevo.',
+      fr: "Quelqu'un d'autre a modifié ces modèles pendant votre édition. Vos modifications n'ont pas été enregistrées — rechargez la page et réessayez."
+    })
+  });
 
   const group = groupQuery.data;
   const templates = group?.emailTemplates ?? [];
@@ -72,16 +74,16 @@ export const GroupEmailTemplates = () => {
     const issue = checkTemplateIssue(template.subject, template.body, ASSIGNMENT_TEMPLATE_VARS);
     if (issue === 'incomplete') {
       return t({
-        en: 'Fill in the subject and body in each language you have started.',
-        es: 'Complete el asunto y el cuerpo en cada idioma que haya empezado.',
-        fr: "Remplissez l'objet et le corps dans chaque langue commencée."
+        en: 'Fill in the subject and body in each language you have started',
+        es: 'Complete el asunto y el cuerpo en cada idioma que haya empezado',
+        fr: "Remplissez l'objet et le corps dans chaque langue commencée"
       });
     }
     if (issue === 'missing-vars') {
       return t({
-        en: 'The body must include {{url}} and {{expiresAt}}.',
-        es: 'El cuerpo debe incluir {{url}} y {{expiresAt}}.',
-        fr: 'Le corps doit inclure {{url}} et {{expiresAt}}.'
+        en: 'The body must include {{url}} and {{expiresAt}}',
+        es: 'El cuerpo debe incluir {{url}} y {{expiresAt}}',
+        fr: 'Le corps doit inclure {{url}} et {{expiresAt}}'
       });
     }
     return undefined;
@@ -122,44 +124,16 @@ export const GroupEmailTemplates = () => {
       });
       return false;
     }
-    try {
-      const updated = await updateGroupMutation.mutateAsync({
-        activeAssignmentEmailTemplateId: nextActiveId,
-        emailTemplates: next.map((template) => ({
-          ...template,
-          body: omitBlankLanguages(template.body),
-          subject: omitBlankLanguages(template.subject)
-        })),
-        expectedUpdatedAt: group.updatedAt
-      });
-      // Seed the cache from the response rather than invalidating. Every write moves `updatedAt`,
-      // so waiting on a refetch would leave the next edit composed against the previous revision —
-      // which the server then rejects as a conflict with this client's own change.
-      queryClient.setQueryData(groupQueryOptions(groupId).queryKey, updated);
-      addNotification({ type: 'success' });
-      return true;
-    } catch (err) {
-      const isConflict = isAxiosError(err) && err.response?.status === 409;
-      addNotification({
-        message: isConflict
-          ? t({
-              en: 'Someone else changed these templates while you were editing. Your changes were not saved — reload the page and try again.',
-              es: 'Otra persona modificó estas plantillas mientras usted editaba. Sus cambios no se guardaron: recargue la página e inténtelo de nuevo.',
-              fr: "Quelqu'un d'autre a modifié ces modèles pendant votre édition. Vos modifications n'ont pas été enregistrées — rechargez la page et réessayez."
-            })
-          : t({
-              en: 'Your changes were not saved. Check your connection and try again.',
-              es: 'Sus cambios no se guardaron. Compruebe su conexión e inténtelo de nuevo.',
-              fr: "Vos modifications n'ont pas été enregistrées. Vérifiez votre connexion et réessayez."
-            }),
-        title: t({ en: 'Save failed', es: 'Error al guardar', fr: "Échec de l'enregistrement" }),
-        type: 'error'
-      });
-      if (isConflict) {
-        await queryClient.invalidateQueries({ queryKey: groupQueryOptions(groupId).queryKey });
-      }
-      return false;
-    }
+    const result = await saveGroup({
+      activeAssignmentEmailTemplateId: nextActiveId,
+      emailTemplates: next.map((template) => ({
+        ...template,
+        body: omitBlankLanguages(template.body),
+        subject: omitBlankLanguages(template.subject)
+      })),
+      expectedUpdatedAt: group.updatedAt
+    });
+    return result.outcome === 'saved';
   };
 
   const handleCreate = (name: string, template: MailTemplate) =>
@@ -204,14 +178,14 @@ export const GroupEmailTemplates = () => {
           {t({
             en: 'Remote Assignment Templates',
             es: 'Plantillas de tareas remotas',
-            fr: "Modèles d'évaluation à distance"
+            fr: 'Modèles de tâches à distance'
           })}
         </Heading>
         <p className="text-muted-foreground mb-3 text-sm">
           {t({
             en: 'Used when emailing a remote assignment link.',
             es: 'Se usa al enviar por correo el enlace de una tarea remota.',
-            fr: "Utilisés lors de l'envoi d'un lien d'évaluation à distance."
+            fr: "Utilisés lors de l'envoi par courriel du lien d'une tâche à distance."
           })}
         </p>
         <div className="flex flex-col gap-2">
@@ -229,11 +203,11 @@ export const GroupEmailTemplates = () => {
               </Button>
             }
             isActive={activeId === null}
-            isPending={updateGroupMutation.isPending}
+            isPending={isSaving}
             label={t({
-              en: 'Your Open Data Capture Assignment (built-in)',
+              en: 'Your Open Data Capture Assignment (Built-In)',
               es: 'Su tarea de Open Data Capture (integrada)',
-              fr: 'Votre évaluation Open Data Capture (intégré)'
+              fr: 'Votre tâche Open Data Capture (intégrée)'
             })}
             rowId="builtin"
             onSetActive={() => void persist(templates, null)}
@@ -265,7 +239,7 @@ export const GroupEmailTemplates = () => {
                 </React.Fragment>
               }
               isActive={activeId === template.id}
-              isPending={updateGroupMutation.isPending}
+              isPending={isSaving}
               key={template.id}
               label={template.name}
               rowId={template.id}
@@ -286,7 +260,7 @@ export const GroupEmailTemplates = () => {
 
       <CreateTemplateForm
         activeLanguages={activeLanguages}
-        isPending={updateGroupMutation.isPending}
+        isPending={isSaving}
         validateContent={validateContent}
         validateName={(name) => validateName(name)}
         onCreate={handleCreate}
@@ -300,7 +274,7 @@ export const GroupEmailTemplates = () => {
 
       <EditTemplateDialog
         activeLanguages={activeLanguages}
-        isPending={updateGroupMutation.isPending}
+        isPending={isSaving}
         template={editing}
         validateContent={validateContent}
         validateName={(name) => validateName(name, editing?.id)}
@@ -309,7 +283,7 @@ export const GroupEmailTemplates = () => {
       />
 
       <DeleteTemplateDialog
-        isPending={updateGroupMutation.isPending}
+        isPending={isSaving}
         template={deleting}
         onConfirm={(template) => void handleDelete(template)}
         onOpenChange={(open) => !open && setDeleting(null)}

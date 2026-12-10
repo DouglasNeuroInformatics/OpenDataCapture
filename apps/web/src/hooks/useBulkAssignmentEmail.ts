@@ -67,7 +67,7 @@ const useBulkAssignmentEmail = ({ assignments, emails, groupId }: UseBulkAssignm
 
   const templateOptions = [
     {
-      label: t({ en: 'Built-in default', es: 'Predeterminada integrada', fr: 'Modèle par défaut' }),
+      label: t({ en: 'Built-In Default', es: 'Predeterminada integrada', fr: 'Modèle par défaut' }),
       value: DEFAULT_TEMPLATE_OPTION
     },
     ...templates.map((template) => ({ label: template.name, value: template.id }))
@@ -184,16 +184,16 @@ const useBulkAssignmentEmail = ({ assignments, emails, groupId }: UseBulkAssignm
           ? t(
               {
                 en: '{} sent, 0 failed',
-                es: '{} enviados, 0 fallidos',
-                fr: '{} envoyés, 0 échoués'
+                es: 'Enviados: {}, fallidos: 0',
+                fr: 'Envoyés : {}, échecs : 0'
               },
               { args: [String(sentCount)] }
             )
           : t(
               {
                 en: '{} sent, {} failed',
-                es: '{} enviados, {} fallidos',
-                fr: '{} envoyés, {} échoués'
+                es: 'Enviados: {}, fallidos: {}',
+                fr: 'Envoyés : {}, échecs : {}'
               },
               { args: [String(sentCount), String(failCount)] }
             ),
