@@ -42,16 +42,12 @@ export function getSidebarFromReflections(
       return group.badge ? { ...sidebarGroup, badge: group.badge } : sidebarGroup;
     }
 
-    if (isSidebarGroup(group)) {
-      return {
-        ...group,
-        items: group.items.map((item) => {
-          return isSidebarGroup(item) ? replaceSidebarGroupPlaceholder(item) : item;
-        })
-      };
-    }
-
-    return group;
+    return {
+      ...group,
+      items: group.items.map((item) => {
+        return isSidebarGroup(item) ? replaceSidebarGroupPlaceholder(item) : item;
+      })
+    };
   }
 
   return sidebar.map((item) => {
