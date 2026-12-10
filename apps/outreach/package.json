@@ -17,7 +17,6 @@
     "@opendatacapture/schemas": "workspace:*",
     "clsx": "^2.1.1",
     "lodash-es": "workspace:lodash-es__4.x@*",
-    "mdast-util-to-string": "^4.0.0",
     "reading-time": "^1.5.0",
     "tailwind-merge": "^3.7.0",
     "zod": "workspace:zod__3.x@*"

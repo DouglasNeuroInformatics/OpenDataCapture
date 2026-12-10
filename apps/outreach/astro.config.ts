@@ -6,10 +6,7 @@ import sitemap from '@astrojs/sitemap';
 import starlight from '@astrojs/starlight';
 import tailwind from '@tailwindcss/vite';
 import { defineConfig, sharpImageService } from 'astro/config';
-import { toString } from 'mdast-util-to-string';
-import getReadingTime from 'reading-time';
 
-import symlink from './src/plugins/astro-plugin-symlink';
 import { starlightTypeDocPlugin, starlightTypeDocSidebarGroup } from './src/plugins/starlight-plugin-typedoc';
 
 const require = module.createRequire(import.meta.url);
@@ -120,18 +117,6 @@ export default defineConfig({
       title: 'Open Data Capture'
     })
   ],
-  markdown: {
-    remarkPlugins: [
-      () => {
-        return function (tree, { data }) {
-          const textOnPage = toString(tree);
-          const readingTime = getReadingTime(textOnPage);
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access -- remark types `data` as an open record, and Astro documents `astro.frontmatter` without typing it
-          (data.astro as any).frontmatter.readingTime = readingTime.minutes;
-        };
-      }
-    ]
-  },
   output: 'static',
   redirects: {
     '/docs': '/en/docs/introduction/home',
@@ -144,16 +129,7 @@ export default defineConfig({
   },
   site: 'https://opendatacapture.org',
   vite: {
-    plugins: [
-      symlink({
-        collections: {
-          blog: '../../blog',
-          'docs/en/docs': '../../docs/en',
-          'docs/fr/docs': '../../docs/fr'
-        }
-      }),
-      tailwind() as any
-    ],
+    plugins: [tailwind() as any],
     // this is necessary because the MDX imports will attempt to resolve from their actual location
     resolve: {
       alias: {

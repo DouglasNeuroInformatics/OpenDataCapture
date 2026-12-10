@@ -6,7 +6,7 @@ import PostInfoCard from '@/components/blog/PostInfoCard.astro';
 import PageHeading from '@/components/common/PageHeading.astro';
 import { useTranslations } from '@/i18n';
 import Page from '@/layouts/Page.astro';
-import { getPublishedPosts } from '@/lib/blog';
+import { getPublishedPosts, getReadingMinutes } from '@/lib/blog';
 
 const { resolvedLanguage, t, translatePath } = useTranslations(Astro.url);
 
@@ -33,12 +33,11 @@ export const getStaticPaths = () => {
     <ul class="grid gap-6 lg:grid-cols-2" id="blog-list">
       {posts.map(async (post) => {
         const author = await getEntry(post.data.author);
-        const { remarkPluginFrontmatter } = await post.render();
         return (
           <li class="translate-y-6 opacity-0 transition-all duration-500 ease-in-out">
             <a
               class="block h-full w-full cursor-pointer rounded-md border border-slate-300 bg-slate-50 p-5 shadow-xs dark:border-slate-600 dark:bg-slate-800"
-              href={translatePath(`/blog/${post.slug}`)}
+              href={translatePath(`/blog/${post.id}`)}
             >
               <span
                 class:list={[
@@ -58,7 +57,7 @@ export const getStaticPaths = () => {
                 author={author}
                 className="mt-6"
                 datePublished={post.data.datePublished}
-                readingTime={remarkPluginFrontmatter.readingTime}
+                readingTime={getReadingMinutes(post)}
               />
             </a>
           </li>

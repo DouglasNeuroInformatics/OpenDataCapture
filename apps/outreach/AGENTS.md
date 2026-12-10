@@ -26,12 +26,8 @@ fails `astro check` with `InvalidContentEntryDataError`. Blog guidance lives in
 `.agents/docs/playbooks/add-blog-post.md` for exactly this reason. `/docs` is not affected: the
 symlinks point at `/docs/en` and `/docs/fr`, so `docs/AGENTS.md` sits outside both collections.
 
-`src/plugins/astro-plugin-symlink.ts` exists because pnpm + Astro content collections do not follow
-symlinks on their own. It monkey-patches the `astro:content-imports` Vite plugin: when Astro throws
-`UnknownContentCollectionError` for a real path, the plugin rewrites the id back through the
-`collections` map declared in `astro.config.ts` and retries. If you add another mirrored directory
-you must register it there, and the mapping key is a path **inside** `src/content`, not just a
-collection name.
+The collection loaders in `src/content.config.ts` read these directories through the symlinks:
+`glob()` follows a link and keeps the path inside `src/content`.
 
 MDX under `/docs` imports `@/components/...` and `@astrojs/starlight/components` even though those
 files live outside this package. That works only because `astro.config.ts` aliases `@` and
@@ -65,8 +61,8 @@ links and anchors, and the sidebar.
 
 ## Content collections
 
-Config is `src/content/config.ts` — the legacy Astro path, **not** `src/content.config.ts`. The
-collections use the legacy API too: no `loader`, and entries expose `.slug` / `.render()`.
+Config is `src/content.config.ts`. Every collection has a `loader`, so entries expose `.id`, not
+`.slug`, and render with `render(entry)` from `astro:content`, not `entry.render()`.
 
 | Collection     | Type    | Notes                                                                                                                                                                   |
 | -------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
