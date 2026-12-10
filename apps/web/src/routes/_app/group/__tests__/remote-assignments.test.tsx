@@ -1,6 +1,6 @@
 import type { FC } from 'react';
 
-import type { Group } from '@opendatacapture/schemas/group';
+import type { TokenGroup } from '@opendatacapture/schemas/auth';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -20,17 +20,24 @@ type CapturedRouteOptions = {
 
 type MockState = {
   config: { setup: { isGatewayEnabled: boolean } };
+  /** The group as the API has it, which is what the page must filter by. */
+  group: undefined | { accessibleInstrumentIds: string[] };
   instrumentInfo: undefined | { details: { title: string }; id: string; kind: 'FILE' | 'FORM' }[];
   search: { mode?: string };
-  store: { currentGroup: Group | null };
+  /** The token's copy of the group, which a test may give a stale instrument list the page must ignore. */
+  store: {
+    currentGroup: null | (TokenGroup & { accessibleInstrumentIds?: string[] });
+    currentUser: null | { ability: { can: (action: string, subject: string) => boolean } };
+  };
 };
 
 const mocks = vi.hoisted(() => {
   const state: MockState = {
     config: { setup: { isGatewayEnabled: true } },
+    group: undefined,
     instrumentInfo: undefined,
     search: {},
-    store: { currentGroup: null }
+    store: { currentGroup: null, currentUser: null }
   };
   return {
     ...state,
@@ -48,6 +55,7 @@ vi.mock('@/components/BulkRemoteAssignmentWizard', () => ({
   BulkRemoteAssignmentWizard: mocks.BulkRemoteAssignmentWizard
 }));
 vi.mock('@/components/DeleteRemoteAssignments', () => ({ DeleteRemoteAssignments: mocks.DeleteRemoteAssignments }));
+vi.mock('@/hooks/useGroupQuery', () => ({ useGroupQuery: () => ({ data: mocks.group }) }));
 vi.mock('@/hooks/useInstrumentInfoQuery', () => ({
   useInstrumentInfoQuery: () => ({ data: mocks.instrumentInfo })
 }));
@@ -65,17 +73,11 @@ vi.mock('@/store', () => ({
   })
 }));
 
-const createGroup = (subjectIdDisplayLength: null | number = null): Group => ({
-  accessibleInstrumentIds: ['instrument-1'],
-  createdAt: new Date('2026-01-01'),
+const createGroup = (subjectIdDisplayLength: null | number = null): TokenGroup => ({
   id: 'group-1',
-  instrumentRepoIds: [],
   name: 'Group One',
   settings: { defaultIdentificationMethod: 'CUSTOM_ID', subjectIdDisplayLength },
-  subjectIds: [],
-  type: 'CLINICAL',
-  updatedAt: new Date('2026-01-02'),
-  userIds: []
+  type: 'CLINICAL'
 });
 
 const RemoteAssignmentsPage = Route.options.component!;
@@ -100,7 +102,9 @@ describe('Route', () => {
     mocks.config.setup.isGatewayEnabled = true;
     mocks.instrumentInfo = undefined;
     mocks.search = {};
+    mocks.group = { accessibleInstrumentIds: ['instrument-1'] };
     mocks.store.currentGroup = createGroup();
+    mocks.store.currentUser = { ability: { can: () => true } };
   });
 
   afterEach(() => {
@@ -180,7 +184,7 @@ describe('Route', () => {
 
     it('should not offer the wizard a file instrument the group may administer, since the gateway cannot deliver its uploads', () => {
       mocks.search = { mode: 'create' };
-      mocks.store.currentGroup = { ...createGroup(), accessibleInstrumentIds: ['instrument-1', 'instrument-2'] };
+      mocks.group = { accessibleInstrumentIds: ['instrument-1', 'instrument-2'] };
       mocks.instrumentInfo = [
         { details: { title: 'Allowed' }, id: 'instrument-1', kind: 'FORM' },
         { details: { title: 'File Upload' }, id: 'instrument-2', kind: 'FILE' }
@@ -189,8 +193,27 @@ describe('Route', () => {
       expect(wizardProps()).toMatchObject({ instruments: [{ id: 'instrument-1', title: 'Allowed' }] });
     });
 
+    it("should offer the wizard the group's instruments as the API has them, not as a copy in the store has them", () => {
+      mocks.search = { mode: 'create' };
+      mocks.store.currentGroup = { ...createGroup(), accessibleInstrumentIds: ['instrument-2'] };
+      mocks.instrumentInfo = [
+        { details: { title: 'Allowed' }, id: 'instrument-1', kind: 'FORM' },
+        { details: { title: 'Not in group' }, id: 'instrument-2', kind: 'FORM' }
+      ];
+      render(<RemoteAssignmentsPage />);
+      expect(wizardProps()).toMatchObject({ instruments: [{ id: 'instrument-1', title: 'Allowed' }] });
+    });
+
     it('should offer the wizard no instruments while the instrument list is still loading', () => {
       mocks.search = { mode: 'create' };
+      render(<RemoteAssignmentsPage />);
+      expect(wizardProps()).toMatchObject({ instruments: [] });
+    });
+
+    it('should offer the wizard no instruments while the group is still loading, rather than every instrument', () => {
+      mocks.search = { mode: 'create' };
+      mocks.group = undefined;
+      mocks.instrumentInfo = [{ details: { title: 'Allowed' }, id: 'instrument-1', kind: 'FORM' }];
       render(<RemoteAssignmentsPage />);
       expect(wizardProps()).toMatchObject({ instruments: [] });
     });

@@ -11,6 +11,7 @@ import {
   Logger,
   NotFoundException
 } from '@nestjs/common';
+import type { TokenGroup } from '@opendatacapture/schemas/auth';
 import {
   $CreateUserData,
   $SelfUpdateUserData,
@@ -42,6 +43,23 @@ const matchingUsername = (username: string): Prisma.StringFilter<'User'> => ({
   equals: username.replace(PCRE_METACHARACTERS, '\\$&').replaceAll('\0', '\\x00'),
   mode: 'insensitive'
 });
+
+/** Named field by field, so that a field added to a group reaches the token only by being added here too. */
+const TOKEN_GROUP_SELECT = {
+  id: true,
+  name: true,
+  settings: true,
+  type: true
+} satisfies { [K in keyof TokenGroup]: true };
+
+/**
+ * What signing a login token reads of its holder, at login and at renewal alike. `archivedAt` decides
+ * which groups the token carries, and is left off each one it does carry.
+ */
+const TOKEN_HOLDER_INCLUDE = {
+  groups: { select: { ...TOKEN_GROUP_SELECT, archivedAt: true } },
+  permissionSet: true
+} satisfies Prisma.UserInclude;
 
 type UserRow = Awaited<ReturnType<UsersService['findById']>>;
 
@@ -191,7 +209,7 @@ export class UsersService {
     { ability, includeSignInFields }: EntityOperationOptions & { includeSignInFields?: boolean } = {}
   ) {
     const query = {
-      include: { groups: true, permissionSet: true },
+      include: TOKEN_HOLDER_INCLUDE,
       // Read together, so the token a sign-in issues carries the generation of the password it proved.
       omit: {
         hashedPassword: !includeSignInFields,
@@ -229,7 +247,7 @@ export class UsersService {
    */
   async findTokenHolder(id: string) {
     const user = await this.userModel.findFirst({
-      include: { groups: true, permissionSet: true },
+      include: TOKEN_HOLDER_INCLUDE,
       omit: {
         tokenGenerationId: false
       },

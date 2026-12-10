@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
+import { DashboardPage } from '../pages/_app/dashboard.page';
 import { expect, test } from '../support/fixtures';
 
 function waitForLoginResponse(page: Page) {
@@ -69,6 +70,31 @@ test.describe('authentication', () => {
     expect((await archived).status()).toBe(403);
     await expect(archivedHeading).toBeVisible();
     await expect(page).toHaveURL('/auth/login');
+  });
+
+  // The token is sent in a request header, which the API refuses past 16 KiB. It once carried each
+  // group whole, and four such templates alone took it past that, so every request after sign-in failed.
+  test('should open the dashboard for a member of a group whose email templates are long', async ({
+    api,
+    getPageModel,
+    page
+  }) => {
+    const group = await api.createGroup();
+    const body = 'x'.repeat(1500);
+    await api.updateGroup(group.id, {
+      emailTemplates: Array.from({ length: 4 }, (_, index) => ({
+        body: { en: body, fr: body },
+        id: `template-${index}`,
+        name: `Template ${index}`,
+        subject: { en: 'Your questionnaire', fr: 'Votre questionnaire' }
+      }))
+    });
+    const { credentials } = await api.createUser({ groupIds: [group.id] });
+
+    const loginPage = await getPageModel('/auth/login');
+    await loginPage.fillLoginForm(credentials);
+    await expect(loginPage.$ref).toHaveURL('/dashboard');
+    await expect(new DashboardPage(page).statisticInstruments).toBeVisible();
   });
 
   test('should log in through the UI, log out and require re-authentication for protected routes', async ({

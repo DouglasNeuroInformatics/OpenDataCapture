@@ -19,15 +19,22 @@ type InstrumentInfoStub = {
 
 type MockState = {
   activeLanguages: string[];
+  /** The group as the API has it, which is what the page must filter by. */
+  group: undefined | { accessibleInstrumentIds: string[] };
   instrumentInfo: InstrumentInfoStub[] | undefined;
-  store: { currentGroup: null | { accessibleInstrumentIds: string[] } };
+  /** The token's copy of the group, which a test may give a stale instrument list the page must ignore. */
+  store: {
+    currentGroup: null | { accessibleInstrumentIds?: string[]; id: string };
+    currentUser: null | { ability: { can: (action: string, subject: string) => boolean } };
+  };
 };
 
 const mocks = vi.hoisted(() => {
   const state: MockState = {
     activeLanguages: ['en', 'fr', 'es'],
+    group: undefined,
     instrumentInfo: undefined,
-    store: { currentGroup: null }
+    store: { currentGroup: null, currentUser: null }
   };
   return { ...state, navigate: vi.fn(), showcaseProps: vi.fn() };
 });
@@ -58,6 +65,7 @@ vi.mock('@/components/InstrumentShowcase', () => ({
     );
   }
 }));
+vi.mock('@/hooks/useGroupQuery', () => ({ useGroupQuery: () => ({ data: mocks.group }) }));
 vi.mock('@/hooks/useInstrumentInfoQuery', () => ({
   useInstrumentInfoQuery: () => ({ data: mocks.instrumentInfo })
 }));
@@ -65,7 +73,9 @@ vi.mock('@/hooks/useSetupStateQuery', () => ({
   useSetupStateQuery: () => ({ data: { activeLanguages: mocks.activeLanguages } })
 }));
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (store: typeof mocks.store) => unknown) => selector(mocks.store)
+  useAppStore: Object.assign((selector: (store: typeof mocks.store) => unknown) => selector(mocks.store), {
+    getState: () => mocks.store
+  })
 }));
 
 const AccessibleInstrumentsPage = Route.options.component!;
@@ -89,7 +99,9 @@ describe('Route', () => {
   beforeEach(() => {
     mocks.activeLanguages = ['en', 'fr', 'es'];
     mocks.instrumentInfo = [allowed, excluded];
-    mocks.store.currentGroup = { accessibleInstrumentIds: ['instrument-1'] };
+    mocks.group = { accessibleInstrumentIds: ['instrument-1'] };
+    mocks.store.currentGroup = { id: 'group-1' };
+    mocks.store.currentUser = { ability: { can: () => true } };
   });
 
   afterEach(() => {
@@ -108,11 +120,32 @@ describe('Route', () => {
     expect(screen.queryByRole('button', { name: 'Excluded' })).toBeNull();
   });
 
+  // The store's copy is the access token's, which a member keeps from before a manager enabled an
+  // instrument until they next sign in or renew it.
+  it("should list the group's instruments as the API has them, not as a copy in the store has them", () => {
+    mocks.store.currentGroup = { accessibleInstrumentIds: ['instrument-2'], id: 'group-1' };
+    render(<AccessibleInstrumentsPage />);
+    expect(screen.getByRole('button', { name: 'Allowed' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Excluded' })).toBeNull();
+  });
+
+  it('should show a loading fallback while the current group loads, rather than every instrument', () => {
+    mocks.group = undefined;
+    render(<AccessibleInstrumentsPage />);
+    expect(screen.queryByTestId('instrument-search-bar')).toBeNull();
+  });
+
+  it('should offer every instrument when no group is selected', () => {
+    mocks.store.currentGroup = null;
+    render(<AccessibleInstrumentsPage />);
+    expect(screen.getByRole('button', { name: 'Excluded' })).toBeTruthy();
+  });
+
   // Only the gateway cannot deliver a file instrument's uploads, so the in-person list must not
   // inherit the remote assignment page's exclusion.
   it('should offer a file instrument the group may administer, since an in-person session can take its uploads', () => {
     mocks.instrumentInfo = [{ details: { title: 'File Upload' }, id: 'instrument-3', kind: 'FILE' }];
-    mocks.store.currentGroup = { accessibleInstrumentIds: ['instrument-3'] };
+    mocks.group = { accessibleInstrumentIds: ['instrument-3'] };
     render(<AccessibleInstrumentsPage />);
     expect(screen.getByRole('button', { name: 'File Upload' })).toBeTruthy();
   });

@@ -216,7 +216,12 @@ describe('AuthService', () => {
 
       it('should leave the archived group off the token, so it cannot be selected as the current group', async () => {
         const { groups } = await signedPayload({});
-        expect(groups).toStrictEqual([activeGroup]);
+        expect(groups.map(({ id }) => id)).toStrictEqual(['group-1']);
+      });
+
+      it('should leave the archive date off each group the token carries, which already says it is active', async () => {
+        const { groups } = await signedPayload({});
+        expect(groups).toStrictEqual([{ id: 'group-1' }]);
       });
 
       it('should confine the rules the base level derives from groups to the active ones', async () => {

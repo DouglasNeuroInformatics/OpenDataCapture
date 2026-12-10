@@ -99,7 +99,7 @@ test.describe('series instrument', () => {
     const group = await api.createGroup({ name: `SeriesCreate${uniqueId}` });
     // `api.createGroup` grants every instrument; take that away so the group's accessible list cannot
     // be what admits the items.
-    await api.setAccessibleInstrumentIds(group.id, []);
+    await api.updateGroup(group.id, { accessibleInstrumentIds: [] });
 
     const infoResponse = await apiRequestContext.get(`${API}/instruments/info`, { headers });
     const items = ((await infoResponse.json()) as InstrumentInfo[])

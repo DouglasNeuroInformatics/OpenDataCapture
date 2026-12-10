@@ -6,8 +6,8 @@ import type { Dispatch, SetStateAction } from 'react';
 import { Form } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { FormTypes } from '@opendatacapture/runtime-core';
+import type { TokenGroup } from '@opendatacapture/schemas/auth';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
-import type { Group } from '@opendatacapture/schemas/group';
 import { $SessionType } from '@opendatacapture/schemas/session';
 import type { $CreateSessionData } from '@opendatacapture/schemas/session';
 import type { Sex } from '@opendatacapture/schemas/subject';
@@ -41,7 +41,7 @@ type StartSessionFormData = CustomFieldsFormData & {
 };
 
 type StartSessionFormProps = {
-  currentGroup: Group | null;
+  currentGroup: null | TokenGroup;
   customSubjectIds: string[];
   initialValues?: FormTypes.PartialNullableData<StartSessionFormData>;
   onSubmit: (data: $CreateSessionData) => Promisable<void>;

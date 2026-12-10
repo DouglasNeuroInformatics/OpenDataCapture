@@ -17,6 +17,7 @@ import { WithFallback } from '@/components/WithFallback';
 import { config } from '@/config';
 import { useAdministrationChoice } from '@/hooks/useAdministrationChoice';
 import { useCreateAssignment } from '@/hooks/useCreateAssignment';
+import { useCurrentGroupDetails } from '@/hooks/useCurrentGroupDetails';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useAppStore } from '@/store';
@@ -95,6 +96,7 @@ const AssignmentResultSlider: React.FC<{
  */
 const RouteComponent = () => {
   const currentGroup = useAppStore((store) => store.currentGroup);
+  const currentGroupDetails = useCurrentGroupDetails();
   const currentSession = useAppStore((store) => store.currentSession);
   const navigate = useNavigate();
   const { t } = useTranslation();
@@ -136,7 +138,7 @@ const RouteComponent = () => {
       <WithFallback
         Component={InstrumentShowcase}
         props={{
-          data: instrumentInfoQuery.data && selectRemotelyAssignableInstruments(instrumentInfoQuery.data, currentGroup),
+          data: selectRemotelyAssignableInstruments(instrumentInfoQuery.data, currentGroupDetails),
           onSelect: (instrument) => {
             pick(instrument);
             setIsCreateModalOpen(true);

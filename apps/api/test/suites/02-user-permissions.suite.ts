@@ -1,4 +1,5 @@
 import { PRISMA_CLIENT_TOKEN } from '@douglasneuroinformatics/libnest';
+import type { TokenPayload } from '@opendatacapture/schemas/auth';
 import type { Group } from '@opendatacapture/schemas/group';
 import { $User } from '@opendatacapture/schemas/user';
 import type { User } from '@opendatacapture/schemas/user';
@@ -13,6 +14,8 @@ const PASSWORD = 'DataCapture2025_Test';
 const ADMIN = { firstName: 'Admin', lastName: 'User', password: PASSWORD, username: 'admin' };
 
 type SignedRule = { action: string; conditions?: unknown; subject: string };
+
+type SignedPayload = Omit<TokenPayload, 'permissions'> & { permissions: SignedRule[] };
 
 export default defineSuite('user permissions', function () {
   let adminHeaders: { authorization: string };
@@ -30,11 +33,12 @@ export default defineSuite('user permissions', function () {
     return response.json<{ accessToken: string }>().accessToken;
   };
 
-  /** The rules signed into a token, which are what every later request is judged by. */
-  const signedRules = (accessToken: string): SignedRule[] => {
-    const payload = Buffer.from(accessToken.split('.')[1]!, 'base64url').toString();
-    return (JSON.parse(payload) as { permissions: SignedRule[] }).permissions;
+  const signedPayload = (accessToken: string): SignedPayload => {
+    return JSON.parse(Buffer.from(accessToken.split('.')[1]!, 'base64url').toString()) as SignedPayload;
   };
+
+  /** The rules signed into a token, which are what every later request is judged by. */
+  const signedRules = (accessToken: string): SignedRule[] => signedPayload(accessToken).permissions;
 
   const createGroup = async (name: string): Promise<Group> => {
     const response = await this.app.inject({
@@ -96,6 +100,52 @@ export default defineSuite('user permissions', function () {
     });
     expect(response.statusCode).toBe(201);
     user = response.json<User>();
+  });
+
+  // A group's whole document grows with its users, instruments and email templates, and the token
+  // travels in a request header, so each group it carries is cut down to a fixed set of fields.
+  describe('the groups a login token carries', () => {
+    const TOKEN_GROUP_KEYS = ['id', 'name', 'settings', 'type'];
+
+    beforeAll(async () => {
+      const current = await this.app.inject({ headers: adminHeaders, method: 'GET', url: `/v1/groups/${group.id}` });
+      const body = 'x'.repeat(1500);
+      const response = await this.app.inject({
+        headers: adminHeaders,
+        method: 'PATCH',
+        payload: {
+          emailTemplates: [
+            {
+              body: { en: body, fr: body },
+              id: 'reminder',
+              name: 'Reminder',
+              subject: { en: 'Reminder', fr: 'Rappel' }
+            }
+          ],
+          expectedUpdatedAt: current.json<Group>().updatedAt
+        },
+        url: `/v1/groups/${group.id}`
+      });
+      expect(response.statusCode).toBe(200);
+    });
+
+    it('should carry only the token fields of each group at login, leaving its email templates behind', async () => {
+      const { groups } = signedPayload(await login(user.username));
+      expect(groups.map(({ id }) => id)).toEqual([group.id]);
+      groups.forEach((tokenGroup) => expect(Object.keys(tokenGroup).sort()).toEqual(TOKEN_GROUP_KEYS));
+    });
+
+    it('should carry the same fields on a renewed token, which is signed from its own read of the user', async () => {
+      const response = await this.app.inject({
+        headers: { authorization: `Bearer ${await login(user.username)}` },
+        method: 'POST',
+        url: '/v1/auth/refresh'
+      });
+      expect(response.statusCode).toBe(200);
+      const { groups } = signedPayload(response.json<{ accessToken: string }>().accessToken);
+      expect(groups.map(({ id }) => id)).toEqual([group.id]);
+      groups.forEach((tokenGroup) => expect(Object.keys(tokenGroup).sort()).toEqual(TOKEN_GROUP_KEYS));
+    });
   });
 
   describe('PUT /v1/users/:id/permissions', () => {

@@ -7,13 +7,13 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { InstrumentShowcase } from '@/components/InstrumentShowcase';
 import { PageHeader } from '@/components/PageHeader';
 import { WithFallback } from '@/components/WithFallback';
+import { useCurrentGroupDetails } from '@/hooks/useCurrentGroupDetails';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
-import { useAppStore } from '@/store';
 import { selectAdministrableInstruments } from '@/utils/administrable-instruments';
 
 const RouteComponent = () => {
-  const currentGroup = useAppStore((store) => store.currentGroup);
+  const currentGroupDetails = useCurrentGroupDetails();
   const navigate = useNavigate();
   const { t } = useTranslation();
   const instrumentInfoQuery = useInstrumentInfoQuery();
@@ -35,7 +35,7 @@ const RouteComponent = () => {
         Component={InstrumentShowcase}
         props={{
           allowedLanguages: setupStateQuery.data.activeLanguages,
-          data: instrumentInfoQuery.data && selectAdministrableInstruments(instrumentInfoQuery.data, currentGroup),
+          data: selectAdministrableInstruments(instrumentInfoQuery.data, currentGroupDetails),
           onSelect: (instrument, language) => {
             void navigate({
               params: { id: instrument.id },

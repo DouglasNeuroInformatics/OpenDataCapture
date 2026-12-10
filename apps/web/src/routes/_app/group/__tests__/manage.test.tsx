@@ -34,7 +34,10 @@ const mocks = vi.hoisted(() => ({
   offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'] as [SubjectIdentificationMethod, ...SubjectIdentificationMethod[]],
   refreshCurrentGroup: vi.fn(),
   save: vi.fn<(data: RevisionPinnedUpdate) => Promise<SaveGroupRevisionResult>>(),
-  store: { currentGroup: null as Group | null },
+  store: {
+    currentGroup: null as Group | null,
+    currentUser: { ability: { can: (_action: string, _subject: string): boolean => true } }
+  },
   useGroupQuery: vi.fn(),
   useSaveGroupRevision: vi.fn()
 }));
@@ -73,11 +76,17 @@ vi.mock('@/hooks/useSubjectIdentificationSettingsQuery', async (importOriginal) 
   })
 }));
 vi.mock('@/store', () => ({
-  useAppStore: (
-    selector: (store: { currentGroup: Group | null; refreshCurrentGroup: typeof mocks.refreshCurrentGroup }) => unknown
-  ) => {
-    return selector({ currentGroup: mocks.store.currentGroup, refreshCurrentGroup: mocks.refreshCurrentGroup });
-  }
+  useAppStore: Object.assign(
+    (
+      selector: (store: {
+        currentGroup: Group | null;
+        refreshCurrentGroup: typeof mocks.refreshCurrentGroup;
+      }) => unknown
+    ) => {
+      return selector({ currentGroup: mocks.store.currentGroup, refreshCurrentGroup: mocks.refreshCurrentGroup });
+    },
+    { getState: () => mocks.store }
+  )
 }));
 vi.mock('@/components/LoadingFallback', () => ({
   LoadingFallback: () => <div data-testid="loading-fallback" />
@@ -227,6 +236,7 @@ describe('Route', () => {
     mocks.isDemo = false;
     mocks.group = makeGroup();
     mocks.store.currentGroup = makeGroup();
+    mocks.store.currentUser = { ability: { can: () => true } };
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     mocks.save.mockResolvedValue({ outcome: 'saved' });
     mocks.deleteMutate.mockImplementation((_: unknown, callbacks: DeleteCallbacks) => {

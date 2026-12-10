@@ -7,7 +7,7 @@ const activeSeries = { archivedAt: null, id: 'active-series', kind: 'SERIES' as 
 const form = { id: 'form', kind: 'FORM' as const };
 const fileUpload = { id: 'file-upload', kind: 'FILE' as const };
 
-const ids = (instruments: { id: string }[]) => instruments.map(({ id }) => id);
+const ids = (instruments: undefined | { id: string }[]) => instruments?.map(({ id }) => id);
 
 describe('selectAdministrableInstruments', () => {
   it('should drop an archived series the group has opted into, since archiving retires it from new sessions', () => {
@@ -34,6 +34,14 @@ describe('selectAdministrableInstruments', () => {
   it('should keep a file instrument, since an in-person session can store its uploads', () => {
     expect(ids(selectAdministrableInstruments([fileUpload, form], null))).toEqual(['file-upload', 'form']);
   });
+
+  it('should list nothing while the current group loads, rather than take it for no group and admit everything', () => {
+    expect(selectAdministrableInstruments([activeSeries, form], undefined)).toBeUndefined();
+  });
+
+  it('should list nothing while the instruments load', () => {
+    expect(selectAdministrableInstruments(undefined, null)).toBeUndefined();
+  });
 });
 
 describe('selectRemotelyAssignableInstruments', () => {
@@ -47,5 +55,9 @@ describe('selectRemotelyAssignableInstruments', () => {
     expect(ids(selectRemotelyAssignableInstruments([archivedSeries, activeSeries, form], group))).toEqual([
       'active-series'
     ]);
+  });
+
+  it('should list nothing while the current group loads, as an in-person session would', () => {
+    expect(selectRemotelyAssignableInstruments([form], undefined)).toBeUndefined();
   });
 });

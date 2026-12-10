@@ -10,6 +10,7 @@ import { BulkRemoteAssignmentWizard } from '@/components/BulkRemoteAssignmentWiz
 import { DeleteRemoteAssignments } from '@/components/DeleteRemoteAssignments';
 import { PageHeader } from '@/components/PageHeader';
 import { config } from '@/config';
+import { useCurrentGroupDetails } from '@/hooks/useCurrentGroupDetails';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { setupStateQueryOptions, useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { subjectsQueryOptions, useSubjectsQuery } from '@/hooks/useSubjectsQuery';
@@ -67,6 +68,7 @@ const RouteComponent = () => {
   const { mode: searchMode } = Route.useSearch();
   const [mode, setMode] = useState<Mode>(searchModeToMode(searchMode));
   const currentGroup = useAppStore((store) => store.currentGroup);
+  const currentGroupDetails = useCurrentGroupDetails();
   const setupStateQuery = useSetupStateQuery();
   const instrumentInfoQuery = useInstrumentInfoQuery();
   const subjectsQuery = useSubjectsQuery({ params: { groupId: currentGroup?.id } });
@@ -80,7 +82,7 @@ const RouteComponent = () => {
   }
 
   // The API enforces the same rule, so an instrument missing here would be refused there anyway.
-  const instruments = selectRemotelyAssignableInstruments(instrumentInfoQuery.data ?? [], currentGroup).map(
+  const instruments = (selectRemotelyAssignableInstruments(instrumentInfoQuery.data, currentGroupDetails) ?? []).map(
     (instrument) => ({ id: instrument.id, title: instrument.details.title })
   );
 

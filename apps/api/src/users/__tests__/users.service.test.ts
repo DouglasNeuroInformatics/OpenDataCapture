@@ -26,6 +26,12 @@ const admin = {
   id: 'admin-1'
 } as RequestUser;
 
+/** What signing a token reads of its holder: each group's token fields and archive date, and the permission set. */
+const TOKEN_HOLDER_INCLUDE = {
+  groups: { select: { archivedAt: true, id: true, name: true, settings: true, type: true } },
+  permissionSet: true
+};
+
 const baseUser = {
   basePermissionLevel: 'STANDARD' as const,
   firstName: 'Jane',
@@ -247,6 +253,14 @@ describe('UsersService', () => {
       expect(userModel.findFirst.mock.lastCall?.[0].omit).toEqual({ hashedPassword: false, tokenGenerationId: false });
     });
 
+    it('should read only the group fields a token carries, so a group that grows cannot outgrow the request header', async () => {
+      userModel.findFirst.mockResolvedValue(null);
+      userModel.findMany.mockResolvedValue([{ id: 'user-1' }]);
+      await usersService.findByUsername('jane.doe');
+      expect(userModel.findFirst.mock.lastCall?.[0].include).toStrictEqual(TOKEN_HOLDER_INCLUDE);
+      expect(userModel.findMany.mock.lastCall?.[0].include).toStrictEqual(TOKEN_HOLDER_INCLUDE);
+    });
+
     it('should throw when no accessible user has the username', async () => {
       userModel.findFirst.mockResolvedValue(null);
       userModel.findMany.mockResolvedValue([]);
@@ -287,13 +301,11 @@ describe('UsersService', () => {
       expect(userModel.findFirst.mock.lastCall?.[0].where).toStrictEqual({ id: 'user-1' });
     });
 
-    it('should read what reissuing a token takes: the groups, the permission set and the token generation', async () => {
+    it('should read what reissuing a token takes, and of the groups only what signing one at login reads', async () => {
       userModel.findFirst.mockResolvedValue({ id: 'user-1' });
       await usersService.findTokenHolder('user-1');
-      expect(userModel.findFirst.mock.lastCall?.[0]).toMatchObject({
-        include: { groups: true, permissionSet: true },
-        omit: { tokenGenerationId: false }
-      });
+      expect(userModel.findFirst.mock.lastCall?.[0]).toMatchObject({ omit: { tokenGenerationId: false } });
+      expect(userModel.findFirst.mock.lastCall?.[0].include).toStrictEqual(TOKEN_HOLDER_INCLUDE);
     });
 
     it('should throw when the user no longer exists', async () => {
