@@ -8,6 +8,7 @@
     },
     // The content collection types the root type-check reads from `.astro/`, which is git-ignored
     "gen:types": {
+      "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/blog/**", "$TURBO_ROOT$/docs/**"],
       "outputs": [".astro/**"]
     },
