@@ -818,5 +818,80 @@ describe('UsersService', () => {
       ).rejects.toMatchObject({ response: { code: 'PASSWORD_MATCHES_CURRENT' } });
       expect(userModel.update).not.toHaveBeenCalled();
     });
+
+    it('should write nothing for a refused change, not even a re-hash of the current password it proved', async () => {
+      cryptoService.comparePassword.mockResolvedValue(true);
+      cryptoService.needsRehash.mockReturnValue(true);
+      await expect(usersService.updateSelfById('user-1', { password: 'jf8&Kd0!mZq2wLx' }, currentUser)).rejects.toThrow(
+        BadRequestException
+      );
+      expect(userModel.updateMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('verifyAndRehashPassword', () => {
+    const user = { hashedPassword: 'unpeppered-hash', id: 'user-1' };
+
+    beforeEach(() => {
+      cryptoService.comparePassword.mockResolvedValue(true);
+      cryptoService.needsRehash.mockReturnValue(true);
+    });
+
+    it('should verify the password against the hash read with the user', async () => {
+      await expect(usersService.verifyAndRehashPassword(user, 'secret')).resolves.toBe(true);
+      expect(cryptoService.comparePassword).toHaveBeenCalledExactlyOnceWith('secret', 'unpeppered-hash');
+    });
+
+    it('should store a peppered hash of a proven password whose hash was written without the pepper', async () => {
+      await usersService.verifyAndRehashPassword(user, 'secret');
+      expect(cryptoService.hashPassword).toHaveBeenCalledExactlyOnceWith('secret');
+      expect(userModel.updateMany.mock.lastCall?.[0].data.hashedPassword).toBe('hashed-password');
+    });
+
+    it('should write the hash alone, so moving to the pepper ends no session and lifts no forced reset', async () => {
+      await usersService.verifyAndRehashPassword(user, 'secret');
+      expect(userModel.updateMany.mock.lastCall?.[0].data).toStrictEqual({ hashedPassword: 'hashed-password' });
+    });
+
+    it('should replace the hash only while the row still holds it, so a password changed meanwhile is not put back', async () => {
+      await usersService.verifyAndRehashPassword(user, 'secret');
+      expect(userModel.updateMany.mock.lastCall?.[0].where).toStrictEqual({
+        hashedPassword: 'unpeppered-hash',
+        id: 'user-1'
+      });
+    });
+
+    it('should record no audit entry, since the password does not change', async () => {
+      await usersService.verifyAndRehashPassword(user, 'secret');
+      expect(auditLogger.log).not.toHaveBeenCalled();
+      expect(auditLogger.logUpdate).not.toHaveBeenCalled();
+    });
+
+    it('should apply no password policy, since the password does not change', async () => {
+      await usersService.verifyAndRehashPassword(user, 'secret');
+      expect(estimatePasswordStrength).not.toHaveBeenCalled();
+      expect(pwnedPassword).not.toHaveBeenCalled();
+    });
+
+    it('should leave a hash that needs no re-hash as it is', async () => {
+      cryptoService.needsRehash.mockReturnValue(false);
+      await expect(usersService.verifyAndRehashPassword(user, 'secret')).resolves.toBe(true);
+      expect(cryptoService.hashPassword).not.toHaveBeenCalled();
+      expect(userModel.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('should refuse a wrong password without replacing the hash, whatever its format', async () => {
+      cryptoService.comparePassword.mockResolvedValue(false);
+      await expect(usersService.verifyAndRehashPassword(user, 'guess')).resolves.toBe(false);
+      expect(cryptoService.hashPassword).not.toHaveBeenCalled();
+      expect(userModel.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('should let a peppered hash with no pepper set fail loudly, rather than read as a wrong password', async () => {
+      const failure = new Error('Cannot verify a peppered password hash: no pepper is configured.');
+      cryptoService.comparePassword.mockRejectedValue(failure);
+      await expect(usersService.verifyAndRehashPassword(user, 'secret')).rejects.toBe(failure);
+      expect(userModel.updateMany).not.toHaveBeenCalled();
+    });
   });
 });

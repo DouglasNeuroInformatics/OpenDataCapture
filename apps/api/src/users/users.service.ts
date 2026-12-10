@@ -19,7 +19,7 @@ import {
   $UpdateUserPermissionsData
 } from '@opendatacapture/schemas/user';
 import type { PasswordErrorCode } from '@opendatacapture/schemas/user';
-import type { Prisma } from '@prisma/client';
+import type { Prisma, User } from '@prisma/client';
 import { pwnedPassword } from 'hibp';
 
 import { AuditLogger } from '@/audit/audit.logger';
@@ -409,6 +409,26 @@ export class UsersService {
     });
     await this.logUserUpdate(current, user, { password, userId: currentUser.id });
     return user;
+  }
+
+  /**
+   * A re-hash changes how the password is stored, not the password, so it is not a password change:
+   * it starts no new token generation, leaves a forced reset in place, skips the password policy and
+   * writes no audit entry.
+   */
+  async verifyAndRehashPassword({ hashedPassword, id }: Pick<User, 'hashedPassword' | 'id'>, password: string) {
+    if (!(await this.cryptoService.comparePassword(password, hashedPassword))) {
+      return false;
+    }
+    if (this.cryptoService.needsRehash(hashedPassword)) {
+      await this.userModel.updateMany({
+        data: { hashedPassword: await this.cryptoService.hashPassword(password) },
+        // Only while the row still holds the hash just verified, so a password changed since it was
+        // read is not put back to this one.
+        where: { hashedPassword, id }
+      });
+    }
+    return true;
   }
 
   /** Refuse with a 404, rather than let the write that follows fail with Prisma's P2025, which is a 500. */
