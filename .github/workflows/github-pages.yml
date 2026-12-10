@@ -2,25 +2,30 @@ name: GitHub Pages
 on:
   push:
     branches: ['main']
-    paths:
-      - 'blog/**'
-      - 'docs/**'
-      - 'apps/outreach/**'
+  # Never pull_request_target: a pull request's run must get no secrets and no Pages permissions
+  pull_request:
+    branches: ['main']
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
+# Serializes the runs on main, so an older build cannot deploy after a newer one; a pull request's
+# runs share a group of their own, and a newer push to it cancels the older run
 concurrency:
-  group: 'pages'
-  cancel-in-progress: false
+  group: github-pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    outputs:
+      affected: ${{ steps.affected.outputs.affected }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
+        with:
+          # turbo query affected compares against the base of the pull request or the push
+          fetch-depth: 0
+          filter: blob:none
       - name: Setup PNPM
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: Setup Node
@@ -28,18 +33,48 @@ jobs:
         with:
           cache: 'pnpm'
           node-version-file: '.nvmrc'
-      - name: Setup Pages
-        id: pages
-        uses: actions/configure-pages@v6
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
+      # Turbo derives this from outreach's build task: a change to its inputs (which take in /docs and
+      # /blog), to a workspace package it depends on, or to the root config and lockfile. A manual run
+      # always builds.
+      - name: Check Whether the Site Is Affected
+        id: affected
+        env:
+          # The base branch's tip for a pull request, main's previous tip for a push. A ref turbo cannot
+          # resolve marks every task affected, so an unknown base builds rather than skips.
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo 'affected=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          set +e
+          pnpm exec turbo query affected --tasks build --packages @opendatacapture/outreach --base "$BASE" --exit-code
+          status=$?
+          set -e
+          case $status in
+            0) echo 'affected=false' >> "$GITHUB_OUTPUT" ;;
+            1) echo 'affected=true' >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
       - name: Build Site
+        if: steps.affected.outputs.affected == 'true'
         run: pnpm exec turbo run build --filter=@opendatacapture/outreach
       - name: Upload artifact
+        if: github.event_name == 'push' && steps.affected.outputs.affected == 'true'
         uses: actions/upload-pages-artifact@v5
         with:
           path: ./apps/outreach/dist/
   deploy:
+    if: github.event_name == 'push' && needs.build.outputs.affected == 'true'
+    permissions:
+      pages: write
+      id-token: write
+    # Only deploys join this group, so no pull request's run can cancel a pending deploy
+    concurrency:
+      group: 'pages'
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
