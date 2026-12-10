@@ -62,12 +62,13 @@ jobs:
         if: steps.affected.outputs.affected == 'true'
         run: pnpm exec turbo run build --filter=@opendatacapture/outreach
       - name: Upload artifact
-        if: github.event_name == 'push' && steps.affected.outputs.affected == 'true'
+        if: steps.affected.outputs.affected == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v5
         with:
           path: ./apps/outreach/dist/
+  # Deploys only a push to main or a manual run of main, never a pull request's run
   deploy:
-    if: github.event_name == 'push' && needs.build.outputs.affected == 'true'
+    if: needs.build.outputs.affected == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     permissions:
       pages: write
       id-token: write
