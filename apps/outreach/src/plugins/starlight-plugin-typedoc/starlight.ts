@@ -2,7 +2,7 @@
 
 import path from 'node:path';
 
-import type { StarlightPlugin } from '@astrojs/starlight/types';
+import type { HookParameters } from '@astrojs/starlight/types';
 import { slug } from 'github-slugger';
 import { ReferenceReflection, ReflectionKind } from 'typedoc';
 import type { DeclarationReflection, ProjectReflection, ReflectionGroup, RouterTarget } from 'typedoc';
@@ -37,16 +37,16 @@ export function getSidebarFromReflections(
     translations: options.translations
   };
 
-  function replaceSidebarGroupPlaceholder(group: SidebarManualGroup): SidebarGroup {
+  function replaceSidebarGroupPlaceholder(group: SidebarGroup): SidebarGroup {
     if (group.label === sidebarGroupPlaceholder.label) {
       return group.badge ? { ...sidebarGroup, badge: group.badge } : sidebarGroup;
     }
 
-    if (isSidebarManualGroup(group)) {
+    if (isSidebarGroup(group)) {
       return {
         ...group,
         items: group.items.map((item) => {
-          return isSidebarManualGroup(item) ? replaceSidebarGroupPlaceholder(item) : item;
+          return isSidebarGroup(item) ? replaceSidebarGroupPlaceholder(item) : item;
         })
       };
     }
@@ -55,7 +55,7 @@ export function getSidebarFromReflections(
   }
 
   return sidebar.map((item) => {
-    return isSidebarManualGroup(item) ? replaceSidebarGroupPlaceholder(item) : item;
+    return isSidebarGroup(item) ? replaceSidebarGroupPlaceholder(item) : item;
   });
 }
 
@@ -148,13 +148,10 @@ function getSidebarGroupFromReflections(
         }
 
         return {
-          autogenerate: {
-            collapsed: true,
-            directory
-          },
           collapsed: true,
+          items: [{ autogenerate: { collapsed: true, directory } }],
           label: group.title
-        };
+        } satisfies SidebarGroup;
       })
       .filter((item): item is SidebarGroup => item !== undefined),
     label: label ?? options.label
@@ -165,7 +162,7 @@ function getReferencesSidebarGroup(
   group: ReflectionGroup,
   pageUrls: PageUrls,
   baseOutputDirectory: string
-): SidebarManualGroup | undefined {
+): SidebarGroup | undefined {
   const referenceItems: LinkItem[] = group.children
     .map((child) => {
       const reference = child as ReferenceReflection;
@@ -238,7 +235,7 @@ export function getStarlightTypeDocOutputDirectory(outputDirectory: string, base
   return path.posix.join(base, `/${outputDirectory}${outputDirectory.endsWith('/') ? '' : '/'}`);
 }
 
-function isSidebarManualGroup(item: NonNullable<StarlightUserConfigSidebar>[number]): item is SidebarManualGroup {
+function isSidebarGroup(item: NonNullable<StarlightUserConfigSidebar>[number]): item is SidebarGroup {
   return typeof item === 'object' && 'items' in item;
 }
 
@@ -246,33 +243,9 @@ function isReferenceReflectionGroup(group: ReflectionGroup) {
   return group.children.every((child) => child instanceof ReferenceReflection);
 }
 
-export type SidebarGroup =
-  | SidebarManualGroup
-  | {
-      autogenerate: {
-        collapsed?: boolean;
-        directory: string;
-      };
-      collapsed?: boolean;
-      label: string;
-      translations?: SidebarTranslations;
-    };
+export type SidebarGroup = Extract<NonNullable<StarlightUserConfigSidebar>[number], { items: unknown[] }>;
 
 export type SidebarTranslations = { [locale: string]: string };
-
-type SidebarManualGroup = {
-  badge?:
-    | string
-    | undefined
-    | {
-        text: string;
-        variant: 'caution' | 'danger' | 'default' | 'note' | 'success' | 'tip';
-      };
-  collapsed?: boolean;
-  items: (LinkItem | SidebarGroup)[];
-  label: string;
-  translations?: SidebarTranslations;
-};
 
 type LinkItem = {
   label: string;
@@ -283,4 +256,4 @@ type AsideType = 'caution' | 'danger' | 'note' | 'tip';
 
 type PageUrls = ReadonlyMap<RouterTarget, string>;
 
-type StarlightUserConfigSidebar = Parameters<NonNullable<StarlightPlugin['hooks']['setup']>>[0]['config']['sidebar'];
+type StarlightUserConfigSidebar = HookParameters<'config:setup'>['config']['sidebar'];

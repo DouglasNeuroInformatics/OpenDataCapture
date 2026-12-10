@@ -1,7 +1,8 @@
 import { docsLoader } from '@astrojs/starlight/loaders';
 import { docsSchema } from '@astrojs/starlight/schema';
 import { glob } from 'astro/loaders';
-import { defineCollection, reference, z } from 'astro:content';
+import { z } from 'astro/zod';
+import { defineCollection, reference } from 'astro:content';
 
 export const collections = {
   blog: defineCollection({
