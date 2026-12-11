@@ -354,8 +354,10 @@ describe('GatewaySynchronizer', () => {
         id: SERIES_ID,
         kind: 'SERIES'
       });
-      instrumentsService.generateScalarInstrumentId.mockImplementation(
-        ({ internal }: { internal: { edition: number; name: string } }) => `${internal.name}-${internal.edition}`
+      instrumentsService.findScalarIdsByInternal.mockImplementation(
+        (internals: { edition: number; name: string }[]) => {
+          return Promise.resolve(internals.map(({ edition, name }) => `${name}-${edition}`));
+        }
       );
       instrumentRecordsService.create
         .mockResolvedValueOnce({ id: 'record-1' })
@@ -393,6 +395,19 @@ describe('GatewaySynchronizer', () => {
 
     it('should create no session for a submission not shaped as a series', async () => {
       await submit('ciphertext', 'key');
+      expect(sessionsService.create).not.toHaveBeenCalled();
+    });
+
+    it('should look up only the submitted items, so a series ended early needs no later item stored', async () => {
+      await submit('$first', '$key1');
+      expect(instrumentsService.findScalarIdsByInternal).toHaveBeenCalledExactlyOnceWith([
+        { edition: 1, name: 'ITEM_A' }
+      ]);
+    });
+
+    it('should create no session when a submitted item is not stored, since its record would name no instrument', async () => {
+      instrumentsService.findScalarIdsByInternal.mockResolvedValue(['ITEM_A-1', undefined]);
+      await submit('$first$second', '$key1$key2');
       expect(sessionsService.create).not.toHaveBeenCalled();
     });
 

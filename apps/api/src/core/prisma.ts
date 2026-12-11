@@ -63,6 +63,8 @@ const DATABASE_INDEXES: DatabaseIndex[] = [
   { collection: 'AuditLogModel', fields: ['groupId', 'timestamp'] },
   { collection: 'AuditLogModel', fields: ['userId', 'timestamp'] },
   { collection: 'GroupModel', fields: ['name'], unique: true },
+  { collection: 'InstrumentModel', fields: ['name', 'edition'] },
+  { collection: 'InstrumentModel', fields: ['seriesDigest'] },
   { collection: 'InstrumentRecordFileModel', fields: ['recordId'] },
   { collection: 'InstrumentRecordModel', fields: ['assignmentId'] },
   { collection: 'InstrumentRecordModel', fields: ['subjectId', 'instrumentId', 'date'] },

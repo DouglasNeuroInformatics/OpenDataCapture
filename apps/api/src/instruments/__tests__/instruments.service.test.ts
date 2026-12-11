@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { CryptoService, getModelToken, LoggingService, VirtualizationService } from '@douglasneuroinformatics/libnest';
 import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
@@ -66,6 +68,9 @@ const interactiveInstrument = {
   tags: ['Task'],
   validationSchema: z.object({})
 } as const;
+
+/** The digest `create` stores for a series: the unkeyed SHA-256 of what its id is hashed from. */
+const seriesDigestOf = (source: string) => createHash('sha256').update(source).digest('hex');
 
 /** A scalar form instance as `getInstrumentInstance` would evaluate it. */
 const formInstance = (name: string, edition: number, id = `hash:${name}-${edition}`) => ({
@@ -196,7 +201,22 @@ describe('InstrumentsService', () => {
     expect(instrumentModel).toBeDefined();
   });
 
+  /** Stub the name-and-edition lookup: each `<name>-<edition>` given is stored as `hash:<name>-<edition>`. */
+  const storeScalars = (...stored: string[]) => {
+    return vi.spyOn(instrumentsService, 'findScalarIdsByInternal').mockImplementation((internals) => {
+      return Promise.resolve(
+        internals.map(({ edition, name }) => {
+          return stored.includes(`${name}-${edition}`) ? `hash:${name}-${edition}` : undefined;
+        })
+      );
+    });
+  };
+
   describe('createSeries', () => {
+    beforeEach(() => {
+      storeScalars('FORM_A-1', 'FORM_B-1', 'OFF_LIMITS-1');
+    });
+
     it('asks for confirmation when a legacy series has the same forms in the same order', async () => {
       const findSpy = vi.spyOn(instrumentsService, 'find').mockResolvedValue([existingSeries]);
       const createSpy = vi.spyOn(instrumentsService, 'create');
@@ -394,11 +414,12 @@ describe('InstrumentsService', () => {
         language: 'en',
         tags: ['Series']
       } as const;
-      const id = `__V2__hash:${JSON.stringify({
+      const source = JSON.stringify({
         content: instance.content,
         seriesGroupId: 'group-1',
         title: instance.details.title
-      })}`;
+      });
+      const id = `__V2__hash:${source}`;
 
       vi.spyOn(instrumentsService, 'find').mockResolvedValue([]);
       vi.spyOn(cryptoService, 'hash').mockImplementation((value) => `hash:${value}`);
@@ -419,7 +440,11 @@ describe('InstrumentsService', () => {
       );
 
       expect(virtualizationService.eval).toHaveBeenCalledWith('__BUNDLE__');
-      expect(instrumentModel.exists).toHaveBeenCalledWith({ id });
+      expect(instrumentModel.findFirst).toHaveBeenCalledWith({
+        orderBy: { createdAt: 'asc' },
+        select: { id: true },
+        where: { seriesDigest: seriesDigestOf(source) }
+      });
       expect(instrumentModel.findMany).toHaveBeenCalledWith({
         select: { id: true },
         where: { AND: [groupItemFilter()], id: { in: ['hash:FORM_A-1', 'hash:FORM_B-1'] } }
@@ -427,8 +452,11 @@ describe('InstrumentsService', () => {
       expect(instrumentModel.create).toHaveBeenCalledWith({
         data: {
           bundle: '__BUNDLE__',
+          edition: null,
           groups: { connect: { id: 'group-1' } },
           id,
+          name: null,
+          seriesDigest: seriesDigestOf(source),
           seriesGroup: { connect: { id: 'group-1' } }
         }
       });
@@ -580,6 +608,37 @@ describe('InstrumentsService', () => {
       expect(instrumentModel.create).not.toHaveBeenCalled();
     });
 
+    it('should refuse an item that is not stored at all, naming it so the caller knows what to upload', async () => {
+      const items = [
+        { edition: 1, name: 'FORM_A' },
+        { edition: 1, name: 'NEVER_UPLOADED' }
+      ];
+      vi.spyOn(instrumentsService, 'find').mockResolvedValue([]);
+      vi.spyOn(cryptoService, 'hash').mockImplementation((value) => `hash:${value}`);
+      virtualizationService.eval.mockResolvedValue({
+        isErr: () => false,
+        value: {
+          __runtimeVersion: 1,
+          content: { items },
+          details: { description: 'S', license: 'UNLICENSED', title: 'S' },
+          kind: 'SERIES',
+          language: 'en',
+          tags: ['Series']
+        }
+      } as any);
+      instrumentModel.exists.mockResolvedValue(false);
+      instrumentModel.findMany.mockResolvedValue([{ id: 'hash:FORM_A-1' }] as any);
+
+      await expect(
+        instrumentsService.createSeries(
+          { confirmDuplicate: true, details: { title: 'S' }, groupId: 'group-1', items, language: 'en' },
+          adminUser
+        )
+      ).rejects.toThrowError(
+        new UnprocessableEntityException("Cannot find instrument 'NEVER_UPLOADED' with edition '1'")
+      );
+    });
+
     it('admits items from a repo assigned to the group, and ones already accessible to it', async () => {
       groupModel.findFirst.mockResolvedValue({
         accessibleInstrumentIds: ['hash:FORM_A-1'],
@@ -651,21 +710,20 @@ describe('InstrumentsService', () => {
   describe('create', () => {
     // The id `create` derives for `existingSeries` when no owning group is supplied, as a repo import
     // does. `seriesGroupId` is undefined, so `JSON.stringify` drops the key entirely.
-    const seriesId = `__V2__hash:${JSON.stringify({
-      content: existingSeries.content,
-      title: existingSeries.details.title
-    })}`;
+    const seriesSource = JSON.stringify({ content: existingSeries.content, title: existingSeries.details.title });
+    const seriesId = `__V2__hash:${seriesSource}`;
 
     beforeEach(() => {
       vi.spyOn(cryptoService, 'hash').mockImplementation((value) => `hash:${value}`);
       virtualizationService.eval.mockResolvedValue({ isErr: () => false, value: existingSeries } as any);
       instrumentModel.findMany.mockResolvedValue([{ id: 'hash:FORM_A-1' }, { id: 'hash:FORM_B-1' }] as any);
+      storeScalars('FORM_A-1', 'FORM_B-1');
     });
 
     it('should report a lost insert race as a conflict, so a concurrent import can still recover the id', async () => {
       // The guard passes, then a competing import wins the insert: the driver rejects the duplicate id
       // and the row is present on re-check.
-      instrumentModel.exists.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      instrumentModel.exists.mockResolvedValue(true);
       instrumentModel.create.mockRejectedValueOnce(new Error('Unique constraint failed on the constraint: `_id_`'));
 
       await expect(instrumentsService.create({ bundle: '__BUNDLE__' })).rejects.toThrowError(
@@ -704,12 +762,15 @@ describe('InstrumentsService', () => {
       });
     });
 
-    it('should refuse an instrument that is already stored before attempting the insert', async () => {
-      instrumentModel.exists.mockResolvedValue(true);
+    it('should refuse a series already stored under an id an earlier SECRET_KEY derived, naming the stored id', async () => {
+      instrumentModel.findFirst.mockResolvedValue({ id: 'series-under-old-key' });
 
       await expect(instrumentsService.create({ bundle: '__BUNDLE__' })).rejects.toThrowError(
-        new ConflictException(`Instrument with ID '${seriesId}' already exists!`)
+        new ConflictException("Instrument with ID 'series-under-old-key' already exists!")
       );
+      expect(instrumentModel.findFirst.mock.lastCall?.[0]).toMatchObject({
+        where: { seriesDigest: seriesDigestOf(seriesSource) }
+      });
       expect(instrumentModel.create).not.toHaveBeenCalled();
     });
 
@@ -742,8 +803,37 @@ describe('InstrumentsService', () => {
 
       expect(result).toMatchObject({ id: 'hash:REACTION_TIME-1', kind: 'INTERACTIVE' });
       expect(instrumentModel.create).toHaveBeenCalledWith({
-        data: { bundle: '__BUNDLE__', groups: undefined, id: 'hash:REACTION_TIME-1', seriesGroup: undefined }
+        data: {
+          bundle: '__BUNDLE__',
+          edition: 1,
+          groups: undefined,
+          id: 'hash:REACTION_TIME-1',
+          name: 'REACTION_TIME',
+          seriesDigest: null,
+          seriesGroup: undefined
+        }
       });
+    });
+
+    it('should refuse a scalar already stored under an id an earlier SECRET_KEY derived, naming the stored id', async () => {
+      virtualizationService.eval.mockReturnValue(okAsync(interactiveInstrument));
+      vi.spyOn(instrumentsService, 'findScalarIdsByInternal').mockResolvedValue(['id-under-old-key']);
+
+      await expect(instrumentsService.create({ bundle: '__BUNDLE__' })).rejects.toThrowError(
+        new ConflictException("Instrument with ID 'id-under-old-key' already exists!")
+      );
+      expect(instrumentModel.create).not.toHaveBeenCalled();
+    });
+
+    it('should grant a new edition to no group when the previous edition is not stored, since none can hold it', async () => {
+      virtualizationService.eval.mockReturnValue(
+        okAsync({ ...interactiveInstrument, internal: { edition: 2, name: 'REACTION_TIME' } })
+      );
+      instrumentModel.exists.mockResolvedValue(false);
+
+      await instrumentsService.create({ bundle: '__BUNDLE__' });
+
+      expect(groupModel.updateMany).not.toHaveBeenCalled();
     });
 
     it('should not grant a first edition to any group, since no group can hold an earlier one', async () => {
@@ -760,6 +850,7 @@ describe('InstrumentsService', () => {
         okAsync({ ...interactiveInstrument, internal: { edition: 2, name: 'REACTION_TIME' } })
       );
       instrumentModel.exists.mockResolvedValue(false);
+      storeScalars('REACTION_TIME-1');
 
       await instrumentsService.create({ bundle: '__BUNDLE__' });
 
@@ -772,6 +863,7 @@ describe('InstrumentsService', () => {
     it('should require a new edition of a form at the start of a session wherever the previous edition was required', async () => {
       virtualizationService.eval.mockReturnValue(okAsync(formInstance('INTAKE', 2)));
       instrumentModel.exists.mockResolvedValue(false);
+      storeScalars('INTAKE-1');
 
       await instrumentsService.create({ bundle: '__BUNDLE__' });
 
@@ -784,6 +876,7 @@ describe('InstrumentsService', () => {
     it('should leave every group on the previous edition when the new one fails to save, so none requires a missing form', async () => {
       virtualizationService.eval.mockReturnValue(okAsync(formInstance('INTAKE', 2)));
       instrumentModel.exists.mockResolvedValue(false);
+      storeScalars('INTAKE-1');
       instrumentModel.create.mockRejectedValueOnce(new Error('connection reset'));
 
       await expect(instrumentsService.create({ bundle: '__BUNDLE__' })).rejects.toThrowError('connection reset');
@@ -795,6 +888,7 @@ describe('InstrumentsService', () => {
         okAsync({ ...interactiveInstrument, internal: { edition: 2, name: 'REACTION_TIME' } })
       );
       instrumentModel.exists.mockResolvedValue(false);
+      storeScalars('REACTION_TIME-1');
 
       await instrumentsService.create({ bundle: '__BUNDLE__' });
 
@@ -1489,6 +1583,7 @@ describe('InstrumentsService', () => {
     });
 
     it('should bundle a series together with the bundle of every item, so it can be administered offline', async () => {
+      storeScalars('FORM_A-1', 'FORM_B-1');
       instrumentModel.findFirst.mockImplementation(({ where }: any) => {
         return Promise.resolve({ bundle: `${where.id}:bundle`, id: where.id });
       });
@@ -1507,6 +1602,20 @@ describe('InstrumentsService', () => {
       });
     });
 
+    it('should refuse a series whose item is not stored, naming the item rather than an id no one recognizes', async () => {
+      storeScalars('FORM_A-1');
+      instrumentModel.findFirst.mockImplementation(({ where }: any) => {
+        return Promise.resolve({ bundle: `${where.id}:bundle`, id: where.id });
+      });
+      virtualizationService.eval.mockImplementation((code) => {
+        return okAsync(code === 'series-1:bundle' ? existingSeries : formInstance('FORM', 1));
+      });
+
+      await expect(instrumentsService.findBundleById('series-1')).rejects.toThrowError(
+        new NotFoundException("Failed to find instrument 'FORM_B' with edition '1'")
+      );
+    });
+
     it('should refuse an instance of an unknown kind, rather than serving a bundle no client can render', async () => {
       instrumentModel.findFirst.mockResolvedValue({ bundle: '__BUNDLE__', id: 'odd' });
       virtualizationService.eval.mockReturnValue(okAsync({ kind: 'UNKNOWN' }));
@@ -1514,6 +1623,120 @@ describe('InstrumentsService', () => {
       await expect(instrumentsService.findBundleById('odd')).rejects.toThrowError(
         new InternalServerErrorException('Unexpected instance kind: UNKNOWN')
       );
+    });
+  });
+
+  describe('findScalarIdsByInternal', () => {
+    it('should find every named instrument in one query on its name and edition, never on a derived id', async () => {
+      instrumentModel.findMany.mockResolvedValue([]);
+      await instrumentsService.findScalarIdsByInternal([
+        { edition: 1, name: 'FORM_A' },
+        { edition: 2, name: 'FORM_B' }
+      ]);
+      expect(instrumentModel.findMany).toHaveBeenCalledExactlyOnceWith({
+        orderBy: { createdAt: 'asc' },
+        select: { edition: true, id: true, name: true },
+        where: {
+          OR: [
+            { edition: 1, name: 'FORM_A' },
+            { edition: 2, name: 'FORM_B' }
+          ]
+        }
+      });
+    });
+
+    it('should answer in the order asked, with undefined for an instrument not stored', async () => {
+      instrumentModel.findMany.mockResolvedValue([
+        { edition: 2, id: 'id-b', name: 'FORM_B' },
+        { edition: 1, id: 'id-a', name: 'FORM_A' }
+      ] as any);
+      await expect(
+        instrumentsService.findScalarIdsByInternal([
+          { edition: 1, name: 'FORM_A' },
+          { edition: 1, name: 'MISSING' },
+          { edition: 2, name: 'FORM_B' }
+        ])
+      ).resolves.toEqual(['id-a', undefined, 'id-b']);
+    });
+
+    it('should answer with the first stored copy of an edition stored twice, the one records were written against', async () => {
+      instrumentModel.findMany.mockResolvedValue([
+        { edition: 1, id: 'first', name: 'FORM_A' },
+        { edition: 1, id: 'copy', name: 'FORM_A' }
+      ] as any);
+      await expect(instrumentsService.findScalarIdsByInternal([{ edition: 1, name: 'FORM_A' }])).resolves.toEqual([
+        'first'
+      ]);
+    });
+
+    it('should log a later copy of an edition, so the duplicate is seen rather than resolved silently', async () => {
+      instrumentModel.findMany.mockResolvedValue([
+        { edition: 1, id: 'first', name: 'FORM_A' },
+        { edition: 1, id: 'copy', name: 'FORM_A' }
+      ] as any);
+      await instrumentsService.findScalarIdsByInternal([{ edition: 1, name: 'FORM_A' }]);
+      expect(loggingService.error).toHaveBeenCalledWith(expect.objectContaining({ instrumentIds: ['first', 'copy'] }));
+    });
+  });
+
+  describe('onModuleInit', () => {
+    beforeEach(() => {
+      instrumentModel.findMany.mockResolvedValue([
+        { bundle: '__BUNDLE__', id: 'stored-1', seriesGroupId: null }
+      ] as any);
+    });
+
+    it('should read only instruments stored before name and edition were, so a later start evaluates nothing', async () => {
+      instrumentModel.findMany.mockResolvedValue([]);
+      await instrumentsService.onModuleInit();
+      expect(instrumentModel.findMany).toHaveBeenCalledExactlyOnceWith({
+        select: { bundle: true, id: true, seriesGroupId: true },
+        where: { name: { isSet: false } }
+      });
+    });
+
+    it('should store the name and edition of a scalar instrument, so it is found after SECRET_KEY changes', async () => {
+      virtualizationService.eval.mockReturnValue(okAsync(interactiveInstrument));
+      await instrumentsService.onModuleInit();
+      expect(instrumentModel.update).toHaveBeenCalledExactlyOnceWith({
+        data: { edition: 1, name: 'REACTION_TIME', seriesDigest: null },
+        where: { id: 'stored-1' }
+      });
+    });
+
+    it('should store the digest of a series with its owning group, so a re-upload to that group finds it', async () => {
+      instrumentModel.findMany.mockResolvedValue([
+        { bundle: '__BUNDLE__', id: 'stored-1', seriesGroupId: 'group-1' }
+      ] as any);
+      virtualizationService.eval.mockReturnValue(okAsync(existingSeries));
+      await instrumentsService.onModuleInit();
+      const source = JSON.stringify({
+        content: existingSeries.content,
+        seriesGroupId: 'group-1',
+        title: existingSeries.details.title
+      });
+      expect(instrumentModel.update).toHaveBeenCalledExactlyOnceWith({
+        data: { edition: null, name: null, seriesDigest: seriesDigestOf(source) },
+        where: { id: 'stored-1' }
+      });
+    });
+
+    it('should log a bundle that fails to evaluate and go on, so one broken instrument cannot stop the API starting', async () => {
+      instrumentModel.findMany.mockResolvedValue([
+        { bundle: 'broken', id: 'broken-1', seriesGroupId: null },
+        { bundle: '__BUNDLE__', id: 'stored-1', seriesGroupId: null }
+      ] as any);
+      virtualizationService.eval.mockImplementation((code) => {
+        return code === 'broken' ? errAsync(new Error('Unexpected token')) : okAsync(interactiveInstrument);
+      });
+      await instrumentsService.onModuleInit();
+      expect(loggingService.error).toHaveBeenCalledWith(
+        expect.objectContaining({ instrumentId: 'broken-1', message: 'Failed to label instrument' })
+      );
+      expect(instrumentModel.update).toHaveBeenCalledExactlyOnceWith({
+        data: { edition: 1, name: 'REACTION_TIME', seriesDigest: null },
+        where: { id: 'stored-1' }
+      });
     });
   });
 
@@ -1545,6 +1768,7 @@ describe('InstrumentsService', () => {
       vi.spyOn(cryptoService, 'hash').mockImplementation((value) => `hash:${value}`);
       virtualizationService.eval.mockImplementation((code) => okAsync(instancesByBundle[code]));
       storeInstruments();
+      storeScalars('FILE_A-1', 'FORM_A-1', 'FORM_B-1');
     });
 
     it('should report a file instrument, since the gateway has no way to upload its files', async () => {
@@ -1559,12 +1783,22 @@ describe('InstrumentsService', () => {
       ]);
     });
 
-    it('should look up the items of a series by their generated ids, since its bundle does not say their kind', async () => {
+    it('should look up the items of a series by name and edition, since its bundle does not say their kind', async () => {
+      const lookup = storeScalars('FILE_A-1', 'FORM_A-1', 'FORM_B-1');
       await instrumentsService.findUnassignableIds(['series-with-file']);
+      expect(lookup).toHaveBeenCalledWith([
+        { edition: 1, name: 'FORM_A' },
+        { edition: 1, name: 'FILE_A' }
+      ]);
       expect(instrumentModel.findMany.mock.lastCall?.[0]).toEqual({
         select: { bundle: true, id: true },
         where: { id: { in: ['hash:FORM_A-1', 'hash:FILE_A-1'] } }
       });
+    });
+
+    it('should pass over a series item that is not stored, leaving findBundleById to refuse it when sent', async () => {
+      storeScalars('FORM_A-1');
+      await expect(instrumentsService.findUnassignableIds(['series-with-file'])).resolves.toEqual([]);
     });
 
     it('should report an archived instrument without evaluating its bundle', async () => {
