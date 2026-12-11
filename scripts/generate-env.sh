@@ -21,6 +21,9 @@ envFile="$projectRoot/.env.template"
 envContent=$(cat "$envFile")
 # Anchor to line start so this does not also match STORAGE_SECRET_KEY=
 envContent=${envContent//$'\n'SECRET_KEY=/$'\n'"SECRET_KEY=$secretKey"}
+# Anchored the same way, so no other key ending in HASH_PEPPER= can take this value
+hashPepper=$(openssl rand -hex 32)
+envContent=${envContent//$'\n'HASH_PEPPER=/$'\n'"HASH_PEPPER=$hashPepper"}
 envContent=${envContent//GATEWAY_DATABASE_URL=/"GATEWAY_DATABASE_URL=$gatewayDbUrl"}
 gatewayApiKey=$(openssl rand -hex 32)
 envContent=${envContent//GATEWAY_API_KEY=/"GATEWAY_API_KEY=$gatewayApiKey"}

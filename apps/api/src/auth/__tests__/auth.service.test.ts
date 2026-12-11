@@ -1,4 +1,4 @@
-import { ConfigService, CryptoService, LoggingService } from '@douglasneuroinformatics/libnest';
+import { ConfigService, LoggingService } from '@douglasneuroinformatics/libnest';
 import type { RequestUser } from '@douglasneuroinformatics/libnest';
 import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
@@ -44,7 +44,6 @@ describe('AuthService', () => {
   let auditLogger: MockedInstance<AuditLogger>;
   let authService: AuthService;
   let configService: MockedInstance<ConfigService>;
-  let cryptoService: MockedInstance<CryptoService>;
   let jwtService: MockedInstance<JwtService>;
   let usersService: MockedInstance<UsersService>;
 
@@ -64,7 +63,6 @@ describe('AuthService', () => {
     abilityFactory = new AbilityFactory(MockFactory.createMock(LoggingService) as unknown as LoggingService);
     jwtService = MockFactory.createMock(JwtService);
     jwtService.signAsync.mockResolvedValue('__TOKEN__');
-    cryptoService = MockFactory.createMock(CryptoService);
     usersService = MockFactory.createMock(UsersService);
     auditLogger = MockFactory.createMock(AuditLogger);
     configService = MockFactory.createMock(ConfigService);
@@ -74,7 +72,6 @@ describe('AuthService', () => {
       abilityFactory,
       auditLogger as unknown as AuditLogger,
       configService as unknown as ConfigService,
-      cryptoService as unknown as CryptoService,
       jwtService as unknown as JwtService,
       usersService as unknown as UsersService
     );
@@ -127,20 +124,20 @@ describe('AuthService', () => {
       'should answer a wrong password for a %o account as invalid credentials, so a guess cannot reveal its status',
       async (status) => {
         usersService.findByUsername.mockResolvedValue(storedUser(status));
-        cryptoService.comparePassword.mockResolvedValue(false);
+        usersService.verifyAndRehashPassword.mockResolvedValue(false);
         await expect(authService.login(credentials, PLAIN)).rejects.toThrow(UnauthorizedException);
       }
     );
 
     it('should refuse an archived account once the password is proven', async () => {
       usersService.findByUsername.mockResolvedValue(storedUser({ archivedAt: new Date() }));
-      cryptoService.comparePassword.mockResolvedValue(true);
+      usersService.verifyAndRehashPassword.mockResolvedValue(true);
       await expect(authService.login(credentials, PLAIN)).rejects.toThrow('Account Archived');
     });
 
     it('should refuse a disabled account once the password is proven', async () => {
       usersService.findByUsername.mockResolvedValue(storedUser({ disabled: true }));
-      cryptoService.comparePassword.mockResolvedValue(true);
+      usersService.verifyAndRehashPassword.mockResolvedValue(true);
       await expect(authService.login(credentials, PLAIN)).rejects.toThrow('Account Disabled');
     });
 
@@ -157,15 +154,29 @@ describe('AuthService', () => {
       await expect(authService.login(credentials, PLAIN)).rejects.toBe(failure);
     });
 
+    it('should verify the password through the users service, which moves a hash written before the pepper to it', async () => {
+      usersService.findByUsername.mockResolvedValue(storedUser());
+      usersService.verifyAndRehashPassword.mockResolvedValue(true);
+      await authService.login(credentials, PLAIN);
+      expect(usersService.verifyAndRehashPassword).toHaveBeenCalledExactlyOnceWith(storedUser(), 'guess');
+    });
+
+    it('should let a failure to verify the password propagate, so a peppered hash with no pepper set is a server error rather than bad credentials', async () => {
+      const failure = new Error('Cannot verify a peppered password hash: no pepper is configured.');
+      usersService.findByUsername.mockResolvedValue(storedUser());
+      usersService.verifyAndRehashPassword.mockRejectedValue(failure);
+      await expect(authService.login(credentials, PLAIN)).rejects.toBe(failure);
+    });
+
     it('should return the signed token once the password is proven for an active account', async () => {
       usersService.findByUsername.mockResolvedValue(storedUser());
-      cryptoService.comparePassword.mockResolvedValue(true);
+      usersService.verifyAndRehashPassword.mockResolvedValue(true);
       await expect(authService.login(credentials, PLAIN)).resolves.toStrictEqual({ accessToken: '__TOKEN__' });
     });
 
     it('should sign a login token carrying the permissions derived from the account, so the guard needs no lookup', async () => {
       usersService.findByUsername.mockResolvedValue(storedUser());
-      cryptoService.comparePassword.mockResolvedValue(true);
+      usersService.verifyAndRehashPassword.mockResolvedValue(true);
       await authService.login(credentials, PLAIN);
       expect(jwtService.signAsync.mock.lastCall?.[0]).toMatchObject({
         id: 'user-1',
@@ -190,7 +201,7 @@ describe('AuthService', () => {
           permissionSetId: 'set-1'
         })
       );
-      cryptoService.comparePassword.mockResolvedValue(true);
+      usersService.verifyAndRehashPassword.mockResolvedValue(true);
       await authService.login(credentials, PLAIN);
       expect(jwtService.signAsync.mock.lastCall?.[0]).toMatchObject({
         permissions: expect.arrayContaining([
@@ -207,7 +218,7 @@ describe('AuthService', () => {
         usersService.findByUsername.mockResolvedValue(
           storedUser({ basePermissionLevel: 'GROUP_MANAGER', groups: [activeGroup, archivedGroup], ...overrides })
         );
-        cryptoService.comparePassword.mockResolvedValue(true);
+        usersService.verifyAndRehashPassword.mockResolvedValue(true);
         await authService.login(credentials, PLAIN);
         return jwtService.signAsync.mock.lastCall?.[0] as Pick<TokenPayload, 'additionalPermissions' | 'groups'> & {
           permissions: Permission[];
@@ -281,7 +292,7 @@ describe('AuthService', () => {
           permissionSetId: 'set-1'
         })
       );
-      cryptoService.comparePassword.mockResolvedValue(true);
+      usersService.verifyAndRehashPassword.mockResolvedValue(true);
       await authService.login(credentials, PLAIN);
       const signed = jwtService.signAsync.mock.lastCall?.[0] as object;
       expect(signed).not.toHaveProperty('permissionSet');
@@ -290,42 +301,42 @@ describe('AuthService', () => {
 
     it('should treat an account with no reset flag as not needing a reset, since older accounts never stored one', async () => {
       usersService.findByUsername.mockResolvedValue(storedUser());
-      cryptoService.comparePassword.mockResolvedValue(true);
+      usersService.verifyAndRehashPassword.mockResolvedValue(true);
       await authService.login(credentials, PLAIN);
       expect(jwtService.signAsync.mock.lastCall?.[0]).toMatchObject({ mustResetPassword: false });
     });
 
     it('should carry a pending password reset on the token, so the web client can force the reset', async () => {
       usersService.findByUsername.mockResolvedValue(storedUser({ mustResetPassword: true }));
-      cryptoService.comparePassword.mockResolvedValue(true);
+      usersService.verifyAndRehashPassword.mockResolvedValue(true);
       await authService.login(credentials, PLAIN);
       expect(jwtService.signAsync.mock.lastCall?.[0]).toMatchObject({ mustResetPassword: true });
     });
 
     it('should record the login in the audit log under the user, outside any group', async () => {
       usersService.findByUsername.mockResolvedValue(storedUser());
-      cryptoService.comparePassword.mockResolvedValue(true);
+      usersService.verifyAndRehashPassword.mockResolvedValue(true);
       await authService.login(credentials, PLAIN);
       expect(auditLogger.log).toHaveBeenCalledExactlyOnceWith('LOGIN', 'USER', { groupId: null, userId: 'user-1' });
     });
 
     it('should not record a login in the audit log when the password is wrong', async () => {
       usersService.findByUsername.mockResolvedValue(storedUser());
-      cryptoService.comparePassword.mockResolvedValue(false);
+      usersService.verifyAndRehashPassword.mockResolvedValue(false);
       await expect(authService.login(credentials, PLAIN)).rejects.toThrow(UnauthorizedException);
       expect(auditLogger.log).not.toHaveBeenCalled();
     });
 
     it('should sign a plain login for exactly one hour, so nothing changes for a client that never renews', async () => {
       usersService.findByUsername.mockResolvedValue(storedUser());
-      cryptoService.comparePassword.mockResolvedValue(true);
+      usersService.verifyAndRehashPassword.mockResolvedValue(true);
       await authService.login(credentials, PLAIN);
       expect(lastSigned().options).toStrictEqual({ expiresIn: 3600 });
     });
 
     it('should sign an interactive login for the idle limit, so an unattended tab stops working that soon', async () => {
       usersService.findByUsername.mockResolvedValue(storedUser());
-      cryptoService.comparePassword.mockResolvedValue(true);
+      usersService.verifyAndRehashPassword.mockResolvedValue(true);
       await authService.login(credentials, INTERACTIVE);
       expect(lastSigned().options).toStrictEqual({ expiresIn: 15 * 60 });
     });
@@ -334,7 +345,7 @@ describe('AuthService', () => {
       'should record on a %o token when the password was entered and when the sign-in ends, so a renewal can enforce both',
       async (options) => {
         usersService.findByUsername.mockResolvedValue(storedUser());
-        cryptoService.comparePassword.mockResolvedValue(true);
+        usersService.verifyAndRehashPassword.mockResolvedValue(true);
         await authService.login(credentials, options);
         expect(lastSigned().payload.renewal).toStrictEqual({
           authenticatedAt: NOW,
@@ -347,14 +358,14 @@ describe('AuthService', () => {
 
     it("should sign the token generation read with the password, so a later password change stops this token's renewal", async () => {
       usersService.findByUsername.mockResolvedValue(storedUser({ tokenGenerationId: 'generation-1' }));
-      cryptoService.comparePassword.mockResolvedValue(true);
+      usersService.verifyAndRehashPassword.mockResolvedValue(true);
       await authService.login(credentials, PLAIN);
       expect(lastSigned().payload.renewal?.generationId).toBe('generation-1');
     });
 
     it('should read the hashed password and the token generation in one lookup', async () => {
       usersService.findByUsername.mockResolvedValue(storedUser());
-      cryptoService.comparePassword.mockResolvedValue(true);
+      usersService.verifyAndRehashPassword.mockResolvedValue(true);
       await authService.login(credentials, PLAIN);
       expect(usersService.findByUsername).toHaveBeenCalledExactlyOnceWith('test-user', { includeSignInFields: true });
     });
@@ -367,7 +378,7 @@ describe('AuthService', () => {
         vi.advanceTimersByTime(5000);
         return Promise.resolve(storedUser());
       });
-      cryptoService.comparePassword.mockResolvedValue(true);
+      usersService.verifyAndRehashPassword.mockResolvedValue(true);
       await authService.login(credentials, PLAIN);
       expect(lastSigned().options).toStrictEqual({ expiresIn: 3600 });
       expect(lastSigned().payload.renewal?.authenticatedAt).toBe(NOW + 5000);

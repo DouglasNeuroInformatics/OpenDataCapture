@@ -40,8 +40,9 @@ export default mergeConfig(
     root: import.meta.dirname,
     test: {
       // The integration suites create users through the real UsersService, which would otherwise ask
-      // the Have I Been Pwned API about every password.
-      env: { PASSWORD_BREACH_CHECK_ENABLED: 'false' },
+      // the Have I Been Pwned API about every password. They hash passwords with a pepper, as an
+      // instance with a generated .env does, whether or not the local .env holds one.
+      env: { HASH_PEPPER: 'integration-suite-pepper-not-a-secret', PASSWORD_BREACH_CHECK_ENABLED: 'false' },
       globals: true,
       name: 'api'
     }

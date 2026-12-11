@@ -18,11 +18,13 @@ one.
    `packageManager`).
 
 3. **`pnpm generate:env`, once per clone.** It writes `.env` wholesale from `.env.template`, minting
-   `SECRET_KEY`, `GATEWAY_API_KEY` and the two storage keys. Never re-run it over a working `.env`: it
-   discards local overrides, and the fresh `SECRET_KEY` ends live sessions and permanently orphans
-   every stored instrument-repo credential (encrypted with it). To add one variable, hand-add the line.
+   `SECRET_KEY`, `HASH_PEPPER`, `GATEWAY_API_KEY` and the two storage keys. Never re-run it over a
+   working `.env`: it discards local overrides, the fresh `SECRET_KEY` ends live sessions and
+   permanently orphans every stored instrument-repo credential (encrypted with it), and the fresh
+   `HASH_PEPPER` fails the sign-in of every user whose password was hashed under the old one. To add
+   one variable, hand-add the line.
 
-   Done when `.env` exists and none of the four generated keys is empty.
+   Done when `.env` exists and none of the five generated keys is empty.
 
 4. **Set `STORAGE_ENABLED=false` in `.env`** unless an S3-compatible service listens on
    `STORAGE_ENDPOINT`. The generated `.env` enables storage at `http://localhost:9000`, which
