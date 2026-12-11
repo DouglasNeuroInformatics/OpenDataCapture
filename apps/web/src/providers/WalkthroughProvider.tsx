@@ -1,469 +1,170 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Button, Card } from '@douglasneuroinformatics/libui/components';
 import { useEventListener, useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import type { FormTypes } from '@opendatacapture/runtime-core';
-import type { Session } from '@opendatacapture/schemas/session';
 import { useNavigate } from '@tanstack/react-router';
 import { mean } from 'lodash-es';
 import { XIcon } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { match } from 'ts-pattern';
-import type { Promisable } from 'type-fest';
 
-import type { StartSessionFormData } from '@/components/StartSessionForm';
+import { WalkthroughPicker } from '@/components/WalkthroughPicker';
 import { config } from '@/config';
+import { useBulkRemoteAssignmentsWalkthroughSteps } from '@/hooks/useBulkRemoteAssignmentsWalkthroughSteps';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
+import { useRemoteAssignmentWalkthroughSteps } from '@/hooks/useRemoteAssignmentWalkthroughSteps';
+import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
+import { useWelcomeWalkthroughSteps } from '@/hooks/useWelcomeWalkthroughSteps';
 import { useAppStore } from '@/store';
-
-const CURRENT_DATE = new Date();
+import type { WalkthroughName } from '@/store/types';
+import { availableWalkthroughs, waitForTarget } from '@/utils/walkthrough';
+import type { WalkthroughStep } from '@/utils/walkthrough';
 
 /** The least room left between the tutorial card and the edge of the viewport */
 const POPOVER_VIEWPORT_MARGIN = 16;
-const START_SESSION_DATA: FormTypes.PartialNullableData<StartSessionFormData> = {
-  sessionType: 'IN_PERSON',
-  subjectId: '123',
-  subjectIdentificationMethod: 'CUSTOM_ID'
+
+/**
+ * Whether the user is already where a step takes place, so arriving at it navigates over nothing. The
+ * search has to match exactly: a page that reads its own search params is a different screen with a
+ * different one, and the bulk wizard is remounted by being left for the page without them.
+ */
+const isAtStepLocation = ({ search = {}, to }: WalkthroughStep['navigateOptions']) => {
+  if (window.location.pathname !== to) {
+    return false;
+  }
+  const params = new URLSearchParams(window.location.search);
+  const keys = new Set([...params.keys(), ...Object.keys(search)]);
+  return [...keys].every((key) => params.get(key) === (search[key] ?? null));
 };
 
-const SESSION_DATA: Session = {
-  createdAt: CURRENT_DATE,
-  date: CURRENT_DATE,
-  groupId: null,
-  id: '123',
-  subject: {
-    createdAt: CURRENT_DATE,
-    groupIds: [],
-    id: '123',
-    updatedAt: CURRENT_DATE
-  },
-  subjectId: '123',
-  type: 'IN_PERSON',
-  updatedAt: CURRENT_DATE
+type WalkthroughProps = {
+  name: WalkthroughName;
+  steps: WalkthroughStep[];
 };
 
-type WalkthroughStep = {
-  content: React.ReactNode;
-  navigateOptions?: {
-    state?: {
-      [key: string]: any;
-    };
-    to: string;
-  };
-  onBeforeQuery?: () => Promisable<void>;
-  position: 'bottom-center' | 'bottom-left' | 'bottom-right' | 'top-left';
-  target: string;
-  title: string;
-};
-
-const Walkthrough = () => {
+const Walkthrough = ({ name, steps }: WalkthroughProps) => {
   const setIsWalkthroughComplete = useAppStore((store) => store.setIsWalkthroughComplete);
-  const startSession = useAppStore((store) => store.startSession);
   const endSession = useAppStore((store) => store.endSession);
-  const { resolvedLanguage, t } = useTranslation();
-  const setIsWalkthroughOpen = useAppStore((store) => store.setIsWalkthroughOpen);
+  const { t } = useTranslation();
+  const setActiveWalkthrough = useAppStore((store) => store.setActiveWalkthrough);
   const [index, setIndex] = useState(0);
   const [popoverPosition, setPopoverPosition] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const targetRef = useRef<HTMLDivElement | null>(null);
+  const targetRef = useRef<HTMLElement | null>(null);
+  /** The step being set up, so dismissing the walkthrough stops it as leaving the step would. */
+  const stepRef = useRef(new AbortController());
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const navigate = useNavigate();
 
-  useEventListener('resize', () => setIsWalkthroughOpen(false), undefined, { once: true });
-
-  const steps = useMemo<WalkthroughStep[]>(() => {
-    return [
-      {
-        content: (
-          <p>
-            {t({
-              en: 'This tutorial provides a brief overview of how to use Open Data Capture.',
-              es: 'Este tutorial ofrece una breve introducción al uso de Open Data Capture.',
-              fr: "Ce tutoriel donne un bref aperçu de l'utilisation de la plateforme Open Data Capture."
-            })}{' '}
-            <span className="font-bold">
-              {t({
-                en: 'Complete it before asking any questions about the platform.',
-                es: 'Complételo antes de hacer cualquier pregunta sobre la plataforma.',
-                fr: 'Complétez-le avant de poser des questions sur la plateforme.'
-              })}
-            </span>{' '}
-            {t({
-              en: 'After completing the tutorial, this popup will no longer appear when you sign in to Open Data Capture.',
-              es: 'Una vez completado el tutorial, esta ventana dejará de aparecer al iniciar sesión en Open Data Capture.',
-              fr: "Après avoir suivi le tutoriel, cette fenêtre ne s'affichera plus lorsque vous vous connecterez à la plateforme."
-            })}
-          </p>
-        ),
-        navigateOptions: {
-          to: '/dashboard'
-        },
-        position: 'bottom-left',
-        target: '#sidebar-branding-container',
-        title: t({
-          en: 'Welcome to Open Data Capture 👋',
-          es: 'Le damos la bienvenida a Open Data Capture 👋',
-          fr: 'Bienvenue sur Open Data Capture 👋'
-        })
-      },
-      {
-        content: (
-          <p>
-            {t({
-              en: 'On this page, you can see an overview of the data collected by your group.',
-              es: 'En esta página puede ver un resumen de los datos recopilados por su grupo.',
-              fr: 'Sur cette page, vous pouvez voir un aperçu des données collectées par votre groupe.'
-            })}
-          </p>
-        ),
-        navigateOptions: {
-          to: '/dashboard'
-        },
-        position: 'bottom-left',
-        target: 'button[data-nav-url="/dashboard"]',
-        title: t({
-          en: 'Dashboard',
-          es: 'Panel de control',
-          fr: 'Tableau de bord'
-        })
-      },
-      {
-        content: (
-          <p>
-            {t({
-              en: 'On this page, you can view and export the data your group has collected.',
-              es: 'En esta página puede consultar y exportar los datos que ha recopilado su grupo.',
-              fr: 'Sur cette page, vous pouvez visualiser et exporter les données collectées par votre groupe.'
-            })}
-          </p>
-        ),
-        navigateOptions: {
-          to: '/datahub/subjects'
-        },
-        position: 'bottom-left',
-        target: 'button[data-nav-url="/datahub/subjects"]',
-        title: t({
-          en: 'Data Hub',
-          es: 'Centro de datos',
-          fr: 'Centre de données'
-        })
-      },
-      {
-        content: (
-          <p>
-            {t({
-              en: 'Here, you can search for subjects in the database. To begin, type in the search bar to find matching subject IDs.',
-              es: 'Aquí puede buscar sujetos en la base de datos. Para empezar, escriba en la barra de búsqueda para encontrar los identificadores de sujeto que coincidan.',
-              fr: 'Ici, vous pouvez rechercher des sujets dans la base de données. Pour commencer, saisissez votre recherche dans la barre de recherche afin de trouver les identifiants de sujets correspondants.'
-            })}
-          </p>
-        ),
-        navigateOptions: {
-          to: '/datahub/subjects'
-        },
-        position: 'bottom-left',
-        target: '#datahub-subject-search-bar',
-        title: t({
-          en: 'Subject Search Bar',
-          es: 'Barra de búsqueda de sujetos',
-          fr: 'Barre de recherche de sujets'
-        })
-      },
-      {
-        content: (
-          <p>
-            {t({
-              en: 'Here, you can search for subjects in the database. To begin, click on the Subject Lookup button, and a popup will appear where you can enter the search query.',
-              es: 'Aquí puede buscar sujetos en la base de datos. Para empezar, haga clic en el botón Buscar sujeto y aparecerá una ventana donde podrá introducir la consulta.',
-              fr: "Ici, vous pouvez rechercher des sujets dans la base de données. Pour commencer, cliquez sur le bouton de recherche et une fenêtre contextuelle s'affichera pour vous permettre de saisir la requête de recherche."
-            })}
-          </p>
-        ),
-        navigateOptions: {
-          to: '/datahub/subjects'
-        },
-        position: 'bottom-left',
-        target: '[data-spotlight-type="subject-lookup-search-button"]',
-        title: t({
-          en: 'Subject Lookup',
-          es: 'Buscar sujeto',
-          fr: 'Recherche de sujet'
-        })
-      },
-      {
-        content: t({
-          en: 'Here, you can export all your data in various formats.',
-          es: 'Aquí puede exportar todos sus datos en varios formatos.',
-          fr: 'Ici, vous pouvez exporter toutes vos données dans différents formats.'
-        }),
-        navigateOptions: {
-          to: '/datahub/subjects'
-        },
-        position: 'bottom-right',
-        target: '[data-spotlight-type="export-data-dropdown"]',
-        title: t({
-          en: 'Bulk Data Export',
-          es: 'Exportación masiva de datos',
-          fr: 'Exportation de données'
-        })
-      },
-      {
-        content: t({
-          en: 'On this page, you can start a new session for a subject. Various options are available based on the identification method you choose and the type of session.',
-          es: 'En esta página puede iniciar una nueva sesión para un sujeto. Hay varias opciones disponibles según el método de identificación que elija y el tipo de sesión.',
-          fr: "Sur cette page, vous pouvez démarrer une nouvelle session pour un sujet. Différentes options sont disponibles en fonction de la méthode d'identification choisie et du type de session."
-        }),
-        navigateOptions: {
-          state: {
-            initialValues: START_SESSION_DATA
-          },
-          to: '/session/start-session'
-        },
-        position: 'bottom-left',
-        target: 'button[data-nav-url="/session/start-session"]',
-        title: t({
-          en: 'Start Session',
-          es: 'Iniciar una sesión',
-          fr: 'Démarrer une session'
-        })
-      },
-      {
-        content: t({
-          en: "You can start a session with a custom ID or let the system create one using the subject's personal information. If you choose the auto-generate option, the ID is created in your browser, so the subject's first and last names are never sent to our server.",
-          es: 'Puede iniciar una sesión con un identificador personalizado o dejar que el sistema cree uno a partir de los datos personales del sujeto. Si elige la opción de generación automática, el identificador se crea en su navegador, de modo que el nombre y el apellido del sujeto nunca se envían a nuestro servidor.',
-          fr: "Vous pouvez démarrer une session avec un identifiant personnalisé ou laisser le système en créer un à l'aide des informations personnelles du sujet. Si vous choisissez l'option de génération automatique, l'identifiant est créé dans votre navigateur, de sorte que les nom et prénom du sujet ne sont jamais envoyés à notre serveur."
-        }),
-        navigateOptions: {
-          to: '/session/start-session'
-        },
-        position: 'bottom-left',
-        target: 'div[data-field-group="subjectIdentificationMethod"]',
-        title: t({
-          en: 'Identification Method',
-          es: 'Método de identificación',
-          fr: "Méthode d'identification"
-        })
-      },
-      {
-        content: t({
-          en: 'You can use any ID you like; your group name will automatically be appended to ensure it is unique.',
-          es: 'Puede usar el identificador que prefiera; el nombre de su grupo se añadirá automáticamente para garantizar que sea único.',
-          fr: "Vous pouvez utiliser l'identifiant de votre choix ; le nom de votre groupe sera automatiquement ajouté pour garantir son unicité."
-        }),
-        navigateOptions: {
-          to: '/session/start-session'
-        },
-        position: 'bottom-left',
-        target: 'div[data-field-group="subjectId"]',
-        title: t({
-          en: 'Identifier',
-          es: 'Identificador',
-          fr: 'Identifiant'
-        })
-      },
-      {
-        content: t({
-          en: 'You can choose either an in-person session (the default) or a retrospective session to enter data previously collected using a different system.',
-          es: 'Puede elegir una sesión en persona (la opción predeterminada) o una sesión retrospectiva para introducir datos recopilados previamente con otro sistema.',
-          fr: "Vous pouvez choisir une session en personne (par défaut) ou une session rétrospective pour saisir des données précédemment collectées à l'aide d'un autre système."
-        }),
-        navigateOptions: {
-          to: '/session/start-session'
-        },
-        position: 'top-left',
-        target: 'div[data-field-group="sessionType"]',
-        title: t({
-          en: 'Type of Assessment',
-          es: 'Tipo de evaluación',
-          fr: "Type d'évaluation"
-        })
-      },
-      {
-        content: t({
-          en: 'Here, you can see the current session in progress.',
-          es: 'Aquí puede ver la sesión que está en curso.',
-          fr: 'Ici, vous pouvez voir la session en cours.'
-        }),
-        navigateOptions: {
-          to: '/session/start-session'
-        },
-        onBeforeQuery() {
-          startSession(SESSION_DATA);
-        },
-        position: 'top-left',
-        target: '#current-session-card',
-        title: t({
-          en: 'Session in Progress',
-          es: 'Sesión en curso',
-          fr: 'Session en cours'
-        })
-      },
-      {
-        content: t({
-          en: 'On this page, you can select the instrument you want to administer.',
-          es: 'En esta página puede seleccionar el instrumento que desea administrar.',
-          fr: "Sur cette page, vous pouvez sélectionner l'instrument que vous souhaitez administrer."
-        }),
-        navigateOptions: {
-          state: {
-            initialValues: START_SESSION_DATA
-          },
-          to: '/instruments/accessible-instruments'
-        },
-        position: 'bottom-left',
-        target: 'button[data-nav-url="/instruments/accessible-instruments"]',
-        title: t({
-          en: 'Administer Instrument',
-          es: 'Administrar instrumento',
-          fr: 'Administrer un instrument'
-        })
-      },
-      {
-        content: t({
-          en: 'On this page, you can view the data for the subject of the current session. To access data for other subjects, use the lookup button on the Data Hub page.',
-          es: 'En esta página puede consultar los datos del sujeto de la sesión actual. Para acceder a los datos de otros sujetos, use el botón de búsqueda en la página Centro de datos.',
-          fr: "Sur cette page, vous pouvez consulter les données du sujet pour lequel la session est en cours. Pour accéder aux données d'autres sujets, utilisez le bouton de recherche sur la page du centre de données."
-        }),
-        navigateOptions: {
-          to: '/datahub/subjects/123/table'
-        },
-        position: 'bottom-left',
-        target: 'button[data-nav-url="/datahub/subjects/123/table"]',
-        title: t({
-          en: 'View Subject',
-          es: 'Ver el sujeto',
-          fr: 'Voir le sujet'
-        })
-      },
-      {
-        content: t({
-          en: 'Here, you can view the records this subject has completed for a given instrument.',
-          es: 'Aquí puede consultar los registros que este sujeto ha completado para un instrumento determinado.',
-          fr: 'Ici, vous pouvez voir les enregistrements que ce sujet a complétés pour un instrument donné.'
-        }),
-        navigateOptions: {
-          to: '/datahub/subjects/123/table'
-        },
-        position: 'bottom-center',
-        target: 'a[data-nav-url="/datahub/subjects/123/table"]',
-        title: t({
-          en: 'Table',
-          es: 'Tabla',
-          fr: 'Tableau'
-        })
-      },
-      {
-        content: t({
-          en: 'Here, you can export the data in the table to CSV or JSON format.',
-          es: 'Aquí puede exportar los datos de la tabla en formato CSV o JSON.',
-          fr: 'Ici, vous pouvez exporter les données du tableau au format CSV ou JSON.'
-        }),
-        navigateOptions: {
-          to: '/datahub/subjects/123/table'
-        },
-        position: 'bottom-right',
-        target: 'div[data-spotlight-type="export-data-dropdown"]',
-        title: t({
-          en: 'Data Export',
-          es: 'Exportación de datos',
-          fr: 'Exportation de données'
-        })
-      },
-      {
-        content: t({
-          en: 'Here, you can create custom graphs to visualize longitudinal data for a given subject.',
-          es: 'Aquí puede crear gráficos personalizados para visualizar los datos longitudinales de un sujeto determinado.',
-          fr: "Ici, vous pouvez créer des graphiques personnalisés pour visualiser les données longitudinales d'un sujet donné."
-        }),
-        navigateOptions: {
-          to: '/datahub/subjects/123/graph'
-        },
-        position: 'bottom-right',
-        target: 'a[data-nav-url="/datahub/subjects/123/graph"]',
-        title: t({
-          en: 'Graph',
-          es: 'Gráfico',
-          fr: 'Graphique'
-        })
-      },
-      ...(config.setup.isGatewayEnabled
-        ? [
-            {
-              content: t({
-                en: 'Here, you can create and view assignments, which are instruments for a subject to complete at home.',
-                es: 'Aquí puede crear y consultar las tareas, que son instrumentos que el sujeto completa en casa.',
-                fr: 'Ici, vous pouvez créer et visualiser des tâches, qui sont des instruments que le sujet doit compléter à la maison.'
-              }),
-              navigateOptions: {
-                to: '/datahub/subjects/123/assignments'
-              },
-              position: 'bottom-left',
-              target: 'a[data-nav-url="/datahub/subjects/123/assignments"]',
-              title: t({
-                en: 'Assignments',
-                es: 'Tareas',
-                fr: 'Tâches'
-              })
-            } satisfies WalkthroughStep
-          ]
-        : [])
-    ];
-  }, [resolvedLanguage]);
+  // Closed the same way the card's own dismissal closes it, so the example session never outlives
+  // the walkthrough: a store left holding it disables the very menu item that starts a tutorial.
+  useEventListener('resize', () => handleClose(), undefined, { once: true });
 
   const currentStep = steps[index]!;
   const isLastStep = index === steps.length - 1;
+  /** The welcome walkthrough is the only one that opens on its own, so the only one to complete. */
+  const isCompletable = name === 'WELCOME';
 
   const removeSpotlight = () => {
-    targetRef.current?.setAttribute('data-spotlight', 'false');
+    if (targetRef.current) {
+      targetRef.current.setAttribute('data-spotlight', 'false');
+      targetRef.current.removeAttribute('inert');
+    }
   };
 
+  // No index reset: the card stays mounted while it animates out, so a reset here would re-run the
+  // first step's effect and navigate the user away from the page they closed the walkthrough on. A
+  // walkthrough opened again is a new one, which starts at its first step.
   const handleClose = () => {
+    // The card is still mounted while it animates out, so without this the step would go on
+    // clicking, spotlighting and scrolling the page the user has just been handed back.
+    stepRef.current.abort();
     endSession();
     removeSpotlight();
-    setIndex(0);
-    setIsWalkthroughOpen(false);
+    setActiveWalkthrough(null);
   };
 
   useLayoutEffect(() => {
-    if (window.location.pathname !== currentStep.navigateOptions?.to) {
-      void navigate({ state: currentStep.navigateOptions?.state, to: currentStep.navigateOptions?.to });
+    // Everything the step waits for stops where the step is left: a navigation that arrived late
+    // would move a user who has closed the walkthrough, and a spotlight would land on a stale page.
+    const controller = new AbortController();
+    stepRef.current = controller;
+    currentStep.onBeforeNavigate?.();
+    if (!isAtStepLocation(currentStep.navigateOptions)) {
+      void navigate({
+        search: currentStep.navigateOptions.search,
+        state: currentStep.navigateOptions.state,
+        to: currentStep.navigateOptions.to
+      });
     }
     void (async function () {
-      await currentStep.onBeforeQuery?.();
-      targetRef.current = document.querySelector(currentStep.target);
-      if (targetRef.current) {
-        targetRef.current.setAttribute('data-spotlight', 'true');
-        const rect = targetRef.current.getBoundingClientRect();
-        const popoverHeight = popoverRef.current?.clientHeight ?? 0;
-        const popoverWidth = popoverRef.current?.clientWidth ?? 0;
-        // Aligned to the target, then held inside the viewport: a target near the right edge would
-        // otherwise push the card, and its close button, off the screen.
-        const placeAt = (x: number, y: number) => {
-          const maxX = window.innerWidth - popoverWidth - POPOVER_VIEWPORT_MARGIN;
-          setPopoverPosition({ x: Math.max(POPOVER_VIEWPORT_MARGIN, Math.min(x, maxX)), y });
-        };
-        match(currentStep.position)
-          .with('bottom-left', () => placeAt(rect.left, rect.bottom + 20))
-          .with('bottom-right', () => placeAt(rect.right - popoverWidth, rect.bottom + 20))
-          .with('bottom-center', () => placeAt(mean([rect.left, rect.right]) - popoverWidth / 2, rect.bottom + 20))
-          .with('top-left', () => placeAt(rect.left, rect.top - popoverHeight - 20))
-          .exhaustive();
-      } else {
-        console.error(`Failed to find element with query: ${currentStep.target}`);
+      // After the navigation, so that a step arrived at from another page acts on its own page: the
+      // controls it clicks are waited for, since that page may still be rendering.
+      await currentStep.onBeforeQuery?.(controller.signal);
+      if (controller.signal.aborted) {
+        return;
       }
+      const target = await waitForTarget(currentStep.target, controller.signal);
+      if (controller.signal.aborted) {
+        return;
+      }
+      // Rendered unconditionally, and mounted for as long as this step is the current one, which the
+      // abort check above has just established.
+      const popover = popoverRef.current!;
+      const popoverHeight = popover.clientHeight;
+      const popoverWidth = popover.clientWidth;
+      // Aligned to the target, then held inside the viewport: a target near an edge would otherwise
+      // push the card, and its close button, off the screen.
+      const placeAt = (x: number, y: number) => {
+        const maxX = window.innerWidth - popoverWidth - POPOVER_VIEWPORT_MARGIN;
+        const maxY = window.innerHeight - popoverHeight - POPOVER_VIEWPORT_MARGIN;
+        setPopoverPosition({
+          x: Math.max(POPOVER_VIEWPORT_MARGIN, Math.min(x, maxX)),
+          y: Math.max(POPOVER_VIEWPORT_MARGIN, Math.min(y, maxY))
+        });
+      };
+      if (!target) {
+        console.error(`Failed to find element with query: ${currentStep.target}`);
+        // The step still has something to say — a feature this group has no data for, say — so the
+        // card is centred rather than left wherever the step before it put it.
+        placeAt((window.innerWidth - popoverWidth) / 2, (window.innerHeight - popoverHeight) / 2);
+        return;
+      }
+      targetRef.current = target;
+      target.setAttribute('data-spotlight', 'true');
+      // Spotlighted is for looking at: the stylesheet takes the mouse away, and `inert` takes the
+      // keyboard and assistive technology with it. Without it the create dialog this walkthrough
+      // opens keeps focus on its own submit button, where Enter would send the example assignment.
+      target.setAttribute('inert', '');
+      // A target below the fold would otherwise be spotlighted where the user cannot see it.
+      target.scrollIntoView({ block: 'nearest' });
+      const rect = target.getBoundingClientRect();
+      match(currentStep.position)
+        .with('bottom-left', () => placeAt(rect.left, rect.bottom + 20))
+        .with('bottom-right', () => placeAt(rect.right - popoverWidth, rect.bottom + 20))
+        .with('bottom-center', () => placeAt(mean([rect.left, rect.right]) - popoverWidth / 2, rect.bottom + 20))
+        .with('top-left', () => placeAt(rect.left, rect.top - popoverHeight - 20))
+        .exhaustive();
     })();
-    return removeSpotlight;
+    return () => {
+      controller.abort();
+      removeSpotlight();
+    };
   }, [index]);
 
   return (
-    <motion.div
-      animate={{ opacity: 1 }}
-      className="fixed inset-0 z-30 bg-black/30 backdrop-blur-[1px]"
-      exit={{ opacity: 0 }}
-      initial={{ opacity: 0 }}
-    >
+    <React.Fragment>
+      <motion.div
+        animate={{ opacity: 1 }}
+        className="fixed inset-0 z-30 bg-black/30 backdrop-blur-[1px]"
+        exit={{ opacity: 0 }}
+        initial={{ opacity: 0 }}
+      />
       <motion.div
         animate={{ opacity: 100, x: popoverPosition.x, y: popoverPosition.y }}
-        className="absolute"
+        // Over a dialog the step is describing, and clickable in spite of it: a modal dialog turns
+        // off pointer events everywhere outside itself.
+        className="pointer-events-auto fixed top-0 left-0 z-60"
+        data-testid="walkthrough-card"
         exit={{ opacity: 0 }}
         initial={{ opacity: 0, x: popoverPosition.x, y: popoverPosition.y }}
         ref={popoverRef}
@@ -471,15 +172,23 @@ const Walkthrough = () => {
         <Card className="max-w-md">
           <Card.Header className="pb-4">
             <Card.Title className="mr-4">{currentStep.title}</Card.Title>
-            <Button className="absolute top-2 right-2" size="icon" type="button" variant="ghost" onClick={handleClose}>
+            <Button
+              className="absolute top-2 right-2"
+              data-testid="walkthrough-close"
+              size="icon"
+              type="button"
+              variant="ghost"
+              onClick={handleClose}
+            >
               <XIcon className="h-4 w-4" />
             </Button>
           </Card.Header>
           <Card.Content className="text-muted-foreground text-sm">{currentStep.content}</Card.Content>
           <Card.Footer className="flex items-end justify-end gap-3">
             {/* Hidden on the last step, where "Done" already marks the walkthrough complete. */}
-            {!isLastStep && !index && (
+            {isCompletable && !isLastStep && !index && (
               <Button
+                data-testid="walkthrough-dont-show-again"
                 type="button"
                 variant="outline"
                 onClick={() => {
@@ -495,7 +204,12 @@ const Walkthrough = () => {
               </Button>
             )}
             {index > 0 && (
-              <Button type="button" variant="outline" onClick={() => setIndex(index - 1)}>
+              <Button
+                data-testid="walkthrough-back"
+                type="button"
+                variant="outline"
+                onClick={() => setIndex(index - 1)}
+              >
                 {t({
                   en: 'Back',
                   es: 'Atrás',
@@ -503,11 +217,17 @@ const Walkthrough = () => {
                 })}
               </Button>
             )}
+            {/* A modal dialog this walkthrough spotlights takes the rest of the page, this card
+                included, out of the accessibility tree, so the e2e suite drives the card by test id
+                rather than by role. */}
             <Button
+              data-testid={isLastStep ? 'walkthrough-done' : 'walkthrough-next'}
               type="button"
               onClick={() => {
                 if (isLastStep) {
-                  setIsWalkthroughComplete(true);
+                  if (isCompletable) {
+                    setIsWalkthroughComplete(true);
+                  }
                   handleClose();
                 } else {
                   setIndex(index + 1);
@@ -529,20 +249,26 @@ const Walkthrough = () => {
           </Card.Footer>
         </Card>
       </motion.div>
-    </motion.div>
+    </React.Fragment>
   );
 };
 
 export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const activeWalkthrough = useAppStore((store) => store.activeWalkthrough);
+  const currentGroup = useAppStore((store) => store.currentGroup);
+  const currentUser = useAppStore((store) => store.currentUser);
   const isDisclaimerAccepted = useAppStore((store) => store.isDisclaimerAccepted);
-  const isWalkthroughOpen = useAppStore((store) => store.isWalkthroughOpen);
   const isWalkthroughComplete = useAppStore((store) => store.isWalkthroughComplete);
-  const setIsWalkthroughOpen = useAppStore((store) => store.setIsWalkthroughOpen);
+  const setActiveWalkthrough = useAppStore((store) => store.setActiveWalkthrough);
+  const setupStateQuery = useSetupStateQuery();
   const isDesktop = useIsDesktop();
+  const bulkRemoteAssignmentsSteps = useBulkRemoteAssignmentsWalkthroughSteps();
+  const remoteAssignmentSteps = useRemoteAssignmentWalkthroughSteps();
+  const welcomeSteps = useWelcomeWalkthroughSteps();
 
   useEffect(() => {
     if (isDisclaimerAccepted && !isWalkthroughComplete && !(import.meta.env.DEV && config.dev.disableTutorial)) {
-      setIsWalkthroughOpen(true);
+      setActiveWalkthrough('WELCOME');
     }
   }, [isDisclaimerAccepted, isWalkthroughComplete]);
 
@@ -550,10 +276,38 @@ export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = (
     return children;
   }
 
+  const ability = currentUser?.ability;
+  const walkthroughName = activeWalkthrough === 'PICKER' ? null : activeWalkthrough;
+  const walkthroughs = availableWalkthroughs({
+    canCreateRemoteAssignment:
+      config.setup.isGatewayEnabled &&
+      Boolean(ability?.can('create', 'Assignment')) &&
+      Boolean(ability?.can('read', 'Assignment')),
+    canReadSubjects: Boolean(ability?.can('read', 'Subject')),
+    canStartSession: Boolean(ability?.can('create', 'Session')),
+    hasGroup: currentGroup !== null,
+    isBulkRemoteAssignmentsEnabled: Boolean(setupStateQuery.data.isBulkRemoteAssignmentsEnabled)
+  });
+  const steps: { [K in WalkthroughName]: WalkthroughStep[] } = {
+    BULK_REMOTE_ASSIGNMENTS: bulkRemoteAssignmentsSteps,
+    REMOTE_ASSIGNMENT: remoteAssignmentSteps,
+    WELCOME: welcomeSteps
+  };
+
   return (
     <React.Fragment>
       {children}
-      <AnimatePresence>{isWalkthroughOpen && <Walkthrough />}</AnimatePresence>
+      <WalkthroughPicker
+        isOpen={activeWalkthrough === 'PICKER'}
+        walkthroughs={walkthroughs}
+        onDismiss={() => setActiveWalkthrough(null)}
+        onSelect={setActiveWalkthrough}
+      />
+      <AnimatePresence>
+        {/* Keyed, so a tutorial started after another is a new card that begins at its own first step,
+            rather than the previous one's fiber reused with the step it was left on. */}
+        {walkthroughName && <Walkthrough key={walkthroughName} name={walkthroughName} steps={steps[walkthroughName]} />}
+      </AnimatePresence>
     </React.Fragment>
   );
 };

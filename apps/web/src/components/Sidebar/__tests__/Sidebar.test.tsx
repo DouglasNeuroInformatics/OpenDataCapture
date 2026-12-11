@@ -115,6 +115,14 @@ describe('Sidebar', () => {
     expect(screen.queryByTestId('nav-button-/admin/users')).toBeNull();
   });
 
+  it('should keep a group test id off a link, whose own test id the e2e suite and walkthrough target', () => {
+    // `testId` names a group for a walkthrough to light; on a link it would reach the DOM as an
+    // attribute of its own, over the test id every link already carries.
+    mocks.navItems = [[{ icon: DatabaseIcon, label: 'Data Hub', testId: 'nav-group-admin', url: '/datahub' }]];
+    render(<Sidebar />);
+    expect(navButton('/datahub').getAttribute('testId')).toBeNull();
+  });
+
   it('should highlight the link for the current page', () => {
     window.history.replaceState(null, '', '/datahub');
     render(<Sidebar />);

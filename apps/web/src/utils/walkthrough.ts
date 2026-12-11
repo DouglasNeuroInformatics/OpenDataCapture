@@ -1,0 +1,203 @@
+import type React from 'react';
+
+import type { FormTypes } from '@opendatacapture/runtime-core';
+import type { Assignment } from '@opendatacapture/schemas/assignment';
+import type { Session } from '@opendatacapture/schemas/session';
+import type { Promisable } from 'type-fest';
+
+import type { StartSessionFormData } from '@/components/StartSessionForm';
+import type { WalkthroughName } from '@/store/types';
+
+const POLL_INTERVAL = 25;
+
+const CURRENT_DATE = new Date();
+
+/** A day in milliseconds, for the dates the example assignments carry. */
+const DAY = 24 * 60 * 60 * 1000;
+
+/** One example per status worth showing: an assignment still to be done, a done one, a lapsed one. */
+const DEMO_ASSIGNMENT_STATUSES = ['OUTSTANDING', 'COMPLETE', 'EXPIRED'] as const;
+
+const sleep = async (duration: number) => {
+  await new Promise((resolve) => {
+    setTimeout(resolve, duration);
+  });
+};
+
+/** One stop of a walkthrough: the page it is on, the element it points at, and what it says there. */
+export type WalkthroughStep = {
+  content: React.ReactNode;
+  /** The page the step describes. The walkthrough goes there unless the user is already on it. */
+  navigateOptions: {
+    search?: { [key: string]: string };
+    state?: {
+      [key: string]: any;
+    };
+    to: string;
+  };
+  /**
+   * Puts the store into the state the step's page needs to render at all, ahead of the navigation:
+   * the remote assignment page sends a user with no session in progress back to start one.
+   */
+  onBeforeNavigate?: () => void;
+  /**
+   * Brings the screen the step describes into view once its page has been navigated to — a dialog
+   * opened, a wizard carried forward — for a screen no URL reaches. It runs every time the step is
+   * arrived at, from either direction, so it must do nothing when that screen is already on display,
+   * and it waits for the controls it acts on, which the navigation may still be rendering. The signal
+   * is aborted once the step is left, and anything it waits on must stop there.
+   */
+  onBeforeQuery?: (signal: AbortSignal) => Promisable<void>;
+  position: 'bottom-center' | 'bottom-left' | 'bottom-right' | 'top-left';
+  target: string;
+  title: string;
+};
+
+/** How long a step waits for its target, which a navigation or a click may still be rendering. */
+export const TARGET_TIMEOUT = 1000;
+
+/** The subject every walkthrough works with, invented so that no real record is touched. */
+export const DEMO_SUBJECT_ID = '123';
+
+/** Prefills the start session form, so a step shows a filled-in example rather than a blank one. */
+export const DEMO_START_SESSION_DATA: FormTypes.PartialNullableData<StartSessionFormData> = {
+  sessionType: 'IN_PERSON',
+  subjectId: DEMO_SUBJECT_ID,
+  subjectIdentificationMethod: 'CUSTOM_ID'
+};
+
+/** Stands in for a session in progress, so the steps that need one do not start a real session. */
+export const DEMO_SESSION: Session = {
+  createdAt: CURRENT_DATE,
+  date: CURRENT_DATE,
+  groupId: null,
+  id: DEMO_SUBJECT_ID,
+  subject: {
+    createdAt: CURRENT_DATE,
+    groupIds: [],
+    id: DEMO_SUBJECT_ID,
+    updatedAt: CURRENT_DATE
+  },
+  subjectId: DEMO_SUBJECT_ID,
+  type: 'IN_PERSON',
+  updatedAt: CURRENT_DATE
+};
+
+/**
+ * Example rows for the assignments table. The invented subject the tutorials work with has no
+ * assignments, and an empty table tells a new user nothing about what a row holds or what a status
+ * means. Each row is built on an instrument the instance really has, so the titles are the ones the
+ * user will meet; nothing is created, and the rows are gone as soon as the tutorial ends.
+ */
+export const demoAssignments = (instruments: readonly { id: string }[]): Assignment[] => {
+  return DEMO_ASSIGNMENT_STATUSES.flatMap((status, index) => {
+    const instrument = instruments[index];
+    if (!instrument) {
+      return [];
+    }
+    const assignedAt = new Date(CURRENT_DATE.getTime() - (index + 1) * 7 * DAY);
+    return [
+      {
+        completedAt: status === 'COMPLETE' ? new Date(CURRENT_DATE.getTime() - DAY) : null,
+        createdAt: assignedAt,
+        expiresAt: new Date(CURRENT_DATE.getTime() + (status === 'EXPIRED' ? -DAY : 30 * DAY)),
+        id: `demo-assignment-${status}`,
+        instrumentId: instrument.id,
+        status,
+        subjectId: DEMO_SUBJECT_ID,
+        updatedAt: assignedAt,
+        url: `https://example.org/assignments/${status.toLowerCase()}`
+      }
+    ];
+  });
+};
+
+/**
+ * Waits for the first element matching `selector`, which a navigation or a click may still be
+ * rendering. Nothing is returned once `signal` is aborted: the step that wanted it has been left,
+ * and in a test the document it would read is already gone.
+ */
+export const waitForTarget = async (selector: string, signal?: AbortSignal): Promise<HTMLElement | null> => {
+  const deadline = Date.now() + TARGET_TIMEOUT;
+  let element = document.querySelector<HTMLElement>(selector);
+  while (!element && Date.now() < deadline) {
+    await sleep(POLL_INTERVAL);
+    if (signal?.aborted) {
+      return null;
+    }
+    element = document.querySelector<HTMLElement>(selector);
+  }
+  return element;
+};
+
+/**
+ * Clicks the given controls in turn to reach the screen `until` marks, waiting for each to be on the
+ * page — a control that stays disabled until the one before it has been used is named with
+ * `:not([disabled])`. Does nothing when that screen is already there, so stepping back to an earlier
+ * step and forward again does not act twice, and a control that never arrives is passed over rather
+ * than abandoning the rest of the chain.
+ */
+export const clickThrough = async ({
+  clicks,
+  signal,
+  until
+}: {
+  clicks: string[];
+  signal?: AbortSignal;
+  until: string;
+}): Promise<void> => {
+  // The abort is checked first, since a caller may have awaited something else before this and the
+  // page it would read is gone once the step is left.
+  if (signal?.aborted || document.querySelector(until)) {
+    return;
+  }
+  for (const selector of clicks) {
+    if (signal?.aborted) {
+      return;
+    }
+    (await waitForTarget(selector, signal))?.click();
+  }
+};
+
+/**
+ * Shuts a dialog a later step opened, for a step on the screen behind it: lit under an open modal,
+ * its target reads as unlit, because the dialog's own overlay is painted above the spotlight. The
+ * open state belongs to the page's own component and to Radix, which owns every way of dismissing
+ * one, so its Escape handler is the only way in from here. Nothing waits for the dialog to go: what
+ * the step points at is behind it and does not move as it closes.
+ */
+export const dismissDialog = (selector: string): void => {
+  if (document.querySelector(selector)) {
+    document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+  }
+};
+
+/**
+ * The tutorials this user can run, in the order the menu offers them. One is offered only when the
+ * pages it visits can be reached: both remote assignment tutorials drive a feature an instance can
+ * have switched off, and for which a user may hold no permission, and their first navigation would
+ * otherwise land back on the dashboard.
+ */
+export const availableWalkthroughs = ({
+  canCreateRemoteAssignment,
+  canReadSubjects,
+  canStartSession,
+  hasGroup,
+  isBulkRemoteAssignmentsEnabled
+}: {
+  /** Whether this instance serves assignments at all, and the user may create and read them. */
+  canCreateRemoteAssignment: boolean;
+  canReadSubjects: boolean;
+  canStartSession: boolean;
+  hasGroup: boolean;
+  isBulkRemoteAssignmentsEnabled: boolean;
+}): WalkthroughName[] => {
+  const names: WalkthroughName[] = ['WELCOME'];
+  if (canCreateRemoteAssignment && canStartSession) {
+    names.push('REMOTE_ASSIGNMENT');
+  }
+  if (canCreateRemoteAssignment && canReadSubjects && hasGroup && isBulkRemoteAssignmentsEnabled) {
+    names.push('BULK_REMOTE_ASSIGNMENTS');
+  }
+  return names;
+};
