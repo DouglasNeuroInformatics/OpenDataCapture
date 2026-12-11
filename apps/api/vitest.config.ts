@@ -22,11 +22,11 @@ const apiFilePattern = new RegExp(`^${(import.meta.dirname + path.sep).replace(/
 const apiOnlySwcPlugin: Plugin = {
   ...swcPlugin,
   config: undefined,
-  transform(code, id) {
+  transform(code, id, options) {
     if (!apiFilePattern.test(id) || typeof swcPlugin.transform !== 'function') {
       return null;
     }
-    return swcPlugin.transform.call(this, code, id);
+    return swcPlugin.transform.call(this, code, id, options);
   }
 };
 

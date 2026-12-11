@@ -1,6 +1,6 @@
 # apps/outreach
 
-The public site at opendatacapture.org: an Astro 5 marketing site plus the Starlight user manual,
+The public site at opendatacapture.org: an Astro 7 marketing site plus the Starlight user manual,
 built to `output: 'static'`. Nothing else in the monorepo imports it, and it is **not** part of
 `pnpm dev` (that filters to api/gateway/web) — run it with `pnpm --filter @opendatacapture/outreach dev`,
 which serves on `OUTREACH_DEV_SERVER_PORT` (4000).
@@ -26,17 +26,15 @@ fails `astro check` with `InvalidContentEntryDataError`. Blog guidance lives in
 `.agents/docs/playbooks/add-blog-post.md` for exactly this reason. `/docs` is not affected: the
 symlinks point at `/docs/en` and `/docs/fr`, so `docs/AGENTS.md` sits outside both collections.
 
-`src/plugins/astro-plugin-symlink.ts` exists because pnpm + Astro content collections do not follow
-symlinks on their own. It monkey-patches the `astro:content-imports` Vite plugin: when Astro throws
-`UnknownContentCollectionError` for a real path, the plugin rewrites the id back through the
-`collections` map declared in `astro.config.ts` and retries. If you add another mirrored directory
-you must register it there, and the mapping key is a path **inside** `src/content`, not just a
-collection name.
+The collection loaders in `src/content.config.ts` read these directories through the symlinks:
+`glob()` follows a link and keeps the path inside `src/content`. Vite does not: it compiles an `.mdx`
+page at its real path under `/docs`, so Starlight's `markdown.processedDirs` in `astro.config.ts`
+lists `../../docs`. Without it, asides in MDX pages render unstyled and untitled.
 
 MDX under `/docs` imports `@/components/...` and `@astrojs/starlight/components` even though those
-files live outside this package. That works only because `astro.config.ts` aliases `@` and
-`@astrojs/starlight` in `vite.resolve.alias`. Any other bare specifier imported from a doc will fail
-to resolve.
+files live outside this package. That works only because `astro.config.ts` aliases `@` and exactly
+`@astrojs/starlight/components` in `vite.resolve.alias`. Any other bare specifier imported from a doc
+will fail to resolve.
 
 ## Docs structure
 
@@ -65,8 +63,8 @@ links and anchors, and the sidebar.
 
 ## Content collections
 
-Config is `src/content/config.ts` — the legacy Astro path, **not** `src/content.config.ts`. The
-collections use the legacy API too: no `loader`, and entries expose `.slug` / `.render()`.
+Config is `src/content.config.ts`. Every collection has a `loader`, so entries expose `.id`, not
+`.slug`, and render with `render(entry)` from `astro:content`, not `entry.render()`.
 
 | Collection     | Type    | Notes                                                                                                                                                                   |
 | -------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

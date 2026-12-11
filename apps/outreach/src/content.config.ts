@@ -1,8 +1,12 @@
+import { docsLoader } from '@astrojs/starlight/loaders';
 import { docsSchema } from '@astrojs/starlight/schema';
-import { defineCollection, reference, z } from 'astro:content';
+import { glob } from 'astro/loaders';
+import { z } from 'astro/zod';
+import { defineCollection, reference } from 'astro:content';
 
 export const collections = {
   blog: defineCollection({
+    loader: glob({ base: './src/content/blog', pattern: '**/[^_]*.md' }),
     schema: z.object({
       author: reference('team'),
       datePublished: z.date(),
@@ -14,8 +18,9 @@ export const collections = {
       type: z.enum(['article', 'caseStudy', 'video'])
     })
   }),
-  docs: defineCollection({ schema: docsSchema() }),
+  docs: defineCollection({ loader: docsLoader(), schema: docsSchema() }),
   faq: defineCollection({
+    loader: glob({ base: './src/content/faq', pattern: '**/[^_]*.{yaml,yml}' }),
     schema: z.object({
       entries: z.array(
         z.object({
@@ -34,10 +39,10 @@ export const collections = {
         en: z.string().min(1),
         fr: z.string().min(1)
       })
-    }),
-    type: 'data'
+    })
   }),
   team: defineCollection({
+    loader: glob({ base: './src/content/team', pattern: '**/[^_]*.{yaml,yml}' }),
     schema: ({ image }) => {
       return z.object({
         description: z.object({
@@ -55,10 +60,10 @@ export const collections = {
         seniority: z.number().positive().int(),
         suffix: z.enum(['MD', 'PhD']).optional()
       });
-    },
-    type: 'data'
+    }
   }),
   testimonials: defineCollection({
+    loader: glob({ base: './src/content/testimonials', pattern: '**/[^_]*.{yaml,yml}' }),
     schema: ({ image }) => {
       return z.object({
         fullName: z.string().min(1),
@@ -75,7 +80,6 @@ export const collections = {
         }),
         suffix: z.enum(['MD', 'PhD']).optional()
       });
-    },
-    type: 'data'
+    }
   })
 };

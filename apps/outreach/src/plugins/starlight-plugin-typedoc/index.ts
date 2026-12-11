@@ -52,7 +52,7 @@ export const starlightTypeDocSidebarGroup = getSidebarGroupPlaceholder();
 export function starlightTypeDocPlugin(options: StarlightTypeDocOptions): StarlightPlugin {
   return {
     hooks: {
-      async setup({ astroConfig, config, logger, updateConfig }) {
+      async 'config:setup'({ astroConfig, config, logger, updateConfig }) {
         const { baseOutputDirectory, pageUrls, reflections } = await generateTypeDoc(options, astroConfig, logger);
         const sidebar = getSidebarFromReflections(
           config.sidebar,

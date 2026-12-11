@@ -14,6 +14,8 @@ allowBuilds:
 blockExoticSubdeps: true
 catalog:
   '@astrojs/compiler-rs': '0.5.3'
+  '@astrojs/starlight': '0.43.2'
+  '@astrojs/starlight-tailwind': '5.0.0'
   '@casl/ability': '^7.0.1'
   '@commander-js/extra-typings': '~15.0.0'
   '@commitlint/cli': '^21.2.3'
@@ -35,6 +37,7 @@ catalog:
   '@tailwindcss/vite': '4.3.3'
   '@testing-library/dom': '^10.4.2'
   '@testing-library/react': '^16.3.3'
+  astro: '7.4.14'
   axios: ^1.20.0
   commander: '~15.0.0'
   esbuild: '0.28.x'
@@ -61,7 +64,7 @@ catalog:
   tsx: '4.23.15'
   typescript: '7.0.x'
   serialize-error: '^13.0.1'
-  vite: '^8.3.3'
+  vite: '^8.4.1'
   zustand: ^5.0.15
   '@storybook/addon-docs': '^10.6.3'
   '@storybook/addon-themes': '^10.6.3'
@@ -114,6 +117,3 @@ peerDependencyRules:
     '@typescript-eslint/utils>typescript': '7'
     # the patch above replaces every use of this peer
     'prisma-json-types-generator>typescript': '7'
-    # apps/outreach resolves both to its TypeScript 6, as it did while the root pinned every workspace to 6
-    'tsconfck>typescript': '6'
-    'zod-to-ts>typescript': '6'
