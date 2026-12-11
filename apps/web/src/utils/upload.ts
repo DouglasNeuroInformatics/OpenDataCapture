@@ -11,7 +11,7 @@ import {
 import type { Language } from '@douglasneuroinformatics/libui/i18n';
 import { computeRecordFingerprint } from '@opendatacapture/instrument-utils';
 import type { AnyUnilingualFormInstrument, FormTypes, Json } from '@opendatacapture/runtime-core';
-import type { Group } from '@opendatacapture/schemas/group';
+import type { TokenGroup } from '@opendatacapture/schemas/auth';
 import type { UnilingualInstrumentInfo } from '@opendatacapture/schemas/instrument';
 import type { UploadInstrumentRecordsData } from '@opendatacapture/schemas/instrument-records';
 import { toStoredSubjectId } from '@opendatacapture/subject-utils';
@@ -1299,7 +1299,7 @@ export function reformatInstrumentData({
   data,
   instrument
 }: {
-  currentGroup: Group | null;
+  currentGroup: null | TokenGroup;
   currentUsername?: null | string;
   data: FormTypes.Data[];
   instrument: UnilingualInstrumentInfo;

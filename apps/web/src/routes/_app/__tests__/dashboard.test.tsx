@@ -9,6 +9,7 @@ import type { Mock } from 'vitest';
 
 import { Route } from '@/routes/_app/dashboard';
 import { savedTableViews } from '@/services/table-views';
+import { GroupAccessDeniedError } from '@/utils/group-access';
 
 import '@/services/i18n';
 
@@ -16,7 +17,8 @@ type TooltipPayloadItem = { dataKey: string; value: number };
 
 type TooltipProps = { active: boolean; label?: number; payload?: TooltipPayloadItem[] };
 
-type CurrentGroup = { accessibleInstrumentIds: string[]; id: string; type: 'CLINICAL' | 'RESEARCH' };
+/** The token's copy of the group, which a test may give a stale instrument list the page must ignore. */
+type CurrentGroup = { accessibleInstrumentIds?: string[]; id: string; type: 'CLINICAL' | 'RESEARCH' };
 
 type QueryResult<TData> = { data?: TData; isError?: boolean; isLoading?: boolean };
 
@@ -51,17 +53,23 @@ const ALL_EDITIONS = [
   { details: { title: 'Gamma Series' }, id: 'gamma', kind: 'SERIES' }
 ];
 
-const RESEARCH_GROUP: CurrentGroup = { accessibleInstrumentIds: ['alpha'], id: 'group-1', type: 'RESEARCH' };
+const RESEARCH_GROUP: CurrentGroup = { id: 'group-1', type: 'RESEARCH' };
 
 type DashboardMocks = {
   allEditions: QueryResult<typeof ALL_EDITIONS>;
   ensureQueryData: Mock<(options: unknown) => Promise<unknown>>;
+  group: QueryResult<{ accessibleInstrumentIds: string[] }>;
   instruments: QueryResult<typeof INSTRUMENTS>;
   navigate: Mock<(options: unknown) => void>;
   records: QueryResult<{ instrumentId: string }[]>;
   store: {
     currentGroup: CurrentGroup | null;
-    currentUser: null | { ability: { can: (action: string, subject: string) => boolean } };
+    currentUser: null | {
+      ability: {
+        can?: (action: string, subject: string) => boolean;
+        rulesFor?: (action: string, subject: string) => { conditions?: object }[];
+      };
+    };
   };
   summary: QueryResult<Summary>;
   tooltipProps: TooltipProps;
@@ -74,6 +82,7 @@ type DashboardMocks = {
 const mocks = vi.hoisted((): DashboardMocks => ({
   allEditions: {},
   ensureQueryData: vi.fn(),
+  group: {},
   instruments: {},
   navigate: vi.fn(),
   records: {},
@@ -102,6 +111,7 @@ vi.mock('@/hooks/useSummaryQuery', async (importOriginal) => ({
     return mocks.summary;
   }
 }));
+vi.mock('@/hooks/useGroupQuery', () => ({ useGroupQuery: () => mocks.group }));
 vi.mock('@/hooks/useInstrumentInfoQuery', () => ({
   useInstrumentInfoQuery: (options?: { params?: { allEditions?: boolean } }) => {
     return options?.params?.allEditions ? mocks.allEditions : mocks.instruments;
@@ -217,6 +227,7 @@ describe('Route', () => {
       savedTableViews.clear();
       i18n.changeLanguage('en');
       mocks.store.currentGroup = null;
+      mocks.group = { data: { accessibleInstrumentIds: ['alpha'] } };
       mocks.summary = { data: SUMMARY };
       mocks.instruments = { data: INSTRUMENTS };
       mocks.allEditions = { data: ALL_EDITIONS };
@@ -301,11 +312,26 @@ describe('Route', () => {
       expect(within(dialog).getByText('The users could not be loaded.')).toBeTruthy();
     });
 
-    it('should list only the instruments the current group can access', () => {
+    it('should list only the instruments the API says the current group can access', () => {
       mocks.store.currentGroup = RESEARCH_GROUP;
       renderPage();
       const dialog = openDialog('statistic-instruments', 'dashboard-instruments-Modal-dialog');
       expect(tableRows(dialog)).toEqual([['Alpha Scale', 'Form']]);
+    });
+
+    it("should list the group's instruments as the API has them, not as a copy in the store has them", () => {
+      mocks.store.currentGroup = { ...RESEARCH_GROUP, accessibleInstrumentIds: ['beta'] };
+      renderPage();
+      const dialog = openDialog('statistic-instruments', 'dashboard-instruments-Modal-dialog');
+      expect(tableRows(dialog)).toEqual([['Alpha Scale', 'Form']]);
+    });
+
+    it('should list no instrument while the current group loads, rather than every instrument', () => {
+      mocks.store.currentGroup = RESEARCH_GROUP;
+      mocks.group = { data: undefined };
+      renderPage();
+      const dialog = openDialog('statistic-instruments', 'dashboard-instruments-Modal-dialog');
+      expect(within(dialog).queryAllByTestId('data-table-row')).toEqual([]);
     });
 
     it('should list every instrument when no group is selected', () => {
@@ -631,6 +657,24 @@ describe('Route', () => {
       expect(mocks.ensureQueryData).toHaveBeenCalledWith(
         expect.objectContaining({ queryKey: ['summary', undefined, 'default', 'default'] })
       );
+    });
+  });
+
+  describe('dashboard beforeLoad', () => {
+    const beforeLoad = Route.options.beforeLoad as () => void;
+
+    beforeEach(() => {
+      mocks.store.currentGroup = RESEARCH_GROUP;
+    });
+
+    it('should let a user who can read the current group load the dashboard', () => {
+      mocks.store.currentUser = { ability: { rulesFor: () => [{}] } };
+      expect(() => beforeLoad()).not.toThrow();
+    });
+
+    it('should deny a user who cannot read the current group the dashboard, since the dashboard reads the group', () => {
+      mocks.store.currentUser = { ability: { rulesFor: () => [] } };
+      expect(() => beforeLoad()).toThrow(GroupAccessDeniedError);
     });
   });
 });

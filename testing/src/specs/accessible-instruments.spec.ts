@@ -57,3 +57,39 @@ test.describe('administering an instrument', () => {
     await expect(page.getByTestId('nav-button-/instruments/accessible-instruments')).toContainText('Administer');
   });
 });
+
+test.describe('the instruments a group may administer', () => {
+  // A member's token is signed when they sign in, and only renewed while they work, so the page must
+  // read the group's list from the API rather than from the token to see a change made since.
+  // `getPageModel` would sign in again as `actingRole`, after the change, so the page is opened as
+  // the member signed in before it.
+  test('should list an instrument the group was given after its member signed in', async ({
+    api,
+    authenticateAs,
+    page
+  }) => {
+    const group = await api.createGroup();
+    const instrumentId = await api.findInstrumentIdByTitle('Happiness Questionnaire');
+    const { accessibleInstrumentIds } = await api.findGroupById(group.id);
+    await api.updateGroup(group.id, {
+      accessibleInstrumentIds: accessibleInstrumentIds.filter((id) => id !== instrumentId)
+    });
+    const { credentials } = await api.createUser({ basePermissionLevel: 'STANDARD', groupIds: [group.id] });
+    await authenticateAs(credentials);
+
+    await page.goto('/instruments/accessible-instruments');
+    const accessibleInstrumentsPage = new AccessibleInstrumentsPage(page);
+    // Matched whole, since series built on it carry its title in theirs.
+    const title = accessibleInstrumentsPage.instrumentShowcase.getByRole('heading', {
+      exact: true,
+      name: 'Happiness Questionnaire'
+    });
+    await expect(accessibleInstrumentsPage.instrumentShowcase).toBeVisible();
+    await expect(title).toHaveCount(0);
+
+    await api.updateGroup(group.id, { accessibleInstrumentIds });
+    // The same token is injected again, so the page is still that of the member signed in before.
+    await page.reload();
+    await expect(title).toBeVisible();
+  });
+});

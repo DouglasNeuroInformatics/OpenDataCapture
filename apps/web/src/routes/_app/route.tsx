@@ -34,6 +34,11 @@ export const Route = createFileRoute('/_app')({
     if (currentUser?.mustResetPassword) {
       throw redirect({ to: '/auth/reset-password' });
     }
+    // An account with no base permission level is meant for the API, and one granted nothing besides
+    // can use no page here: each would only meet the API's refusals.
+    if (currentUser?.ability.rules.length === 0) {
+      throw redirect({ to: '/forbidden' });
+    }
     // Before the tree renders, so no component has to be told after the fact.
     reconcileInterfaceLanguage(setupState.activeLanguages);
   },

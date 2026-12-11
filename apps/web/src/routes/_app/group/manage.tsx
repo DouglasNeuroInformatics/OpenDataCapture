@@ -43,6 +43,7 @@ import {
   useSubjectIdentificationSettingsQuery
 } from '@/hooks/useSubjectIdentificationSettingsQuery';
 import { useAppStore } from '@/store';
+import { requireGroupAccess } from '@/utils/group-access';
 import { changedGroupSettings } from '@/utils/group-settings';
 import type { GroupSettingsUpdate } from '@/utils/group-settings';
 import { buildSeriesAvailability } from '@/utils/series-availability';
@@ -1084,9 +1085,8 @@ const RouteComponent = () => {
     })
   });
   // The group is read from the API rather than taken from the store, whose copy is decoded from the
-  // access token: that token is renewed only on activity, so it does not carry a change this page or
-  // the series endpoints have just made, and a selection seeded from it would show the group's own
-  // instruments as ones it cannot administer — then revoke them on the next save.
+  // access token: it carries none of the group's instruments, and its settings are as they were when
+  // the token was last renewed, which is only on activity.
   // Only a first read that fails reaches the error boundary: a background refetch that fails keeps
   // the group already on screen, since the boundary would throw away every edit the user has not saved.
   const groupQuery = useGroupQuery(currentGroupId, { throwOnError: (_, query) => query.state.data === undefined });
@@ -1099,8 +1099,8 @@ const RouteComponent = () => {
   const availableInstruments = instrumentInfoQuery.data;
   const currentGroup = groupQuery.data;
 
-  // The dashboard and the start-session list read the group off the store, so what this page has just
-  // read, and what it saves, is pushed there rather than waited for on the next token renewal.
+  // The session pages read the group's settings off the store, so what this page has just read, and
+  // what it saves, is pushed there rather than waited for on the next token renewal.
   useEffect(() => {
     if (currentGroup) {
       refreshCurrentGroup(currentGroup);
@@ -1231,6 +1231,9 @@ const RouteComponent = () => {
 };
 
 export const Route = createFileRoute('/_app/group/manage')({
+  beforeLoad: () => {
+    requireGroupAccess(useAppStore.getState());
+  },
   component: RouteComponent,
   loader: async ({ context }) => {
     await context.queryClient.ensureQueryData(subjectIdentificationSettingsQueryOptions());

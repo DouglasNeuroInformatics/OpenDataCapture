@@ -17,11 +17,13 @@ import { PageHeader } from '@/components/PageHeader';
 import { SortableHeader } from '@/components/SortableHeader';
 import { TrendWindowSelect } from '@/components/TrendWindowSelect';
 import { TruncatedCell } from '@/components/TruncatedCell';
+import { useCurrentGroupDetails } from '@/hooks/useCurrentGroupDetails';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useInstrumentRecords } from '@/hooks/useInstrumentRecords';
 import { summaryQueryOptions, useSummaryQuery } from '@/hooks/useSummaryQuery';
 import { useUsersQuery } from '@/hooks/useUsersQuery';
 import { useAppStore } from '@/store';
+import { requireGroupAccess } from '@/utils/group-access';
 
 // A dialog's table is shown as plain text: libui's frame, row and cell borders are removed, and the
 // column headers are set larger and bold to stand apart from the rows without them.
@@ -116,6 +118,7 @@ const formatTrendTick = (timestamp: number, trend: Summary['trends']['records'])
 
 const RouteComponent = () => {
   const currentGroup = useAppStore((store) => store.currentGroup);
+  const currentGroupDetails = useCurrentGroupDetails();
   const { t } = useTranslation();
   const [theme] = useTheme();
   const [recordTrendWindow, setRecordTrendWindow] = useState<SummaryTrendWindow>('default');
@@ -142,11 +145,14 @@ const RouteComponent = () => {
     }
   });
 
-  const instrumentData = currentGroup
-    ? instrumentInfoQuery.data?.filter((instrument) => {
-        return currentGroup.accessibleInstrumentIds.includes(instrument.id);
-      })
-    : instrumentInfoQuery.data;
+  // No list while the current group loads: taking it for no group would list every instrument.
+  const instrumentData =
+    currentGroupDetails === null
+      ? instrumentInfoQuery.data
+      : currentGroupDetails &&
+        instrumentInfoQuery.data?.filter((instrument) => {
+          return currentGroupDetails.accessibleInstrumentIds.includes(instrument.id);
+        });
 
   const instrumentInfo = instrumentData?.map((instrument) => {
     return {
@@ -728,6 +734,9 @@ const RouteComponent = () => {
 };
 
 export const Route = createFileRoute('/_app/dashboard')({
+  beforeLoad: () => {
+    requireGroupAccess(useAppStore.getState());
+  },
   component: RouteComponent,
   loader: async ({ context }) => {
     const { currentGroup, currentUser } = useAppStore.getState();

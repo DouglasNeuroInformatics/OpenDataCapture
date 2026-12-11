@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InstrumentPreviewItem } from '@/components/InstrumentPreviewDialog';
 import type { RevisionPinnedUpdate, SaveGroupRevisionResult } from '@/hooks/useSaveGroupRevision';
 import { Route } from '@/routes/_app/group/manage';
+import { GroupAccessDeniedError } from '@/utils/group-access';
 
 import '@/services/i18n';
 
@@ -34,7 +35,10 @@ const mocks = vi.hoisted(() => ({
   offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'] as [SubjectIdentificationMethod, ...SubjectIdentificationMethod[]],
   refreshCurrentGroup: vi.fn(),
   save: vi.fn<(data: RevisionPinnedUpdate) => Promise<SaveGroupRevisionResult>>(),
-  store: { currentGroup: null as Group | null },
+  store: {
+    currentGroup: null as Group | null,
+    currentUser: { ability: { rulesFor: (_action: string, _subject: string): { conditions?: object }[] => [{}] } }
+  },
   useGroupQuery: vi.fn(),
   useSaveGroupRevision: vi.fn()
 }));
@@ -73,11 +77,17 @@ vi.mock('@/hooks/useSubjectIdentificationSettingsQuery', async (importOriginal) 
   })
 }));
 vi.mock('@/store', () => ({
-  useAppStore: (
-    selector: (store: { currentGroup: Group | null; refreshCurrentGroup: typeof mocks.refreshCurrentGroup }) => unknown
-  ) => {
-    return selector({ currentGroup: mocks.store.currentGroup, refreshCurrentGroup: mocks.refreshCurrentGroup });
-  }
+  useAppStore: Object.assign(
+    (
+      selector: (store: {
+        currentGroup: Group | null;
+        refreshCurrentGroup: typeof mocks.refreshCurrentGroup;
+      }) => unknown
+    ) => {
+      return selector({ currentGroup: mocks.store.currentGroup, refreshCurrentGroup: mocks.refreshCurrentGroup });
+    },
+    { getState: () => mocks.store }
+  )
 }));
 vi.mock('@/components/LoadingFallback', () => ({
   LoadingFallback: () => <div data-testid="loading-fallback" />
@@ -227,6 +237,7 @@ describe('Route', () => {
     mocks.isDemo = false;
     mocks.group = makeGroup();
     mocks.store.currentGroup = makeGroup();
+    mocks.store.currentUser = { ability: { rulesFor: () => [{}] } };
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     mocks.save.mockResolvedValue({ outcome: 'saved' });
     mocks.deleteMutate.mockImplementation((_: unknown, callbacks: DeleteCallbacks) => {
@@ -1112,6 +1123,17 @@ describe('Route', () => {
       expect(ensureQueryData).toHaveBeenCalledWith(
         expect.objectContaining({ queryKey: ['subject-identification-settings'] })
       );
+    });
+  });
+
+  describe('beforeLoad', () => {
+    it('should let a user who can read the current group open the page', () => {
+      expect(() => (Route.options.beforeLoad as () => void)()).not.toThrow();
+    });
+
+    it('should deny a user who cannot read the current group the page, since the page reads the group', () => {
+      mocks.store.currentUser = { ability: { rulesFor: () => [] } };
+      expect(() => (Route.options.beforeLoad as () => void)()).toThrow(GroupAccessDeniedError);
     });
   });
 });

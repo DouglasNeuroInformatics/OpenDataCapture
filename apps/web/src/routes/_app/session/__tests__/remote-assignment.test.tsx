@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Route } from '@/routes/_app/session/remote-assignment';
+import { GroupAccessDeniedError } from '@/utils/group-access';
 
 import '@/services/i18n';
 
@@ -20,16 +21,24 @@ type InstrumentInfoStub = {
 type MockState = {
   activeLanguages: string[];
   config: { setup: { isGatewayEnabled: boolean } };
+  /** The group as the API has it, which is what the page must filter by. */
+  group: undefined | { accessibleInstrumentIds: string[] };
   instrumentInfo: InstrumentInfoStub[] | undefined;
-  store: { currentGroup: null | { accessibleInstrumentIds: string[]; id: string }; currentSession: null | Session };
+  /** The token's copy of the group, which a test may give a stale instrument list the page must ignore. */
+  store: {
+    currentGroup: null | { accessibleInstrumentIds?: string[]; id: string };
+    currentSession: null | Session;
+    currentUser: null | { ability: { rulesFor: (action: string, subject: string) => { conditions?: object }[] } };
+  };
 };
 
 const mocks = vi.hoisted(() => {
   const state: MockState = {
     activeLanguages: ['en', 'fr'],
     config: { setup: { isGatewayEnabled: true } },
+    group: undefined,
     instrumentInfo: undefined,
-    store: { currentGroup: null, currentSession: null }
+    store: { currentGroup: null, currentSession: null, currentUser: null }
   };
   return {
     ...state,
@@ -69,6 +78,7 @@ vi.mock('@/components/InstrumentShowcase', () => ({
   )
 }));
 vi.mock('@/hooks/useCreateAssignment', () => ({ useCreateAssignment: () => ({ mutateAsync: mocks.mutateAsync }) }));
+vi.mock('@/hooks/useGroupQuery', () => ({ useGroupQuery: () => ({ data: mocks.group }) }));
 vi.mock('@/hooks/useInstrumentInfoQuery', () => ({
   useInstrumentInfoQuery: () => ({ data: mocks.instrumentInfo })
 }));
@@ -78,7 +88,9 @@ vi.mock('@/hooks/useSetupStateQuery', () => ({
   })
 }));
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (store: typeof mocks.store) => unknown) => selector(mocks.store)
+  useAppStore: Object.assign((selector: (store: typeof mocks.store) => unknown) => selector(mocks.store), {
+    getState: () => mocks.store
+  })
 }));
 
 const NOW = new Date('2026-01-01T12:00:00Z');
@@ -158,8 +170,10 @@ describe('Route', () => {
       allowed,
       { ...allowed, details: { title: 'Excluded' }, id: 'instrument-2', internal: { edition: 1, name: 'Excluded' } }
     ];
-    mocks.store.currentGroup = { accessibleInstrumentIds: ['instrument-1'], id: 'group-1' };
+    mocks.group = { accessibleInstrumentIds: ['instrument-1'] };
+    mocks.store.currentGroup = { id: 'group-1' };
     mocks.store.currentSession = session;
+    mocks.store.currentUser = { ability: { rulesFor: () => [{}] } };
     mocks.mutateAsync.mockResolvedValue(assignment);
   });
 
@@ -189,12 +203,25 @@ describe('Route', () => {
       expect(screen.queryByRole('button', { name: 'Excluded' })).toBeNull();
     });
 
+    it("should list the group's instruments as the API has them, not as a copy in the store has them", () => {
+      mocks.store.currentGroup = { accessibleInstrumentIds: ['instrument-2'], id: 'group-1' };
+      render(<RemoteAssignmentPage />);
+      expect(screen.getByRole('button', { name: 'Allowed' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Excluded' })).toBeNull();
+    });
+
+    it('should show a loading fallback while the current group loads, rather than every instrument', () => {
+      mocks.group = undefined;
+      render(<RemoteAssignmentPage />);
+      expect(screen.queryByTestId('instrument-search-bar')).toBeNull();
+    });
+
     it('should not offer a file instrument the group may administer, since the gateway cannot deliver its uploads', () => {
       mocks.instrumentInfo = [
         allowed,
         { ...allowed, details: { title: 'File Upload' }, id: 'instrument-3', kind: 'FILE' }
       ];
-      mocks.store.currentGroup = { accessibleInstrumentIds: ['instrument-1', 'instrument-3'], id: 'group-1' };
+      mocks.group = { accessibleInstrumentIds: ['instrument-1', 'instrument-3'] };
       render(<RemoteAssignmentPage />);
       expect(screen.getByRole('button', { name: 'Allowed' })).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'File Upload' })).toBeNull();
@@ -344,6 +371,11 @@ describe('Route', () => {
 
     it('should allow the page when the gateway is deployed', () => {
       expect(() => beforeLoad()).not.toThrow();
+    });
+
+    it('should deny a user who cannot read the current group the page, since the page reads the group', () => {
+      mocks.store.currentUser = { ability: { rulesFor: () => [] } };
+      expect(() => beforeLoad()).toThrow(GroupAccessDeniedError);
     });
   });
 });

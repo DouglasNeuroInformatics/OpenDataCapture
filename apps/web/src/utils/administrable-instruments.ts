@@ -6,16 +6,22 @@ type AdministrableCandidate = {
   kind: InstrumentKind;
 };
 
+type AdministeringGroup = null | { accessibleInstrumentIds: string[] };
+
 /**
  * The instruments that may be started or assigned now: those the current group has opted into, less
- * any series an administrator has archived. Without a current group, every instrument qualifies. Only
- * pickers for new sessions and assignments filter this way — anything showing collected data must
- * keep archived series, whose records are unaffected.
+ * any series an administrator has archived. Without a current group, every instrument qualifies, so a
+ * group still loading (`undefined`, as `useCurrentGroupDetails` returns it) yields no list at all
+ * rather than being taken for none. Only pickers for new sessions and assignments filter this way —
+ * anything showing collected data must keep archived series, whose records are unaffected.
  */
 function selectAdministrableInstruments<TInstrument extends AdministrableCandidate>(
-  instruments: TInstrument[],
-  currentGroup: null | { accessibleInstrumentIds: string[] }
-): TInstrument[] {
+  instruments: TInstrument[] | undefined,
+  currentGroup: AdministeringGroup | undefined
+): TInstrument[] | undefined {
+  if (!instruments || currentGroup === undefined) {
+    return undefined;
+  }
   return instruments.filter((instrument) => {
     if (instrument.kind === 'SERIES' && instrument.archivedAt) {
       return false;
@@ -31,10 +37,10 @@ function selectAdministrableInstruments<TInstrument extends AdministrableCandida
  * the instrument list, so its kind cannot be known here.
  */
 function selectRemotelyAssignableInstruments<TInstrument extends AdministrableCandidate>(
-  instruments: TInstrument[],
-  currentGroup: null | { accessibleInstrumentIds: string[] }
-): TInstrument[] {
-  return selectAdministrableInstruments(instruments, currentGroup).filter(({ kind }) => kind !== 'FILE');
+  instruments: TInstrument[] | undefined,
+  currentGroup: AdministeringGroup | undefined
+): TInstrument[] | undefined {
+  return selectAdministrableInstruments(instruments, currentGroup)?.filter(({ kind }) => kind !== 'FILE');
 }
 
 export { selectAdministrableInstruments, selectRemotelyAssignableInstruments };

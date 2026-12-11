@@ -10,6 +10,7 @@ import '@/services/i18n';
 
 const mocks = vi.hoisted(() => {
   const can = vi.fn((_action: string, _subject: string) => true);
+  const rulesFor = vi.fn((_action: string, _subject: string): { conditions?: object }[] => [{}]);
   const store: {
     currentGroup: null | { id: string };
     currentSession: null | { subjectId: string };
@@ -17,11 +18,12 @@ const mocks = vi.hoisted(() => {
   } = {
     currentGroup: { id: 'group-1' },
     currentSession: null,
-    currentUser: { ability: { can } }
+    currentUser: { ability: { can, rulesFor } }
   };
   return {
     can,
     config: { setup: { isGatewayEnabled: true } },
+    rulesFor,
     setupState: { isBulkRemoteAssignmentsEnabled: true, isExperimentalFeaturesEnabled: false, isMailEnabled: false },
     store
   };
@@ -63,13 +65,14 @@ describe('useNavItems', () => {
     cleanup();
     vi.clearAllMocks();
     mocks.can.mockReturnValue(true);
+    mocks.rulesFor.mockReturnValue([{}]);
     mocks.config.setup.isGatewayEnabled = true;
     mocks.setupState.isMailEnabled = false;
     mocks.setupState.isBulkRemoteAssignmentsEnabled = true;
     mocks.setupState.isExperimentalFeaturesEnabled = false;
     mocks.store.currentGroup = { id: 'group-1' };
     mocks.store.currentSession = null;
-    mocks.store.currentUser = { ability: { can: mocks.can } };
+    mocks.store.currentUser = { ability: { can: mocks.can, rulesFor: mocks.rulesFor } };
   });
 
   it('should offer remote assignment when the gateway is deployed', () => {
@@ -292,6 +295,33 @@ describe('useNavItems', () => {
   it('should hide the permission sets from anyone short of an administrator', () => {
     mocks.can.mockImplementation((action, subject) => !(action === 'manage' && subject === 'all'));
     expect(navUrls()).not.toContain('/admin/permission-sets');
+  });
+
+  // Only an account with no base permission level can lack `read Group`, and each of these pages
+  // reads the current group from the API, so it would only meet the API's refusal.
+  it('should hide every page that reads the current group from a user who cannot read groups', () => {
+    mocks.rulesFor.mockReturnValue([]);
+    const urls = navUrls();
+    for (const url of [
+      '/dashboard',
+      '/session/start-session',
+      '/instruments/accessible-instruments',
+      '/session/remote-assignment',
+      '/group/remote-assignments'
+    ]) {
+      expect(urls).not.toContain(url);
+    }
+  });
+
+  it('should keep the pages that do not read the group for a user who cannot read groups', () => {
+    mocks.rulesFor.mockReturnValue([]);
+    expect(navUrls()).toContain('/datahub/subjects');
+  });
+
+  it('should offer those pages to a user who cannot read groups while no group is selected, since they then read none', () => {
+    mocks.rulesFor.mockReturnValue([]);
+    mocks.store.currentGroup = null;
+    expect(navUrls()).toContain('/session/start-session');
   });
 
   it('should offer no navigation to a user without any permissions', () => {

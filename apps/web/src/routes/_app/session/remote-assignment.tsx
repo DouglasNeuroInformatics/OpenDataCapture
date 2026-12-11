@@ -17,11 +17,13 @@ import { WithFallback } from '@/components/WithFallback';
 import { config } from '@/config';
 import { useAdministrationChoice } from '@/hooks/useAdministrationChoice';
 import { useCreateAssignment } from '@/hooks/useCreateAssignment';
+import { useCurrentGroupDetails } from '@/hooks/useCurrentGroupDetails';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useAppStore } from '@/store';
 import { selectRemotelyAssignableInstruments } from '@/utils/administrable-instruments';
 import { getDefaultAssignmentExpiry } from '@/utils/assignment-duration';
+import { requireGroupAccess } from '@/utils/group-access';
 import { $RedirectUrl, omittedIfBlank } from '@/utils/validation';
 
 /** Slide-over panel shown after an assignment is created, displaying the URL, copy button, and QR code */
@@ -95,6 +97,7 @@ const AssignmentResultSlider: React.FC<{
  */
 const RouteComponent = () => {
   const currentGroup = useAppStore((store) => store.currentGroup);
+  const currentGroupDetails = useCurrentGroupDetails();
   const currentSession = useAppStore((store) => store.currentSession);
   const navigate = useNavigate();
   const { t } = useTranslation();
@@ -136,7 +139,7 @@ const RouteComponent = () => {
       <WithFallback
         Component={InstrumentShowcase}
         props={{
-          data: instrumentInfoQuery.data && selectRemotelyAssignableInstruments(instrumentInfoQuery.data, currentGroup),
+          data: selectRemotelyAssignableInstruments(instrumentInfoQuery.data, currentGroupDetails),
           onSelect: (instrument) => {
             pick(instrument);
             setIsCreateModalOpen(true);
@@ -251,6 +254,7 @@ export const Route = createFileRoute('/_app/session/remote-assignment')({
     if (!config.setup.isGatewayEnabled) {
       throw redirect({ to: '/dashboard' });
     }
+    requireGroupAccess(useAppStore.getState());
   },
   component: RouteComponent
 });
