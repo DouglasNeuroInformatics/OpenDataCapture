@@ -25,6 +25,27 @@ export class PlaygroundPage {
     this.preview = page.frameLocator('[data-testid="preview-frame"]');
   }
 
+  /**
+   * Begins the instrument in the preview, once the preview receives the mouse. The preview runs on
+   * another origin, so in a process of its own, and each rebuild puts it in a new frame. Chromium can
+   * still give the editor page a click aimed at that frame after its content is in the DOM, and
+   * Playwright, which sees no event arrive in the frame, reports the click done. The button matches
+   * `:hover` only after its own document has been given the mouse.
+   */
+  async begin({ timeout }: { timeout?: number } = {}): Promise<void> {
+    const beginButton = this.preview.getByRole('button', { name: 'Begin' });
+    await expect
+      .poll(
+        async () => {
+          await beginButton.hover();
+          return beginButton.evaluate((button) => button.matches(':hover'));
+        },
+        { timeout }
+      )
+      .toBe(true);
+    await beginButton.click();
+  }
+
   /** Opens the editor, or a share link built against {@link playgroundURL}. */
   async goto(url: string = playgroundURL): Promise<void> {
     await this.$ref.goto(url);
