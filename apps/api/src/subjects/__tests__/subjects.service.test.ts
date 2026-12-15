@@ -409,7 +409,9 @@ describe('SubjectsService', () => {
         { action: 'delete', conditions: { groupId: 'group-1' }, subject: 'Session' }
       ]);
       subjectModel.findFirst.mockResolvedValueOnce({ id: '123' });
-      await expect(subjectsService.deleteById('123', { ability, force: true })).resolves.toEqual({ deletedRecordCount: 0 });
+      await expect(subjectsService.deleteById('123', { ability, force: true })).resolves.toEqual({
+        deletedRecordCount: 0
+      });
       expect(prismaClient.assignment.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [] } } });
       expect(prismaClient.$transaction).toHaveBeenCalledOnce();
     });
