@@ -1,18 +1,36 @@
 ---
 name: working-the-backlog
-description: Turn one bounded batch of the open issue backlog into pull requests — tend the operator's open PRs, pick low-difficulty issues and medium-difficulty bugs that share no file with any open PR, wait for a go-ahead, and stop at five PRs in flight. Use only when the user invokes it by name.
+description: Turn one bounded batch of the open issue backlog into pull requests — tend the operator's open PRs, check the issues within the operator's role against the code, propose each PR for the operator's individual approval, then implement the approved ones in parallel, one subagent and worktree each, stopping at five PRs in flight. Use only when the user invokes it by name.
 disable-model-invocation: true
 ---
 
 A maintainer reads and merges every pull request, so review is the bottleneck: a PR that conflicts with
-another, or that settles a question the maintainers should have settled, costs more review than its issue was
-worth.
+another, or that rests on a misread issue, costs more review than its issue was worth.
 
-- **The operator** is whoever invoked this skill: a competent engineer, short of time, assumed to know
-  neither this codebase nor its issues, and not assumed to be a maintainer.
-- **The maintainers** decide direction and merge. They are reached only through GitHub.
-- **Every `gh` call takes `--repo DouglasNeuroInformatics/OpenDataCapture`**; `origin` is the operator's fork.
+- **The operator** is whoever invoked this skill: a busy engineer who knows the product's UI. By default,
+  an explanation assumes they know neither this codebase nor the issue, even when they are a maintainer.
+  Once their questions or answers show they know an area, explanations in that area match what they know.
+- **Every `gh` call takes `--repo DouglasNeuroInformatics/OpenDataCapture`.** Only a fork is supported:
+  `origin` is the operator's fork and `upstream` is that repository.
 - **The cap is 5 open PRs authored by the operator**, drafts included.
+
+## Roles
+
+The operator is a **maintainer** when their login (`gh api user --jq .login`) is listed on the `*` line
+of `.github/CODEOWNERS` on `upstream/main`. Every other operator is a **contributor**.
+
+Either role can choose between fixes, challenge an issue, reconsider its scope, approve compatible
+additions to APIs and data contracts, and approve a change that implements an established product or
+permission policy. Only a maintainer can establish product direction or a new permission rule, and only a
+maintainer can settle a `Needs Decision` issue, in conversation, within the eligibility rules of step 2.
+
+A breaking change, as `docs/en/5-reference/5.10-versioning.md` defines one, is outside this workflow
+for both roles, and the issue is skipped.
+
+When a question that needs a maintainer comes up with a contributor, explain it to them and propose
+referring it to the maintainers: a comment on the issue with what you found, the options and the one you
+recommend, and the `Needs Decision` label (`gh issue edit <N> --add-label "Needs Decision"`). That
+proposal is issue management (step 4). When GitHub refuses the label, say so in the comment.
 
 ## 1. Tend the open PRs
 
@@ -31,8 +49,8 @@ is left alone. Three labels mean the PR needs tending, and each is cleared befor
   conflict resolved by hand adds code, so `.agents/skills/finishing-changes/SKILL.md` runs again from its
   first step.
 - **`Status: Waiting on Author`.** A reviewer requested changes or left a thread unresolved. Make the change,
-  or reply with why not; when it leaves open a decision that belongs to the maintainers (see Decisions), reply
-  with the options and the one you recommend. After a reply that pushes nothing, request the review again
+  or reply with why not. A consequential question in the thread is taken to the operator as a Decisions
+  question (step 4) before you reply. After a reply that pushes nothing, request the review again
   (`gh pr edit <N> --add-reviewer <login>`), since the label moves on a push or a new request and never on a
   reply. A PR where your reply is already the last word is cleared, whatever its label says.
 
@@ -49,70 +67,95 @@ gh issue list --state open --limit 500 --json number,title,labels,createdAt \
   --search 'no:assignee -label:"Needs Decision" -label:Discussion -label:"Needs Info" -label:Upstream'
 ```
 
-Keep an issue labelled `Difficulty: Low`, whatever its type, or `Difficulty: Medium` together with `Bug`.
-Order by priority label from `Priority: Critical` to `Priority: Low`, oldest first within one priority. Then
-drop an issue when:
+For a maintainer, drop `-label:"Needs Decision"` from the search. Keep an issue with a `Difficulty:` label:
+any of them for a maintainer, and `Difficulty: Low` or `Difficulty: Medium` for a contributor, whatever the
+issue's type. Order by priority label from `Priority: Critical` to `Priority: Low`, oldest first within one
+priority. Then drop an issue when:
 
 - **An open PR closes or mentions it**
   (`gh pr list --state open --limit 200 --json number,title,body,closingIssuesReferences,files`; step 3 reads
   `files` from the same output).
 - **A comment on it says someone is working on it.**
 - **A closed, unmerged PR of yours references it**
-  (`gh pr list --author @me --state closed --json number,mergedAt,closingIssuesReferences`), unless a
-  maintainer has since asked for another attempt.
+  (`gh pr list --author @me --state closed --limit 1000 --json number,mergedAt,closingIssuesReferences`),
+  unless a maintainer has since asked for another attempt.
 
 ## 3. Pick for zero conflicts
 
 A file is **taken** when an open PR changes it, whoever opened that PR and draft or not, or when an issue
 already picked will change it.
 
-Walk the candidates in order. Read each issue and the code until you can name its **footprint**: every file
-the fix will change, counting the unit tests beside the source and any `testing/src/specs/` file. One of three
+Walk the candidates in order. Read each issue and the code until you can say what actually happens, why, and
+who is affected, and can name the fix's **footprint**: every file it will change, counting the unit tests
+beside the source and any `testing/src/specs/` file. An issue the code contradicts becomes a proposal that
+challenges it or an issue-management proposal ("Issues that need no PR"), not a pick. Otherwise, one of three
 things follows:
 
 - **Clear.** No file in the footprint is taken: pick the issue, and its footprint becomes taken.
-- **Shares a file with a pick.** Fold it into that pick's PR when both issues are `Difficulty: Low` and the PR
-  as a whole still fits that label's description (`gh label list` prints it). The issues need not be related;
-  the shared file is the reason. Otherwise skip it.
+- **Shares a file with a pick.** When the two issues form one coherent change and the PR as a whole still
+  fits its difficulty label (`gh label list` prints each label's description), the issue joins that pick's
+  PR. Otherwise it waits for a later batch.
 - **Shares a file with an open PR.** Skip it; it returns when that PR merges.
 
-A pick with the issues folded into it fills one slot. Stop walking when the slots are full. Then read on only
-for candidates that concern the same screen, form or module as a pick, and fold those that qualify, since
-nothing else can touch them until that PR merges. A slot no candidate fills stays empty: the filter is never
-relaxed to fill it.
+A pick with the issues joined to it fills one slot. Stop walking when the slots are full. Then read on only
+for candidates that concern the same screen, form or module as a pick, and join those that form one coherent
+change with it, since nothing else can touch them until that PR merges. A slot no candidate fills stays
+empty: the filter is never relaxed to fill it.
 
-Reading an issue can end in Decisions or in Issues that need no PR instead of a pick.
+## 4. Propose each PR
 
-## 4. Present the plan and wait
+Propose the picks one at a time, in priority order, each in its own message. Change no code before the
+operator has considered every proposal in the batch. Each proposal has this shape:
 
-One message to the operator:
+1. **The issue numbers and a descriptive title**, saying what is wrong or missing in the words of the
+   people it affects.
+2. **Context.** The familiar workflow the behaviour sits in: who does what, and where they meet it, such as a
+   screen, an endpoint, a command or a build step.
+3. **Problem.** What happens, why it happens, and who is affected. The operator can judge the proposal
+   without opening the issue.
+4. **Exactly one further heading.**
+   - **Decisions**, plural even for one question, when a consequential choice remains. Ask one question at a
+     time: the options, what each means for the people affected, and the one you recommend with its reason.
+     Wait for the answer before raising the next question.
+   - **Proposed Change**, when there is no real choice: the change and its effect on those people.
+5. **One line asking for approval** to implement the change and open a PR. An answer that only chooses an
+   option leaves approval pending.
 
-- **Each planned PR**: its issue numbers, and one to three sentences on what will be different for a user, an
-  administrator or an instrument author. No file names and no implementation.
-- **Each question that Decisions gives to the operator.**
+`references/proposal-examples.md` has one proposal of each kind. A slot emptied by a declined proposal, or by
+anything after approval, stays empty in this batch.
 
-Change no code before the operator's go-ahead, even when there are no questions. The operator may strike a
-planned PR. A slot emptied by a strike, or by anything after the go-ahead, stays empty, since a replacement is
-work the operator did not approve.
+Issue management follows the same shape, with its own approval for each proposed action: a closure, a
+correction, a relabelling, or a request for information.
 
-## 5. Work each planned PR
+## 5. Implement the approved PRs
 
-- **One worktree per PR, outside the checkout, on a branch cut from `upstream/main`** after
-  `git fetch upstream main`. Copy the checkout's `.env` into the worktree.
-- **Parallel work stops at `pnpm check`.** It runs in one worktree at a time: its e2e stage starts servers on
-  the ports in `.env` (`testing/playwright.config.ts`), and a second run fails on the occupied ports. When
-  sub-agents write the PRs, each brief names its issues, their footprint, the operator's answers and this
-  file.
-- **One commit per issue**, in a folded PR too, since each `fix`, `feat` or `perf` commit is one changelog
+Approval of a proposal covers creating its worktree, delegating it, implementing it, `pnpm check`, the
+adversarial review, the commit, the push to `origin`, opening the PR and removing the worktree. Nothing
+further is asked before the PR is published: the operator reviews it on GitHub like any other.
+
+- **One worktree and one subagent per approved PR, all in parallel.** Create each worktree as
+  `.agents/skills/working-in-worktrees/SKILL.md` says. Never let the subagent tool make the subagent's
+  worktree, as Claude Code's `isolation: "worktree"` does: that is a throwaway branch the hooks never set up.
+  Each brief names the worktree's path and branch, the issues, their footprint, the approved proposal with
+  the operator's answers, this file and the worktrees skill.
+- **One commit per issue**, in a shared PR too, since each `fix`, `feat` or `perf` commit is one changelog
   entry. The body gives every issue its own keyword (`Closes #1. Closes #2.`); GitHub links only the number
   directly after one.
 - **A file outside the footprint is checked before it is touched.** Query the open PRs again. Not taken: go
-  on, and it joins the footprint. Taken: discard the branch and leave the issue for a later batch.
+  on, and it joins the footprint. Taken: the PR pauses.
+- **Only the affected PR pauses**, when evidence invalidates the issue's premise or the approved approach,
+  the scope changes substantially, or a choice needs a maintainer's authority or would be costly to reverse
+  after merge. The subagent stops and reports the question, leaving its worktree as it is. Take each
+  question to the operator as a Decisions question, one at a time, and send the answer back to that
+  subagent. Every other choice is the subagent's, recorded with its reason under `Decisions` in the PR
+  body.
 - **Finish with `.agents/skills/finishing-changes/SKILL.md`**, which ends by opening the PR. An issue whose
-  `pnpm check` cannot be brought green gets no PR: discard the branch and say why in the report.
-- **Confirm the PR is still open a minute after opening it** (`gh pr view <N> --json state`).
+  `pnpm check` cannot be brought green gets no PR.
+- **Confirm the PR is still open a minute after it opens** (`gh pr view <N> --json state`).
   `.github/workflows/pr-body.yaml` closes a PR whose body it rejects, with a comment saying why.
-- **Remove the worktree once the PR is open and keep the branch**; step 1 of a later batch needs it.
+- **Remove the worktree once the PR is confirmed open, and keep the branch**
+  (`wt remove <branch> --no-delete-branch`); step 1 of a later batch needs the branch. After a failure or
+  an interruption, a worktree with unfinished work stays in place.
 - **Merging is the maintainers'.** Another author's PR or branch is never pushed to, even to clear a conflict
   with one of yours.
 
@@ -122,47 +165,10 @@ One line per item, then stop.
 
 - **PR opened**: its URL and the issues it closes.
 - **PR tended**: what was done, or why it could not be cleared.
+- **PR paused or left unfinished**: its worktree's path, and the question or failure that stopped it.
 - **Issue closed**: the evidence.
-- **Issue sent to the maintainers, commented on or relabelled**: why, and any label GitHub refused.
-- **Issue or PR abandoned or struck, and each empty slot**: why.
-
-## Decisions
-
-A choice a reviewer could disagree with goes under `Decisions` in the PR body
-(`.agents/skills/opening-pr/SKILL.md`). Four kinds of choice are never made here:
-
-- **Data and contracts.** A Prisma schema change or migration, a changed API request or response, a changed
-  `packages/schemas` shape, a new environment variable, or a change to what instrument authors build against
-  (`packages/runtime-core`, `runtime/v1`, `packages/instrument-guidelines`).
-- **Access.** A change to who can see or do what: CASL abilities, `@RouteAccess`, group scoping, login or
-  sessions. A bug fixed within the existing rules is not one.
-- **Two reasonable fixes.** The issue can be resolved in ways its user would experience differently and does
-  not say which, or you believe the issue itself is wrong.
-- **An outgrown label.** The fix needs a refactor first, spreads into a second workspace, or changes behaviour
-  the issue did not ask about.
-
-**The operator decides** a choice of the last two kinds that a competent engineer who has never seen this
-codebase could settle well from the question alone. **The maintainers decide** the rest: every choice of the
-first two kinds, and whatever turns on how the product is deployed, used or meant to evolve.
-
-**A question to the operator stands alone.** Give, in this order: what this part of the product does and for
-whom, what the issue reports, the options and what each means for that person, and the option you recommend
-with its reason. Enough detail to decide and no more. An invented issue shows the size:
-
-> **#N, date-range filter.** Clinicians narrow a subject's records to a date range. Choosing one day as both
-> start and end returns nothing, because the range stops at the midnight that begins the end date. (a) Make
-> the end date inclusive: one day returns that day's records, and every existing range gains its last day.
-> (b) Keep it exclusive and refuse a one-day range with a message: existing ranges are unchanged, but a single
-> day cannot be selected. I recommend (a): an end date reads as included.
-
-Questions found before step 4 go in its message. A question found after the go-ahead parks that PR; ask all of
-those together once the other PRs are open, then finish the parked ones. Record each answer under `Decisions`
-in the PR body.
-
-**A decision for the maintainers ends work on the issue.** Discard the branch, comment on the issue with what
-you found, the options and the one you recommend, and add `Needs Decision`
-(`gh issue edit <N> --add-label "Needs Decision"`), which keeps the issue out of step 2 until they answer.
-When GitHub refuses the label, say so in the comment and in the report.
+- **Issue referred to the maintainers, commented on or relabelled**: why, and any label GitHub refused.
+- **Issue declined, skipped or abandoned, and each empty slot**: why.
 
 ## Issues that need no PR
 
