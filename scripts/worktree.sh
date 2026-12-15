@@ -95,16 +95,8 @@ remove() {
     return
   fi
   name_data "$1"
-  local configuredDatabase configuredBucket
-  configuredDatabase=$(read_env "$envFile" MONGO_DEV_DATABASE_NAME)
-  configuredBucket=$(read_env "$envFile" STORAGE_BUCKET)
-  if [ "$configuredDatabase" != "$database" ] || [ "$configuredBucket" != "$bucket" ]; then
-    echo "Error: $envFile names database '$configuredDatabase' and bucket '$configuredBucket', not this" \
-      "worktree's own '$database' and '$bucket', so nothing was deleted. Restore those names in .env, or" \
-      "delete this worktree's data yourself and remove it with --no-hooks." >&2
-    exit 1
-  fi
-  node --env-file="$envFile" "$projectRoot/apps/api/scripts/drop-worktree-data.ts"
+  # Deletes nothing unless .env names exactly these
+  node "$projectRoot/apps/api/scripts/drop-worktree-data.ts" "$envFile" "$database" "$bucket"
 }
 
 case "${1:-}" in
