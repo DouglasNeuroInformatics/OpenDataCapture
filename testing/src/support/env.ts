@@ -37,8 +37,9 @@ export const gatewayPort = requiredNumber('GATEWAY_DEV_SERVER_PORT');
 export const playgroundPort = requiredNumber('PLAYGROUND_DEV_SERVER_PORT');
 export const webPort = requiredNumber('WEB_DEV_SERVER_PORT');
 
-/** How many tests run at once, where `.env` says; `playwright.config.ts` holds the default. */
-export const workerCount = optionalPositiveInteger('E2E_WORKERS');
+// Playwright's own default is half the cores. Each worker is a Chromium beside the four servers, so
+// memory runs out long before the cores do: two workers already peak near 7 GB.
+export const workerCount = optionalPositiveInteger('E2E_WORKERS') ?? (process.env.CI ? 1 : 2);
 
 /**
  * How often, in milliseconds, the API pulls completed assignments from the gateway. The suite owns
