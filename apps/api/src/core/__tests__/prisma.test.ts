@@ -268,6 +268,18 @@ describe('PrismaModuleOptionsFactory', () => {
     );
   });
 
+  it('should connect to MONGO_DEV_DATABASE_NAME in development, so a worktree keeps its data apart from the checkout', async () => {
+    await (
+      await createFactory({ ...externalEnv, MONGO_DEV_DATABASE_NAME: 'data-capture-wt-fix', NODE_ENV: 'development' })
+    ).create();
+    expect(lastDatasourceUrl()).toMatch(/^mongodb:\/\/db\.example\.org:27017\/data-capture-wt-fix\?/);
+  });
+
+  it('should ignore MONGO_DEV_DATABASE_NAME outside development, so a production server never uses it', async () => {
+    await (await createFactory({ ...externalEnv, MONGO_DEV_DATABASE_NAME: 'data-capture-wt-fix' })).create();
+    expect(lastDatasourceUrl()).toMatch(/^mongodb:\/\/db\.example\.org:27017\/data-capture-production\?/);
+  });
+
   it('should not start an in-memory replica set outside tests', async () => {
     await (await createFactory(externalEnv)).create();
     expect(createReplSet).not.toHaveBeenCalled();

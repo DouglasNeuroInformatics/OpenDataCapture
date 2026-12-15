@@ -90,7 +90,10 @@ describe('IdentificationForm', () => {
     subjectUtils.generateSubjectHash.mockResolvedValue('subject-hash');
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // A submit holds the button disabled for 500ms before the form updates its state, an update that would
+    // otherwise land after the test environment is gone
+    await waitFor(() => expect(screen.getByLabelText('Submit').hasAttribute('disabled')).toBe(false));
     cleanup();
     vi.clearAllMocks();
   });

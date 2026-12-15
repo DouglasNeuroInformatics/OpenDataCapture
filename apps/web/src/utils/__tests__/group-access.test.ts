@@ -62,9 +62,9 @@ describe('canReadCurrentGroup', () => {
 
 describe('requireGroupAccess', () => {
   it('should let a user who can read the current group open the page', () => {
-    expect(() =>
-      requireGroupAccess({ currentGroup: GROUP, currentUser: userWith([{ action: 'manage', subject: 'all' }]) })
-    ).not.toThrow();
+    expect(() => {
+      requireGroupAccess({ currentGroup: GROUP, currentUser: userWith([{ action: 'manage', subject: 'all' }]) });
+    }).not.toThrow();
   });
 
   it('should deny the page to a user who cannot read the current group, so the error component shows why', () => {

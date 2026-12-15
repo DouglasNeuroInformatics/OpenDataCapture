@@ -180,8 +180,10 @@ export class GroupsService {
       ...(emailTemplates ? ['emailTemplates'] : []),
       ...(instrumentRepoIds ? ['instrumentRepoIds'] : [])
     ]);
-    const fields = changedRowFields(group, updated, ['accessibleInstrumentIds', 'instrumentRepoIds']).filter((field) =>
-      writtenFields.has(field)
+    const fields = changedRowFields(group, updated, ['accessibleInstrumentIds', 'instrumentRepoIds']).filter(
+      (field) => {
+        return writtenFields.has(field);
+      }
     );
     await this.auditLogger.logUpdate('GROUP', fields, { groupId: id, userId: currentUser.id });
     return updated;
