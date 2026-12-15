@@ -88,7 +88,9 @@ one.
    `VITE_DEV_USERNAME`/`VITE_DEV_PASSWORD` skips the login in development.
 
    To start over on purpose: `./scripts/drop-database.sh development` (host `mongosh`), or
-   `docker compose -f docker-compose.dev.yaml exec mongo mongosh data-capture-development --eval 'db.dropDatabase()'`.
+   `docker compose -f docker-compose.dev.yaml exec mongo mongosh <database> --eval 'db.dropDatabase()'`.
+   `<database>` is `MONGO_DEV_DATABASE_NAME` from `.env` when it is set, as in a worktree, and
+   `data-capture-development` otherwise; the script reads it the same way.
 
 ## The apps `pnpm dev` does not start
 

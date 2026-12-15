@@ -218,7 +218,8 @@ export class PrismaModuleOptionsFactory implements OnApplicationShutdown {
   private getExternalConnection(): string {
     const mongoUri = this.configService.get('MONGO_URI');
     const env = this.configService.get('NODE_ENV');
-    const url = new URL(`${mongoUri.href}/data-capture-${env}`);
+    const devDatabaseName = env === 'development' ? this.configService.get('MONGO_DEV_DATABASE_NAME') : undefined;
+    const url = new URL(`${mongoUri.href}/${devDatabaseName ?? `data-capture-${env}`}`);
     const params = {
       directConnection: this.configService.get('MONGO_DIRECT_CONNECTION'),
       replicaSet: this.configService.get('MONGO_REPLICA_SET'),
