@@ -13,8 +13,7 @@ In the Data Hub, users can filter the Subjects and Instruments tables by when da
 
 **Problem**
 
-Currently, the filter treats the maximum date as midnight UTC at the beginning of that day, so
-data collected after midnight UTC on, for example, January 31 is incorrectly excluded.
+Currently, the filter treats the maximum date as midnight UTC at the beginning of that day, so data collected after midnight UTC on that date is incorrectly excluded. For example, if a user selects January 1 through January 31, data collected at noon UTC on January 31 is excluded.
 
 This is caused by the date picker representing the last day of the month as midnight at the beginning of that day.
 
