@@ -19,8 +19,8 @@ export function computeInstrumentMeasures(instrument: AnyUnilingualScalarInstrum
     console.error(`Cannot compute measures from data: ${JSON.stringify(data)} is not an object`);
     return computedMeasures;
   }
-  // Widened because `data` is untyped: under an interactive instrument's `Json` data, `ConditionalKeys`
-  // makes `ref` a union of `Json[]` members (numbers, array methods), which cannot index `data`.
+  // Widened because `data` is untyped: a file instrument's computed measures take
+  // `{ [key: string]: never }`, to which `data` is not assignable.
   const measures: InstrumentMeasures<any, Language> | null = instrument.measures;
   for (const key in measures) {
     const result = match(measures[key]!)
