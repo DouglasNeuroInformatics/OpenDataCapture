@@ -1,4 +1,7 @@
 :80 {
+	root * /srv
+	encode gzip zstd
+
 	# Deployment settings are read from the container's environment when Caddy starts, so one
 	# published image serves any host (see src/preview/config.ts).
 	handle /config.json {
@@ -6,8 +9,30 @@
 		header Cache-Control no-store
 		respond `{"previewOrigin":"{$PLAYGROUND_PREVIEW_ORIGIN}"}`
 	}
-	root * /srv
-	encode gzip zstd
-	try_files {path} /index.html
-	file_server
+
+	# These names carry a content hash. The file matcher keeps the header off a 404, which Caddy would
+	# otherwise send with it, leaving browsers without the file for a year.
+	@hashed {
+		path /assets/*
+		file
+	}
+	handle @hashed {
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# A missing file here is a 404 and not index.html, which browsers refuse to run as a script. Not every
+	# name under /runtime carries a content hash, so none of them is cached for good.
+	@static path /assets/* /runtime/*
+	handle @static {
+		header Cache-Control "no-cache"
+		file_server
+	}
+
+	# At the top level, try_files runs before every handle and would rewrite /config.json to index.html.
+	handle {
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
 }
