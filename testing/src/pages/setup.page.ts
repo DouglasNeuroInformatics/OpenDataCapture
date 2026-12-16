@@ -21,6 +21,6 @@ export class SetupPage extends RootPage {
     await this.setupForm.locator('#initDemo-true').click();
     await this.setupForm.locator('input[name="dummySubjectCount"]').fill(dummySubjectCount?.toString() ?? '');
     await this.setupForm.locator('input[name="recordsPerSubject"]').fill(recordsPerSubject?.toString() ?? '');
-    await this.setupForm.getByLabel('Submit').click();
+    await this.setupForm.getByRole('button', { name: 'Submit' }).click();
   }
 }

@@ -37,6 +37,6 @@ export class LoginPage extends RootPage {
     }
     await this.loginForm.getByLabel('username').fill(credentials.username);
     await this.loginForm.getByLabel('password').fill(credentials.password);
-    await this.loginForm.getByLabel('Submit').click();
+    await this.loginForm.getByRole('button', { name: 'Sign In' }).click();
   }
 }

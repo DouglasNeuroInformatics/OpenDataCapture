@@ -200,7 +200,7 @@ const rerenderPage = (rerender: (ui: ReactNode) => void) => rerender(withClient(
 
 const checkbox = (title: string) => screen.getByTestId(`instrument-checkbox-${title}`);
 const isChecked = (title: string) => checkbox(title).getAttribute('aria-checked') === 'true';
-const submitSettings = () => fireEvent.click(screen.getByLabelText('Submit'));
+const submitSettings = () => fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 const savedIds = () => mocks.save.mock.lastCall?.[0].accessibleInstrumentIds;
 
 const openCreateDialog = () => {

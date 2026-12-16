@@ -72,7 +72,7 @@ const setDateOfBirth = (value: string) => {
 };
 
 const submit = () => {
-  fireEvent.click(screen.getByLabelText('Submit'));
+  fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 };
 
 const fieldsWithErrors = () => {
@@ -93,7 +93,7 @@ describe('IdentificationForm', () => {
   afterEach(async () => {
     // A submit holds the button disabled for 500ms before the form updates its state, an update that would
     // otherwise land after the test environment is gone
-    await waitFor(() => expect(screen.getByLabelText('Submit').hasAttribute('disabled')).toBe(false));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Submit' }).hasAttribute('disabled')).toBe(false));
     cleanup();
     vi.clearAllMocks();
   });

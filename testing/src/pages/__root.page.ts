@@ -35,7 +35,7 @@ export abstract class RootPage {
 
   async signInAgain(password: string): Promise<void> {
     await this.reauthenticationDialog.getByLabel('Password').fill(password);
-    await this.reauthenticationDialog.getByRole('button', { name: 'Submit' }).click();
+    await this.reauthenticationDialog.getByRole('button', { name: 'Sign In' }).click();
     await expect(this.reauthenticationDialog).toBeHidden();
   }
 }

@@ -31,7 +31,7 @@ const type = (form: HTMLElement, name: string, value: string) => {
   fireEvent.change(field(form, name), { target: { value } });
 };
 
-const submitButton = () => screen.getByLabelText('Submit');
+const submitButton = () => screen.getByRole('button', { name: 'Submit' });
 
 const submit = () => fireEvent.click(submitButton());
 
