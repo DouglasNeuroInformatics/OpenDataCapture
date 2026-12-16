@@ -48,7 +48,7 @@ export type DiscriminatedInstrument<
 export type InstrumentDef<
   TKind extends InstrumentKind,
   TLanguage extends InstrumentLanguage,
-  TSchema extends InstrumentValidationSchema
+  TSchema extends InstrumentValidationSchema<unknown>
 > = InternalLicensingRequirements &
   Omit<
     DiscriminatedInstrument<TKind, TLanguage, TSchema['_output']>,
@@ -63,7 +63,7 @@ export type InstrumentDef<
 export function defineInstrument<
   TKind extends InstrumentKind,
   TLanguage extends InstrumentLanguage,
-  TSchema extends InstrumentValidationSchema
+  TSchema extends InstrumentValidationSchema<unknown>
 >(def: InstrumentDef<TKind, TLanguage, TSchema>) {
   return Object.assign(def, {
     __runtimeVersion: 1

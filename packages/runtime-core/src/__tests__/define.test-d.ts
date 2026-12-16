@@ -220,3 +220,51 @@ defineInstrument({
     overallHappiness: z4.number().optional()
   })
 });
+
+/** The field returned by a `render` without parameters is inferred from the data, without `as const` */
+expectTypeOf(
+  defineInstrument({
+    ...happinessQuestionnaire,
+    content: {
+      activities: {
+        fieldset: {
+          arrow: {
+            kind: 'dynamic',
+            render: () => ({ kind: 'string', label: 'Arrow', variant: 'input' })
+          },
+          method: {
+            kind: 'dynamic',
+            render() {
+              return { kind: 'string', label: 'Method', variant: 'input' };
+            }
+          }
+        },
+        kind: 'record-array',
+        label: 'Activities'
+      }
+    },
+    validationSchema: z4.object({
+      activities: z4.array(z4.object({ arrow: z4.string(), method: z4.string() }))
+    })
+  })
+).toMatchTypeOf<FormInstrument<{ activities: { arrow: string; method: string }[] }, 'en'>>();
+
+defineInstrument({
+  ...happinessQuestionnaire,
+  content: {
+    activities: {
+      fieldset: {
+        name: {
+          kind: 'dynamic',
+          // @ts-expect-error - a number field cannot collect a string
+          render: () => ({ kind: 'number', label: 'Name', variant: 'input' })
+        }
+      },
+      kind: 'record-array',
+      label: 'Activities'
+    }
+  },
+  validationSchema: z4.object({
+    activities: z4.array(z4.object({ name: z4.string() }))
+  })
+});
