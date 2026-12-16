@@ -28,4 +28,14 @@ describe('validateSubmission', () => {
     });
     expect(result.success).toBe(true);
   });
+
+  it('should reject data the schema throws on, so the submission is not dropped without an error', () => {
+    const error = new TypeError('Cannot read properties of null');
+    const throwingInstrument = {
+      validationSchema: z.any().refine(() => {
+        throw error;
+      })
+    } as unknown as AnyUnilingualScalarInstrument;
+    expect(validateSubmission(throwingInstrument, { meanRt: null })).toEqual({ issues: error, success: false });
+  });
 });

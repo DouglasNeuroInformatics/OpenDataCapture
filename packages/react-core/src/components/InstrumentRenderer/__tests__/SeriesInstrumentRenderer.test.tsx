@@ -19,12 +19,14 @@ declare global {
   var __testValidationSchema: z.ZodTypeAny;
   var __testInteractiveValidationSchema: z.ZodTypeAny;
   var __testRejectingSchema: z.ZodTypeAny;
+  var __testDateAndSetSchema: z.ZodTypeAny;
   var __testSeriesParams: object;
 }
 
 globalThis.__testValidationSchema = z.object({ answer: z.string().min(1) });
 globalThis.__testInteractiveValidationSchema = z.object({ message: z.string() });
 globalThis.__testRejectingSchema = z.never();
+globalThis.__testDateAndSetSchema = z.object({ symptoms: z.set(z.string()), visitDate: z.date() });
 
 const ITEM_BUNDLE = `(async () => ({
   __runtimeVersion: 1,
@@ -42,6 +44,27 @@ const ITEM_BUNDLE = `(async () => ({
   },
   measures: null,
   validationSchema: globalThis.__testValidationSchema
+}))()`;
+
+/** Its initial values answer it, so a test submits it without driving a date picker. */
+const DATE_AND_SET_BUNDLE = `(async () => ({
+  __runtimeVersion: 1,
+  kind: 'FORM',
+  language: 'en',
+  tags: ['Test'],
+  internal: { edition: 1, name: 'DATE_AND_SET_FORM' },
+  content: {
+    symptoms: { kind: 'set', label: 'Symptoms', options: { cough: 'Cough' }, variant: 'listbox' },
+    visitDate: { kind: 'date', label: 'Visit Date' }
+  },
+  details: {
+    description: 'A form whose answers are a set and a date',
+    license: 'Apache-2.0',
+    title: 'Date and Set Form'
+  },
+  initialValues: { symptoms: new Set(['cough']), visitDate: new Date('1999-06-01') },
+  measures: null,
+  validationSchema: globalThis.__testDateAndSetSchema
 }))()`;
 
 function createSeriesBundle({ skipProgress }: { skipProgress: boolean }) {
@@ -201,6 +224,17 @@ async function answerAndSubmit(value: string, onSubmit: ReturnType<typeof vi.fn>
   await waitFor(() => {
     expect(onSubmit.mock.calls.length).toBe(submissionCount + 1);
   });
+}
+
+/** Submits an answer to the first item of a two-item series whose `terminate` predicate is the one given. */
+async function answerFirstItem({ terminate }: { terminate: () => boolean }) {
+  globalThis.__testSeriesParams = { skipProgress: true, terminate };
+  const onSubmit = vi.fn();
+  render(<SeriesInstrumentRenderer target={createParamsTarget([ITEM_BUNDLE, ITEM_BUNDLE])} onSubmit={onSubmit} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Begin' }));
+  fireEvent.change(await screen.findByLabelText('Answer'), { target: { value: 'yes' } });
+  fireEvent.submit(screen.getByTestId('form-content'));
+  return { onSubmit };
 }
 
 describe('SeriesInstrumentRenderer', () => {
@@ -610,6 +644,19 @@ describe('SeriesInstrumentRenderer', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it('should save an item once when it is submitted twice before the save resolves, so later items keep their positions', async () => {
+    const { onSubmit } = await beginSeries({ skipProgress: true });
+    const { promise, resolve } = Promise.withResolvers<void>();
+    onSubmit.mockReturnValueOnce(promise);
+    await answerAndSubmit('first administration', onSubmit);
+    fireEvent.submit(screen.getByTestId('form-content'));
+    resolve();
+    await screen.findByText('Instrument 2 of 2');
+    await answerAndSubmit('second administration', onSubmit);
+    await screen.findByText('Thank You');
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+
   it('should end the series early when its terminate predicate says so, marking the submission complete', async () => {
     const terminate = vi.fn(() => true);
     globalThis.__testSeriesParams = { skipProgress: true, terminate };
@@ -623,6 +670,65 @@ describe('SeriesInstrumentRenderer', () => {
     expect(await screen.findByText('Thank You')).toBeTruthy();
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ complete: true }));
     expect(terminate).toHaveBeenCalledWith({ answer: 'stop here' }, { itemIndex: 0, itemName: 'REPEATED_FORM' });
+  });
+
+  it('should pass terminate the item data with real Date and Set values, so a predicate on a date field can end the series', async () => {
+    const terminate = vi.fn((data: { visitDate: Date }) => data.visitDate.getFullYear() < 2000);
+    globalThis.__testSeriesParams = { skipProgress: true, terminate };
+    const onSubmit = vi.fn();
+    render(
+      <SeriesInstrumentRenderer
+        target={createParamsTarget([DATE_AND_SET_BUNDLE, DATE_AND_SET_BUNDLE])}
+        onSubmit={onSubmit}
+      />
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Begin' }));
+    fireEvent.submit(await screen.findByTestId('form-content'));
+    await screen.findByText('Thank You');
+    expect(terminate.mock.lastCall?.[0]).toStrictEqual({
+      symptoms: new Set(['cough']),
+      visitDate: new Date('1999-06-01')
+    });
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        complete: true,
+        data: {
+          symptoms: { __deserializedType: 'Set', __isSerializedType: true, value: ['cough'] },
+          visitDate: { __deserializedType: 'Date', __isSerializedType: true, value: '1999-06-01T00:00:00.000Z' }
+        }
+      })
+    );
+  });
+
+  it('should save nothing and show an error when terminate throws, so a faulty consent rule cannot continue the series', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = new TypeError('Cannot read properties of undefined');
+    const { onSubmit } = await answerFirstItem({
+      terminate: () => {
+        throw error;
+      }
+    });
+    await waitFor(() => {
+      expect(useNotificationsStore.getState().notifications).toMatchObject([
+        { message: expect.stringContaining('your answers were not saved'), type: 'error' }
+      ]);
+    });
+    expect(errorSpy).toHaveBeenCalledWith(error);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText('Instrument 1 of 2')).toBeTruthy();
+  });
+
+  it('should accept a resubmission after terminate throws, so the answers it failed on can be corrected', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const terminate = vi
+      .fn(() => true)
+      .mockImplementationOnce(() => {
+        throw new TypeError('Cannot read properties of undefined');
+      });
+    const { onSubmit } = await answerFirstItem({ terminate });
+    await waitFor(() => expect(errorSpy).toHaveBeenCalled());
+    await answerAndSubmit('corrected', onSubmit);
+    expect(await screen.findByText('Thank You')).toBeTruthy();
   });
 
   it('should celebrate nothing when the series was terminated, since the screen says the instrument was not administered', async () => {

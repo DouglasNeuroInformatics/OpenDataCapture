@@ -1,3 +1,5 @@
+import { runInNewContext } from 'node:vm';
+
 import type { AnyUnilingualInteractiveInstrument, Language } from '@opendatacapture/runtime-core';
 import type { Language as InterfaceLanguage } from '@opendatacapture/schemas/core';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -184,6 +186,28 @@ describe('InteractiveContent', () => {
       await Promise.resolve();
     });
     expect(onSubmit).toHaveBeenCalledWith({ data: { message: 'Hello' }, kind: 'INTERACTIVE' });
+  });
+
+  it('should submit a done payload holding non-finite numbers or undefined properties in its JSON form, so a finished task is not silently dropped', () => {
+    const onSubmit = vi.fn();
+    renderInteractiveContent({ onSubmit });
+    dispatch('done', { comment: undefined, meanRt: NaN, rate: Infinity });
+    expect(onSubmit.mock.lastCall).toStrictEqual([{ data: { meanRt: null, rate: null }, kind: 'INTERACTIVE' }]);
+  });
+
+  it.each([
+    ['a BigInt, which JSON cannot hold', { count: 1n }],
+    ['a function, which JSON would drop', { score: () => 1 }],
+    ["another window's Set, which JSON would empty", { symptoms: runInNewContext("new Set(['cough'])") as unknown }]
+  ])('should log and show an error when done is called with %s, rather than fail silently', (_, detail) => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const onSubmit = vi.fn();
+    renderInteractiveContent({ onSubmit });
+    errorSpy.mockClear();
+    dispatch('done', detail);
+    expect(errorSpy).toHaveBeenCalledExactlyOnceWith(expect.any(Error));
+    expect(addNotification).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'error' }));
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("should change the language when the bundle dispatches a 'changeLanguage' event for a supported language", () => {
