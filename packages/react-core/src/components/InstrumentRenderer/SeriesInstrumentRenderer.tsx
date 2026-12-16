@@ -118,8 +118,8 @@ export const SeriesInstrumentRenderer = ({
       if (acceptedSave) {
         return acceptedSave;
       }
-      const parsedData = JSON.parse(JSON.stringify(data, replacer)) as Json;
-      const validationResult = validateSubmission(instrument, parsedData);
+      const serializedData = JSON.parse(JSON.stringify(data, replacer)) as Json;
+      const validationResult = validateSubmission(instrument, serializedData);
       if (!validationResult.success) {
         console.error(validationResult.issues);
         addNotification({
@@ -135,12 +135,28 @@ export const SeriesInstrumentRenderer = ({
       const isLastItem = currentItemIndex === target.items.length - 1;
       // The item name is the predicate context `terminate` receives.
       const itemName = instrument.internal?.name ?? '';
-      const shouldTerminate = params.terminate?.(parsedData, { itemIndex: currentItemIndex, itemName }) ?? false;
+      let shouldTerminate: boolean;
+      try {
+        shouldTerminate = params.terminate?.(data, { itemIndex: currentItemIndex, itemName }) ?? false;
+      } catch (error) {
+        // Refused rather than read as "continue": a consent form whose predicate throws would otherwise
+        // go on to administer the items that declining consent is meant to skip.
+        console.error(error);
+        addNotification({
+          message: t({
+            en: 'An error occurred while determining whether to continue after this instrument, so your answers were not saved. Contact the platform administrator.',
+            es: 'Se produjo un error al determinar si se debe continuar después de este instrumento, por lo que sus respuestas no se guardaron. Comuníquese con el administrador de la plataforma.',
+            fr: "Une erreur s'est produite au moment de déterminer s'il faut continuer après cet instrument, donc vos réponses n'ont pas été enregistrées. Contactez l'administrateur de la plateforme."
+          }),
+          type: 'error'
+        });
+        return;
+      }
 
       await acceptSave(
         onSubmit({
           complete: isLastItem || shouldTerminate,
-          data: parsedData,
+          data: serializedData,
           index,
           instrumentId: scalarId!,
           kind: 'SERIES',
