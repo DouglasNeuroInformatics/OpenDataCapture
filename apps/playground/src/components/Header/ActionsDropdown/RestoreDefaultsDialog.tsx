@@ -37,6 +37,7 @@ export const RestoreDefaultsDialog = ({ isOpen, setIsOpen }: RestoreDefaultsDial
           <Button
             variant="danger"
             onClick={() => {
+              useAppStore.persist.clearStorage();
               resetInstruments();
               resetSettings();
               addNotification({ type: 'success' });

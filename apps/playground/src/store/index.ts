@@ -1,3 +1,5 @@
+import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
+import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import { del, get, set } from 'idb-keyval';
 import { jwtDecode } from 'jwt-decode';
 import { pick } from 'lodash-es';
@@ -6,27 +8,32 @@ import { createJSONStorage, devtools, persist, subscribeWithSelector } from 'zus
 import type { StateStorage } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 
-import { resolveIndexFilename } from '@/utils/file';
-
 import { createAuthSlice } from './slices/auth.slice';
 import { createDiagnosticsSlice } from './slices/diagnostics.slice';
 import { createEditorSlice } from './slices/editor.slice';
-import { createInstrumentSlice } from './slices/instrument.slice';
+import { createInstrumentSlice, loadInstrument } from './slices/instrument.slice';
 import { createSettingsSlice } from './slices/settings.slice';
 import { createTranspilerSlice } from './slices/transpiler.slice';
 import { createViewerSlice } from './slices/viewer.slice';
 
 import type { AppStore } from './types';
 
+// The state starts as the defaults, which must not replace saved data that was never read. Deleting that
+// data, as the user can ask to, leaves nothing to protect.
+let isStorageWritable = false;
+
 const storage: StateStorage = {
   getItem: async (name: string): Promise<null | string> => {
     return (await get(name)) ?? null;
   },
   removeItem: async (name: string): Promise<void> => {
+    isStorageWritable = true;
     await del(name);
   },
   setItem: async (name: string, value: string): Promise<void> => {
-    await set(name, value);
+    if (isStorageWritable) {
+      await set(name, value);
+    }
   }
 };
 
@@ -55,11 +62,12 @@ const useAppStore = create(
               return instrument.category === 'Saved';
             })
           ];
-          const selectedInstrument =
-            instruments.find(({ id }) => id === persistedState?.selectedInstrument?.id) ??
-            currentState.selectedInstrument;
           const settings = persistedState?.settings ?? currentState.settings;
-          const state: AppStore = { ...currentState, instruments, selectedInstrument, settings };
+          const state: AppStore = { ...currentState, instruments, settings };
+          const selectedInstrument = instruments.find(({ id }) => id === persistedState?.selectedInstrument?.id);
+          if (selectedInstrument) {
+            loadInstrument(state, selectedInstrument);
+          }
           if (persistedState?._accessToken) {
             try {
               state.auth = {
@@ -73,12 +81,29 @@ const useAppStore = create(
           return state;
         },
         name: 'app',
+        onRehydrateStorage: () => {
+          return (_state, error) => {
+            if (!error) {
+              isStorageWritable = true;
+              return;
+            }
+            console.error(error);
+            useNotificationsStore.getState().addNotification({
+              message: i18n.t({
+                en: 'Your saved instruments could not be loaded. Changes you make now will be lost when you leave this page.',
+                fr: "Vos instruments enregistrés n'ont pas pu être chargés. Les modifications que vous apportez maintenant seront perdues lorsque vous quitterez cette page."
+              }),
+              type: 'error'
+            });
+          };
+        },
         partialize: (state) => {
           return {
             ...pick(state, ['instruments', 'selectedInstrument', 'settings']),
             _accessToken: state.auth?.accessToken
           };
         },
+        skipHydration: true,
         storage: createJSONStorage(() => storage),
         version: 1
       }
@@ -86,13 +111,7 @@ const useAppStore = create(
   )
 );
 
-const { selectedInstrument } = useAppStore.getState();
-const indexFilename = resolveIndexFilename(selectedInstrument.files)!;
-useAppStore.setState({
-  files: selectedInstrument.files,
-  indexFilename,
-  openFilenames: [indexFilename],
-  selectedFilename: indexFilename
-});
+// Whatever imports the store waits here, so nothing can read or change the defaults before they are replaced
+await useAppStore.persist.rehydrate();
 
 export { useAppStore };
