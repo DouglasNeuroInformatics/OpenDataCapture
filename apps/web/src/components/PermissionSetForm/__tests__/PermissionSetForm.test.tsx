@@ -19,7 +19,7 @@ const choose = (field: 'action' | 'subject', value: string) => {
   fireEvent.click(screen.getByTestId(`rule-${field}-select-item-${value}`));
 };
 
-const submit = () => fireEvent.click(screen.getByLabelText('Submit'));
+const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
 const errorMessages = () => screen.queryAllByTestId('error-message-text').map((element) => element.textContent);
 
@@ -34,7 +34,7 @@ describe('PermissionSetForm', () => {
   });
 
   it('should submit the name and the rule rows filled in, without needing each row added first', async () => {
-    render(<PermissionSetForm submitLabel="Create" onSubmit={onSubmit} />);
+    render(<PermissionSetForm submitLabel="Save" onSubmit={onSubmit} />);
     type('name', 'Research Assistant');
     choose('action', 'read');
     choose('subject', 'Subject');
@@ -45,7 +45,7 @@ describe('PermissionSetForm', () => {
   });
 
   it('should refuse a set with no rules, which would grant nothing', async () => {
-    render(<PermissionSetForm submitLabel="Create" onSubmit={onSubmit} />);
+    render(<PermissionSetForm submitLabel="Save" onSubmit={onSubmit} />);
     type('name', 'Empty');
     submit();
     await waitFor(() => expect(errorMessages().join()).toContain('Add at least one rule'));
@@ -62,7 +62,7 @@ describe('PermissionSetForm', () => {
   });
 
   it('should refuse a set without a name', async () => {
-    render(<PermissionSetForm submitLabel="Create" onSubmit={onSubmit} />);
+    render(<PermissionSetForm submitLabel="Save" onSubmit={onSubmit} />);
     choose('action', 'read');
     choose('subject', 'Subject');
     submit();
@@ -90,7 +90,9 @@ describe('PermissionSetForm', () => {
         onSubmit={onSubmit}
       />
     );
-    expect(screen.getByTestId('secondary-action').parentElement).toBe(screen.getByLabelText('Submit').parentElement);
+    expect(screen.getByTestId('secondary-action').parentElement).toBe(
+      screen.getByRole('button', { name: 'Save' }).parentElement
+    );
   });
 
   it('should keep the saved rules listed and offer a fresh row once a save succeeds', async () => {

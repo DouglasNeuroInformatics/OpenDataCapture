@@ -9,8 +9,6 @@ export class GroupManagePage extends AppPage {
   readonly instrumentPreviewButtons: Locator;
   /** This group's override of the instance-wide series completion animation. */
   readonly seriesCompletionAnimationSelect: Locator;
-  // The shared `Form` component's own submit button always has `aria-label="Submit"`, regardless of
-  // its visible text, so this is the correct accessible name even though no custom label is set here.
   readonly submitButton: Locator;
 
   constructor(page: Page) {

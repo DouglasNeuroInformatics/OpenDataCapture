@@ -34,7 +34,7 @@ test.describe('admin management', () => {
     await page.getByLabel('Group Name').fill(groupName);
     await page.getByTestId('type-select-trigger').click();
     await page.getByTestId('type-select-item-CLINICAL').click();
-    await page.getByRole('button', { name: 'Submit' }).click();
+    await page.getByRole('button', { name: 'Add Group' }).click();
 
     await expect(page.getByRole('heading', { name: 'Success' })).toBeVisible();
     await expect(page).toHaveURL('/admin/groups');
@@ -105,7 +105,7 @@ test.describe('admin management', () => {
     await page.getByTestId('basePermissionLevel-select-trigger').click();
     await page.getByTestId('basePermissionLevel-select-item-GROUP_MANAGER').click();
     await page.getByRole('checkbox', { name: group.name }).check();
-    await page.getByRole('button', { name: 'Submit' }).click();
+    await page.getByRole('button', { name: 'Add User' }).click();
 
     // The user was created either way, and the users list below is the assertion that matters.
     await dismissWelcomeEmailFallback(page, { requireSuccessToast: true });

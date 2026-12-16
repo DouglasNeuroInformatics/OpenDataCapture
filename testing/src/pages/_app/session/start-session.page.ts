@@ -124,7 +124,7 @@ export class StartSessionPage extends AppPage {
   }
 
   async submitForm() {
-    const submitButton = this.sessionForm.getByLabel('Submit');
+    const submitButton = this.sessionForm.getByRole('button', { name: 'Submit' });
 
     await submitButton.waitFor({ state: 'visible' });
 

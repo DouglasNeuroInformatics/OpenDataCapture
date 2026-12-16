@@ -339,7 +339,8 @@ describe('DataTable', () => {
         tableName="nested"
       />
     );
-    expect(columnWidth('detail_name')).toBe('120');
+    // libui names the column's CSS variable with `_5f_`, the code point of `_`, in its place.
+    expect(columnWidth('detail_5f_name')).toBe('120');
   });
 
   it('should keep the layout of libui for a table that passes breakpoints of its own', () => {

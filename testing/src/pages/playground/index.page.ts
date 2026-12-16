@@ -77,8 +77,7 @@ export class PlaygroundPage {
     await this.$ref.getByRole('menuitem', { name: 'User Settings' }).click();
     const dialog = this.$ref.getByRole('dialog');
     await dialog.getByLabel('Refresh Interval').fill(String(milliseconds));
-    // libui labels every form's submit button "Submit" for assistive technology, whatever it reads.
-    await dialog.getByRole('button', { name: 'Submit' }).click();
+    await dialog.getByRole('button', { name: 'Save Changes' }).click();
     await expect(dialog).toBeHidden();
   }
 }

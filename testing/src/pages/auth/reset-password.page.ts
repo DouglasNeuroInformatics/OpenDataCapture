@@ -18,6 +18,6 @@ export class ResetPasswordPage extends RootPage {
   async fillResetForm(password: string) {
     await this.resetForm.getByLabel('Password', { exact: true }).fill(password);
     await this.resetForm.getByLabel('Confirm Password').fill(password);
-    await this.resetForm.getByLabel('Submit').click();
+    await this.resetForm.getByRole('button', { name: 'Change Password' }).click();
   }
 }

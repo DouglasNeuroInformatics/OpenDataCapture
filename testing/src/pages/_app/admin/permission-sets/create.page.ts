@@ -39,7 +39,7 @@ export class CreatePermissionSetPage extends AppPage {
   }
 
   async submit() {
-    await this.form.getByLabel('Submit').click();
+    await this.form.getByRole('button', { name: 'Add Permission Set' }).click();
   }
 
   /** The items render in a portal outside the form, so they are found on the page. */

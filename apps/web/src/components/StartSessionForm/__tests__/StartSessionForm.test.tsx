@@ -91,10 +91,10 @@ const closeIdentifierPopup = () => {
 
 const submit = (form: HTMLElement) => {
   fireEvent.change(form.querySelector('[name="sessionType"]')!, { target: { value: 'IN_PERSON' } });
-  fireEvent.click(screen.getByLabelText('Submit'));
+  fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 };
 
-const submitButton = () => screen.getByLabelText<HTMLButtonElement>('Submit');
+const submitButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Submit' });
 
 /**
  * The form holds its submit button disabled on a real 500ms timer after `onSubmit` resolves, then
