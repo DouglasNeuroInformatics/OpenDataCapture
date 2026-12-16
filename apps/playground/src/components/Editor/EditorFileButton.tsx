@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { useOnClickOutside, useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { useNotificationsStore, useOnClickOutside, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { cn } from '@douglasneuroinformatics/libui/utils';
 import { PencilIcon, TrashIcon } from 'lucide-react';
 
@@ -18,6 +18,7 @@ export type EditorFileButtonProps = {
 
 export const EditorFileButton = ({ filename, isActive, onDelete }: EditorFileButtonProps) => {
   const inputRef = useRef<HTMLInputElement>(null);
+  const addNotification = useNotificationsStore((store) => store.addNotification);
   const indexFilename = useAppStore((store) => store.indexFilename);
   const selectFile = useAppStore((store) => store.selectFile);
   const [displayFilename, setDisplayFilename] = useState(filename);
@@ -26,16 +27,25 @@ export const EditorFileButton = ({ filename, isActive, onDelete }: EditorFileBut
   const { t } = useTranslation();
 
   const rename = () => {
-    renameFile(filename, displayFilename);
+    const result = renameFile(filename, displayFilename);
+    if (result.status === 'error') {
+      addNotification({
+        message:
+          result.reason === 'already-exists'
+            ? t({ en: `File already exists: ${displayFilename}`, fr: `Le fichier existe déjà : ${displayFilename}` })
+            : t({
+                en: `Unsupported file extension: ${displayFilename}`,
+                fr: `Extension de fichier non prise en charge : ${displayFilename}`
+              }),
+        title: t({ en: 'File Not Renamed', fr: 'Fichier non renommé' }),
+        type: 'error'
+      });
+      setDisplayFilename(filename);
+    }
     setIsRenaming(false);
   };
 
-  useOnClickOutside(inputRef, () => {
-    if (filename !== displayFilename) {
-      rename();
-    }
-    setIsRenaming(false);
-  });
+  useOnClickOutside(inputRef, rename);
 
   useEffect(() => {
     if (isRenaming) {

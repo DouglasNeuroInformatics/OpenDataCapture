@@ -1,4 +1,4 @@
-import { merge } from 'lodash-es';
+import { extractInputFileExtension } from '@opendatacapture/instrument-bundler';
 
 import { defaultSelectedInstrument } from '@/instruments';
 import type { EditorFile } from '@/models/editor-file.model';
@@ -65,11 +65,31 @@ export const createEditorSlice: SliceCreator<EditorSlice> = (set, get) => ({
   deleteFile: (name) => {
     set((state) => {
       state.files = state.files.filter((file) => file.name !== name);
+      state.indexFilename = resolveIndexFilename(state.files);
       closeTab(state, name);
     });
   },
   renameFile: (currentName, updatedName) => {
-    get().updateFile(currentName, { name: updatedName });
+    if (updatedName === currentName) {
+      return { status: 'ok' };
+    } else if (!extractInputFileExtension(updatedName)) {
+      return { reason: 'unsupported-extension', status: 'error' };
+    } else if (get().files.some((file) => file.name === updatedName)) {
+      return { reason: 'already-exists', status: 'error' };
+    }
+    set((state) => {
+      const file = state.files.find((file) => file.name === currentName);
+      if (!file) {
+        throw new Error(`Cannot rename file '${currentName}': file does not exist`);
+      }
+      file.name = updatedName;
+      state.indexFilename = resolveIndexFilename(state.files);
+      state.openFilenames = state.openFilenames.map((name) => (name === currentName ? updatedName : name));
+      if (state.selectedFilename === currentName) {
+        state.selectedFilename = updatedName;
+      }
+    });
+    return { status: 'ok' };
   },
   selectFile: (name) => {
     set((state) => {
@@ -94,16 +114,12 @@ export const createEditorSlice: SliceCreator<EditorSlice> = (set, get) => ({
   },
   updateFile: (name, update) => {
     set((state) => {
-      const index = state.files.findIndex((file) => file.name === name);
-      if (index === -1) {
+      const file = state.files.find((file) => file.name === name);
+      if (!file) {
         console.error(`Cannot update file '${name}': file does not exist`);
         return;
-      } else if (update.name && state.files.find((file) => file.name === update.name)) {
-        console.error(`Cannot change filename '${name}' to ${update.name}: file already exists`);
-        return;
       }
-      const file = state.files[index];
-      merge(file, update);
+      file.content = update.content;
     });
   }
 });

@@ -27,10 +27,10 @@ type EditorActions = {
   addFiles: (files: EditorFile[]) => void;
   closeFile: (name: string) => void;
   deleteFile: (name: string) => void;
-  renameFile: (currentName: string, updatedName: string) => void;
+  renameFile: (currentName: string, updatedName: string) => RenameFileResult;
   selectFile: (name: string) => void;
   setSelectedFileContent: (content: string) => void;
-  updateFile: (name: string, update: Partial<EditorFile>) => void;
+  updateFile: (name: string, update: Pick<EditorFile, 'content'>) => void;
 };
 
 export type EditorState = {
@@ -39,6 +39,10 @@ export type EditorState = {
   openFilenames: string[];
   selectedFilename: null | string;
 };
+
+export type RenameFileResult =
+  | { reason: 'already-exists' | 'unsupported-extension'; status: 'error' }
+  | { status: 'ok' };
 
 export type TranspilerInitialState = {
   status: 'initial';
