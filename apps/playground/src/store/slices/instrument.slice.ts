@@ -1,5 +1,3 @@
-import { merge } from 'lodash-es';
-
 import { defaultInstruments, defaultSelectedInstrument } from '@/instruments';
 import type { InstrumentRepository } from '@/models/instrument-repository.model';
 
@@ -55,7 +53,7 @@ export const createInstrumentSlice: SliceCreator<InstrumentSlice> = (set) => ({
   updateSelectedInstrument: (update) => {
     set((state) => {
       const selectedIndex = state.instruments.findIndex((instrument) => instrument.id === state.selectedInstrument.id);
-      const updatedInstrument = merge(state.selectedInstrument, update);
+      const updatedInstrument = { ...state.selectedInstrument, ...update };
       state.selectedInstrument = updatedInstrument;
       state.instruments[selectedIndex] = updatedInstrument;
     });

@@ -34,11 +34,8 @@ const other: InstrumentRepository = {
   label: 'Other'
 };
 
-const { addInstrument, removeInstrument, resetInstruments, setSelectedInstrument } = createInstrumentSlice(
-  useAppStore.setState.bind(useAppStore),
-  useAppStore.getState,
-  useAppStore
-);
+const { addInstrument, removeInstrument, resetInstruments, setSelectedInstrument, updateSelectedInstrument } =
+  createInstrumentSlice(useAppStore.setState.bind(useAppStore), useAppStore.getState, useAppStore);
 
 describe('createInstrumentSlice', () => {
   beforeEach(() => {
@@ -64,5 +61,16 @@ describe('createInstrumentSlice', () => {
     expect(state.instruments.map(({ id }) => id)).toEqual(['default', 'mine']);
     expect(state.selectedInstrument.id).toBe(mine.id);
     expect(state.files).toEqual(mine.files);
+  });
+
+  it('should save exactly the files it is given, so a file deleted in the editor neither returns nor leaves a duplicate', () => {
+    const index = { content: '', name: 'index.ts' };
+    const a = { content: '', name: 'a.ts' };
+    const b = { content: '', name: 'b.ts' };
+    updateSelectedInstrument({ files: [index, a, b] });
+    updateSelectedInstrument({ files: [index, b] });
+    const state = useAppStore.getState();
+    expect(state.selectedInstrument.files).toEqual([index, b]);
+    expect(state.instruments.find(({ id }) => id === mine.id)).toEqual({ ...mine, files: [index, b] });
   });
 });
