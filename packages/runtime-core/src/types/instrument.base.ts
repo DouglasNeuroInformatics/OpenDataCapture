@@ -1,6 +1,6 @@
 import type { RecordArrayFieldValue } from '@douglasneuroinformatics/libui-form-types';
 import type { LicenseIdentifier } from '@opendatacapture/licenses';
-import type { ConditionalKeys, Merge, SetRequired } from 'type-fest';
+import type { ConditionalKeys, IsEqual, Merge, SetRequired } from 'type-fest';
 import type { z as z3 } from 'zod/v3';
 import type { z as z4 } from 'zod/v4';
 
@@ -152,6 +152,15 @@ type InstrumentMeasures<TData = any, TLanguage extends InstrumentLanguage = Inst
   [key: string]: InstrumentMeasure<TData, TLanguage>;
 };
 
+/**
+ * The data type of an instrument's measures: `any` when the instrument is typed with exactly its kind's
+ * widest data, otherwise its own data. Measures consume data, so without this no specific instrument would
+ * be assignable to its kind's default type. The check is equality because the widest data also extends any
+ * data whose keys are all optional.
+ * @public
+ */
+type InstrumentMeasuresData<TData, TAnyData> = IsEqual<TData, TAnyData> extends true ? any : TData;
+
 /** @internal */
 type UnilingualInstrumentMeasures<TData = any> = InstrumentMeasures<TData, Language>;
 
@@ -223,6 +232,7 @@ export type {
   InstrumentLanguage,
   InstrumentMeasure,
   InstrumentMeasures,
+  InstrumentMeasuresData,
   InstrumentMeasureValue,
   InstrumentMeasureVisibility,
   InstrumentUIOption,

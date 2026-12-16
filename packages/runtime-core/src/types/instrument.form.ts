@@ -3,12 +3,13 @@
 import type { ReactNode } from 'react';
 
 import type FormTypes from '@douglasneuroinformatics/libui-form-types';
-import type { PartialDeep, Simplify } from 'type-fest';
+import type { Merge, PartialDeep, Simplify } from 'type-fest';
 
 import type { Language } from './core.js';
 import type {
   InstrumentLanguage,
   InstrumentMeasures,
+  InstrumentMeasuresData,
   InstrumentUIOption,
   ScalarInstrument
 } from './instrument.base.js';
@@ -296,12 +297,13 @@ declare namespace FormInstrument {
 declare type FormInstrument<
   TData extends FormInstrument.Data = FormInstrument.Data,
   TLanguage extends InstrumentLanguage = InstrumentLanguage
-> = Simplify<
-  ScalarInstrument<TData, TLanguage> & {
+> = Merge<
+  ScalarInstrument<TData, TLanguage>,
+  {
     content: FormInstrument.Content<TData, TLanguage>;
     initialValues?: PartialDeep<TData>;
     kind: 'FORM';
-    measures: InstrumentMeasures<TData, TLanguage> | null;
+    measures: InstrumentMeasures<InstrumentMeasuresData<TData, FormInstrument.Data>, TLanguage> | null;
     /**
      * Whether to offer a button that clears every answer. Defaults to false. The button takes effect
      * immediately, with no confirmation step and no way to undo, so it suits a long form the subject
