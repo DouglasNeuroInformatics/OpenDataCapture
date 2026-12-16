@@ -204,7 +204,7 @@ function checkBody(event: PullRequestEvent): string[] {
   const lines = outsideFences(body.split(/\r?\n/));
   const failures = lines
     .filter((line) => FORBIDDEN_HEADING.test(line))
-    .map((line) => `Remove the \`${line.trim()}\` section; the body carries effects, decisions and risks only.`);
+    .map((line) => `Remove the \`${line.trim()}\` section; the body explains the change and why it was made.`);
   const reviewIndex = lines.findIndex((line) => REVIEW_HEADING.test(line));
   if (lines.some((line, index) => index > reviewIndex && NOTES_HEADING.test(line))) {
     failures.push('A Notes section goes before `## Adversarial review`, and nowhere after it.');

@@ -30,13 +30,12 @@ The reviewer is a busy, highly skilled engineer who knows the product, codebase 
 they have never read the issue, followed the discussion or worked on this particular implementation. They should
 understand the change and its rationale before opening the diff.
 
-Write in paragraphs under level-two headings (`##`). Start directly with **Context**. Describe [PLACEHOLDER].
+Write in paragraphs under level-two headings (`##`). Start directly with **Context**. Give the reviewer just enough background to follow the rest of the description. This might be how a feature works today, a convention the project follows or a constraint that shaped the change.
 
-- For a fix, follow with **Problem** and **Solution**. Open **Problem** with a general statement of
-  what goes wrong and under what conditions. Illustrate the problem with an example when helpful,
-  then explain the cause. In **Solution**, explain how the fix addresses that cause.
+- For a fix, follow with **Problem** and **Solution**. Open **Problem** with a general statement of what goes wrong and under what conditions. Illustrate the problem with an example when helpful, then explain the cause. In **Solution**, explain how the fix addresses that cause.
 - For a feature, refactor or other improvement, follow with **Motivation** and **Changes**. Explain
   what prompted the change. Then explain how it works and what it makes possible.
+- For other changes, choose headings that help explain what changed and why.
 
 Explain related fixes together, even when they close several issues. If the work cannot be explained
 coherently under one set of headings, split it into separate PRs.
@@ -47,6 +46,7 @@ When the entire explanation fits naturally in a short paragraph, use that paragr
 
 Include only the sections that apply, in this order, each with a level-two heading.
 
+- Use **Alternatives Considered** for choices a reviewer could reasonably dispute. Briefly describe the other approach(es) you considered, what it would have meant in practice and why you chose this one.
 - Under **Risks**, describe a concrete adverse consequence, who could encounter it and how it is mitigated
   or why it is accepted. Pay particular attention to existing deployments, data integrity and backwards
   compatibility.
@@ -59,12 +59,14 @@ that did not run.
 
 ### Issue references
 
-Place bare references immediately before the review block, without a heading.Omit either line when empty. It should be clear from
-the body of your PR why the issue was created (see examples).
+End the description with up to two lines, without a heading, immediately before the review block. Omit a line
+that would be empty.
 
-- Give each resolved issue its own closing keyword (`Closes #N. Closes #M.`).
-- File unrelated observations worth pursuing using `.agents/skills/opening-issues/SKILL.md`. List newly
-  filed issues on a separate line (`Filed: #X, #Y`).
+- **Issues this PR resolves.** Give each its own closing keyword: `Closes #N. Closes #M.`
+- **Issues you filed while working on it:** `Filed: #X, #Y`. File anything worth pursuing that this PR leaves out,
+  using `.agents/skills/opening-issues/SKILL.md`. The reviewer should know why each one exists without opening it.
+  When the body does not already explain that, add a few words after the number: `Filed: #X (exports time out
+  on large groups)`.
 
 ### Review block
 
