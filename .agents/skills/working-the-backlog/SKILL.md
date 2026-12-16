@@ -147,8 +147,8 @@ further is asked before the PR is published: the operator reviews it on GitHub l
   the scope changes substantially, or a choice needs a maintainer's authority or would be costly to reverse
   after merge. The subagent stops and reports the question, leaving its worktree as it is. Take each
   question to the operator as a Decisions question, one at a time, and send the answer back to that
-  subagent. Every other choice is the subagent's, recorded with its reason under `Decisions` in the PR
-  body.
+  subagent. Every other choice is the subagent's; one a reviewer could reasonably dispute goes under
+  **Alternatives Considered** in the PR body.
 - **Finish with `.agents/skills/finishing-changes/SKILL.md`**, which ends by opening the PR. An issue whose
   `pnpm check` cannot be brought green gets no PR.
 - **Confirm the PR is still open a minute after it opens** (`gh pr view <N> --json state`).
