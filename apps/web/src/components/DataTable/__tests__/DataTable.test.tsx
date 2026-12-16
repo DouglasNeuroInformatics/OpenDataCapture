@@ -78,6 +78,12 @@ describe('DataTable', () => {
     expect(firstRowText()).toBe('row 01');
   });
 
+  it('should cancel the submit of its search box, so Enter does not reload the app and sign the user out', () => {
+    renderTable();
+    // `fireEvent` returns false once a handler has called `preventDefault`.
+    expect(fireEvent.submit(screen.getByTestId('data-table-search-bar'))).toBe(false);
+  });
+
   it('should open on the first page when left with a column filter changed', async () => {
     renderTable({
       togglesComponent: ({ table }) => (

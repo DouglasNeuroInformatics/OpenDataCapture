@@ -96,8 +96,7 @@ export const InstrumentShowcase: React.FC<{
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
       if (event.key === 'Enter') {
-        // The SearchBar is a bare <input> inside a <form>; without preventDefault the Enter keypress
-        // submits that form, reloading the app and dropping the user back at the login page.
+        // Enter on a button inside a card would otherwise click it too, which opens that card.
         event.preventDefault();
         const instrument = filteredInstruments[highlightedIndex];
         if (instrument) {
