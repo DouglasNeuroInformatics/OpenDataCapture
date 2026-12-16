@@ -20,6 +20,7 @@ import { InteractiveContent } from '../InteractiveContent';
 import { ContentPlaceholder } from './ContentPlaceholder';
 import { InstrumentRendererContainer } from './InstrumentRendererContainer';
 import { SubmissionSavedNotice } from './SubmissionSavedNotice';
+import { useAcceptedSave } from './useAcceptedSave';
 import { validateSubmission } from './validateSubmission';
 
 import type { LocalizedText, SubjectDisplayInfo } from '../../types';
@@ -77,9 +78,14 @@ export const ScalarInstrumentRenderer = ({
   const [index, setIndex] = useState<0 | 1 | 2>(0);
   const { t } = useTranslation();
   const addNotification = useNotificationsStore((store) => store.addNotification);
+  const { acceptSave, getAcceptedSave } = useAcceptedSave(target.id);
 
   const createSubmitHandler = (instrument: AnyUnilingualScalarInstrument) => {
     return async ({ data, ...result }: AnyContentResult) => {
+      const acceptedSave = getAcceptedSave();
+      if (acceptedSave) {
+        return acceptedSave;
+      }
       const serializedData = JSON.parse(JSON.stringify(data, replacer)) as Json;
       const validationResult = validateSubmission(instrument, serializedData);
       if (!validationResult.success) {
@@ -94,12 +100,14 @@ export const ScalarInstrumentRenderer = ({
         });
         return;
       }
-      await onSubmit({
-        ...result,
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- validateSubmission has just checked this round-trip against the instrument's schema, but onSubmit's data type varies by instrument kind and cannot be derived from what JSON.parse returns
-        data: JSON.parse(JSON.stringify(data, replacer)),
-        instrumentId: target.id
-      });
+      await acceptSave(
+        onSubmit({
+          ...result,
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- validateSubmission has just checked this round-trip against the instrument's schema, but onSubmit's data type varies by instrument kind and cannot be derived from what JSON.parse returns
+          data: JSON.parse(JSON.stringify(data, replacer)),
+          instrumentId: target.id
+        })
+      );
       setIndex(2);
       setData(data);
     };

@@ -330,6 +330,47 @@ describe('ScalarInstrumentRenderer', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it('should ignore a second form submit while the first is still saving, so a double click creates one record', async () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const { onSubmit } = await beginAt(
+      FORM_BUNDLE,
+      vi.fn(() => promise)
+    );
+    fireEvent.change(screen.getByLabelText('Answer'), { target: { value: 'hello' } });
+    fireEvent.submit(screen.getByTestId('form-content'));
+    fireEvent.submit(screen.getByTestId('form-content'));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    resolve();
+    await screen.findByText('Stub Form');
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
+  it('should ignore a second done event while the first is still saving, so an instrument calling done twice creates one record', async () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const { onSubmit } = await beginAt(
+      BILINGUAL_INTERACTIVE_BUNDLE,
+      vi.fn(() => promise)
+    );
+    await findIframeLanguage();
+    act(() => {
+      document.dispatchEvent(new CustomEvent('done', { detail: {} }));
+      document.dispatchEvent(new CustomEvent('done', { detail: {} }));
+    });
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    resolve();
+    await screen.findByText('Stub Interactive');
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
+  it('should accept a resubmission once the save fails, so the answers are not stuck on a failed save', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { onSubmit } = await beginAt(FILE_BUNDLE, vi.fn().mockRejectedValueOnce(new Error('Network Error')));
+    await submitFile();
+    await screen.findByText('Something Went Wrong');
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+  });
+
   it('should render no content for a bundle whose kind it has no content for', async () => {
     await beginAt(UNKNOWN_KIND_BUNDLE);
     await waitFor(() => {

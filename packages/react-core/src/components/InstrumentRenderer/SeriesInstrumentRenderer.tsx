@@ -23,6 +23,7 @@ import { InstrumentRendererContainer } from './InstrumentRendererContainer';
 import { SeriesInterstitial } from './SeriesInterstitial';
 import { SeriesProgressBar } from './SeriesProgressBar';
 import { SubmissionSavedLine } from './SubmissionSavedNotice';
+import { useAcceptedSave } from './useAcceptedSave';
 import { validateSubmission } from './validateSubmission';
 
 import type { LocalizedText } from '../../types';
@@ -90,6 +91,8 @@ export const SeriesInstrumentRenderer = ({
   });
   const { t } = useTranslation();
   const addNotification = useNotificationsStore((store) => store.addNotification);
+  // Keyed by position, not by instrument: a series may administer the same instrument twice.
+  const { acceptSave, getAcceptedSave } = useAcceptedSave(currentItemIndex);
 
   const scalarBundle = target.items[currentItemIndex]?.bundle;
   const scalarId = target.items[currentItemIndex]?.id;
@@ -111,6 +114,10 @@ export const SeriesInstrumentRenderer = ({
 
   const createSubmitHandler = (instrument: AnyUnilingualScalarInstrument) => {
     return async ({ data }: FormContentSubmitResult | InteractiveContentSubmitResult) => {
+      const acceptedSave = getAcceptedSave();
+      if (acceptedSave) {
+        return acceptedSave;
+      }
       const parsedData = JSON.parse(JSON.stringify(data, replacer)) as Json;
       const validationResult = validateSubmission(instrument, parsedData);
       if (!validationResult.success) {
@@ -130,14 +137,16 @@ export const SeriesInstrumentRenderer = ({
       const itemName = instrument.internal?.name ?? '';
       const shouldTerminate = params.terminate?.(parsedData, { itemIndex: currentItemIndex, itemName }) ?? false;
 
-      await onSubmit({
-        complete: isLastItem || shouldTerminate,
-        data: parsedData,
-        index,
-        instrumentId: scalarId!,
-        kind: 'SERIES',
-        seriesInstrumentId: target.id
-      });
+      await acceptSave(
+        onSubmit({
+          complete: isLastItem || shouldTerminate,
+          data: parsedData,
+          index,
+          instrumentId: scalarId!,
+          kind: 'SERIES',
+          seriesInstrumentId: target.id
+        })
+      );
 
       if (isLastItem || shouldTerminate) {
         setCompletion({ itemName, terminated: shouldTerminate });

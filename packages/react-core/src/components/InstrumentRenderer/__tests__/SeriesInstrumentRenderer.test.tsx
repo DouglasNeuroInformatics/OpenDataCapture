@@ -610,6 +610,19 @@ describe('SeriesInstrumentRenderer', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it('should save an item once when it is submitted twice before the save resolves, so later items keep their positions', async () => {
+    const { onSubmit } = await beginSeries({ skipProgress: true });
+    const { promise, resolve } = Promise.withResolvers<void>();
+    onSubmit.mockReturnValueOnce(promise);
+    await answerAndSubmit('first administration', onSubmit);
+    fireEvent.submit(screen.getByTestId('form-content'));
+    resolve();
+    await screen.findByText('Instrument 2 of 2');
+    await answerAndSubmit('second administration', onSubmit);
+    await screen.findByText('Thank You');
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+
   it('should end the series early when its terminate predicate says so, marking the submission complete', async () => {
     const terminate = vi.fn(() => true);
     globalThis.__testSeriesParams = { skipProgress: true, terminate };
