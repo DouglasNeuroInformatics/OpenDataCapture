@@ -38,6 +38,11 @@ export abstract class AppPage extends RootPage {
     return this.$ref.getByRole('option');
   }
 
+  async selectLanguage(name: string) {
+    await this.sidebar.getByTestId('language-toggle').getByRole('button').click();
+    await this.$ref.getByRole('menuitem', { exact: true, name }).click();
+  }
+
   async switchGroup(name: string) {
     const options = await this.openGroupSwitcher();
     await options.filter({ hasText: name }).click();

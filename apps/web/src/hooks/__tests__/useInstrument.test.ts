@@ -1,6 +1,6 @@
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import { bilingualFormInstrument, unilingualFormInstrument } from '@opendatacapture/instrument-stubs/forms';
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useInstrument } from '../useInstrument';
@@ -49,6 +49,40 @@ describe('useInstrument', () => {
     i18n.changeLanguage('fr');
     const { result } = renderHook(() => useInstrument('bilingual-1'));
     await waitFor(() => expect(result.current?.details.title).toBe('Formulaire bilingue'));
+  });
+
+  it('should retranslate a loaded instrument without interpreting its bundle again', async () => {
+    const { result } = renderHook(() => useInstrument('bilingual-1'));
+    await waitFor(() => expect(result.current?.details.title).toBe('Bilingual Form'));
+
+    act(() => {
+      i18n.changeLanguage('fr');
+    });
+
+    expect(result.current?.details.title).toBe('Formulaire bilingue');
+    expect(mocks.interpreter.interpret).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['resolves', 'rejects'])('should keep the current instrument when an old bundle %s late', async (outcome) => {
+    const deferred = Promise.withResolvers<typeof bilingualFormInstrument.instance>();
+    mocks.interpreter.interpret.mockReturnValueOnce(deferred.promise);
+    const { rerender, result } = renderHook(() => useInstrument('bilingual-1'));
+
+    mocks.interpreter.interpret.mockResolvedValue(unilingualFormInstrument.instance);
+    mocks.bundleQuery.data = { bundle: '__UNILINGUAL__', id: 'unilingual-1', kind: 'FORM' };
+    rerender();
+    await waitFor(() => expect(result.current?.details.title).toBe('Unilingual Form'));
+
+    await act(async () => {
+      if (outcome === 'resolves') {
+        deferred.resolve(bilingualFormInstrument.instance);
+      } else {
+        deferred.reject(new Error('Stale bundle'));
+      }
+      await deferred.promise.catch(() => undefined);
+    });
+
+    expect(result.current?.details.title).toBe('Unilingual Form');
   });
 
   it('should validate the bundle in development, so authoring mistakes surface early', async () => {

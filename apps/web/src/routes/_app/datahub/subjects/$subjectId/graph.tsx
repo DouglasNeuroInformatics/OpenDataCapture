@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { ActionDropdown, ListboxDropdown } from '@douglasneuroinformatics/libui/components';
@@ -40,6 +40,10 @@ const RouteComponent = () => {
   const { t } = useTranslation();
   const measureOptions = useMeasureOptions(instrument);
   const [selectedMeasures, setSelectedMeasures] = useState<ListboxDropdownOption[]>([]);
+  const plottedMeasures = useMemo(
+    () => selectedMeasures.flatMap(({ key }) => measureOptions.filter((option) => option.key === key)),
+    [measureOptions, selectedMeasures]
+  );
 
   const linearModelQuery = useLinearModelQuery({
     enabled: Boolean(instrumentId),
@@ -51,10 +55,10 @@ const RouteComponent = () => {
   const graphData = useGraphData({
     models: linearModelQuery.data,
     records,
-    selectedMeasures
+    selectedMeasures: plottedMeasures
   });
 
-  const lines = useGraphLines({ palette, selectedMeasures });
+  const lines = useGraphLines({ palette, selectedMeasures: plottedMeasures });
 
   const graphContainerRef = useRef<HTMLDivElement>(null);
 
@@ -68,9 +72,9 @@ const RouteComponent = () => {
         ? `${t('datahub.downloadInfo.time') + toBasicISOString(minDate)} - ${toBasicISOString(new Date())}`
         : t('datahub.downloadInfo.allTime')
     ];
-    if (selectedMeasures.length > 0) {
+    if (plottedMeasures.length > 0) {
       footnotes.unshift(
-        t('datahub.downloadInfo.measurement') + selectedMeasures.map((measure) => measure.label).join(', ')
+        t('datahub.downloadInfo.measurement') + plottedMeasures.map((measure) => measure.label).join(', ')
       );
     }
     try {
@@ -131,7 +135,7 @@ const RouteComponent = () => {
                 contentClassName="min-w-72"
                 disabled={!instrumentId}
                 options={measureOptions}
-                selected={selectedMeasures}
+                selected={plottedMeasures}
                 setSelected={setSelectedMeasures}
                 title={t('datahub.visualization.measures')}
                 variant="secondary"
@@ -142,7 +146,7 @@ const RouteComponent = () => {
             </div>
             <div data-testid="palette-select-dropdown-container">
               <SelectChartPalette
-                slots={Math.max(selectedMeasures.length, 1)}
+                slots={Math.max(plottedMeasures.length, 1)}
                 value={palette}
                 onSelect={(selected) => {
                   void navigate({ search: (prev) => ({ ...prev, palette: selected }) });

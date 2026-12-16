@@ -239,6 +239,26 @@ describe('Route', () => {
       });
     });
 
+    it('should update plotted labels in selection order when the instrument language changes', () => {
+      const { rerender } = renderGraph();
+      selectAllMeasures();
+      mocks.useMeasureOptions.mockReturnValue([
+        { key: 'mood', label: 'Humeur' },
+        { key: 'score', label: 'Résultat' }
+      ]);
+
+      const Component = Route.options.component!;
+      rerender(<Component />);
+
+      expect(lastSelectedMeasures()).toEqual({
+        palette: 'default',
+        selectedMeasures: [
+          { key: 'score', label: 'Résultat' },
+          { key: 'mood', label: 'Humeur' }
+        ]
+      });
+    });
+
     it('should not fetch the group trend before an instrument is selected', () => {
       renderGraph({ instrumentId: null });
       expect(mocks.useLinearModelQuery).toHaveBeenLastCalledWith({

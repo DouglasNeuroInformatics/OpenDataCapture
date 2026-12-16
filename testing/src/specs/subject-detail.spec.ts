@@ -58,6 +58,9 @@ test.describe('subject detail', () => {
     // `.recharts-line-curve` is the path connecting two or more points, which this single-record
     // subject never has; a dot renders per point regardless of count.
     await expect(graphPage.measureDots(MEASURE)).toBeVisible();
+
+    await graphPage.selectLanguage('Français');
+    await expect(graphPage.measureDots('Score global de satisfaction')).toBeVisible();
   });
 
   test('should show the subject, instrument and results sections of a record', async ({
@@ -82,6 +85,9 @@ test.describe('subject detail', () => {
     await expect(recordDetailPage.instrumentGroupHeading).toBeVisible();
     await expect(recordDetailPage.resultsGroupHeading).toBeVisible();
     await expect(page.getByText('Satisfaction With Personal Life')).toBeVisible();
+
+    await recordDetailPage.selectLanguage('Français');
+    await expect(page.getByText("Satisfaction à l'égard de la vie personnelle")).toBeVisible();
   });
 
   test('should include fields absent from the first record in the subject table and wide CSV export', async ({
