@@ -1,14 +1,13 @@
 ---
 name: opening-pr
-description: Open a pull request against DouglasNeuroInformatics/OpenDataCapture, or push a follow-up to one — the body a reviewer reads in seconds, and the adversarial-review block without which `.github/workflows/pr-body.yaml` closes an agent-authored PR. Use whenever a change is ready for a PR; it refuses a branch whose `pnpm check` is not green or whose review has not run on the current head.
+description: Open a pull request against DouglasNeuroInformatics/OpenDataCapture or push a follow-up to one. Use when a change is ready for a PR to write a self-contained description and include the adversarial review required by `.github/workflows/pr-body.yaml`.
 ---
 
-The reviewer reads dozens of these a week. The body says what changed in effect terms and what they might
-disagree with, and nothing a green CI run already proves. `.github/workflows/pr-body.yaml` reads the body on
-every open, edit and push of a PR that shows agent authorship (a bot author other than Dependabot, a
-`Co-Authored-By` trailer naming Claude, GPT, Codex or Copilot in the author's commits or the body, the
-`🤖 Generated with` footer, or any part of the review block), and closes the PR when the review block is
-missing, names a commit other than the head, drops a finding, or when a forbidden section is present.
+`.github/workflows/pr-body.yaml` reads the body on every open, edit and push of a PR that shows agent
+authorship (a bot author other than Dependabot, a `Co-Authored-By` trailer naming Claude, GPT, Codex or
+Copilot in the author's commits or the body, the `🤖 Generated with` footer, or any part of the review
+block), and closes the PR when the review block is missing, names a commit other than the head, drops a
+finding, or when a forbidden section is present.
 
 ## Preconditions
 
@@ -22,30 +21,56 @@ line below, and the reviewer decides.
 
 ## Body
 
-Write the body to a file and pass it with `--body-file`:
+Write the body to a file and pass it with `--body-file`. See [four example descriptions](references/pr-body-examples.md)
+for the format and level of detail.
+
+### Description
+
+The reviewer is a busy, highly skilled engineer who knows the product, codebase and overall architecture. Assume
+they have never read the issue, followed the discussion or worked on this particular implementation. They should
+understand the change and its rationale before opening the diff.
+
+Write in paragraphs under level-two headings (`##`). Start directly with **Context**. Describe [PLACEHOLDER].
+
+- For a fix, follow with **Problem** and **Solution**. Open **Problem** with a general statement of
+  what goes wrong and under what conditions. Illustrate the problem with an example when helpful,
+  then explain the cause. In **Solution**, explain how the fix addresses that cause.
+- For a feature, refactor or other improvement, follow with **Motivation** and **Changes**. Explain
+  what prompted the change. Then explain how it works and what it makes possible.
+
+Explain related fixes together, even when they close several issues. If the work cannot be explained
+coherently under one set of headings, split it into separate PRs.
+
+When the entire explanation fits naturally in a short paragraph, use that paragraph without headings.
+
+### Optional sections
+
+Include only the sections that apply, in this order, each with a level-two heading.
+
+- Under **Risks**, describe a concrete adverse consequence, who could encounter it and how it is mitigated
+  or why it is accepted. Pay particular attention to existing deployments, data integrity and backwards
+  compatibility.
+- Use **Notes** only when there is something important the review needs to know, considering they are extremely busy,
+  that does not fit in any other section.
+
+The workflow rejects Verification, Validation and Implementation notes headings. The only check status
+in the body is `pnpm check: green` in the review block. Omit test names, pass counts and lists of checks
+that did not run.
+
+### Issue references
+
+Place bare references immediately before the review block, without a heading.Omit either line when empty. It should be clear from
+the body of your PR why the issue was created (see examples).
+
+- Give each resolved issue its own closing keyword (`Closes #N. Closes #M.`).
+- File unrelated observations worth pursuing using `.agents/skills/opening-issues/SKILL.md`. List newly
+  filed issues on a separate line (`Filed: #X, #Y`).
+
+### Review block
+
+Append this block even when the description is a single paragraph.
 
 ```markdown
-<What a user or operator gets that they did not have before. Closes #N when it closes an issue.>
-
-## Changes
-
-- <one behaviour, in effect terms>
-
-## Decisions
-
-- <a choice a reviewer could reasonably disagree with: the choice, the alternative, and why>
-
-## Risks
-
-- <what could go wrong for an existing deployment, and how it is mitigated or that it is accepted>
-
-Filed: #N, #M
-
-## Notes
-
-<critical context for judging whether this works: what you verified that `pnpm check` does not prove, and
-what it showed>
-
 ## Adversarial review
 
 Reviewed at commit <full head sha>. pnpm check: green.
@@ -69,21 +94,7 @@ I, <model name>, attest that the review block above reports the adversarial revi
 named, with every finding it returned.
 ```
 
-- **The opening paragraph is a ceiling, not a floor.** A one-line change gets one or two sentences; one
-  sentence of context is the minimum for anything.
-- **Changes lists every behaviour a reviewer must know, however many.** A migration, an environment variable
-  or a config change is always one. Effect terms: what now happens, not which file or function changed; the
-  diff shows files. Length scales with the diff, and nothing is there for length.
-- **Decisions, Risks, `Filed:` and Notes are omitted when empty.** With `CLEAN` or `NO REVIEWABLE FILES`, so
-  are Fixed and Declined; the attestation never is.
-- **Notes holds critical context only**: what a reviewer needs to judge whether the change works, such as a
-  behaviour you verified that `pnpm check` does not prove, and what it showed. Nothing pending and no open
-  question belongs there. It sits before the review block; the workflow refuses a Notes heading anywhere
-  after.
-- **No Verification, Validation or Implementation notes section**; the workflow refuses them.
-  `pnpm check: green` is the only verification statement. Test names, pass counts and what was not run belong
-  nowhere. An observation that is not a Change, a Decision or a Risk is an issue
-  (`.agents/skills/opening-issues/SKILL.md`), linked under `Filed:`, or deleted.
+- With `CLEAN` or `NO REVIEWABLE FILES`, omit Fixed and Declined. Always include the attestation.
 - **Every number under Findings appears under exactly one of Fixed or Declined.** A decline reading "out of
   scope" or "pre-existing" carries the issue number it was filed under.
 - **The attestation is written only when it is true.** Skipping the review, running it on other content, or
