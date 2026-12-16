@@ -51,6 +51,11 @@ describe('MailServerForm', () => {
     expect(input('mail-sender-address').value).toBe('noreply@example.org');
   });
 
+  it('should ask for the numeric keypad on the port field', () => {
+    renderForm();
+    expect(input('mail-port').inputMode).toBe('numeric');
+  });
+
   it.each([
     ['mail-host', 'host', 'smtp.other.org'],
     ['mail-port', 'port', '2525'],
