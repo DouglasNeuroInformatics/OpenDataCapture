@@ -55,8 +55,8 @@ checkout's database or bucket.
 ## Work in it
 
 - **Run every command and edit every file in the worktree.**
-- **Heavy test runs take turns.** `scripts/with-test-lock.sh` makes `pnpm test:coverage` and
-  `pnpm test:e2e` wait for one running in another checkout, so a message saying it is waiting is expected.
+- **Test runs queue for memory.** Runs in several worktrees overlap while their memory fits, and otherwise
+  wait, so a message saying a run is waiting is expected. The wait counts toward a command's timeout.
 - **The app starts uninitialized.** To create an admin and, optionally, demo data, run this while
   `pnpm dev` is running there. Setup drops the database first, so the request is sent only while setup is
   incomplete.

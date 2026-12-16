@@ -2,6 +2,7 @@ import * as path from 'node:path';
 
 import { defineConfig, devices } from '@playwright/test';
 
+import { queueDirectPlaywrightRun } from '../scripts/playwright-queue.ts';
 import {
   apiPort,
   baseURL,
@@ -16,8 +17,12 @@ const webServerDefaults = {
   gracefulShutdown: { signal: 'SIGINT', timeout: 1000 },
   stderr: 'pipe',
   stdout: process.env.CI ? 'pipe' : 'ignore',
-  timeout: 10_000
+  // Beside other test runs the API has taken 10s to start, against under 3s alone
+  timeout: 60_000
 } as const;
+
+// Here rather than in a global setup, which Playwright runs after it has started the servers
+await queueDirectPlaywrightRun();
 
 export default defineConfig({
   // The default 5s assertion timeout is too tight for a 2-core CI runner doing real DB work
@@ -73,7 +78,5 @@ export default defineConfig({
       url: `http://localhost:${playgroundPort}`
     }
   ],
-  // Playwright's own default is half the cores. Each worker is a Chromium beside the four servers, so
-  // memory runs out long before the cores do: two workers already peak near 7 GB.
-  workers: workerCount ?? (process.env.CI ? 1 : 2)
+  workers: workerCount
 });

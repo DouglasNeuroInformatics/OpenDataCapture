@@ -45,6 +45,8 @@
     },
     "@opendatacapture/testing#test:e2e": {
       "cache": false,
+      // Tells Playwright that scripts/run-queued.ts has already queued the run
+      "passThroughEnv": ["TEST_QUEUE_PID"],
       "dependsOn": [
         "^build",
         "//#generated",
