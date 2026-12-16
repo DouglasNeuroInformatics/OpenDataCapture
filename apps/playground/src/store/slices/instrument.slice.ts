@@ -1,19 +1,18 @@
 import { merge } from 'lodash-es';
 
 import { defaultInstruments, defaultSelectedInstrument } from '@/instruments';
-import { resolveIndexFilename } from '@/utils/file';
+import type { InstrumentRepository } from '@/models/instrument-repository.model';
 
-import type { AppStore, InstrumentSlice, SliceCreator } from '../types';
+import { createEditorState } from './editor.slice';
 
-function loadDefaultInstrument(
-  state: Pick<AppStore, 'files' | 'indexFilename' | 'openFilenames' | 'selectedFilename' | 'selectedInstrument'>
+import type { EditorState, InstrumentSlice, SliceCreator } from '../types';
+
+export function loadInstrument(
+  state: EditorState & Pick<InstrumentSlice, 'selectedInstrument'>,
+  instrument: InstrumentRepository
 ) {
-  const indexFilename = resolveIndexFilename(defaultSelectedInstrument.files)!;
-  state.selectedInstrument = defaultSelectedInstrument;
-  state.files = defaultSelectedInstrument.files;
-  state.indexFilename = indexFilename;
-  state.openFilenames = [indexFilename];
-  state.selectedFilename = indexFilename;
+  Object.assign(state, createEditorState(instrument.files));
+  state.selectedInstrument = instrument;
 }
 
 export const createInstrumentSlice: SliceCreator<InstrumentSlice> = (set) => ({
@@ -32,14 +31,14 @@ export const createInstrumentSlice: SliceCreator<InstrumentSlice> = (set) => ({
     set((state) => {
       state.instruments = state.instruments.filter((item) => item.id !== id);
       if (state.selectedInstrument.id === id) {
-        loadDefaultInstrument(state);
+        loadInstrument(state, defaultSelectedInstrument);
       }
     });
   },
   resetInstruments: () => {
     set((state) => {
       state.instruments = defaultInstruments;
-      loadDefaultInstrument(state);
+      loadInstrument(state, defaultSelectedInstrument);
     });
   },
   selectedInstrument: defaultSelectedInstrument,
@@ -50,12 +49,7 @@ export const createInstrumentSlice: SliceCreator<InstrumentSlice> = (set) => ({
         console.error(`Failed to find instrument with ID: ${id}`);
         return;
       }
-      const indexFilename = resolveIndexFilename(instrument.files);
-      state.selectedInstrument = instrument;
-      state.files = instrument.files;
-      state.indexFilename = indexFilename ?? null;
-      state.openFilenames = indexFilename ? [indexFilename] : [];
-      state.selectedFilename = indexFilename ?? null;
+      loadInstrument(state, instrument);
     });
   },
   updateSelectedInstrument: (update) => {

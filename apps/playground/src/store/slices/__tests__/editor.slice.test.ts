@@ -17,7 +17,7 @@ vi.mock('@/instruments', () => {
   return { defaultInstruments: [defaultSelectedInstrument], defaultSelectedInstrument };
 });
 
-const { closeFile, deleteFile } = createEditorSlice(
+const { addFile, closeFile, deleteFile } = createEditorSlice(
   useAppStore.setState.bind(useAppStore),
   useAppStore.getState,
   useAppStore
@@ -57,5 +57,12 @@ describe('createEditorSlice', () => {
     deleteFile('b.ts');
     expect(useAppStore.getState().files.map(({ name }) => name)).toEqual(['index.ts', 'a.ts']);
     expect(useAppStore.getState().selectedFilename).toBe('a.ts');
+  });
+
+  it('should add a file when none of the files is an index file', () => {
+    useAppStore.setState({ files: [{ content: '', name: 'a.ts' }] });
+    addFile({ content: '', name: 'c.ts' });
+    expect(useAppStore.getState().files.map(({ name }) => name)).toEqual(['a.ts', 'c.ts']);
+    expect(useAppStore.getState().indexFilename).toBeNull();
   });
 });

@@ -22,13 +22,6 @@ type TranspilerBuildingState = {
 
 type TranspilerState = TranspilerBuildingState | TranspilerBuiltState | TranspilerErrorState | TranspilerInitialState;
 
-type EditorState = {
-  files: EditorFile[];
-  indexFilename: null | string;
-  openFilenames: string[];
-  selectedFilename: null | string;
-};
-
 type EditorActions = {
   addFile: (file: EditorFile) => void;
   addFiles: (files: EditorFile[]) => void;
@@ -38,6 +31,13 @@ type EditorActions = {
   selectFile: (name: string) => void;
   setSelectedFileContent: (content: string) => void;
   updateFile: (name: string, update: Partial<EditorFile>) => void;
+};
+
+export type EditorState = {
+  files: EditorFile[];
+  indexFilename: null | string;
+  openFilenames: string[];
+  selectedFilename: null | string;
 };
 
 export type TranspilerInitialState = {

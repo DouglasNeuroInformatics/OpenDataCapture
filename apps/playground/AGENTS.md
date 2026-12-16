@@ -74,8 +74,8 @@ second must uppercase to a member of `$InstrumentKind` (`form`, `interactive`, `
 Hyphens in the label directory become spaces.
 
 **Renaming a directory changes the parsed metadata.** `defaultSelectedInstrument` is looked up by
-`label === 'Unilingual Form'` with a non-null assertion, and `src/store/index.ts` dereferences it at
-module scope, so renaming `templates/form/Unilingual-Form/` crashes the app on load.
+`label === 'Unilingual Form'` with a non-null assertion, and `src/store/slices/editor.slice.ts`
+dereferences it at module scope, so renaming `templates/form/Unilingual-Form/` crashes the app on load.
 
 These example and template files are real linted, type-checked source, not fixtures — root
 `pnpm lint` covers them. Write them the way `packages/instrument-guidelines` says to, and see

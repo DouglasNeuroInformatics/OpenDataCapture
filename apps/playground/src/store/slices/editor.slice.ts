@@ -1,8 +1,12 @@
 import { merge } from 'lodash-es';
 
+import { defaultSelectedInstrument } from '@/instruments';
+import type { EditorFile } from '@/models/editor-file.model';
 import { resolveIndexFilename } from '@/utils/file';
 
-import type { EditorSlice, SliceCreator } from '../types';
+import type { EditorSlice, EditorState, SliceCreator } from '../types';
+
+const initialEditorState = createEditorState(defaultSelectedInstrument.files);
 
 function closeTab(state: Pick<EditorSlice, 'openFilenames' | 'selectedFilename'>, name: string) {
   const currentIndex = state.openFilenames.indexOf(name);
@@ -15,7 +19,18 @@ function closeTab(state: Pick<EditorSlice, 'openFilenames' | 'selectedFilename'>
   }
 }
 
+export function createEditorState(files: EditorFile[]): EditorState {
+  const indexFilename = resolveIndexFilename(files);
+  return {
+    files,
+    indexFilename,
+    openFilenames: indexFilename ? [indexFilename] : [],
+    selectedFilename: indexFilename
+  };
+}
+
 export const createEditorSlice: SliceCreator<EditorSlice> = (set, get) => ({
+  ...initialEditorState,
   addFile: (file) => {
     set((state) => {
       const isExisting = state.files.map((file) => file.name).includes(file.name);
@@ -53,13 +68,9 @@ export const createEditorSlice: SliceCreator<EditorSlice> = (set, get) => ({
       closeTab(state, name);
     });
   },
-  files: [],
-  indexFilename: null,
-  openFilenames: [],
   renameFile: (currentName, updatedName) => {
     get().updateFile(currentName, { name: updatedName });
   },
-  selectedFilename: null,
   selectFile: (name) => {
     set((state) => {
       const file = state.files.find((file) => file.name === name);
