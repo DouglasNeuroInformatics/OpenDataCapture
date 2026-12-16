@@ -214,7 +214,7 @@ The form system also supports two authoring styles:
 Dynamic behavior is modeled explicitly:
 
 - A field can be static (always present) or dynamic (conditionally rendered).
-- A dynamic field declares `deps` (the keys it depends on) and a `render(...)` function that returns a suitable static field or `null`.
+- A dynamic field declares `deps` (the keys it depends on) and a `render(...)` function that returns a suitable static field or `null`. `render` receives only the values of the keys listed in `deps`, so any other answer it reads is `undefined`.
 
 The type system uses the output data type to ensure:
 

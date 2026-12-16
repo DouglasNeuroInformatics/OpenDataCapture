@@ -430,7 +430,7 @@ type DynamicField<TData, TValue, TLanguage> = {
 ```
 
 - `deps` lists the data keys the render function reads. The field is re-evaluated whenever any listed dependency changes.
-- `render` receives the current partial form data and must return either a `StaticField` definition (to show the field) or `null` (to hide it and clear its value).
+- `render` receives only the values of the keys listed in `deps`, any of which may be missing, and must return either a `StaticField` definition (to show the field) or `null` (to hide it and clear its value).
 
 ##### Content Structure
 
