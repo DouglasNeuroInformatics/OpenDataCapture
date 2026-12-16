@@ -2,7 +2,7 @@
 
 import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { RenameFileResult } from '@/store/types';
@@ -26,16 +26,29 @@ describe('EditorFileButton', () => {
     i18n.init({ translations: {} });
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    // The menu fades out, so it stays in the document until its animation ends.
+    const style = document.createElement('style');
+    style.textContent = '[role="menu"][data-state="closed"] { animation-name: exit; }';
+    document.head.append(style);
     store.state.renameFile.mockReset();
     useNotificationsStore.setState({ notifications: [] });
     render(<EditorFileButton filename="a.ts" isActive={false} onDelete={() => undefined} />);
     fireEvent.contextMenu(screen.getByRole('button'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    const renameItem = screen.getByRole('menuitem', { name: 'Rename' });
+    fireEvent.click(renameItem);
+    fireEvent.pointerMove(renameItem, { pointerType: 'mouse' });
+    fireEvent.animationEnd(screen.getByRole('menu'), { animationName: 'exit' });
+    await waitFor(() => expect(screen.getByRole<HTMLInputElement>('textbox').readOnly).toBe(false));
   });
 
   afterEach(() => {
     cleanup();
+    document.head.replaceChildren();
+  });
+
+  it('should focus the name although the mouse moved over the closing menu, so a new one can be typed', () => {
+    expect(document.activeElement).toBe(screen.getByRole('textbox'));
   });
 
   it.each([

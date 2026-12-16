@@ -18,6 +18,7 @@ export type EditorFileButtonProps = {
 
 export const EditorFileButton = ({ filename, isActive, onDelete }: EditorFileButtonProps) => {
   const inputRef = useRef<HTMLInputElement>(null);
+  const isRenameChosenRef = useRef(false);
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const indexFilename = useAppStore((store) => store.indexFilename);
   const selectFile = useAppStore((store) => store.selectFile);
@@ -83,7 +84,18 @@ export const EditorFileButton = ({ filename, isActive, onDelete }: EditorFileBut
           />
         </button>
       </ContextMenu.Trigger>
-      <ContextMenu.Content className="w-64">
+      <ContextMenu.Content
+        className="w-64"
+        onCloseAutoFocus={(event) => {
+          // The menu takes the focus whenever the mouse moves over it, even while it fades out, so
+          // the name becomes editable, and focused, only once the menu is gone.
+          if (isRenameChosenRef.current) {
+            isRenameChosenRef.current = false;
+            event.preventDefault();
+            setIsRenaming(true);
+          }
+        }}
+      >
         <ContextMenu.Item
           onSelect={() => {
             onDelete();
@@ -94,7 +106,7 @@ export const EditorFileButton = ({ filename, isActive, onDelete }: EditorFileBut
         </ContextMenu.Item>
         <ContextMenu.Item
           onSelect={() => {
-            setIsRenaming(true);
+            isRenameChosenRef.current = true;
           }}
         >
           <PencilIcon />
