@@ -1,8 +1,9 @@
 import React from 'react';
 
-import { Checkbox } from '@douglasneuroinformatics/libui/components';
+import { Checkbox, Select } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { Language } from '@opendatacapture/schemas/core';
+import { $DisplayTimeZone } from '@opendatacapture/schemas/setup';
 
 import { SelectSeriesCompletionAnimation } from '@/components/SelectSeriesCompletionAnimation';
 import { SelectTableColorMode } from '@/components/SelectTableColorMode';
@@ -24,6 +25,7 @@ export const InterfaceTab = ({ autosave }: InterfaceTabProps) => {
   const { data: setupState } = useSetupStateQuery();
 
   const { activeLanguages } = setupState;
+  const timeZoneLabel = t({ en: 'Time Zone', es: 'Zona horaria', fr: 'Fuseau horaire' });
 
   // Rebuilt by filtering LANGUAGES rather than appending, so the stored order is always the
   // canonical one — the first entry is what a user stranded by a deactivation falls back to,
@@ -42,6 +44,34 @@ export const InterfaceTab = ({ autosave }: InterfaceTabProps) => {
   return (
     <SettingsCard
       sections={[
+        {
+          content: (
+            <React.Fragment>
+              <p className="text-muted-foreground text-sm">
+                {t({
+                  en: 'Applies to the interface and data exports. Local time uses each user’s browser time zone.',
+                  es: 'Se aplica a la interfaz y a las exportaciones de datos. La hora local usa la zona horaria del navegador de cada usuario.',
+                  fr: 'Ce réglage s’applique à l’interface et aux exportations de données. L’heure locale utilise le fuseau horaire du navigateur de chaque utilisateur.'
+                })}
+              </p>
+              <Select
+                value={setupState.displayTimeZone}
+                onValueChange={(value) => autosave({ displayTimeZone: $DisplayTimeZone.parse(value) })}
+              >
+                <Select.Trigger aria-label={timeZoneLabel} className="w-full max-w-80" data-testid="display-time-zone">
+                  <Select.Value />
+                </Select.Trigger>
+                <Select.Content>
+                  <Select.Item value="UTC">{t({ en: 'UTC', es: 'UTC', fr: 'UTC' })}</Select.Item>
+                  <Select.Item value="local">
+                    {t({ en: 'Local Time', es: 'Hora local', fr: 'Heure locale' })}
+                  </Select.Item>
+                </Select.Content>
+              </Select>
+            </React.Fragment>
+          ),
+          label: timeZoneLabel
+        },
         {
           content: (
             <SelectTableColorMode

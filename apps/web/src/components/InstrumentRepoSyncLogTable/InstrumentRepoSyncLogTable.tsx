@@ -94,7 +94,7 @@ const InstrumentRepoSyncLogTable = ({
 
   /** Which import or sync the dialog is showing, since the dialog is detached from its row. */
   const describeLog = (log: InstrumentRepoSyncLog) =>
-    `${log.repoName} · ${actionLabels[log.action]} · ${log.createdAt.toLocaleString()}`;
+    `${log.repoName} · ${actionLabels[log.action]} · ${formatDateTime(log.createdAt)}`;
 
   if (logs.length === 0) {
     // Not an empty DataTable: its own empty state is a fixed 288px tall, taller than five rows.

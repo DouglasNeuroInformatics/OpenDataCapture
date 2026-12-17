@@ -282,6 +282,14 @@ describe('InstrumentTable', () => {
     expect(header).toBe('Instrument,Subjects,Records,LastCollected,Kind,Edition,Source');
   });
 
+  it('should preserve the full collection timestamp in the instrument listing', () => {
+    const collectedAt = '2025-02-02T15:42:17.123Z';
+    renderTable([row({ lastCollectedAt: new Date(collectedAt) })]);
+    openExport();
+    fireEvent.click(screen.getByTestId('instrument-table-export-listing-Excel'));
+    expect(mocks.downloadExcel.mock.lastCall?.[1]).toMatchObject([{ LastCollected: collectedAt }]);
+  });
+
   it('should name the absence rather than leaving a blank cell for a never-collected instrument', () => {
     renderTable([row({ edition: null, lastCollectedAt: null })]);
     openExport();

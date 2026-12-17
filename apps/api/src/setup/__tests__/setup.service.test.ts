@@ -67,6 +67,18 @@ describe('SetupService', () => {
     });
   });
 
+  describe('displayTimeZone', () => {
+    it('should default to UTC for an instance created before the setting existed', async () => {
+      setupStateModel.findFirst.mockResolvedValue({ isDemo: false, isSetup: true });
+      await expect(setupService.getState()).resolves.toMatchObject({ displayTimeZone: 'UTC' });
+    });
+
+    it('should return the saved preference for local time', async () => {
+      setupStateModel.findFirst.mockResolvedValue({ displayTimeZone: 'local', isDemo: false, isSetup: true });
+      await expect(setupService.getState()).resolves.toMatchObject({ displayTimeZone: 'local' });
+    });
+  });
+
   describe('tableColorMode', () => {
     it('should return the saved mode', async () => {
       setupStateModel.findFirst.mockResolvedValue({ isDemo: false, isSetup: true, tableColorMode: 'text' });

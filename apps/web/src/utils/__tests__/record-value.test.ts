@@ -38,7 +38,10 @@ describe('formatRecordValue', () => {
 
   it('should format dates, nested sets and plain objects without falling back to [object Object]', () => {
     const date = new Date('2026-01-15T00:00:00.000Z');
-    expect(formatRecordValue(date)).toBe(date.toString());
+    expect(formatRecordValue(date)).toBe('2026-01-15');
+    const instant = new Date('2026-01-15T00:01:00.123Z');
+    expect(formatRecordValue(instant)).toBe(instant.toISOString());
+    expect(serializeExportValue({ instant })).toBe('{"instant":"2026-01-15T00:01:00.123Z"}');
     expect(formatRecordValue({ a: 1 })).toBe('{"a":1}');
     expect(formatRecordValue([{ tags: new Set(['FRIENDS', 'MONEY']) }])).toBe('[{"tags":"FRIENDS, MONEY"}]');
   });

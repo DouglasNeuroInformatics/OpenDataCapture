@@ -195,6 +195,21 @@ describe('ScalarInstrumentRenderer', () => {
     expect(screen.queryByTestId('submission-saved-notice')).toBeNull();
   });
 
+  it('should show the collection time supplied by the host on a retrospective summary', async () => {
+    render(
+      <ScalarInstrumentRenderer
+        target={{ bundle: FORM_BUNDLE, id: 'target-id' }}
+        timeCollected={Date.UTC(2025, 5, 30, 22)}
+        timeZone="UTC"
+        onSubmit={vi.fn()}
+      />
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Begin' }));
+    fireEvent.change(await screen.findByLabelText('Answer'), { target: { value: 'hello' } });
+    fireEvent.submit(screen.getByTestId('form-content'));
+    expect(await screen.findByText(/^Completed on June 30, 2025 at 10:00:00 PM UTC/)).toBeTruthy();
+  });
+
   it('should confirm the save above the summary when the host persists the submission, so the subject reads it before the results', async () => {
     render(
       <ScalarInstrumentRenderer savesSubmissions target={{ bundle: FORM_BUNDLE, id: 'target-id' }} onSubmit={vi.fn()} />

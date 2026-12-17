@@ -82,6 +82,7 @@ function createSetupState(branding: BrandingConfig | null): SetupState {
   return {
     activeLanguages: ['en'],
     branding,
+    displayTimeZone: 'UTC',
     isDemo: false,
     isGatewayEnabled: false,
     isMailEnabled: false,

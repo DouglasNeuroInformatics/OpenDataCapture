@@ -56,13 +56,13 @@ vi.mock('@/components/AssignmentEmailForm', () => ({
 
 const createAssignment = (overrides: Partial<Assignment> = {}): Assignment => ({
   completedAt: null,
-  createdAt: new Date(2026, 0, 15),
-  expiresAt: new Date(2026, 6, 1),
+  createdAt: new Date('2026-01-15T00:00:00Z'),
+  expiresAt: new Date('2026-07-01T00:00:00Z'),
   id: 'assignment-1',
   instrumentId: 'instrument-1',
   status: 'OUTSTANDING',
   subjectId: 'subject-1',
-  updatedAt: new Date(2026, 0, 15),
+  updatedAt: new Date('2026-01-15T00:00:00Z'),
   url: 'https://gateway.example.org/assignments/assignment-1',
   ...overrides
 });

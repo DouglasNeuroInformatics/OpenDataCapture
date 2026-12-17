@@ -40,6 +40,18 @@ describe('InstrumentSummary', () => {
     vi.unstubAllGlobals();
   });
 
+  it('should report the original completion time in the requested time zone when a summary is reopened', () => {
+    render(
+      <InstrumentSummary
+        data={{}}
+        instrument={baseInstrument}
+        timeCollected={Date.UTC(2025, 0, 1, 2)}
+        timeZone="America/Toronto"
+      />
+    );
+    expect(screen.getByText(/^Completed on December 31, 2024 at 9:00:00 PM/)).toBeTruthy();
+  });
+
   it('should render nothing for a SERIES instrument', () => {
     const { container } = render(
       <InstrumentSummary data={{}} instrument={seriesInstrument} timeCollected={Date.now()} />
@@ -232,6 +244,24 @@ describe('InstrumentSummary', () => {
       expect(Boolean(screen.queryByText('Pet Name Measure'))).toBe(hasPet);
     }
   );
+
+  it('should display and copy results in the chosen time zone while keeping calendar dates unchanged', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const instrument: AnyUnilingualFormInstrument = {
+      ...baseInstrument,
+      defaultMeasureVisibility: 'visible',
+      measures: {
+        birthday: { kind: 'computed', label: 'Birthday', value: () => new Date('1990-01-01') },
+        visit: { kind: 'computed', label: 'Visit', value: () => new Date('2026-01-02T01:30:00Z') }
+      }
+    };
+    render(<InstrumentSummary data={{}} instrument={instrument} timeCollected={0} timeZone="America/Toronto" />);
+    expect(screen.getByText('1990-01-01')).toBeTruthy();
+    const visit = screen.getByText(/^January 1, 2026 at 8:30:00 PM/);
+    fireEvent.click(screen.getAllByRole('button')[0]!);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`Birthday: 1990-01-01\nVisit: ${visit.textContent}`));
+  });
 
   it('should copy a measure without a value as NA, so the copied summary has no blank lines', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);

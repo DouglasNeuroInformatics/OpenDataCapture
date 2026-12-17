@@ -2,9 +2,11 @@ import { readFile } from 'node:fs/promises';
 
 import { replacer } from '@douglasneuroinformatics/libjs';
 import { $Json } from '@opendatacapture/schemas/core';
+import { $SetupState } from '@opendatacapture/schemas/setup';
 
 import { SubjectGraphPage } from '../pages/_app/datahub/subjects/$subjectId/graph.page';
 import { SubjectRecordDetailPage } from '../pages/_app/datahub/subjects/$subjectId/table/$recordId.page';
+import { DatahubPage } from '../pages/_app/datahub/subjects/index.page';
 import { HAPPINESS_RECORD } from '../support/constants';
 import { expect, test } from '../support/fixtures';
 
@@ -137,7 +139,7 @@ test.describe('subject detail', () => {
         data: $Json.parse(
           JSON.parse(JSON.stringify({ dob: new Date('2000-01-02T00:00:00.000Z'), notes: null }, replacer))
         ),
-        date: new Date('2026-01-15T12:00:00Z'),
+        date: new Date('2026-01-15T00:00:00.000Z'),
         subjectId
       }
     ]);
@@ -152,8 +154,52 @@ test.describe('subject detail', () => {
     const download = await downloadStarted;
     const csv = await readFile(await download.path(), 'utf8');
     const [, dataRow] = csv.split(/\r?\n/);
+    expect(dataRow).toContain(',2026-01-15T00:00:00.000Z,');
     expect(dataRow).toMatch(/,2000-01-02,$/);
     expect(csv).not.toContain('"2000-01-02');
     expect(dataRow).not.toContain('null');
+  });
+});
+
+test.describe('local collection times', () => {
+  test.use({ timezoneId: 'America/Santiago' });
+
+  test('should show and export the same local time when a collection falls on the previous day', async ({
+    api,
+    isolatedGroupManager,
+    page,
+    uniqueId
+  }) => {
+    const group = await isolatedGroupManager();
+    const subjectId = `local-${uniqueId}`;
+    const instrumentId = await api.findInstrumentIdByName('DNP_HAPPINESS_QUESTIONNAIRE');
+    await api.uploadRecords(group.id, instrumentId, [
+      { data: HAPPINESS_RECORD, date: new Date('2026-04-05T03:30:00.123Z'), subjectId }
+    ]);
+
+    // Override the setting only for this browser. Other workers share the same instance.
+    await page.route('**/v1/setup', async (route) => {
+      const response = await route.fetch();
+      const setup = $SetupState.parse(await response.json());
+      await route.fulfill({ json: { ...setup, displayTimeZone: 'local' }, response });
+    });
+    await page.goto(`/datahub/subjects/${subjectId}/table`);
+    await page.getByTestId('select-instrument-dropdown-trigger').click();
+    await page.getByRole('option', { name: INSTRUMENT_TITLE }).click();
+
+    const local = '2026-04-04T23:30:00.123-04:00';
+    await expect(page.getByTestId('subject-table').getByTitle(local)).toHaveText('2026-04-04');
+    const started = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download' }).click();
+    await page.getByRole('menuitem', { exact: true, name: 'JSON' }).click();
+    const rows: unknown = JSON.parse(await readFile(await (await started).path(), 'utf8'));
+    expect(rows).toMatchObject([{ Date: local }]);
+
+    // In Santiago this is the second 23:30 on April 4. Both occurrences belong to the same day.
+    const dataHub = new DatahubPage(page);
+    await dataHub.goto('/datahub/subjects');
+    await dataHub.selectCollectedWindow('custom');
+    await page.getByTestId('datahub-filter-collected-max').fill('2026-04-04');
+    await expect(dataHub.rows).toHaveCount(1);
   });
 });

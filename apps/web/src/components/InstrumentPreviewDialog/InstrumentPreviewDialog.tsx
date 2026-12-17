@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { Button, Dialog, Spinner } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { InstrumentRenderer } from '@opendatacapture/react-core';
 import type { ScalarInstrumentInternal } from '@opendatacapture/runtime-core';
 
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useInstrumentBundle } from '@/hooks/useInstrumentBundle';
 import type { SeriesAvailability } from '@/utils/series-availability';
 
@@ -59,6 +59,7 @@ type InstrumentPreviewDialogProps = {
  */
 export const InstrumentPreviewDialog = ({ item, items, onClose }: InstrumentPreviewDialogProps) => {
   const { t } = useTranslation();
+  const { formatISODate, timeZone } = useDateFormatters();
   const [showForm, setShowForm] = useState(false);
   // Only the rendered preview needs the bundle. Series composition comes from `item.seriesItems`, which
   // the info query already provides — fetching the bundle for it would pull down the compiled source of
@@ -99,6 +100,7 @@ export const InstrumentPreviewDialog = ({ item, items, onClose }: InstrumentPrev
                 completionAnimation="none"
                 submitButtonLabel={PREVIEW_SUBMIT_LABEL}
                 target={bundleQuery.data}
+                timeZone={timeZone}
                 onSubmit={() => {
                   // Intentionally does nothing: previews can advance without creating records.
                 }}
@@ -172,7 +174,7 @@ export const InstrumentPreviewDialog = ({ item, items, onClose }: InstrumentPrev
               {item.createdAt && (
                 <div data-testid="instrument-created-at">
                   <span className="font-medium">{t({ en: 'Added', es: 'Agregado el', fr: 'Ajouté le' })}: </span>
-                  <span className="text-muted-foreground">{toBasicISOString(item.createdAt)}</span>
+                  <span className="text-muted-foreground">{formatISODate(item.createdAt)}</span>
                 </div>
               )}
               {item.availability && (

@@ -5,6 +5,7 @@ import type { InstrumentSubmitHandler } from '@opendatacapture/react-core';
 import { ArrowLeftIcon } from 'lucide-react';
 
 import { NavigationBlocker } from '@/components/NavigationBlocker';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useInstrumentBundle } from '@/hooks/useInstrumentBundle';
 
 type SessionInstrumentStepProps = {
@@ -15,6 +16,7 @@ type SessionInstrumentStepProps = {
 
 export const SessionInstrumentStep = ({ instrumentId, onBack, onSubmit }: SessionInstrumentStepProps) => {
   const { t } = useTranslation();
+  const { timeZone } = useDateFormatters();
   const instrumentBundleQuery = useInstrumentBundle(instrumentId);
 
   return (
@@ -30,6 +32,7 @@ export const SessionInstrumentStep = ({ instrumentId, onBack, onSubmit }: Sessio
           className="mx-auto max-w-3xl"
           NavigationBlocker={NavigationBlocker}
           target={instrumentBundleQuery.data}
+          timeZone={timeZone}
           onSubmit={onSubmit}
         />
       ) : (

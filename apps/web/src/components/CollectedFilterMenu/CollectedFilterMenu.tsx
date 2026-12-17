@@ -1,10 +1,11 @@
 import React from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { selectCollectedPreset } from '@/utils/collected-filter';
 import type { CollectedFilter, CollectedPreset } from '@/utils/collected-filter';
+import { dateBoundary } from '@/utils/date-time';
 
 type CollectedFilterMenuProps = {
   onChange: (next: CollectedFilter) => void;
@@ -19,6 +20,7 @@ type CollectedFilterMenuProps = {
  */
 export const CollectedFilterMenu = ({ onChange, testIdPrefix, value }: CollectedFilterMenuProps) => {
   const { t } = useTranslation();
+  const { displayTimeZone, formatISODate } = useDateFormatters();
 
   return (
     <React.Fragment>
@@ -31,7 +33,9 @@ export const CollectedFilterMenu = ({ onChange, testIdPrefix, value }: Collected
           className="bg-popover text-foreground [&>option]:bg-popover [&>option]:text-foreground pointer-events-auto rounded-sm border-b pb-0.5"
           data-testid={`${testIdPrefix}-collected-preset`}
           value={value.preset}
-          onChange={(event) => onChange(selectCollectedPreset(event.target.value as CollectedPreset, value))}
+          onChange={(event) => {
+            onChange(selectCollectedPreset(event.target.value as CollectedPreset, value, displayTimeZone));
+          }}
         >
           <option value="all">{t({ en: 'Any Time', es: 'Cualquier fecha', fr: 'Toute période' })}</option>
           <option value="pastWeek">{t({ en: 'This Week', es: 'Esta semana', fr: 'Cette semaine' })}</option>
@@ -51,8 +55,10 @@ export const CollectedFilterMenu = ({ onChange, testIdPrefix, value }: Collected
               className="bg-popover text-foreground pointer-events-auto rounded-sm border-b pb-0.5"
               data-testid={`${testIdPrefix}-collected-min`}
               type="date"
-              value={value.min ? toBasicISOString(value.min) : ''}
-              onChange={(event) => onChange({ ...value, min: event.target.valueAsDate })}
+              value={value.min ? formatISODate(value.min) : ''}
+              onChange={(event) => {
+                onChange({ ...value, min: dateBoundary(event.target.value, 'min', displayTimeZone) });
+              }}
             />
           </div>
           <div className="relative flex items-center justify-between gap-1 rounded-xs px-2 pt-1.5 pb-1 text-sm transition-colors">
@@ -61,8 +67,10 @@ export const CollectedFilterMenu = ({ onChange, testIdPrefix, value }: Collected
               className="bg-popover text-foreground pointer-events-auto rounded-sm border-b pb-0.5"
               data-testid={`${testIdPrefix}-collected-max`}
               type="date"
-              value={value.max ? toBasicISOString(value.max) : ''}
-              onChange={(event) => onChange({ ...value, max: event.target.valueAsDate })}
+              value={value.max ? formatISODate(value.max) : ''}
+              onChange={(event) => {
+                onChange({ ...value, max: dateBoundary(event.target.value, 'max', displayTimeZone) });
+              }}
             />
           </div>
         </React.Fragment>

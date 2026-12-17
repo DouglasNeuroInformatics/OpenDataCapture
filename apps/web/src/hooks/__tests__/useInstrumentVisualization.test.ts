@@ -1,4 +1,3 @@
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -38,7 +37,8 @@ const mockInfoQuery: {
   data: []
 };
 
-const FIXED_TEST_DATE = new Date('2025-04-30T12:00:00Z');
+const COLLECTED_AT = '2025-04-30T12:34:56.789Z';
+const FIXED_TEST_DATE = new Date(COLLECTED_AT);
 const createMockRecords = (data: { [key: string]: unknown }) => [
   {
     computedMeasures: {},
@@ -141,7 +141,7 @@ describe('useInstrumentVisualization', () => {
       expect(filename).toContain('.csv');
       const csvContents = getContentFn();
       expect(csvContents).toMatch(
-        `GroupID,SubjectID,InstrumentName,InstrumentEdition,Date,CollectionMethod,SeriesID,SeriesName,Username,someValue\r\ngroup-1,subject-1,instrument-1,,${toBasicISOString(FIXED_TEST_DATE)},,,,testusername,abc`
+        `GroupID,SubjectID,InstrumentName,InstrumentEdition,Date,CollectionMethod,SeriesID,SeriesName,Username,someValue\r\ngroup-1,subject-1,instrument-1,,${COLLECTED_AT},,,,testusername,abc`
       );
     });
   });
@@ -159,7 +159,7 @@ describe('useInstrumentVisualization', () => {
       expect(filename).toContain('.tsv');
       const tsvContents = getContentFn();
       expect(tsvContents).toMatch(
-        `GroupID\tSubjectID\tInstrumentName\tInstrumentEdition\tDate\tCollectionMethod\tSeriesID\tSeriesName\tUsername\tsomeValue\r\ngroup-1\tsubject-1\tinstrument-1\t\t${toBasicISOString(FIXED_TEST_DATE)}\t\t\t\ttestusername\tabc`
+        `GroupID\tSubjectID\tInstrumentName\tInstrumentEdition\tDate\tCollectionMethod\tSeriesID\tSeriesName\tUsername\tsomeValue\r\ngroup-1\tsubject-1\tinstrument-1\t\t${COLLECTED_AT}\t\t\t\ttestusername\tabc`
       );
     });
   });
@@ -178,7 +178,7 @@ describe('useInstrumentVisualization', () => {
       expect(filename).toContain('.csv');
       const csvLongContents = getContentFn();
       expect(csvLongContents).toMatch(
-        `GroupID,SubjectID,InstrumentName,InstrumentEdition,Date,CollectionMethod,SeriesID,SeriesName,Username,Variable,Value\r\ngroup-1,subject-1,instrument-1,,${toBasicISOString(FIXED_TEST_DATE)},,,,testusername,someValue,abc`
+        `GroupID,SubjectID,InstrumentName,InstrumentEdition,Date,CollectionMethod,SeriesID,SeriesName,Username,Variable,Value\r\ngroup-1,subject-1,instrument-1,,${COLLECTED_AT},,,,testusername,someValue,abc`
       );
     });
   });
@@ -197,7 +197,7 @@ describe('useInstrumentVisualization', () => {
       expect(filename).toMatch('.tsv');
       const tsvLongContents = getContentFn();
       expect(tsvLongContents).toMatch(
-        `GroupID\tSubjectID\tInstrumentName\tInstrumentEdition\tDate\tCollectionMethod\tSeriesID\tSeriesName\tUsername\tVariable\tValue\r\ngroup-1\tsubject-1\tinstrument-1\t\t${toBasicISOString(FIXED_TEST_DATE)}\t\t\t\ttestusername\tsomeValue\tabc`
+        `GroupID\tSubjectID\tInstrumentName\tInstrumentEdition\tDate\tCollectionMethod\tSeriesID\tSeriesName\tUsername\tVariable\tValue\r\ngroup-1\tsubject-1\tinstrument-1\t\t${COLLECTED_AT}\t\t\t\ttestusername\tsomeValue\tabc`
       );
     });
   });
@@ -218,7 +218,7 @@ describe('useInstrumentVisualization', () => {
       expect(excelContents).toEqual([
         {
           CollectionMethod: null,
-          Date: '2025-04-30',
+          Date: COLLECTED_AT,
           GroupID: 'group-1',
           InstrumentEdition: null,
           InstrumentName: 'instrument-1',
@@ -249,7 +249,7 @@ describe('useInstrumentVisualization', () => {
       expect(excelContents).toEqual([
         {
           CollectionMethod: null,
-          Date: '2025-04-30',
+          Date: COLLECTED_AT,
           GroupID: 'group-1',
           InstrumentEdition: null,
           InstrumentName: 'instrument-1',
@@ -452,6 +452,7 @@ describe('useInstrumentVisualization', () => {
       const [filename, getContentFn] = mockDownloadFn.mock.calls[0] ?? [];
       expect(filename).toMatch('.json');
       const jsonContents = await getContentFn();
+      expect(jsonContents).toContain(`"Date": "${COLLECTED_AT}"`);
       expect(jsonContents).toContain('"someValue": "abc"');
       expect(jsonContents).toContain('"SubjectID": "subject-1"');
     });

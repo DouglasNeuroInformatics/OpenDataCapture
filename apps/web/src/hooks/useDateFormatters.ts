@@ -1,20 +1,33 @@
-import { useMemo } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { DEFAULT_DISPLAY_TIME_ZONE } from '@opendatacapture/schemas/setup';
+import type { DisplayTimeZone } from '@opendatacapture/schemas/setup';
 
-/**
- * The one way an admin table shows a date or a moment, in the interface language rather than the browser's,
- * so a French reader never gets a US month-first date: `formatDate` for a day, `formatDateTime` for
- * a moment down to the second.
- */
+import { formatISODate, formatTimestamp } from '@/utils/date-time';
+
+export const DisplayTimeZoneContext = createContext<DisplayTimeZone>(DEFAULT_DISPLAY_TIME_ZONE);
+
+/** Localized labels and ISO values use the same clock. Calendar dates such as birthdays have no time zone. */
 export function useDateFormatters() {
   const { resolvedLanguage } = useTranslation();
+  const displayTimeZone = useContext(DisplayTimeZoneContext);
   return useMemo(() => {
-    const dateFormat = new Intl.DateTimeFormat(resolvedLanguage, { dateStyle: 'medium' });
-    const dateTimeFormat = new Intl.DateTimeFormat(resolvedLanguage, { dateStyle: 'medium', timeStyle: 'medium' });
+    // Intl uses the browser's time zone when timeZone is undefined.
+    const timeZone = displayTimeZone === 'local' ? undefined : 'UTC';
+    const dateFormat = new Intl.DateTimeFormat(resolvedLanguage, { dateStyle: 'medium', timeZone });
+    const dateTimeFormat = new Intl.DateTimeFormat(resolvedLanguage, {
+      dateStyle: 'medium',
+      timeStyle: 'long',
+      timeZone
+    });
     return {
+      displayTimeZone,
       formatDate: (value: Date | number) => dateFormat.format(value),
-      formatDateTime: (value: Date | number) => dateTimeFormat.format(value)
+      formatDateTime: (value: Date | number) => dateTimeFormat.format(value),
+      formatISODate: (date: Date) => formatISODate(date, displayTimeZone),
+      formatTimestamp: (date: Date) => formatTimestamp(date, displayTimeZone),
+      timeZone
     };
-  }, [resolvedLanguage]);
+  }, [displayTimeZone, resolvedLanguage]);
 }

@@ -10,6 +10,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import axios from 'axios';
 
 import { PageHeader } from '@/components/PageHeader';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { setupStateQueryOptions, useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 
 const translations = {
@@ -121,6 +122,7 @@ const InfoBlock: React.FC<{
 
 const RouteComponent = () => {
   const { resolvedLanguage, t } = useTranslation();
+  const { timeZone } = useDateFormatters();
   const setupStateQuery = useSetupStateQuery();
   const gatewayHealthData = Route.useLoaderData({ select: (match) => match.gatewayHealthData });
 
@@ -129,7 +131,8 @@ const RouteComponent = () => {
   const translateReleaseInfo = (release: ReleaseInfo) => {
     const translatedReleaseInfo = {
       [t(translations.buildDate)]: new Date(release.buildTime).toLocaleDateString(resolvedLanguage, {
-        dateStyle: 'long'
+        dateStyle: 'long',
+        timeZone
       }),
       [t(translations.buildType)]: t(translations.buildTypes[release.type]),
       [t(translations.version)]: release.version
@@ -157,7 +160,8 @@ const RouteComponent = () => {
   };
 
   const currentDateString = new Date().toLocaleDateString(resolvedLanguage, {
-    dateStyle: 'long'
+    dateStyle: 'long',
+    timeZone
   });
 
   return (

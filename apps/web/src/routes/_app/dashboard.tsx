@@ -18,6 +18,7 @@ import { SortableHeader } from '@/components/SortableHeader';
 import { TrendWindowSelect } from '@/components/TrendWindowSelect';
 import { TruncatedCell } from '@/components/TruncatedCell';
 import { useCurrentGroupDetails } from '@/hooks/useCurrentGroupDetails';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useInstrumentRecords } from '@/hooks/useInstrumentRecords';
 import { summaryQueryOptions, useSummaryQuery } from '@/hooks/useSummaryQuery';
@@ -108,15 +109,16 @@ const ChartCard = ({
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
 /** A chart axis label: day and month within a year, month and year for a trend reaching further back. */
-const formatTrendTick = (timestamp: number, trend: Summary['trends']['records']) => {
+const formatTrendTick = (timestamp: number, trend: Summary['trends']['records'], timeZone?: string) => {
   const spansYears = trend[0]!.timestamp - trend.at(-1)!.timestamp > ONE_YEAR_MS;
   return new Date(timestamp).toLocaleDateString(
     undefined,
-    spansYears ? { month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' }
+    spansYears ? { month: 'short', timeZone, year: 'numeric' } : { day: 'numeric', month: 'short', timeZone }
   );
 };
 
 const RouteComponent = () => {
+  const { timeZone } = useDateFormatters();
   const currentGroup = useAppStore((store) => store.currentGroup);
   const currentGroupDetails = useCurrentGroupDetails();
   const { t } = useTranslation();
@@ -564,7 +566,9 @@ const RouteComponent = () => {
                     domain={['auto', 'auto']}
                     stroke={strokeColors[theme]}
                     tick={{ fontSize: 12 }}
-                    tickFormatter={(timestamp: number) => formatTrendTick(timestamp, summaryQuery.data.trends.records)}
+                    tickFormatter={(timestamp: number) => {
+                      return formatTrendTick(timestamp, summaryQuery.data.trends.records, timeZone);
+                    }}
                     tickLine={false}
                     type="number"
                   />
@@ -585,6 +589,7 @@ const RouteComponent = () => {
                               {date.toLocaleDateString(undefined, {
                                 day: 'numeric',
                                 month: 'long',
+                                timeZone,
                                 year: 'numeric'
                               })}
                             </p>
@@ -677,7 +682,9 @@ const RouteComponent = () => {
                   domain={['auto', 'auto']}
                   stroke={strokeColors[theme]}
                   tick={{ fontSize: 12 }}
-                  tickFormatter={(timestamp: number) => formatTrendTick(timestamp, summaryQuery.data.trends.subjects)}
+                  tickFormatter={(timestamp: number) => {
+                    return formatTrendTick(timestamp, summaryQuery.data.trends.subjects, timeZone);
+                  }}
                   tickLine={false}
                   type="number"
                 />
@@ -698,6 +705,7 @@ const RouteComponent = () => {
                             {date.toLocaleDateString(undefined, {
                               day: 'numeric',
                               month: 'long',
+                              timeZone,
                               year: 'numeric'
                             })}
                           </p>

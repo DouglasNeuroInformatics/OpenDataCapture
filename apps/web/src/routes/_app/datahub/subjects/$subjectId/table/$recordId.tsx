@@ -7,6 +7,7 @@ import type { InstrumentRecord } from '@opendatacapture/schemas/instrument-recor
 import { createFileRoute } from '@tanstack/react-router';
 import { DownloadIcon } from 'lucide-react';
 
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useInstrument } from '@/hooks/useInstrument';
 import { useInstrumentRecordFilesQuery } from '@/hooks/useInstrumentRecordFilesQuery';
 import { instrumentRecordQueryOptions, useInstrumentRecordQuery } from '@/hooks/useInstrumentRecordQuery';
@@ -19,6 +20,7 @@ type FileInstrumentRecordViewProps = {
 
 const FileInstrumentRecordView = ({ instrument, record }: FileInstrumentRecordViewProps) => {
   const { resolvedLanguage, t } = useTranslation();
+  const { timeZone } = useDateFormatters();
   const notifications = useNotificationsStore();
   const { data: files } = useInstrumentRecordFilesQuery({ params: { id: record.id } });
 
@@ -53,7 +55,8 @@ const FileInstrumentRecordView = ({ instrument, record }: FileInstrumentRecordVi
 
   const dateCompleted = record.date.toLocaleString(resolvedLanguage, {
     dateStyle: 'long',
-    timeStyle: 'long'
+    timeStyle: 'long',
+    timeZone
   });
 
   return (
@@ -118,6 +121,7 @@ const FileInstrumentRecordView = ({ instrument, record }: FileInstrumentRecordVi
 };
 
 const RouteComponent = () => {
+  const { timeZone } = useDateFormatters();
   const recordId = Route.useParams({ select: (params) => params.recordId });
 
   const { data: instrumentRecord } = useInstrumentRecordQuery({ params: { id: recordId } });
@@ -139,7 +143,8 @@ const RouteComponent = () => {
           data={instrumentRecord.data}
           instrument={instrument}
           subject={subject}
-          timeCollected={instrumentRecord.createdAt.getTime()}
+          timeCollected={instrumentRecord.date.getTime()}
+          timeZone={timeZone}
         />
       )}
     </div>

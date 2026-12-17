@@ -20,6 +20,8 @@ import { IdentificationForm } from '@/components/IdentificationForm';
 import { PageHeader } from '@/components/PageHeader';
 import { SearchSubmitGuard } from '@/components/SearchSubmitGuard';
 import { SortableHeader } from '@/components/SortableHeader';
+import { TruncatedCell } from '@/components/TruncatedCell';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { subjectIdentificationSettingsQueryOptions } from '@/hooks/useSubjectIdentificationSettingsQuery';
 import { subjectRecordSummaryQueryOptions, useSubjectRecordSummaryQuery } from '@/hooks/useSubjectRecordSummaryQuery';
 import { subjectsQueryOptions, useSubjectsQuery } from '@/hooks/useSubjectsQuery';
@@ -208,6 +210,7 @@ const Toggles: React.FC<{
 
   const { t } = useTranslation();
 
+  const { displayTimeZone, formatTimestamp } = useDateFormatters();
   const download = useDownload();
   const addNotification = useNotificationsStore((store) => store.addNotification);
 
@@ -272,19 +275,24 @@ const Toggles: React.FC<{
           );
         }
 
-        const exportData = filteredData;
+        if (displayTimeZone === 'local') {
+          for (const entry of filteredData) {
+            entry.sessionDate = formatTimestamp(new Date(entry.sessionDate));
+            entry.timestamp = formatTimestamp(new Date(entry.timestamp));
+          }
+        }
 
         switch (option) {
           case 'CSV':
             void download('README.txt', t('datahub.index.table.exportHelpText'));
-            void download(`${baseFilename}.csv`, unparse(exportData));
+            void download(`${baseFilename}.csv`, unparse(filteredData));
             break;
           case 'Excel': {
-            downloadSubjectTableExcel(`${baseFilename}.xlsx`, exportData, 'Records');
+            downloadSubjectTableExcel(`${baseFilename}.xlsx`, filteredData, 'Records');
             return;
           }
           case 'JSON':
-            return download(`${baseFilename}.json`, JSON.stringify(exportData, null, 2));
+            return download(`${baseFilename}.json`, JSON.stringify(filteredData, null, 2));
         }
       })
       .then(() => {
@@ -392,6 +400,7 @@ const MasterDataTable: React.FC<{
   const minRecordsRef = useRef(minRecords);
   minRecordsRef.current = minRecords;
 
+  const { formatISODate, formatTimestamp } = useDateFormatters();
   const TogglesWithFilter = useMemo(() => {
     const Component = (props: { table: TanstackTable.Table<Subject> }) => (
       <Toggles {...props} minRecords={minRecordsRef.current} setMinRecords={setMinRecords} />
@@ -489,7 +498,11 @@ const MasterDataTable: React.FC<{
             accessorFn: (subject) => summaries.get(subject.id)?.lastCollectedAt ?? null,
             cell: (ctx) => {
               const value = ctx.getValue() as Date | null;
-              return value ? toBasicISOString(value) : t({ en: 'None', es: 'Ninguno', fr: 'Aucun' });
+              return value ? (
+                <TruncatedCell title={formatTimestamp(value)} value={formatISODate(value)} />
+              ) : (
+                t({ en: 'None', es: 'Ninguno', fr: 'Aucun' })
+              );
             },
             filterFn: (row, id, filter: CollectedFilter) => {
               return matchesCollectedFilter(row.getValue<Date | null>(id), filter);

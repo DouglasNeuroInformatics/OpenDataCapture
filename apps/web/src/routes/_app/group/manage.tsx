@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import {
   Badge,
   Button,
@@ -31,6 +30,7 @@ import { SelectSeriesCompletionAnimation } from '@/components/SelectSeriesComple
 import { SeriesCompletionAnimationPreview } from '@/components/SeriesCompletionAnimationPreview';
 import { WithFallback } from '@/components/WithFallback';
 import { useCreateSeriesInstrumentMutation } from '@/hooks/useCreateSeriesInstrumentMutation';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useDeleteSeriesInstrumentMutation } from '@/hooks/useDeleteSeriesInstrumentMutation';
 import { useGroupQuery } from '@/hooks/useGroupQuery';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
@@ -161,6 +161,7 @@ const InstrumentSection = ({
   title: string;
 }) => {
   const { t } = useTranslation();
+  const { formatISODate } = useDateFormatters();
   const filtered = useMemo(() => {
     if (!search) {
       return items;
@@ -230,7 +231,7 @@ const InstrumentSection = ({
                       data-testid={`instrument-created-at-${item.title}`}
                       variant="outline"
                     >
-                      {toBasicISOString(item.createdAt)}
+                      {formatISODate(item.createdAt)}
                     </Badge>
                   )}
                 </div>

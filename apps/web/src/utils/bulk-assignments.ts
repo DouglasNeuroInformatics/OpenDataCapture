@@ -1,8 +1,11 @@
 import { toBasicISOString, toLocalISOString } from '@douglasneuroinformatics/libjs';
 import type { BulkAssignmentFailure } from '@opendatacapture/schemas/assignment';
+import type { DisplayTimeZone } from '@opendatacapture/schemas/setup';
 import { $Sex } from '@opendatacapture/schemas/subject';
 import { generateSubjectHash, removeSubjectIdScope, toStoredSubjectId } from '@opendatacapture/subject-utils';
 import Papa from 'papaparse';
+
+import { formatTimestamp } from './date-time';
 
 /**
  * Parsing, subject-id resolution and export for the bulk remote assignment wizard.
@@ -217,10 +220,12 @@ type ResultAssignment = {
  */
 function buildResultRows({
   assignments,
+  displayTimeZone,
   instrumentTitleById,
   sourceRowBySubjectId
 }: {
   assignments: ResultAssignment[];
+  displayTimeZone?: DisplayTimeZone;
   instrumentTitleById: { [instrumentId: string]: string };
   sourceRowBySubjectId?: { [subjectId: string]: { [column: string]: string } };
 }): { [key: string]: string }[] {
@@ -231,7 +236,7 @@ function buildResultRows({
     // sorted groups, so this stays first.
     subject: removeSubjectIdScope(assignment.subjectId),
     ...sourceRowBySubjectId?.[assignment.subjectId],
-    expiresAt: toBasicISOString(new Date(assignment.expiresAt)),
+    expiresAt: formatTimestamp(new Date(assignment.expiresAt), displayTimeZone),
     instrument: instrumentTitleById[assignment.instrumentId] ?? assignment.instrumentId,
     url: assignment.url
   }));

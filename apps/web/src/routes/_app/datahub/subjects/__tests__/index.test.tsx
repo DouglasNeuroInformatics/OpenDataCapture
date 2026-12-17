@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { pack } from 'msgpackr/pack';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DisplayTimeZoneContext } from '@/hooks/useDateFormatters';
 import { Route } from '@/routes/_app/datahub/subjects/index';
 
 import '@/services/i18n';
@@ -91,7 +92,7 @@ const exportEntry = (subjectId: string): InstrumentRecordsExport[number] => ({
   measure: 'overallHappiness',
   seriesId: null,
   seriesName: null,
-  sessionDate: '2026-01-01',
+  sessionDate: '2025-12-31T23:15:00.000Z',
   sessionId: 'session-1',
   sessionType: 'IN_PERSON',
   subjectAge: 30,
@@ -481,6 +482,26 @@ describe('Route', () => {
       exportAs('JSON');
       await settleExport();
       expect(mocks.addNotification.mock.calls[0]).toEqual([{ message: 'Exporting entries…', type: 'info' }]);
+    });
+
+    it('should export both session and collection times with the local offset', async () => {
+      const offset = vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(300);
+      resolveExport([exportEntry('bob')]);
+      const Component = Route.options.component!;
+      render(
+        <DisplayTimeZoneContext value="local">
+          <Component />
+        </DisplayTimeZoneContext>
+      );
+      exportAs('Excel');
+      await settleExport();
+      offset.mockRestore();
+      expect(mocks.downloadSubjectTableExcel.mock.lastCall?.[1]).toMatchObject([
+        {
+          sessionDate: '2025-12-31T18:15:00.000-05:00',
+          timestamp: '2025-12-31T19:00:00.000-05:00'
+        }
+      ]);
     });
 
     it('should export only the entries of subjects the table lists', async () => {

@@ -424,10 +424,14 @@ describe('Route', () => {
       expect(screen.getByText('No Results')).toBeTruthy();
     });
 
-    it('should show timestamps in the local format by default', () => {
+    it('should show localized timestamps in UTC by default', () => {
       renderPage();
-      const local = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'medium' }).format(TIMESTAMP);
-      expect(cellTexts()[0]).toBe(local);
+      const localized = new Intl.DateTimeFormat('en', {
+        dateStyle: 'medium',
+        timeStyle: 'long',
+        timeZone: 'UTC'
+      }).format(TIMESTAMP);
+      expect(cellTexts()[0]).toBe(localized);
     });
 
     it('should show timestamps in ISO 8601 once that format is chosen', () => {

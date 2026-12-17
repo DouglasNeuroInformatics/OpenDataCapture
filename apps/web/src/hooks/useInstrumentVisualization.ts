@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { useDownload, useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { AnyUnilingualScalarInstrument, InstrumentKind } from '@opendatacapture/runtime-core';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
@@ -10,6 +9,7 @@ import { removeSubjectIdScope } from '@opendatacapture/subject-utils';
 import { omit } from 'lodash-es';
 import { unparse } from 'papaparse';
 
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useInstrument } from '@/hooks/useInstrument';
 import { useInstrumentInfoById } from '@/hooks/useInstrumentInfoById';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
@@ -18,7 +18,7 @@ import { useAppStore } from '@/store';
 import { downloadSubjectTableExcel } from '@/utils/excel';
 import { getEditionOptions } from '@/utils/instrument-editions';
 import { sortInstrumentsByTitle } from '@/utils/instrument-order';
-import { formatRecordValue, serializeExportValue } from '@/utils/record-value';
+import { serializeExportValue, stringifyRecord } from '@/utils/record-value';
 
 type InstrumentVisualizationRecord = {
   [key: string]: unknown;
@@ -77,6 +77,7 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
   const currentGroup = useAppStore((store) => store.currentGroup);
   const currentUser = useAppStore((store) => store.currentUser);
 
+  const { displayTimeZone, formatTimestamp } = useDateFormatters();
   const download = useDownload();
   const notifications = useNotificationsStore();
   const { t } = useTranslation('common');
@@ -145,7 +146,7 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
       measures: omit(record, EXPORT_METADATA_KEYS),
       meta: {
         collectionMethod: record.__method__,
-        date: toBasicISOString(record.__date__),
+        date: formatTimestamp(record.__date__),
         groupId: record.__groupId__ ?? DEFAULT_GROUP_NAME,
         instrumentEdition: instrumentInfoById[record.__instrumentId__]?.edition ?? null,
         // Falls back to the id so a row is never anonymous, even if the catalog no longer lists it.
@@ -186,7 +187,7 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
         for (const key of allMeasureKeys) {
           // An instrument that does not measure this field leaves the cell empty rather than
           // claiming a value it never collected.
-          row[key] = serializeExportValue(measures[key]);
+          row[key] = serializeExportValue(measures[key], displayTimeZone);
         }
         return row;
       });
@@ -213,7 +214,7 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
           for (const { value, variable } of expandMeasure(measureKey, measureValue)) {
             const row = withMetadataColumns(meta);
             row.Variable = variable;
-            row.Value = serializeExportValue(value);
+            row.Value = serializeExportValue(value, displayTimeZone);
             longRecords.push(row);
           }
         }
@@ -266,9 +267,7 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
           ...measures
         }));
         void download(`${baseFilename}.json`, () => {
-          return Promise.resolve(
-            JSON.stringify(rows, (_key, value: unknown) => (value instanceof Set ? formatRecordValue(value) : value), 2)
-          );
+          return Promise.resolve(stringifyRecord(rows, displayTimeZone, 2));
         });
         break;
       }

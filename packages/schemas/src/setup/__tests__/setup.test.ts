@@ -45,6 +45,14 @@ describe('$BrandingConfig', () => {
 });
 
 describe('$UpdateSetupStateData', () => {
+  it('should reject unknown time zones', () => {
+    expect($UpdateSetupStateData.safeParse({ displayTimeZone: 'server' }).success).toBe(false);
+  });
+
+  it('should leave the time zone unchanged when saving another setting', () => {
+    expect($UpdateSetupStateData.parse({ tableColorMode: 'tags' })).not.toHaveProperty('displayTimeZone');
+  });
+
   describe('tableColorMode', () => {
     it.each(['tags', 'text', 'none'])('should accept the mode %s', (value) => {
       expect($UpdateSetupStateData.safeParse({ tableColorMode: value }).success).toBe(true);
@@ -141,6 +149,10 @@ describe('$SetupState', () => {
     release: { buildTime: 0, type: 'production', version: '1.0.0' },
     uptime: 0
   };
+
+  it('should use UTC when the server omits the time zone', () => {
+    expect($SetupState.parse(state).displayTimeZone).toBe('UTC');
+  });
 
   it('should read the default animation for a server that predates the setting, so no client resolves undefined', () => {
     expect($SetupState.parse(state).seriesCompletionAnimation).toBe('confetti');

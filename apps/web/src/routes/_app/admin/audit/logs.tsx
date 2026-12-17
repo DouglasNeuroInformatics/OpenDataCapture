@@ -1,4 +1,4 @@
-import React, { Fragment, useCallback, useState } from 'react';
+import React, { Fragment, useState } from 'react';
 
 import { snakeToCamelCase, toLowerCase } from '@douglasneuroinformatics/libjs';
 import { Button, DropdownMenu, Heading } from '@douglasneuroinformatics/libui/components';
@@ -30,7 +30,7 @@ import { resolveTheme } from '@/utils/chart-theme';
 import { readServerSort } from '@/utils/data-table';
 import { getAuditActionColor } from '@/utils/tag-colors';
 
-type DateFormat = 'iso' | 'local';
+type DateFormat = 'iso' | 'localized';
 
 type SortOrder = 'asc' | 'desc';
 
@@ -67,7 +67,7 @@ const $AuditedLogsSearchParams = $AuditLogsQuerySearchParams.transform(({ action
 const DateFormatMenu = ({ onChange, value }: { onChange: (value: DateFormat) => void; value: DateFormat }) => {
   const { t } = useTranslation();
   const options: { label: string; value: DateFormat }[] = [
-    { label: t('common.localFormat'), value: 'local' },
+    { label: t({ en: 'Localized', es: 'Formato regional', fr: 'Format régional' }), value: 'localized' },
     { label: 'ISO 8601', value: 'iso' }
   ];
   return (
@@ -198,16 +198,9 @@ const AuditLogsTable: React.FC<{ search: AuditLogsSearchParams }> = ({ search })
 
   const { t } = useTranslation();
   const [theme] = useTheme();
-  const { formatDateTime } = useDateFormatters();
+  const { formatDateTime, formatTimestamp } = useDateFormatters();
 
-  const [dateFormat, setDateFormat] = useState<DateFormat>('local');
-
-  const formatTimestamp = useCallback(
-    (value: number) => {
-      return dateFormat === 'iso' ? new Date(value).toISOString() : formatDateTime(value);
-    },
-    [dateFormat, formatDateTime]
-  );
+  const [dateFormat, setDateFormat] = useState<DateFormat>('localized');
 
   return (
     <DataTable
@@ -217,7 +210,7 @@ const AuditLogsTable: React.FC<{ search: AuditLogsSearchParams }> = ({ search })
           accessorKey: 'timestamp',
           cell: (ctx) => {
             const value = ctx.getValue() as number;
-            return formatTimestamp(value);
+            return dateFormat === 'iso' ? formatTimestamp(new Date(value)) : formatDateTime(value);
           },
           enableResizing: false,
           header: ({ column, table }) => (

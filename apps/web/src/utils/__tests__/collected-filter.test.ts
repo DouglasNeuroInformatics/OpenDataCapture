@@ -67,6 +67,12 @@ describe('selectCollectedPreset', () => {
     expect(next.min).toBe(presetMinDate('all'));
   });
 
+  it('should admit earlier records on the minimum day when switching to a custom range', () => {
+    const previous = { max: null, min: new Date('2026-01-15T15:00:00Z'), preset: 'pastWeek' } as const;
+    const custom = selectCollectedPreset('custom', previous, 'UTC');
+    expect(matchesCollectedFilter(new Date('2026-01-15T09:00:00Z'), custom)).toBe(true);
+  });
+
   it('should keep the bounds the user typed while the window stays custom', () => {
     const previous = { max: daysAgo(1), min: daysAgo(30), preset: 'custom' } as const;
     expect(selectCollectedPreset('custom', previous)).toStrictEqual(previous);

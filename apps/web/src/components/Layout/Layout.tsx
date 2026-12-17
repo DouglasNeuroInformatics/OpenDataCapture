@@ -1,10 +1,14 @@
 import { Outlet } from '@tanstack/react-router';
 
+import { DisplayTimeZoneContext } from '@/hooks/useDateFormatters';
+import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
+
 import { Footer } from '../Footer';
 import { Navbar } from '../Navbar';
 import { Sidebar } from '../Sidebar';
 
 export const Layout = () => {
+  const { data } = useSetupStateQuery();
   return (
     <div className="flex h-screen w-screen flex-col md:flex-row" data-testid="layout">
       <div className="absolute md:hidden">
@@ -23,7 +27,9 @@ export const Layout = () => {
         data-testid="layout-main"
       >
         <main className="container flex grow flex-col">
-          <Outlet />
+          <DisplayTimeZoneContext value={data.displayTimeZone}>
+            <Outlet />
+          </DisplayTimeZoneContext>
         </main>
         <Footer />
       </div>

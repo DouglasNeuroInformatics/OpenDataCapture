@@ -1,6 +1,5 @@
 import * as React from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { Theme } from '@douglasneuroinformatics/libui/hooks';
 import {
@@ -17,6 +16,8 @@ import {
 } from 'recharts';
 import type { LegendPayload, LineProps } from 'recharts';
 import type { ConditionalKeys } from 'type-fest';
+
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 
 /** An array of arbitrary objects with data to graph  */
 
@@ -78,6 +79,7 @@ const LineGraphComponent = <const T extends LineGraphData>({
   };
 }) => {
   const { resolvedLanguage } = useTranslation('libui');
+  const { formatISODate, timeZone } = useDateFormatters();
   const [theme] = useTheme();
 
   const lineIndex = ({ dataKey }: Pick<LegendPayload, 'dataKey'>) => lines.findIndex(({ val }) => val === dataKey);
@@ -94,7 +96,7 @@ const LineGraphComponent = <const T extends LineGraphData>({
           interval="preserveStartEnd"
           padding={{ left: 20, right: 20 }}
           stroke={strokeColors[theme]}
-          tickFormatter={(time: number) => toBasicISOString(new Date(time))}
+          tickFormatter={(time: number) => formatISODate(new Date(time))}
           tickLine={{ stroke: '#64748b' }}
           tickMargin={8}
           tickSize={8}
@@ -118,7 +120,8 @@ const LineGraphComponent = <const T extends LineGraphData>({
             const date = new Date(Number(time));
             return new Intl.DateTimeFormat(resolvedLanguage, {
               dateStyle: 'full',
-              timeStyle: 'medium'
+              timeStyle: 'long',
+              timeZone
             }).format(date);
           }}
           labelStyle={{ color: strokeColors[theme], fontWeight: 500, whiteSpace: 'pre-wrap' }}

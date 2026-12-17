@@ -216,6 +216,15 @@ export default defineSuite('authorization', function () {
   // directly gets the real screen (#1470). What makes that harmless is the api refusing every request
   // those screens fire, each gated on an action no non-admin base level grants.
   describe('privileged requests from the admin screens', () => {
+    it('should let an administrator change the instance time zone for all users', async () => {
+      for (const displayTimeZone of ['local', 'UTC']) {
+        const saved = await request(adminHeaders, { method: 'PATCH', payload: { displayTimeZone }, url: '/v1/setup' });
+        expect(saved.statusCode).toBe(200);
+        const setup = await this.app.inject({ method: 'GET', url: '/v1/setup' });
+        expect(setup.json()).toMatchObject({ displayTimeZone });
+      }
+    });
+
     let target: { groupId: string; userId: string };
 
     beforeAll(async () => {

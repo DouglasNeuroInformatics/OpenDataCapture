@@ -1,3 +1,8 @@
+import { DEFAULT_DISPLAY_TIME_ZONE } from '@opendatacapture/schemas/setup';
+import type { DisplayTimeZone } from '@opendatacapture/schemas/setup';
+
+import { dateBoundary, formatISODate } from './date-time';
+
 /** A named window over the collection date, or an explicit one the user typed */
 type CollectedPreset =
   | 'all'
@@ -58,12 +63,19 @@ function matchesCollectedFilter(value: Date | null | undefined, filter: Collecte
  * The filter a preset selection produces. A preset owns both bounds; only `custom` leaves them to
  * the user, and it starts from whatever window the preset had so the dates are a nudge, not blank.
  */
-function selectCollectedPreset(preset: CollectedPreset, previous: CollectedFilter): CollectedFilter {
-  return {
-    max: preset === 'custom' ? previous.max : null,
-    min: preset === 'custom' ? (previous.min ?? presetMinDate(previous.preset)) : presetMinDate(preset),
-    preset
-  };
+function selectCollectedPreset(
+  preset: CollectedPreset,
+  previous: CollectedFilter,
+  zone: DisplayTimeZone = DEFAULT_DISPLAY_TIME_ZONE
+): CollectedFilter {
+  if (preset !== 'custom') {
+    return { max: null, min: presetMinDate(preset), preset };
+  }
+  if (previous.preset === 'custom') {
+    return previous;
+  }
+  const min = previous.min ?? presetMinDate(previous.preset);
+  return { max: null, min: min && dateBoundary(formatISODate(min, zone), 'min', zone), preset };
 }
 
 export { DEFAULT_COLLECTED_FILTER, matchesCollectedFilter, presetMinDate, selectCollectedPreset };

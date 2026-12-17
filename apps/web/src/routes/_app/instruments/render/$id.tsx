@@ -14,6 +14,7 @@ import { z } from 'zod/v4';
 
 import { NavigationBlocker } from '@/components/NavigationBlocker';
 import { PageHeader } from '@/components/PageHeader';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useGroupQuery } from '@/hooks/useGroupQuery';
 import { useInstrumentBundle } from '@/hooks/useInstrumentBundle';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
@@ -28,6 +29,7 @@ const RouteComponent = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
+  const { timeZone } = useDateFormatters();
 
   const info = location.state.info as UnilingualInstrumentInfo;
 
@@ -139,6 +141,8 @@ const RouteComponent = () => {
           NavigationBlocker={NavigationBlocker}
           subject={currentSession?.subject ?? undefined}
           target={instrumentBundleQuery.data}
+          timeCollected={currentSession?.date.getTime()}
+          timeZone={timeZone}
           onSubmit={handleSubmit}
         />
       </div>

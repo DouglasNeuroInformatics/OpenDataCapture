@@ -1,5 +1,4 @@
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
-import { useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { useTheme } from '@douglasneuroinformatics/libui/hooks';
 import {
   CartesianGrid,
   Label,
@@ -13,6 +12,7 @@ import {
   YAxis
 } from 'recharts';
 
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import type { RecordChartSeries } from '@/hooks/useRecordChartSeries';
 import {
   AXIS_STROKE,
@@ -40,8 +40,8 @@ type RecordScatterChartProps = {
  * because a cohort assessed on the same day stacks vertically.
  */
 export const RecordScatterChart = ({ measureLabel, series, trend, xLabel }: RecordScatterChartProps) => {
+  const { formatDate, formatISODate } = useDateFormatters();
   const [theme] = useTheme();
-  const { resolvedLanguage } = useTranslation();
   const resolvedTheme = resolveTheme(theme);
 
   const times = series.flatMap((item) => item.points.map((point) => point.time));
@@ -79,7 +79,7 @@ export const RecordScatterChart = ({ measureLabel, series, trend, xLabel }: Reco
           name={xLabel}
           padding={{ left: 20, right: 20 }}
           stroke={inkColors[resolvedTheme]}
-          tickFormatter={(time: number) => toBasicISOString(new Date(time))}
+          tickFormatter={(time: number) => formatISODate(new Date(time))}
           tickLine={{ stroke: AXIS_STROKE }}
           tickMargin={8}
           tickSize={8}
@@ -106,12 +106,7 @@ export const RecordScatterChart = ({ measureLabel, series, trend, xLabel }: Reco
           // A scatter's tooltip carries no label of its own, so the date is formatted in the row
           // recharts names after the x axis rather than through `labelFormatter`, which is never
           // called here. Both rows are named by their axis already.
-          formatter={(value, name) => [
-            name === xLabel && typeof value === 'number'
-              ? new Intl.DateTimeFormat(resolvedLanguage, { dateStyle: 'medium' }).format(value)
-              : value,
-            name
-          ]}
+          formatter={(value, name) => [name === xLabel && typeof value === 'number' ? formatDate(value) : value, name]}
           labelStyle={{ color: inkColors[resolvedTheme], fontWeight: 500 }}
         />
         {trendSegment && (

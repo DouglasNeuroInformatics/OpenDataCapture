@@ -6,8 +6,7 @@ import { useDateFormatters } from '../useDateFormatters';
 
 import '@/services/i18n';
 
-// Local time, so the hour the formatter prints does not depend on the machine's time zone.
-const moment = new Date(2026, 9, 1, 14, 30, 5);
+const moment = new Date('2026-10-01T14:30:05Z');
 
 const formatters = () => renderHook(() => useDateFormatters()).result.current;
 
