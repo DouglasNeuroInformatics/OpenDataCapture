@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { availableWalkthroughs, clickThrough, demoAssignments, TARGET_TIMEOUT, waitForTarget } from '../walkthrough';
+import {
+  availableWalkthroughs,
+  clickThrough,
+  demoAssignments,
+  exampleExpiryDate,
+  TARGET_TIMEOUT,
+  waitForTarget
+} from '../walkthrough';
 
 const addTarget = (html: string) => {
   const container = document.createElement('div');
@@ -138,6 +145,16 @@ describe('demoAssignments', () => {
 
   it('should assign every example in the past, since a row the subject could act on is already sent', () => {
     expect(demoAssignments(instruments).every(({ createdAt }) => createdAt.getTime() < Date.now())).toBe(true);
+  });
+});
+
+describe('exampleExpiryDate', () => {
+  it('should fall ahead of today, so a screen drawn with it never shows an expiry gone by', () => {
+    expect(new Date(exampleExpiryDate()).getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('should read as the expiry field holds it, which is a date without a time', () => {
+    expect(exampleExpiryDate()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
 

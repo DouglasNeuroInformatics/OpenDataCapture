@@ -1,9 +1,12 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { BULK_ASSIGNMENT_MAX_SUBJECTS } from '@opendatacapture/schemas/assignment';
 
+import { BulkEmailPreview } from '@/components/BulkEmailPreview';
+import { BulkLinksPreview } from '@/components/BulkLinksPreview';
 import { BulkReviewPreview } from '@/components/BulkReviewPreview';
+import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { clickThrough, waitForTarget } from '@/utils/walkthrough';
 import type { WalkthroughStep } from '@/utils/walkthrough';
 
@@ -66,7 +69,7 @@ const CONTINUE_WITH_SELECTED = '[data-testid="bulk-use-selected-subjects"]:not([
 /**
  * Selects one subject, which is the least a batch needs: the button that carries the batch forward is
  * disabled until something is selected, and it is that button the step after this one describes.
- * Does nothing where the wizard already holds a selection — a user who stepped back and returned
+ * Does nothing where the wizard already holds a selection - a user who stepped back and returned
  * would otherwise watch the count climb by one each time.
  */
 const selectOneSubject = (signal: AbortSignal) => {
@@ -90,14 +93,15 @@ const showInstrumentsStep = (signal: AbortSignal) => {
 /** Creating a batch of remote assignments: where the subjects come from, and what each one is sent. */
 export function useBulkRemoteAssignmentsWalkthroughSteps(): WalkthroughStep[] {
   const { resolvedLanguage, t } = useTranslation();
+  const { data: setupState } = useSetupStateQuery();
 
   return useMemo<WalkthroughStep[]>(() => {
     return [
       {
         content: t({
-          en: 'Anything that applies to a whole group lives under Group Actions in the sidebar, and Remote Assignments inside it holds the two choices now on show. Create Assignments opens the wizard that builds a batch of links; Delete Assignments removes links that are still outstanding or have expired.',
-          es: 'Todo lo que se aplica a un grupo entero está en Acciones del grupo, en la barra lateral, y Tareas remotas, dentro de él, contiene las dos opciones que ahora están a la vista. Crear tareas abre el asistente que genera un lote de enlaces; Eliminar tareas quita los enlaces pendientes o ya expirados.',
-          fr: "Tout ce qui s'applique à un groupe entier se trouve sous Actions de groupe, dans la barre latérale, et Tâches à distance, à l'intérieur, contient les deux choix maintenant affichés. Créer des tâches ouvre l'assistant qui produit un lot de liens ; Supprimer des tâches retire les liens à compléter ou déjà expirés."
+          en: 'To create remote assignments for several subjects at once, open Group Actions in the sidebar, then Remote Assignments, and choose Create Assignments. This tutorial explains how to select subjects, choose their instruments and share the resulting links. You can also use Delete Assignments to remove assignments that are no longer needed, provided they are not complete.',
+          es: 'Para crear tareas remotas para varios sujetos a la vez, abra Acciones del grupo en la barra lateral, luego Tareas remotas y elija Crear tareas. Este tutorial explica cómo seleccionar sujetos, elegir sus instrumentos y compartir los enlaces resultantes. También puede usar Eliminar tareas para quitar las que ya no necesite, siempre que no estén completadas.',
+          fr: 'Pour créer des tâches à distance pour plusieurs sujets à la fois, ouvrez Actions de groupe dans la barre latérale, puis Tâches à distance, et choisissez Créer des tâches. Ce tutoriel explique comment sélectionner les sujets, choisir leurs instruments et partager les liens obtenus. Vous pouvez aussi utiliser Supprimer des tâches pour retirer celles dont vous n’avez plus besoin, à condition qu’elles ne soient pas terminées.'
         }),
         navigateOptions: LANDING_PAGE,
         onBeforeQuery: showNavOptions,
@@ -111,9 +115,9 @@ export function useBulkRemoteAssignmentsWalkthroughSteps(): WalkthroughStep[] {
       },
       {
         content: t({
-          en: 'The wizard runs Subjects, then Instruments, then Review. A step already finished can be returned to from here, and nothing entered is lost on the way back.',
-          es: 'El asistente recorre Sujetos, luego Instrumentos y luego Revisión. Desde aquí puede volver a un paso ya completado, sin perder nada de lo introducido.',
-          fr: "L'assistant passe par Sujets, puis Instruments, puis Révision. Vous pouvez revenir d'ici à une étape déjà terminée, sans rien perdre de ce qui a été saisi."
+          en: 'Creating a batch takes three steps: Subjects, Instruments and Review. First, choose who will receive assignments. Then choose what they will complete, and review the batch before creating it. You can select a completed step to go back and change your choices without losing what you have entered.',
+          es: 'Crear un lote requiere tres pasos: Sujetos, Instrumentos y Revisión. Primero, elija quién recibirá las tareas. Después, elija qué completarán y revise el lote antes de crearlo. Puede seleccionar un paso completado para volver y cambiar sus opciones sin perder lo introducido.',
+          fr: 'La création d’un lot comprend trois étapes : Sujets, Instruments et Révision. Choisissez d’abord qui recevra les tâches, puis les instruments à compléter, et vérifiez le lot avant de le créer. Vous pouvez sélectionner une étape terminée pour revenir modifier vos choix sans perdre ce que vous avez saisi.'
         }),
         navigateOptions: WIZARD_PAGE,
         position: 'bottom-center',
@@ -126,9 +130,9 @@ export function useBulkRemoteAssignmentsWalkthroughSteps(): WalkthroughStep[] {
       },
       {
         content: t({
-          en: "Select Subjects takes this group's own list, Upload a File takes a CSV, TSV or XLSX, and Paste Data takes rows out of a spreadsheet. A file or a pasted block adds a screen inside Subjects, Confirm the Columns, where its columns are matched to subject fields.",
-          es: 'Seleccionar sujetos toma la lista de este grupo, Cargar un archivo toma un CSV, TSV o XLSX, y Pegar datos toma filas de una hoja de cálculo. Un archivo o un bloque pegado agrega una pantalla dentro de Sujetos, Confirmar las columnas, donde sus columnas se corresponden con los campos del sujeto.',
-          fr: "Sélectionner des sujets prend la liste de ce groupe, Téléverser un fichier prend un CSV, TSV ou XLSX, et Coller des données prend des lignes d'un tableur. Un fichier ou un bloc collé ajoute un écran au sein de Sujets, Confirmer les colonnes, où ses colonnes sont associées aux champs du sujet."
+          en: 'You can choose subjects in three ways. Select Subjects lets you pick from your group’s list. Upload a File accepts CSV, TSV or XLSX files, and Paste Data accepts rows copied from a spreadsheet. If you upload or paste data, Confirm the Columns lets you match each column to a subject field before continuing.',
+          es: 'Puede elegir sujetos de tres formas. Seleccionar sujetos permite elegir de la lista del grupo. Cargar un archivo acepta archivos CSV, TSV o XLSX, y Pegar datos acepta filas copiadas de una hoja de cálculo. Si carga o pega datos, Confirmar las columnas permite asociar cada columna con un campo del sujeto antes de continuar.',
+          fr: 'Vous pouvez choisir les sujets de trois façons. Sélectionner des sujets permet de choisir dans la liste du groupe. Téléverser un fichier accepte les fichiers CSV, TSV ou XLSX, et Coller des données accepte des lignes copiées d’un tableur. Si vous téléversez ou collez des données, Confirmer les colonnes permet d’associer chaque colonne à un champ du sujet avant de continuer.'
         }),
         navigateOptions: WIZARD_PAGE,
         onBeforeQuery: showSubjectsStep,
@@ -142,9 +146,9 @@ export function useBulkRemoteAssignmentsWalkthroughSteps(): WalkthroughStep[] {
       },
       {
         content: t({
-          en: 'Every subject the batch is for is selected here. The search narrows the list, and the box in the header selects everything the search leaves showing. Where mail is configured, each row also takes the address its link is sent to; for a long batch, Emails for Assignment Links, below the table, is quicker — it downloads a template listing the selected subject IDs and reads the addresses back from the filled-in file.',
-          es: 'Aquí se seleccionan todos los sujetos del lote. La búsqueda reduce la lista, y la casilla del encabezado selecciona todo lo que la búsqueda deja a la vista. Cuando el correo electrónico está configurado, cada fila también admite la dirección a la que se envía su enlace; para un lote largo, Correos para los enlaces de las tareas, debajo de la tabla, es más rápido: descarga una plantilla con los identificadores seleccionados y lee las direcciones del archivo completado.',
-          fr: "Chaque sujet visé par le lot est sélectionné ici. La recherche réduit la liste, et la case de l'en-tête sélectionne tout ce que la recherche laisse afficher. Lorsque le courriel est configuré, chaque ligne accepte aussi l'adresse à laquelle son lien est envoyé ; pour un long lot, Courriels pour les liens des tâches, sous le tableau, va plus vite : il télécharge un modèle listant les identifiants sélectionnés et relit les adresses du fichier rempli."
+          en: 'Select the checkbox beside each subject you want to include. You can search to narrow the list, or use the checkbox in the header to select all subjects matching your search.',
+          es: 'Marque la casilla junto a cada sujeto que desee incluir. Puede buscar para reducir la lista o usar la casilla del encabezado para seleccionar todos los sujetos que coincidan con la búsqueda.',
+          fr: 'Cochez la case à côté de chaque sujet à inclure. Vous pouvez rechercher pour réduire la liste, ou utiliser la case de l’en-tête pour sélectionner tous les sujets correspondant à votre recherche.'
         }),
         navigateOptions: WIZARD_PAGE,
         onBeforeQuery: showSubjectsStep,
@@ -156,11 +160,39 @@ export function useBulkRemoteAssignmentsWalkthroughSteps(): WalkthroughStep[] {
           fr: 'Choisir les sujets'
         })
       },
+      ...(setupState.isMailEnabled
+        ? ([
+            {
+              content: t({
+                en: 'After selecting your subjects, use Download Template to generate a file prefilled with their IDs. Add an email address beside each ID, then upload the completed file. You can also upload an existing template or file containing subject IDs and email addresses. Check the column matching, apply the addresses, and resolve any warnings about missing addresses or unmatched subjects. Uploading addresses does not send email: after creating the assignments, use Email All to send each subject their links.',
+                es: 'Después de seleccionar los sujetos, use Descargar plantilla para generar un archivo con sus identificadores ya incluidos. Agregue una dirección de correo electrónico junto a cada identificador y cargue el archivo completado. También puede cargar una plantilla o un archivo existente que contenga identificadores de sujeto y direcciones de correo electrónico. Compruebe la correspondencia de las columnas, aplique las direcciones y resuelva los avisos sobre direcciones faltantes o sujetos sin coincidencia. Cargar direcciones no envía correos: después de crear las tareas, use Enviar todos para enviar a cada sujeto sus enlaces.',
+                fr: 'Après avoir sélectionné vos sujets, utilisez Télécharger le modèle pour générer un fichier prérempli avec leurs identifiants. Ajoutez une adresse courriel à côté de chaque identifiant, puis téléversez le fichier rempli. Vous pouvez aussi téléverser un modèle ou un fichier existant contenant les identifiants des sujets et leurs adresses courriel. Vérifiez la correspondance des colonnes, appliquez les adresses et résolvez les avertissements concernant les adresses manquantes ou les sujets sans correspondance. Le téléversement des adresses n’envoie aucun courriel : après avoir créé les tâches, utilisez Tout envoyer pour transmettre à chaque sujet ses liens.'
+              }),
+              navigateOptions: WIZARD_PAGE,
+              async onBeforeQuery(signal) {
+                await showSubjectsStep(signal);
+                await selectOneSubject(signal);
+                await clickThrough({
+                  clicks: ['[data-testid="email-list-upload-toggle"]'],
+                  signal,
+                  until: '[data-testid="email-list-download-template"]'
+                });
+              },
+              position: 'right-top',
+              target: '[data-testid="email-list-upload"]',
+              title: t({
+                en: 'Emails for Assignment Links',
+                es: 'Correos para los enlaces de las tareas',
+                fr: 'Courriels pour les liens des tâches'
+              })
+            }
+          ] satisfies WalkthroughStep[])
+        : []),
       {
         content: t({
-          en: `Continue With Selected carries the batch to Instruments. The number in the button is how many subjects it covers, up to ${BULK_ASSIGNMENT_MAX_SUBJECTS}.`,
-          es: `Continuar con la selección lleva el lote a Instrumentos. El número que aparece en el botón es la cantidad de sujetos que abarca, hasta ${BULK_ASSIGNMENT_MAX_SUBJECTS}.`,
-          fr: `Continuer avec la sélection emmène le lot vers Instruments. Le nombre dans le bouton indique combien de sujets il couvre, jusqu'à ${BULK_ASSIGNMENT_MAX_SUBJECTS}.`
+          en: `When you have chosen your subjects, use Continue With Selected to move to Instruments. The button shows how many subjects you have selected. You can include up to ${BULK_ASSIGNMENT_MAX_SUBJECTS} subjects in one batch.`,
+          es: `Cuando haya elegido los sujetos, use Continuar con la selección para pasar a Instrumentos. El botón muestra cuántos sujetos ha seleccionado. Puede incluir hasta ${BULK_ASSIGNMENT_MAX_SUBJECTS} sujetos en un lote.`,
+          fr: `Lorsque vous avez choisi vos sujets, utilisez Continuer avec la sélection pour passer à Instruments. Le bouton indique le nombre de sujets sélectionnés. Vous pouvez inclure jusqu’à ${BULK_ASSIGNMENT_MAX_SUBJECTS} sujets dans un lot.`
         }),
         navigateOptions: WIZARD_PAGE,
         async onBeforeQuery(signal) {
@@ -177,14 +209,14 @@ export function useBulkRemoteAssignmentsWalkthroughSteps(): WalkthroughStep[] {
       },
       {
         content: t({
-          en: 'An instrument and the day its links expire go in at the top, and Add puts them in the list below. Each line in that list becomes one assignment for every subject chosen earlier, so two subjects and one instrument make two. An instrument already in the list is no longer offered, because one subject cannot hold two assignments for the same instrument at once.',
-          es: 'Arriba se eligen un instrumento y el día en que vencen sus enlaces, y Agregar los pone en la lista de abajo. Cada línea de esa lista se convierte en una tarea para cada sujeto elegido antes, así que dos sujetos y un instrumento dan dos. Un instrumento que ya está en la lista deja de ofrecerse, porque un sujeto no puede tener dos tareas del mismo instrumento a la vez.',
-          fr: "Un instrument et le jour où ses liens expirent se choisissent en haut, et Ajouter les place dans la liste en dessous. Chaque ligne de cette liste devient une tâche pour chaque sujet choisi plus tôt : deux sujets et un instrument donnent donc deux tâches. Un instrument déjà dans la liste n'est plus proposé, car un sujet ne peut pas avoir deux tâches pour le même instrument à la fois."
+          en: 'Choose an instrument and its expiry date, then use Add to include it in the batch. Repeat for each instrument you want to assign. Every selected subject receives an assignment for each instrument, so two subjects and one instrument produce two assignments. You can add each instrument only once to the batch.',
+          es: 'Elija un instrumento y su fecha de vencimiento, y use Agregar para incluirlo en el lote. Repita para cada instrumento que desee asignar. Cada sujeto seleccionado recibe una tarea por instrumento, por lo que dos sujetos y un instrumento producen dos tareas. Solo puede agregar cada instrumento una vez al lote.',
+          fr: 'Choisissez un instrument et sa date d’expiration, puis utilisez Ajouter pour l’inclure dans le lot. Répétez pour chaque instrument à attribuer. Chaque sujet sélectionné reçoit une tâche par instrument : deux sujets et un instrument produisent donc deux tâches. Vous ne pouvez ajouter chaque instrument qu’une seule fois au lot.'
         }),
         navigateOptions: WIZARD_PAGE,
         onBeforeQuery: showInstrumentsStep,
         position: 'bottom-left',
-        target: '[data-testid="bulk-instrument-select"]',
+        target: '[data-testid="bulk-instrument-field"]',
         title: t({
           en: 'Choose Instruments',
           es: 'Elegir los instrumentos',
@@ -193,14 +225,16 @@ export function useBulkRemoteAssignmentsWalkthroughSteps(): WalkthroughStep[] {
       },
       {
         content: t({
-          en: 'One address for the whole batch: where it is filled in, every assignment in the batch sends its subject to the same page.',
-          es: 'Una sola dirección para todo el lote: cuando se completa, cada tarea del lote envía al sujeto a la misma página.',
-          fr: "Une seule adresse pour tout le lot : lorsqu'elle est remplie, chaque tâche du lot envoie le sujet vers la même page."
+          en: 'You can enter a Redirect URL if you want subjects to visit another page after completing an instrument. Use a full address starting with https://. The same address applies to every assignment in the batch. Leave it empty to show the usual completion page instead.',
+          es: 'Puede introducir una URL de redirección si desea que los sujetos visiten otra página después de completar un instrumento. Use una dirección completa que comience por https://. La misma dirección se aplica a todas las tareas del lote. Déjela vacía para mostrar la página habitual de finalización.',
+          fr: 'Vous pouvez saisir une URL de redirection pour diriger les sujets vers une autre page après avoir complété un instrument. Utilisez une adresse complète commençant par https://. La même adresse s’applique à toutes les tâches du lot. Laissez ce champ vide pour afficher la page habituelle de fin.'
         }),
         navigateOptions: WIZARD_PAGE,
         onBeforeQuery: showInstrumentsStep,
-        position: 'top-left',
-        target: '[data-testid="bulk-redirect-url-input"]',
+        // Beside the field rather than above it: the card is as tall as this step is long, and over
+        // the field it would cover the very example the step is describing.
+        position: 'right-top',
+        target: '[data-testid="bulk-redirect-url-field"]',
         title: t({
           en: 'Redirect URL',
           es: 'URL de redirección',
@@ -208,22 +242,15 @@ export function useBulkRemoteAssignmentsWalkthroughSteps(): WalkthroughStep[] {
         })
       },
       {
-        content: (
-          <React.Fragment>
-            <p>
-              {t({
-                en: 'Review turns on once an instrument is in the list and the Redirect URL, if there is one, is a valid https address. It creates nothing — it asks the server first what the batch would run into: subjects not available in this group, instruments this group cannot assign, and instruments a subject already has outstanding. Each of those comes with a box that carries on regardless, ringed in the picture below.',
-                es: 'Revisar se activa cuando hay un instrumento en la lista y la URL de redirección, si se indicó, es una dirección https válida. No crea nada: primero pregunta al servidor con qué tropezaría el lote — los sujetos que no están disponibles en este grupo, los instrumentos que este grupo no puede asignar y los instrumentos que un sujeto ya tiene pendientes. Cada aviso viene con una casilla para continuar de todos modos, rodeada en la imagen de abajo.',
-                fr: "Réviser s'active dès qu'un instrument est dans la liste et que l'URL de redirection, s'il y en a une, est une adresse https valide. Cette étape ne crée rien : elle demande d'abord au serveur ce que le lot rencontrerait — les sujets non disponibles dans ce groupe, les instruments que ce groupe ne peut pas attribuer et ceux qu'un sujet a déjà en cours. Chaque avis est accompagné d'une case pour continuer malgré tout, encadrée sur l'image ci-dessous."
-              })}
-            </p>
-            <BulkReviewPreview emphasis="checks" />
-          </React.Fragment>
-        ),
-        navigateOptions: WIZARD_PAGE,
-        onBeforeQuery: showInstrumentsStep,
-        position: 'top-left',
-        target: '[data-testid="bulk-confirm-timepoints"]',
+        content: t({
+          en: 'The review step identifies unavailable subjects or instruments, and any outstanding assignments for the same instruments. Read each warning before continuing: you can skip unavailable subjects or explicitly allow duplicate assignments. If an instrument is unavailable, go back and change your instrument selection. Reviewing the batch does not create any assignments.',
+          es: 'El paso de revisión identifica sujetos o instrumentos no disponibles y tareas pendientes para los mismos instrumentos. Lea cada aviso antes de continuar: puede omitir sujetos no disponibles o permitir explícitamente tareas duplicadas. Si un instrumento no está disponible, vuelva y cambie la selección de instrumentos. Revisar el lote no crea ninguna tarea.',
+          fr: 'L’étape de révision repère les sujets ou instruments non disponibles et les tâches encore à compléter pour les mêmes instruments. Lisez chaque avertissement avant de continuer : vous pouvez ignorer les sujets non disponibles ou autoriser explicitement les doublons. Si un instrument n’est pas disponible, revenez modifier votre sélection d’instruments. La révision ne crée aucune tâche.'
+        }),
+        navigateOptions: LANDING_PAGE,
+        position: 'right-top',
+        stage: <BulkReviewPreview emphasis="checks" />,
+        target: '[data-testid="bulk-review-preview-checks"]',
         title: t({
           en: 'Ready for Review',
           es: 'Listo para revisar',
@@ -231,22 +258,15 @@ export function useBulkRemoteAssignmentsWalkthroughSteps(): WalkthroughStep[] {
         })
       },
       {
-        content: (
-          <React.Fragment>
-            <p>
-              {t({
-                en: 'Review is the wizard’s third step, and Create Assignments at the foot of it is the one moment anything is created: one assignment per subject per instrument, all at once. Nothing is written until it is pressed, and leaving the wizard before that throws the batch away — which is why this tutorial draws the screen rather than opening it.',
-                es: 'Revisión es el tercer paso del asistente, y Crear las tareas, al pie, es el único momento en que se crea algo: una tarea por sujeto y por instrumento, todas a la vez. No se escribe nada hasta que se pulsa, y salir del asistente antes de eso descarta el lote; por eso este tutorial dibuja la pantalla en lugar de abrirla.',
-                fr: "Révision est la troisième étape de l'assistant, et Créer les tâches, en bas, est le seul moment où quelque chose est créé : une tâche par sujet et par instrument, toutes en même temps. Rien n'est écrit avant qu'il ne soit pressé, et quitter l'assistant avant cela jette le lot ; c'est pourquoi ce tutoriel dessine l'écran plutôt que de l'ouvrir."
-              })}
-            </p>
-            <BulkReviewPreview emphasis="create" />
-          </React.Fragment>
-        ),
-        navigateOptions: WIZARD_PAGE,
-        onBeforeQuery: showInstrumentsStep,
-        position: 'bottom-center',
-        target: '[data-testid="bulk-breadcrumb-REVIEW"]',
+        content: t({
+          en: 'When you have checked the batch and addressed any warnings, use Create Assignments at the bottom of Review. This creates one assignment for each subject and instrument combination. You can still go back to change your choices before creating the batch. If you leave the wizard before creating it, your selections are discarded.',
+          es: 'Cuando haya comprobado el lote y resuelto los avisos, use Crear las tareas al final de Revisión. Esto crea una tarea por cada combinación de sujeto e instrumento. Todavía puede volver para cambiar sus opciones antes de crear el lote. Si sale del asistente antes de crearlo, se descartan sus selecciones.',
+          fr: 'Après avoir vérifié le lot et traité les avertissements, utilisez Créer les tâches au bas de Révision. Une tâche est créée pour chaque combinaison de sujet et d’instrument. Vous pouvez encore revenir modifier vos choix avant de créer le lot. Si vous quittez l’assistant avant de le créer, vos sélections sont perdues.'
+        }),
+        navigateOptions: LANDING_PAGE,
+        position: 'right-top',
+        stage: <BulkReviewPreview emphasis="create" />,
+        target: '[data-testid="bulk-review-preview-create"]',
         title: t({
           en: 'Create Assignments',
           es: 'Crear las tareas',
@@ -255,19 +275,56 @@ export function useBulkRemoteAssignmentsWalkthroughSteps(): WalkthroughStep[] {
       },
       {
         content: t({
-          en: 'The screen that follows Create Assignments holds one link per subject, with Copy All Links and Download CSV to hand them on, Email All where mail is configured and the subjects were given addresses, and Create More to begin another batch. This tutorial created nothing and left no batch behind.',
-          es: 'La pantalla que sigue a Crear las tareas contiene un enlace por sujeto, con Copiar todos los enlaces y Descargar el CSV para entregarlos, Enviar todos cuando el correo electrónico está configurado y los sujetos tienen dirección, y Crear más para empezar otro lote. Este tutorial no creó nada ni dejó ningún lote a medias.',
-          fr: "L'écran qui suit Créer les tâches contient un lien par sujet, avec Copier tous les liens et Télécharger le CSV pour les transmettre, Tout envoyer lorsque le courriel est configuré et que les sujets ont une adresse, et En créer d'autres pour commencer un autre lot. Ce tutoriel n'a rien créé et n'a laissé aucun lot en suspens."
+          en: 'After creating the batch, you can share the links from the results table. Use Copy All Links to copy them together, or Download CSV to save them in a file.',
+          es: 'Después de crear el lote, puede compartir los enlaces de la tabla de resultados. Use Copiar todos los enlaces para copiarlos juntos o Descargar el CSV para guardarlos en un archivo.',
+          fr: 'Après avoir créé le lot, vous pouvez partager les liens du tableau des résultats. Utilisez Copier tous les liens pour les copier ensemble, ou Télécharger le CSV pour les enregistrer dans un fichier.'
         }),
         navigateOptions: LANDING_PAGE,
-        position: 'bottom-center',
-        target: '[data-testid="remote-assignments-create"]',
+        position: 'right-top',
+        stage: <BulkLinksPreview />,
+        target: '[data-testid="bulk-links-preview-actions"]',
         title: t({
-          en: 'The Links Afterwards',
-          es: 'Los enlaces después',
-          fr: 'Les liens ensuite'
+          en: 'Share Assignment Links',
+          es: 'Compartir los enlaces de las tareas',
+          fr: 'Partager les liens des tâches'
         })
-      }
+      },
+      ...(setupState.isMailEnabled
+        ? ([
+            {
+              content: t({
+                en: 'After creating the assignments, use Email All to send links to the subjects whose email addresses you supplied. The number on the button shows how many subjects will receive an email.',
+                es: 'Después de crear las tareas, use Enviar todos para enviar los enlaces a los sujetos cuyas direcciones de correo electrónico indicó. El número del botón muestra cuántos sujetos recibirán un correo.',
+                fr: 'Après avoir créé les tâches, utilisez Tout envoyer pour transmettre les liens aux sujets dont vous avez fourni les adresses courriel. Le nombre sur le bouton indique combien de sujets recevront un courriel.'
+              }),
+              navigateOptions: LANDING_PAGE,
+              position: 'right-top',
+              stage: <BulkLinksPreview />,
+              target: '[data-testid="bulk-links-preview-email"]',
+              title: t({
+                en: 'Email All',
+                es: 'Enviar todos',
+                fr: 'Tout envoyer'
+              })
+            },
+            {
+              content: t({
+                en: 'Choose the email language and, if your group has custom templates, the template to use. Select Email to send one message to each subject containing all their assignment links. If any messages fail, Retry Failed lets you try those recipients again without emailing subjects who already received their links.',
+                es: 'Elija el idioma del correo y, si su grupo tiene plantillas personalizadas, la plantilla que desea usar. Seleccione Enviar para enviar a cada sujeto un mensaje con todos los enlaces de sus tareas. Si algún envío falla, Reintentar los fallidos permite volver a intentarlo para esos destinatarios sin enviar otro correo a quienes ya recibieron sus enlaces.',
+                fr: 'Choisissez la langue du courriel et, si votre groupe possède des modèles personnalisés, le modèle à utiliser. Sélectionnez Envoyer pour transmettre à chaque sujet un message contenant tous les liens de ses tâches. Si certains envois échouent, Réessayer les échecs permet de réessayer pour ces destinataires sans renvoyer de courriel aux sujets qui ont déjà reçu leurs liens.'
+              }),
+              navigateOptions: LANDING_PAGE,
+              position: 'right-top',
+              stage: <BulkEmailPreview />,
+              target: '[data-testid="bulk-email-preview"]',
+              title: t({
+                en: 'Send the Emails',
+                es: 'Enviar los correos',
+                fr: 'Envoyer les courriels'
+              })
+            }
+          ] satisfies WalkthroughStep[])
+        : [])
     ];
-  }, [resolvedLanguage]);
+  }, [resolvedLanguage, setupState.isMailEnabled]);
 }

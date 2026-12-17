@@ -13,9 +13,14 @@ describe('BulkReviewPreview', () => {
     cleanup();
   });
 
-  it('should name the screen it draws, so a reader knows which one the step is about', () => {
+  it('should draw the screen it stands for, so the step reads as though that screen were up', () => {
     render(<BulkReviewPreview emphasis="checks" />);
     expect(screen.getByText('Review and Create')).toBeTruthy();
+  });
+
+  it('should carry the wizard breadcrumbs, as the screen it stands for does', () => {
+    render(<BulkReviewPreview emphasis="checks" />);
+    expect(screen.getByTestId('bulk-breadcrumbs')).toBeTruthy();
   });
 
   it('should ring what the batch is checked against for the step that describes the checks', () => {
@@ -28,8 +33,8 @@ describe('BulkReviewPreview', () => {
     expect([isRinged('bulk-review-preview-checks'), isRinged('bulk-review-preview-create')]).toEqual([false, true]);
   });
 
-  it('should say in its caption that the numbers are examples, which a screen reader reaches', () => {
+  it('should name its instrument as an example, so no row reads as this instance’s own data', () => {
     render(<BulkReviewPreview emphasis="checks" />);
-    expect(screen.getByText('A drawing of the Review screen, with example numbers rather than your own.')).toBeTruthy();
+    expect(screen.getByText('Example Instrument')).toBeTruthy();
   });
 });

@@ -58,6 +58,72 @@ test.describe('mail delivery', () => {
     await api.setMailEnabled(false);
   });
 
+  test('should show the email template and sending steps in the bulk assignment tutorial', async ({
+    api,
+    isolatedGroupManager,
+    page
+  }) => {
+    const group = await isolatedGroupManager();
+    await api.createSubject(group.id);
+    await page.goto('/dashboard');
+    await page.getByTestId('sidebar').getByTestId('user-dropup-trigger').click();
+    await page.getByTestId('user-dropup-tutorial').click();
+    await page.getByTestId('walkthrough-option-BULK_REMOTE_ASSIGNMENTS').click();
+    await expect(page.getByTestId('walkthrough-picker')).toBeHidden();
+    for (let step = 0; step < 4; step++) {
+      await page.getByTestId('walkthrough-next').click();
+    }
+    const section = page.getByTestId('email-list-upload');
+    await expect(section).toHaveAttribute('data-spotlight', 'true');
+    await expect(section.getByTestId('email-list-download-template')).toBeVisible();
+    await expect(section.getByTestId('email-list-download-template')).toContainText('(1)');
+    await expect(page.getByTestId('walkthrough-card')).toContainText('Uploading addresses does not send email');
+    await page.getByTestId('walkthrough-next').click();
+    await page.getByTestId('walkthrough-back').click();
+    await expect(section).toHaveAttribute('data-spotlight', 'true');
+    await expect(section.getByTestId('email-list-download-template')).toBeVisible();
+    for (let step = 0; step < 7; step++) {
+      await page.getByTestId('walkthrough-next').click();
+    }
+    await expect(page.getByTestId('bulk-links-preview-email')).toHaveAttribute('data-spotlight', 'true');
+    await expect(page.getByTestId('walkthrough-card')).not.toContainText('Retry Failed');
+    await page.getByTestId('walkthrough-next').click();
+    await expect(page.getByTestId('bulk-email-preview')).toHaveAttribute('data-spotlight', 'true');
+    await expect(page.getByTestId('bulk-email-preview')).toBeVisible();
+    await expect(page.getByTestId('walkthrough-card')).toContainText('Retry Failed');
+    await page.getByTestId('walkthrough-close').click();
+  });
+
+  test('should show the single assignment result and email panels without submitting an assignment', async ({
+    isolatedGroupManager,
+    page
+  }) => {
+    await isolatedGroupManager();
+    await page.goto('/dashboard');
+    const writes: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().includes('/assignments')) {
+        writes.push(request.url());
+      }
+    });
+    await page.getByTestId('sidebar').getByTestId('user-dropup-trigger').click();
+    await page.getByTestId('user-dropup-tutorial').click();
+    await page.getByTestId('walkthrough-option-REMOTE_ASSIGNMENT').click();
+    await expect(page.getByTestId('walkthrough-picker')).toBeHidden();
+    for (let step = 0; step < 5; step++) {
+      await page.getByTestId('walkthrough-next').click();
+    }
+    const preview = page.getByTestId('assignment-preview');
+    await expect(preview).toHaveAttribute('data-spotlight', 'true');
+    await expect(page.getByTestId('assignment-preview-qr').locator('canvas')).toBeVisible();
+    await page.getByTestId('walkthrough-next').click();
+    await expect(page.getByTestId('assignment-preview-email')).toBeVisible();
+    await page.getByTestId('walkthrough-next').click();
+    await expect(preview).toContainText('Send Anyway');
+    await page.getByTestId('walkthrough-close').click();
+    expect(writes).toEqual([]);
+  });
+
   test.describe('admin mail page', () => {
     test.use({ actingRole: 'ADMIN' });
 

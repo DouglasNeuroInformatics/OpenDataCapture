@@ -24,6 +24,9 @@ const sleep = async (duration: number) => {
   });
 };
 
+/** Where the card sits relative to its target: the side of it the card is on, then the edge they share. */
+type WalkthroughStepPosition = 'bottom-center' | 'bottom-left' | 'bottom-right' | 'left-top' | 'right-top' | 'top-left';
+
 /** One stop of a walkthrough: the page it is on, the element it points at, and what it says there. */
 export type WalkthroughStep = {
   content: React.ReactNode;
@@ -41,17 +44,31 @@ export type WalkthroughStep = {
    */
   onBeforeNavigate?: () => void;
   /**
-   * Brings the screen the step describes into view once its page has been navigated to — a dialog
-   * opened, a wizard carried forward — for a screen no URL reaches. It runs every time the step is
+   * Brings the screen the step describes into view once its page has been navigated to - a dialog
+   * opened, a wizard carried forward - for a screen no URL reaches. It runs every time the step is
    * arrived at, from either direction, so it must do nothing when that screen is already on display,
    * and it waits for the controls it acts on, which the navigation may still be rendering. The signal
    * is aborted once the step is left, and anything it waits on must stop there.
    */
   onBeforeQuery?: (signal: AbortSignal) => Promisable<void>;
-  position: 'bottom-center' | 'bottom-left' | 'bottom-right' | 'top-left';
-  target: string;
+  /**
+   * A drawing of a screen the tutorial does not open for real, shown where the page's own content
+   * is, so the step reads as though that screen were up. The element the step points at is inside
+   * it; nothing in it can be clicked, and nothing it shows is created.
+   */
+  stage?: React.ReactNode;
   title: string;
-};
+} & (
+  | {
+      position: WalkthroughStepPosition;
+      target: string;
+    }
+  /** A step that points at nothing, whose card is centred: the card a tutorial closes on. */
+  | {
+      position?: never;
+      target?: never;
+    }
+);
 
 /** How long a step waits for its target, which a navigation or a click may still be rendering. */
 export const TARGET_TIMEOUT = 1000;
@@ -112,6 +129,11 @@ export const demoAssignments = (instruments: readonly { id: string }[]): Assignm
   });
 };
 
+/** A month from today, as an expiry field holds it: a drawn screen never shows a date gone by. */
+export const exampleExpiryDate = (): string => {
+  return new Date(Date.now() + 30 * DAY).toISOString().slice(0, 10);
+};
+
 /**
  * Waits for the first element matching `selector`, which a navigation or a click may still be
  * rendering. Nothing is returned once `signal` is aborted: the step that wanted it has been left,
@@ -132,7 +154,7 @@ export const waitForTarget = async (selector: string, signal?: AbortSignal): Pro
 
 /**
  * Clicks the given controls in turn to reach the screen `until` marks, waiting for each to be on the
- * page — a control that stays disabled until the one before it has been used is named with
+ * page - a control that stays disabled until the one before it has been used is named with
  * `:not([disabled])`. Does nothing when that screen is already there, so stepping back to an earlier
  * step and forward again does not act twice, and a control that never arrives is passed over rather
  * than abandoning the rest of the chain.

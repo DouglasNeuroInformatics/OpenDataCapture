@@ -38,7 +38,7 @@ describe('WalkthroughPicker', () => {
   it('should describe each tutorial, so the user can tell which one answers their question', () => {
     renderPicker({ walkthroughs: ['REMOTE_ASSIGNMENT'] });
     expect(screen.getByTestId('walkthrough-option-REMOTE_ASSIGNMENT').textContent).toBe(
-      'Remote Assignment for One SubjectOne link for one subject to complete an instrument at home.'
+      'Remote Assignment for One SubjectHow to create a link for one subject to complete an instrument at home.'
     );
   });
 

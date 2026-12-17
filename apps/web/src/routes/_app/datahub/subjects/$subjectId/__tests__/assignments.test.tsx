@@ -205,7 +205,7 @@ describe('Route', () => {
       expect(cellTexts()[0]).toBe('Assignable Questionnaire');
     });
 
-    it('should show no example rows to the welcome tutorial, whose card does not say they are examples', () => {
+    it('should show no example rows to the welcome tutorial, which says nothing about them', () => {
       mocks.activeWalkthrough = 'WELCOME';
       renderAssignments([]);
       expect(screen.queryAllByTestId('data-table-row')).toHaveLength(0);

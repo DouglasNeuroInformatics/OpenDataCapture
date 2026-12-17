@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Button, Card } from '@douglasneuroinformatics/libui/components';
 import { useEventListener, useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import type { Language } from '@opendatacapture/schemas/core';
 import { useNavigate } from '@tanstack/react-router';
 import { mean } from 'lodash-es';
 import { XIcon } from 'lucide-react';
@@ -23,6 +24,41 @@ import type { WalkthroughStep } from '@/utils/walkthrough';
 /** The least room left between the tutorial card and the edge of the viewport */
 const POPOVER_VIEWPORT_MARGIN = 16;
 
+/** The gap between the tutorial card and the element it points at. */
+const POPOVER_TARGET_GAP = 20;
+
+/** The keys that activate whatever control holds focus, which during a tutorial is the card's own. */
+const ACTIVATION_KEYS = ['Enter', ' '];
+
+/** Held outside the component: the listener is re-registered whenever its options are a new object. */
+const CAPTURE_PHASE = { capture: true } as const;
+
+/** Where the last card of a tutorial sends a user for more than it can show. Spanish has no docs. */
+const DOCS_URLS = {
+  en: 'https://opendatacapture.org/en/docs',
+  es: 'https://opendatacapture.org/en/docs',
+  fr: 'https://opendatacapture.org/fr/docs'
+} as const satisfies { [L in Language]: string };
+
+/** What the last card of each tutorial thanks the user for, named as the tutorial menu names it. */
+const COMPLETION_MESSAGES = {
+  BULK_REMOTE_ASSIGNMENTS: {
+    en: 'Thanks for completing the Remote Assignments for a Group tutorial.',
+    es: 'Gracias por completar el tutorial de tareas remotas para un grupo.',
+    fr: "Merci d'avoir terminé le tutoriel des tâches à distance pour un groupe."
+  },
+  REMOTE_ASSIGNMENT: {
+    en: 'Thanks for completing the Remote Assignment for One Subject tutorial.',
+    es: 'Gracias por completar el tutorial de tareas remotas para un sujeto.',
+    fr: "Merci d'avoir terminé le tutoriel de la tâche à distance pour un sujet."
+  },
+  WELCOME: {
+    en: 'Thanks for completing the Welcome tutorial.',
+    es: 'Gracias por completar el tutorial de bienvenida.',
+    fr: "Merci d'avoir terminé le tutoriel d'accueil."
+  }
+} as const satisfies { [K in WalkthroughName]: { [L in Language]: string } };
+
 /**
  * Whether the user is already where a step takes place, so arriving at it navigates over nothing. The
  * search has to match exactly: a page that reads its own search params is a different screen with a
@@ -42,7 +78,7 @@ type WalkthroughProps = {
   steps: WalkthroughStep[];
 };
 
-const Walkthrough = ({ name, steps }: WalkthroughProps) => {
+const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
   const setIsWalkthroughComplete = useAppStore((store) => store.setIsWalkthroughComplete);
   const endSession = useAppStore((store) => store.endSession);
   const { t } = useTranslation();
@@ -50,14 +86,69 @@ const Walkthrough = ({ name, steps }: WalkthroughProps) => {
   const [index, setIndex] = useState(0);
   const [popoverPosition, setPopoverPosition] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const targetRef = useRef<HTMLElement | null>(null);
+  /** Held rather than measured through state: the step reads its target's place as soon as it is set. */
+  const stageRef = useRef<HTMLDivElement | null>(null);
   /** The step being set up, so dismissing the walkthrough stops it as leaving the step would. */
   const stepRef = useRef(new AbortController());
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const forwardButtonRef = useRef<HTMLButtonElement | null>(null);
   const navigate = useNavigate();
 
   // Closed the same way the card's own dismissal closes it, so the example session never outlives
   // the walkthrough: a store left holding it disables the very menu item that starts a tutorial.
   useEventListener('resize', () => handleClose(), undefined, { once: true });
+
+  /**
+   * A tutorial drives real screens, whose own controls take focus as they arrive: the remote
+   * assignment page focuses its search bar, and the create dialog focuses its submit button, where
+   * a keystroke meant for the card would send the example assignment to the API and be refused with
+   * a 422. Everything outside the card is spotlit, overlaid or `inert` - none of it is the user's to
+   * operate - so a key that activates a control is refused there and focus is handed back to the
+   * card. Every other key still reaches the page, since `dismissDialog` shuts a dialog with Escape.
+   */
+  const refuseActivationOutsideCard = (event: KeyboardEvent) => {
+    if (!ACTIVATION_KEYS.includes(event.key) || popoverRef.current!.contains(document.activeElement)) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    forwardButtonRef.current?.focus({ preventScroll: true });
+  };
+  // Both halves of a press: Enter activates a control as it goes down, Space as it comes back up.
+  useEventListener('keydown', refuseActivationOutsideCard, undefined, CAPTURE_PHASE);
+  useEventListener('keyup', refuseActivationOutsideCard, undefined, CAPTURE_PHASE);
+
+  /** Shown as well as linked on the closing card, so the user can also write it down. */
+  const docsUrl = t(DOCS_URLS);
+  /**
+   * The tutorial's own steps, and the card it closes on: a step of its own rather than a postscript
+   * to the last one, which has a screen of its own to talk about. It stays where that step left the
+   * user, so finishing a tutorial navigates nowhere.
+   */
+  const steps: WalkthroughStep[] = [
+    ...tutorialSteps,
+    {
+      content: (
+        <p data-testid="walkthrough-completion">
+          {t(COMPLETION_MESSAGES[name])}{' '}
+          {t({
+            en: 'For more information, refer to the official documentation:',
+            es: 'Para más información, consulte la documentación oficial:',
+            fr: 'Pour en savoir plus, consultez la documentation officielle :'
+          })}{' '}
+          <a className="font-medium underline" href={docsUrl} rel="noreferrer" target="_blank">
+            {docsUrl}
+          </a>
+        </p>
+      ),
+      navigateOptions: tutorialSteps[tutorialSteps.length - 1]!.navigateOptions,
+      title: t({
+        en: 'Tutorial Complete',
+        es: 'Tutorial completado',
+        fr: 'Tutoriel terminé'
+      })
+    }
+  ];
 
   const currentStep = steps[index]!;
   const isLastStep = index === steps.length - 1;
@@ -88,6 +179,8 @@ const Walkthrough = ({ name, steps }: WalkthroughProps) => {
     // would move a user who has closed the walkthrough, and a spotlight would land on a stale page.
     const controller = new AbortController();
     stepRef.current = controller;
+    // Focus immediately, including while navigation or a missing target is still pending.
+    forwardButtonRef.current?.focus({ preventScroll: true });
     currentStep.onBeforeNavigate?.();
     if (!isAtStepLocation(currentStep.navigateOptions)) {
       void navigate({
@@ -96,14 +189,19 @@ const Walkthrough = ({ name, steps }: WalkthroughProps) => {
         to: currentStep.navigateOptions.to
       });
     }
+    // Over the page's own content, so a drawn screen reads as the page itself rather than as a
+    // picture laid over it. Written to the node, not held in state, so the drawing is in place
+    // before the step measures what it points at inside it.
+    const stage = stageRef.current;
+    const content = document.querySelector('main');
+    if (stage && content) {
+      const { height, left, top, width } = content.getBoundingClientRect();
+      Object.assign(stage.style, { height: `${height}px`, left: `${left}px`, top: `${top}px`, width: `${width}px` });
+    }
     void (async function () {
       // After the navigation, so that a step arrived at from another page acts on its own page: the
       // controls it clicks are waited for, since that page may still be rendering.
       await currentStep.onBeforeQuery?.(controller.signal);
-      if (controller.signal.aborted) {
-        return;
-      }
-      const target = await waitForTarget(currentStep.target, controller.signal);
       if (controller.signal.aborted) {
         return;
       }
@@ -115,6 +213,8 @@ const Walkthrough = ({ name, steps }: WalkthroughProps) => {
       // Aligned to the target, then held inside the viewport: a target near an edge would otherwise
       // push the card, and its close button, off the screen.
       const placeAt = (x: number, y: number) => {
+        // Navigation and a dialog opened by this step may have moved focus since it began.
+        forwardButtonRef.current?.focus({ preventScroll: true });
         const maxX = window.innerWidth - popoverWidth - POPOVER_VIEWPORT_MARGIN;
         const maxY = window.innerHeight - popoverHeight - POPOVER_VIEWPORT_MARGIN;
         setPopoverPosition({
@@ -122,11 +222,23 @@ const Walkthrough = ({ name, steps }: WalkthroughProps) => {
           y: Math.max(POPOVER_VIEWPORT_MARGIN, Math.min(y, maxY))
         });
       };
+      /**
+       * Where a card goes when it points at nothing: the closing card, and a step whose target never
+       * arrived, which still has something to say and would otherwise be left where the step before
+       * it put it.
+       */
+      const centre = () => placeAt((window.innerWidth - popoverWidth) / 2, (window.innerHeight - popoverHeight) / 2);
+      if (!currentStep.target) {
+        centre();
+        return;
+      }
+      const target = await waitForTarget(currentStep.target, controller.signal);
+      if (controller.signal.aborted) {
+        return;
+      }
       if (!target) {
         console.error(`Failed to find element with query: ${currentStep.target}`);
-        // The step still has something to say — a feature this group has no data for, say — so the
-        // card is centred rather than left wherever the step before it put it.
-        placeAt((window.innerWidth - popoverWidth) / 2, (window.innerHeight - popoverHeight) / 2);
+        centre();
         return;
       }
       targetRef.current = target;
@@ -139,10 +251,14 @@ const Walkthrough = ({ name, steps }: WalkthroughProps) => {
       target.scrollIntoView({ block: 'nearest' });
       const rect = target.getBoundingClientRect();
       match(currentStep.position)
-        .with('bottom-left', () => placeAt(rect.left, rect.bottom + 20))
-        .with('bottom-right', () => placeAt(rect.right - popoverWidth, rect.bottom + 20))
-        .with('bottom-center', () => placeAt(mean([rect.left, rect.right]) - popoverWidth / 2, rect.bottom + 20))
-        .with('top-left', () => placeAt(rect.left, rect.top - popoverHeight - 20))
+        .with('bottom-left', () => placeAt(rect.left, rect.bottom + POPOVER_TARGET_GAP))
+        .with('bottom-right', () => placeAt(rect.right - popoverWidth, rect.bottom + POPOVER_TARGET_GAP))
+        .with('bottom-center', () => {
+          placeAt(mean([rect.left, rect.right]) - popoverWidth / 2, rect.bottom + POPOVER_TARGET_GAP);
+        })
+        .with('left-top', () => placeAt(rect.left - popoverWidth - POPOVER_TARGET_GAP, rect.top))
+        .with('right-top', () => placeAt(rect.right + POPOVER_TARGET_GAP, rect.top))
+        .with('top-left', () => placeAt(rect.left, rect.top - popoverHeight - POPOVER_TARGET_GAP))
         .exhaustive();
     })();
     return () => {
@@ -159,6 +275,12 @@ const Walkthrough = ({ name, steps }: WalkthroughProps) => {
         exit={{ opacity: 0 }}
         initial={{ opacity: 0 }}
       />
+      {currentStep.stage && (
+        // `inert` so no part of a drawn screen can be clicked, focused or read as a real control.
+        <div inert className="bg-background fixed z-40 overflow-hidden" data-testid="walkthrough-stage" ref={stageRef}>
+          {currentStep.stage}
+        </div>
+      )}
       <motion.div
         animate={{ opacity: 100, x: popoverPosition.x, y: popoverPosition.y }}
         // Over a dialog the step is describing, and clickable in spite of it: a modal dialog turns
@@ -183,7 +305,9 @@ const Walkthrough = ({ name, steps }: WalkthroughProps) => {
               <XIcon className="h-4 w-4" />
             </Button>
           </Card.Header>
-          <Card.Content className="text-muted-foreground text-sm">{currentStep.content}</Card.Content>
+          <Card.Content className="text-muted-foreground flex flex-col gap-3 text-sm">
+            {currentStep.content}
+          </Card.Content>
           <Card.Footer className="flex items-end justify-end gap-3">
             {/* Hidden on the last step, where "Done" already marks the walkthrough complete. */}
             {isCompletable && !isLastStep && !index && (
@@ -222,6 +346,7 @@ const Walkthrough = ({ name, steps }: WalkthroughProps) => {
                 rather than by role. */}
             <Button
               data-testid={isLastStep ? 'walkthrough-done' : 'walkthrough-next'}
+              ref={forwardButtonRef}
               type="button"
               onClick={() => {
                 if (isLastStep) {

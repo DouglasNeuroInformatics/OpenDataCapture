@@ -31,6 +31,15 @@ test.describe('walkthrough', () => {
         lookupFailures.push(message.text());
       }
     });
+    // A tutorial creates nothing. Each step is advanced with Enter below, and a control the page has
+    // focused - the create dialog focuses its own submit button - would take that keystroke and send
+    // the invented subject to the API, which refuses it with a 422.
+    const writes: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && /\/v1\/(assignments|sessions)/.test(request.url())) {
+        writes.push(request.url());
+      }
+    });
 
     // The bulk tutorial points at the subject picker, which has nothing in it for a group with no
     // subjects; a group of this test's own carries the one it seeds without touching another spec's.
@@ -43,6 +52,11 @@ test.describe('walkthrough', () => {
 
     const next = page.getByTestId('walkthrough-next');
     const walk = async (walkthrough: string) => {
+      await expect(page.locator(SPOTLIT)).toBeVisible();
+      await expect(next).toBeFocused();
+      await page.keyboard.press('Enter');
+      await page.getByTestId('walkthrough-back').click();
+      await expect(next).toBeFocused();
       let steps = 0;
       while (await next.isVisible()) {
         const spotlit = page.locator(SPOTLIT);
@@ -61,12 +75,14 @@ test.describe('walkthrough', () => {
         // spotlight gives a target that would otherwise ignore a z-index would place it instead
         // against where the dialog's portal sits at the end of the body, which is off-screen.
         expect({ isDialog, position: style.position }).not.toEqual({ isDialog: true, position: 'relative' });
-        await next.click();
+        await expect(next).toBeFocused();
+        await page.keyboard.press('Enter');
         steps++;
         expect(steps).toBeLessThan(STEP_LIMIT);
       }
       // Named, so a walk that loses its card says which tutorial was being walked.
       await expect(page.getByTestId('walkthrough-done'), walkthrough).toBeVisible();
+      await expect(page.getByTestId('walkthrough-done')).toBeFocused();
     };
 
     // Every tutorial on offer is walked, not only the one that opens by itself: the others are the
@@ -105,6 +121,7 @@ test.describe('walkthrough', () => {
     }
 
     expect(lookupFailures).toEqual([]);
+    expect(writes).toEqual([]);
   });
 
   test('should let the account menu choose which walkthrough to run', async ({ getPageModel, page }) => {

@@ -7,9 +7,9 @@ import type { WalkthroughName } from '@/store/types';
 const WALKTHROUGH_LABELS = {
   BULK_REMOTE_ASSIGNMENTS: {
     description: {
-      en: 'A batch of links for many subjects and several instruments.',
-      es: 'Un lote de enlaces para muchos sujetos y varios instrumentos.',
-      fr: 'Un lot de liens pour plusieurs sujets et plusieurs instruments.'
+      en: 'How to create a batch of links for many subjects and several instruments at home.',
+      es: 'Cómo crear un lote de enlaces para muchos sujetos y varios instrumentos en casa.',
+      fr: 'Comment créer un lot de liens pour plusieurs sujets et plusieurs instruments à la maison.'
     },
     label: {
       en: 'Remote Assignments for a Group',
@@ -19,9 +19,9 @@ const WALKTHROUGH_LABELS = {
   },
   REMOTE_ASSIGNMENT: {
     description: {
-      en: 'One link for one subject to complete an instrument at home.',
-      es: 'Un enlace para que un sujeto complete un instrumento en casa.',
-      fr: "Un lien pour qu'un sujet complète un instrument à la maison."
+      en: 'How to create a link for one subject to complete an instrument at home.',
+      es: 'Cómo crear un enlace para que un sujeto complete un instrumento en casa.',
+      fr: "Comment créer un lien pour qu'un sujet complète un instrument à la maison."
     },
     label: {
       en: 'Remote Assignment for One Subject',

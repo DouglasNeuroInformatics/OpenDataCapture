@@ -175,8 +175,8 @@ const RouteComponent = () => {
 
   // The remote assignment tutorial describes these rows for the invented subject it borrows, which
   // has none: rather than talk about rows over an empty table, it is shown examples built from this
-  // instance's own instruments, and its card says they are examples. Only that subject's page shows
-  // them, so no real subject is ever given assignments it does not have.
+  // instance's own instruments. Only that subject's page shows them, and only while that tutorial is
+  // running, so no real subject is ever given assignments it does not have.
   const subjectAssignments = assignmentsQuery.data ?? [];
   const assignments =
     subjectAssignments.length === 0 && activeWalkthrough === 'REMOTE_ASSIGNMENT' && params.subjectId === DEMO_SUBJECT_ID
