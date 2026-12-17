@@ -1,8 +1,9 @@
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useInstrumentVisualization } from '../useInstrumentVisualization';
+
+vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { displayTimeZone: 'UTC' } }) }));
 
 const MOCK_INSTRUMENT = { internal: { edition: 1, name: 'test' } };
 
@@ -38,7 +39,8 @@ const mockInfoQuery: {
   data: []
 };
 
-const FIXED_TEST_DATE = new Date('2025-04-30T12:00:00Z');
+const COLLECTED_AT = '2025-04-30T12:34:56.789Z';
+const FIXED_TEST_DATE = new Date(COLLECTED_AT);
 const createMockRecords = (data: { [key: string]: unknown }) => [
   {
     computedMeasures: {},
@@ -141,7 +143,7 @@ describe('useInstrumentVisualization', () => {
       expect(filename).toContain('.csv');
       const csvContents = getContentFn();
       expect(csvContents).toMatch(
-        `GroupID,SubjectID,InstrumentName,InstrumentEdition,Date,CollectionMethod,SeriesID,SeriesName,Username,someValue\r\ngroup-1,subject-1,instrument-1,,${toBasicISOString(FIXED_TEST_DATE)},,,,testusername,abc`
+        `GroupID,SubjectID,InstrumentName,InstrumentEdition,Date,CollectionMethod,SeriesID,SeriesName,Username,someValue\r\ngroup-1,subject-1,instrument-1,,${COLLECTED_AT},,,,testusername,abc`
       );
     });
   });
@@ -159,7 +161,7 @@ describe('useInstrumentVisualization', () => {
       expect(filename).toContain('.tsv');
       const tsvContents = getContentFn();
       expect(tsvContents).toMatch(
-        `GroupID\tSubjectID\tInstrumentName\tInstrumentEdition\tDate\tCollectionMethod\tSeriesID\tSeriesName\tUsername\tsomeValue\r\ngroup-1\tsubject-1\tinstrument-1\t\t${toBasicISOString(FIXED_TEST_DATE)}\t\t\t\ttestusername\tabc`
+        `GroupID\tSubjectID\tInstrumentName\tInstrumentEdition\tDate\tCollectionMethod\tSeriesID\tSeriesName\tUsername\tsomeValue\r\ngroup-1\tsubject-1\tinstrument-1\t\t${COLLECTED_AT}\t\t\t\ttestusername\tabc`
       );
     });
   });
@@ -178,7 +180,7 @@ describe('useInstrumentVisualization', () => {
       expect(filename).toContain('.csv');
       const csvLongContents = getContentFn();
       expect(csvLongContents).toMatch(
-        `GroupID,SubjectID,InstrumentName,InstrumentEdition,Date,CollectionMethod,SeriesID,SeriesName,Username,Variable,Value\r\ngroup-1,subject-1,instrument-1,,${toBasicISOString(FIXED_TEST_DATE)},,,,testusername,someValue,abc`
+        `GroupID,SubjectID,InstrumentName,InstrumentEdition,Date,CollectionMethod,SeriesID,SeriesName,Username,Variable,Value\r\ngroup-1,subject-1,instrument-1,,${COLLECTED_AT},,,,testusername,someValue,abc`
       );
     });
   });
@@ -197,7 +199,7 @@ describe('useInstrumentVisualization', () => {
       expect(filename).toMatch('.tsv');
       const tsvLongContents = getContentFn();
       expect(tsvLongContents).toMatch(
-        `GroupID\tSubjectID\tInstrumentName\tInstrumentEdition\tDate\tCollectionMethod\tSeriesID\tSeriesName\tUsername\tVariable\tValue\r\ngroup-1\tsubject-1\tinstrument-1\t\t${toBasicISOString(FIXED_TEST_DATE)}\t\t\t\ttestusername\tsomeValue\tabc`
+        `GroupID\tSubjectID\tInstrumentName\tInstrumentEdition\tDate\tCollectionMethod\tSeriesID\tSeriesName\tUsername\tVariable\tValue\r\ngroup-1\tsubject-1\tinstrument-1\t\t${COLLECTED_AT}\t\t\t\ttestusername\tsomeValue\tabc`
       );
     });
   });
@@ -218,7 +220,7 @@ describe('useInstrumentVisualization', () => {
       expect(excelContents).toEqual([
         {
           CollectionMethod: null,
-          Date: '2025-04-30',
+          Date: COLLECTED_AT,
           GroupID: 'group-1',
           InstrumentEdition: null,
           InstrumentName: 'instrument-1',
@@ -249,7 +251,7 @@ describe('useInstrumentVisualization', () => {
       expect(excelContents).toEqual([
         {
           CollectionMethod: null,
-          Date: '2025-04-30',
+          Date: COLLECTED_AT,
           GroupID: 'group-1',
           InstrumentEdition: null,
           InstrumentName: 'instrument-1',
@@ -291,19 +293,38 @@ describe('useInstrumentVisualization', () => {
       }
     ];
 
-    const renderSeries = async () => {
+    const renderSeries = async (records: { [key: string]: unknown }[] = SERIES_RECORDS) => {
       mockUseInstrument.mockReturnValue(null);
       mockInfoQuery.data = [
         { details: { title: 'Member One' }, id: 'member-1', internal: { edition: 1, name: 'one' }, kind: 'FORM' },
         { details: { title: 'Member Two' }, id: 'member-2', internal: { edition: 3, name: 'two' }, kind: 'FORM' }
       ];
-      mockInstrumentRecords.data = SERIES_RECORDS;
+      mockInstrumentRecords.data = records;
       const { result } = renderHook(() => useInstrumentVisualization({ params: { seriesInstrumentId: 'series-1' } }));
       await waitFor(() => {
         expect(result.current.records.length).toBe(2);
       });
       return result;
     };
+
+    it('should keep timestamps and both measures when a series contains Date and Measure_Date', async () => {
+      const result = await renderSeries([
+        { ...SERIES_RECORDS[0], data: { Date: 'visit' } },
+        { ...SERIES_RECORDS[1], data: { Measure_Date: 'follow-up' } }
+      ]);
+      act(() => result.current.dl('Excel'));
+      expect(mockExcelDownloadFn.mock.lastCall?.[1]).toMatchObject([
+        { Date: COLLECTED_AT, Measure_Date: null, Measure_Measure_Date: 'visit' },
+        { Date: COLLECTED_AT, Measure_Date: 'follow-up', Measure_Measure_Date: null }
+      ]);
+
+      act(() => result.current.dl('JSON'));
+      const [, getJson] = mockDownloadFn.mock.calls[0] ?? [];
+      expect(JSON.parse(await getJson())).toMatchObject([
+        { Date: COLLECTED_AT, Measure_Measure_Date: 'visit' },
+        { Date: COLLECTED_AT, Measure_Date: 'follow-up' }
+      ]);
+    });
 
     it('should name the instrument and edition that produced each row', async () => {
       const result = await renderSeries();
@@ -452,6 +473,7 @@ describe('useInstrumentVisualization', () => {
       const [filename, getContentFn] = mockDownloadFn.mock.calls[0] ?? [];
       expect(filename).toMatch('.json');
       const jsonContents = await getContentFn();
+      expect(jsonContents).toContain(`"Date": "${COLLECTED_AT}"`);
       expect(jsonContents).toContain('"someValue": "abc"');
       expect(jsonContents).toContain('"SubjectID": "subject-1"');
     });

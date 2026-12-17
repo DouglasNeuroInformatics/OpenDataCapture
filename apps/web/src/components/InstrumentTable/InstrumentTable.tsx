@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { Button, DropdownMenu } from '@douglasneuroinformatics/libui/components';
 import type { TanstackTable } from '@douglasneuroinformatics/libui/components';
 import { useDownload, useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
@@ -15,6 +14,7 @@ import { InstrumentPreviewDialog } from '@/components/InstrumentPreviewDialog';
 import type { InstrumentPreviewItem } from '@/components/InstrumentPreviewDialog';
 import { SortableHeader } from '@/components/SortableHeader';
 import { TruncatedCell } from '@/components/TruncatedCell';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useInstrumentKindLabels } from '@/hooks/useInstrumentKindLabels';
 import { DEFAULT_COLLECTED_FILTER, matchesCollectedFilter } from '@/utils/collected-filter';
@@ -76,6 +76,7 @@ const Toolbar = ({
   table: TanstackTable.Table<InstrumentRow>;
 }) => {
   const { t } = useTranslation();
+  const { formatTimestamp } = useDateFormatters();
   const download = useDownload();
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const kindLabels = useInstrumentKindLabels();
@@ -116,7 +117,7 @@ const Toolbar = ({
       exportedRow.Instrument = row.title;
       exportedRow.Subjects = row.subjectCount;
       exportedRow.Records = row.recordCount;
-      exportedRow.LastCollected = row.lastCollectedAt ? toBasicISOString(row.lastCollectedAt) : 'None';
+      exportedRow.LastCollected = row.lastCollectedAt ? formatTimestamp(row.lastCollectedAt) : 'None';
       exportedRow.Kind = row.kind;
       exportedRow.Edition = row.edition ?? 'None';
       exportedRow.Source = row.source ?? 'manual';
@@ -279,6 +280,7 @@ export const InstrumentTable = ({
   tableName
 }: InstrumentTableProps) => {
   const { t } = useTranslation();
+  const { formatISODate, formatTimestamp } = useDateFormatters();
   const [highlightedRowId, setHighlightedRowId] = useState<null | string>(null);
   const [preview, setPreview] = useState<InstrumentPreviewItem | null>(null);
 
@@ -388,7 +390,11 @@ export const InstrumentTable = ({
             accessorKey: 'lastCollectedAt',
             cell: (ctx) => {
               const value = ctx.getValue() as Date | null;
-              return value ? toBasicISOString(value) : t({ en: 'None', es: 'Ninguno', fr: 'Aucun' });
+              return value ? (
+                <TruncatedCell title={formatTimestamp(value)} value={formatISODate(value)} />
+              ) : (
+                t({ en: 'None', es: 'Ninguno', fr: 'Aucun' })
+              );
             },
             filterFn: (row, id, filter: CollectedFilter) => {
               return matchesCollectedFilter(row.getValue<Date | null>(id), filter);

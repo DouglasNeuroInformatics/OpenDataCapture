@@ -6,6 +6,8 @@ import { SessionInstrumentStep } from '../SessionInstrumentStep';
 
 import '@/services/i18n';
 
+vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { displayTimeZone: 'UTC' } }) }));
+
 const mocks = vi.hoisted(() => ({
   bundle: undefined as undefined | { bundle: string; id: string; kind: 'FORM' },
   InstrumentRenderer: vi.fn((_props: InstrumentRendererProps) => <div data-testid="instrument-renderer" />),

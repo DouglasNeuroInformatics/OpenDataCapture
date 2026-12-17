@@ -1,6 +1,6 @@
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import type { ActiveLanguages, SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
-import type { TableColorMode } from '@opendatacapture/schemas/setup';
+import type { DisplayTimeZone, TableColorMode } from '@opendatacapture/schemas/setup';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,13 +12,19 @@ import '@/services/i18n';
 
 type SetupStateData = {
   activeLanguages: ActiveLanguages;
+  displayTimeZone: DisplayTimeZone;
   seriesCompletionAnimation: SeriesCompletionAnimation;
   tableColorMode: TableColorMode;
 };
 
 const mocks = vi.hoisted(() => {
   const state: { setupState: SetupStateData } = {
-    setupState: { activeLanguages: ['en'], seriesCompletionAnimation: 'confetti', tableColorMode: 'tags' }
+    setupState: {
+      activeLanguages: ['en'],
+      displayTimeZone: 'UTC',
+      seriesCompletionAnimation: 'confetti',
+      tableColorMode: 'tags'
+    }
   };
   return {
     autosave: vi.fn<AutosaveSetupState>(),
@@ -39,6 +45,7 @@ describe('InterfaceTab', () => {
     vi.clearAllMocks();
     mocks.state.setupState = {
       activeLanguages: ['en'],
+      displayTimeZone: 'UTC',
       seriesCompletionAnimation: 'confetti',
       tableColorMode: 'tags'
     };
@@ -55,6 +62,7 @@ describe('InterfaceTab', () => {
     renderTab();
     expect(screen.getAllByTestId('settings-section').map((section) => section.firstChild?.textContent)).toStrictEqual([
       'Animation à la fin d’une série',
+      'Fuseau horaire',
       'Langues',
       'Texte coloré dans les tableaux'
     ]);
@@ -102,6 +110,15 @@ describe('InterfaceTab', () => {
       fireEvent.click(screen.getByTestId('active-language-en'));
       expect(mocks.autosave).not.toHaveBeenCalled();
     });
+  });
+
+  it('should show the current time zone and save a change immediately', () => {
+    renderTab();
+    const select = screen.getByRole('combobox', { name: 'Time Zone' });
+    expect(select.textContent).toBe('UTC');
+    fireEvent.keyDown(select, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('option', { name: 'Local Time' }));
+    expect(savedData()).toEqual([{ displayTimeZone: 'local' }]);
   });
 
   describe('table colors', () => {

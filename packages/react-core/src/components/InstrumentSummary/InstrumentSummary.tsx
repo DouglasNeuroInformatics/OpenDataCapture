@@ -19,6 +19,7 @@ export type InstrumentSummaryProps = {
   instrument: AnyUnilingualInstrument;
   subject?: SubjectDisplayInfo;
   timeCollected: number;
+  timeZone?: string;
 };
 
 export const InstrumentSummary = ({
@@ -27,7 +28,8 @@ export const InstrumentSummary = ({
   displayAllMeasures,
   instrument,
   subject,
-  timeCollected
+  timeCollected,
+  timeZone
 }: InstrumentSummaryProps) => {
   const download = useDownload();
   const { resolvedLanguage, t } = useTranslation();
@@ -71,16 +73,17 @@ export const InstrumentSummary = ({
     language = instrument.language;
   }
 
-  const copyText = Object.values(computedMeasures)
-    .map(({ label, value }) => `${label}: ${value?.toString() ?? 'NA'}`)
-    .join('\n');
-
-  const results = Object.values(computedMeasures);
-
-  const dateCompleted = new Date().toLocaleString(resolvedLanguage, {
-    dateStyle: 'long',
-    timeStyle: 'long'
+  const dateTime = new Intl.DateTimeFormat(resolvedLanguage, { dateStyle: 'long', timeStyle: 'long', timeZone });
+  const dateCompleted = dateTime.format(timeCollected);
+  const results = computedMeasures.map(({ label, value }) => {
+    if (!(value instanceof Date)) {
+      return { label, value };
+    }
+    // Date-only answers are stored at UTC midnight and must keep their calendar day.
+    const isCalendarDate = value.toISOString().endsWith('T00:00:00.000Z');
+    return { label, value: isCalendarDate ? toBasicISOString(value) : dateTime.format(value) };
   });
+  const copyText = results.map(({ label, value }) => `${label}: ${value?.toString() ?? 'NA'}`).join('\n');
 
   const title = (instrument.clientDetails?.title ?? instrument.details.title).trim();
 

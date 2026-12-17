@@ -55,6 +55,10 @@ export type ScalarInstrumentRendererProps = {
   /** A localizable label for the form's submit button. */
   submitButtonLabel?: LocalizedText;
   target: Pick<ScalarInstrumentBundleContainer, 'bundle' | 'id'>;
+  /** The collection timestamp saved with the record, including for retrospective sessions. */
+  timeCollected?: number;
+  /** Time zone for the completion summary, using the host browser by default. */
+  timeZone?: string;
 };
 
 export const ScalarInstrumentRenderer = ({
@@ -70,7 +74,9 @@ export const ScalarInstrumentRenderer = ({
   savesSubmissions,
   subject,
   submitButtonLabel,
-  target
+  target,
+  timeCollected,
+  timeZone
 }: ScalarInstrumentRendererProps) => {
   const [data, setData] = useState<unknown>();
   const { changeContentLanguage, contentLanguage, holdContentLanguage } = useInstrumentLanguage(language);
@@ -175,7 +181,8 @@ export const ScalarInstrumentRenderer = ({
                   disableActions={disableSummaryActions}
                   instrument={instrument}
                   subject={subject}
-                  timeCollected={Date.now()}
+                  timeCollected={timeCollected ?? Date.now()}
+                  timeZone={timeZone}
                 />
               </div>
             ))

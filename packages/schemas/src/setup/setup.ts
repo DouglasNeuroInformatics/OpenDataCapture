@@ -190,6 +190,9 @@ const MAX_ASSIGNMENT_DURATION_DAYS = 3650;
 /** The instance-wide default validity period (in days) applied to new remote assignments. */
 const $DefaultAssignmentDurationDays = z.number().int().positive().max(MAX_ASSIGNMENT_DURATION_DAYS);
 
+const $DisplayTimeZone = z.enum(['UTC', 'local']);
+const DEFAULT_DISPLAY_TIME_ZONE = 'UTC' satisfies z.infer<typeof $DisplayTimeZone>;
+
 /** How a table draws a coloured value: a dot beside the label, the label tinted, or no colour at all. */
 const $TableColorMode = z.enum(['tags', 'text', 'none']);
 
@@ -199,6 +202,7 @@ const $SetupState = z.object({
   activeLanguages: $ActiveLanguages,
   branding: $BrandingConfig.nullish(),
   defaultAssignmentDurationDays: $DefaultAssignmentDurationDays.nullish(),
+  displayTimeZone: $DisplayTimeZone.default(DEFAULT_DISPLAY_TIME_ZONE),
   /** Whether the group-scoped bulk remote assignment page is offered. */
   isBulkRemoteAssignmentsEnabled: z.boolean().nullish(),
   isDemo: z.boolean(),
@@ -226,6 +230,7 @@ const $UpdateSetupStateData = z.object({
   activeLanguages: $ActiveLanguages.optional(),
   branding: $BrandingConfig.nullish(),
   defaultAssignmentDurationDays: $DefaultAssignmentDurationDays.nullish(),
+  displayTimeZone: $DisplayTimeZone.optional(),
   isBulkRemoteAssignmentsEnabled: z.boolean().nullish(),
   isExperimentalFeaturesEnabled: z.boolean().nullish(),
   seriesCompletionAnimation: $SeriesCompletionAnimation.optional(),
@@ -251,6 +256,7 @@ export type BrandingConfig = z.infer<typeof $BrandingConfig>;
 export type BrandingText = z.infer<typeof $BrandingText>;
 export type CreateAdminData = z.infer<typeof $CreateAdminData>;
 export type DevelopmentReleaseInfo = z.infer<typeof $DevelopmentReleaseInfo>;
+export type DisplayTimeZone = z.infer<typeof $DisplayTimeZone>;
 export type $InitAppOptions = z.infer<typeof $InitAppOptions>;
 export type LoginTheme = (typeof LOGIN_THEMES)[number];
 export type LogoAlignment = (typeof LOGO_ALIGNMENTS)[number];
@@ -267,12 +273,14 @@ export type $UpdateSetupStateData = z.infer<typeof $UpdateSetupStateData>;
 export {
   $BrandingConfig,
   $DevelopmentReleaseInfo,
+  $DisplayTimeZone,
   $InitAppOptions,
   $ProductionReleaseInfo,
   $ReleaseInfo,
   $SetupState,
   $TableColorMode,
   $UpdateSetupStateData,
+  DEFAULT_DISPLAY_TIME_ZONE,
   DEFAULT_TABLE_COLOR_MODE,
   FONT_SIZES,
   LOGIN_THEMES,

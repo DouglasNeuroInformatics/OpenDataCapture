@@ -20,6 +20,7 @@ type InstrumentRendererProps = {
   savesSubmissions?: boolean;
   subject?: Subject;
   target: unknown;
+  timeCollected?: number;
 };
 
 type AxiosRequestConfigStub = { onUploadProgress: (event: { loaded: number }) => void };
@@ -188,6 +189,11 @@ describe('Route', () => {
     it('should hand the renderer the router-backed NavigationBlocker, so leaving a started instrument asks first', () => {
       render(<InstrumentRenderPage />);
       expect(rendererProps().NavigationBlocker).toBe(NavigationBlocker);
+    });
+
+    it('should date the summary by the session like the saved record', () => {
+      render(<InstrumentRenderPage />);
+      expect(rendererProps().timeCollected).toBe(Date.UTC(2026, 1, 1));
     });
 
     it('should run the instrument in the language the clinician chose', () => {

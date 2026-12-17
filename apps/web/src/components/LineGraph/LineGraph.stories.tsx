@@ -1,4 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+import { SETUP_STATE_QUERY_KEY } from '@/hooks/useSetupStateQuery';
 
 import { LineGraph } from './LineGraph';
 
@@ -15,13 +18,19 @@ type Story = StoryObj<typeof LineGraph<GraphData>>;
 const meta: Meta<typeof LineGraph> = {
   component: LineGraph,
   decorators: [
-    (Story) => (
-      <div className="container flex justify-center">
-        <div style={{ width: 600 }}>
-          <Story />
-        </div>
-      </div>
-    )
+    (Story) => {
+      const queryClient = new QueryClient();
+      queryClient.setQueryData([SETUP_STATE_QUERY_KEY], { displayTimeZone: 'UTC' });
+      return (
+        <QueryClientProvider client={queryClient}>
+          <div className="container flex justify-center">
+            <div style={{ width: 600 }}>
+              <Story />
+            </div>
+          </div>
+        </QueryClientProvider>
+      );
+    }
   ]
 };
 

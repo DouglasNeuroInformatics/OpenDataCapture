@@ -156,11 +156,6 @@
     "es": "Contraseña demasiado débil",
     "fr": "Mot de passe trop faible"
   },
-  "localFormat": {
-    "en": "Local",
-    "es": "Local",
-    "fr": "Local"
-  },
   "login": {
     "en": "Sign In",
     "es": "Iniciar sesión",

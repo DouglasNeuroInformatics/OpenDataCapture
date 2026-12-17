@@ -22,9 +22,9 @@ type CurrentGroup = { accessibleInstrumentIds?: string[]; id: string; type: 'CLI
 
 type QueryResult<TData> = { data?: TData; isError?: boolean; isLoading?: boolean };
 
-const DAY_1 = new Date(2025, 2, 1, 12).getTime();
-const DAY_2 = new Date(2025, 2, 2, 12).getTime();
-const DAY_3 = new Date(2025, 2, 3, 12).getTime();
+const DAY_1 = Date.UTC(2025, 2, 1, 12);
+const DAY_2 = Date.UTC(2025, 2, 2, 12);
+const DAY_3 = Date.UTC(2025, 2, 3, 12);
 
 const SUMMARY: Summary = {
   counts: { instruments: 2, records: 3, sessions: 5, subjects: 7, users: 2 },
@@ -508,7 +508,7 @@ describe('Route', () => {
     });
 
     it('should label the x axis ticks with month and year once a trend reaches back more than a year', () => {
-      const twoYearsEarlier = new Date(2023, 2, 2, 12).getTime();
+      const twoYearsEarlier = Date.UTC(2023, 2, 2, 12);
       mocks.summary = {
         data: {
           ...SUMMARY,

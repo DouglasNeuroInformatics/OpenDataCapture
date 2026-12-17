@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { DEFAULT_ACTIVE_LANGUAGES, DEFAULT_SERIES_COMPLETION_ANIMATION } from '@opendatacapture/schemas/core';
 import { isMailEnabled } from '@opendatacapture/schemas/mail';
-import { $BrandingConfig, DEFAULT_TABLE_COLOR_MODE } from '@opendatacapture/schemas/setup';
+import { $BrandingConfig, DEFAULT_DISPLAY_TIME_ZONE, DEFAULT_TABLE_COLOR_MODE } from '@opendatacapture/schemas/setup';
 import type {
   $InitAppOptions,
   $UpdateSetupStateData,
@@ -67,6 +67,7 @@ export class SetupService {
       activeLanguages: fallbackLanguage ? [fallbackLanguage, ...otherLanguages] : DEFAULT_ACTIVE_LANGUAGES,
       branding: branding.success ? branding.data : null,
       defaultAssignmentDurationDays: savedOptions?.defaultAssignmentDurationDays ?? null,
+      displayTimeZone: savedOptions?.displayTimeZone ?? DEFAULT_DISPLAY_TIME_ZONE,
       // Derived from the gateway rather than reported as stored: a bulk assignment is only a link
       // the gateway serves, so an instance that later dropped the gateway must report this off
       // however the document was written while it had one.

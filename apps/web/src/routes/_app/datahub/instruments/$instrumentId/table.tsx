@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { ActionDropdown, Button, DropdownMenu, TanstackTable } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { InstrumentKind } from '@opendatacapture/runtime-core';
@@ -18,6 +17,7 @@ import { SortableHeader } from '@/components/SortableHeader';
 import { TimeDropdown } from '@/components/TimeDropdown';
 import { TruncatedCell } from '@/components/TruncatedCell';
 import { useCollectionMethodLabels } from '@/hooks/useCollectionMethodLabels';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { NO_SERIES, useInstrumentHubFacets } from '@/hooks/useInstrumentHubFacets';
 import { useInstrumentHubRecords } from '@/hooks/useInstrumentHubRecords';
 import { useInstrumentInfoById } from '@/hooks/useInstrumentInfoById';
@@ -137,6 +137,7 @@ const RouteComponent = () => {
   const { dl, records } = useInstrumentHubRecords();
   const { editionOptions, isSeries, seriesOptions } = useInstrumentHubFacets();
   const instrumentInfoById = useInstrumentInfoById({ allEditions: true });
+  const { displayTimeZone, formatISODate, formatTimestamp } = useDateFormatters();
   const fieldLabel = useRecordFieldLabel();
   const metadataColumns = useRecordMetadataColumns({ omitSeries: isSeries });
   const subjectIdDisplaySetting = useAppStore((store) => store.currentGroup?.settings.subjectIdDisplayLength);
@@ -151,13 +152,13 @@ const RouteComponent = () => {
     return measureKeys.map((key) => ({
       accessorKey: key,
       cell: (ctx) => {
-        const value = formatRecordValue(ctx.getValue());
+        const value = formatRecordValue(ctx.getValue(), displayTimeZone);
         return <TruncatedCell data-testid={`instrument-table-cell-${key}`} title={value} value={value} />;
       },
       header: ({ column }) => <SortableHeader column={column} label={fieldLabel(key)} />,
       id: key
     }));
-  }, [fieldLabel, measureKeys]);
+  }, [displayTimeZone, fieldLabel, measureKeys]);
 
   // Both subject destinations carry where they were opened from, so the subject hub's return comes
   // back to this record table rather than dropping the reader on the subject index.
@@ -253,7 +254,11 @@ const RouteComponent = () => {
               accessorKey: '__date__',
               cell: (ctx) => {
                 const value = ctx.getValue();
-                return value instanceof Date ? toBasicISOString(value) : value;
+                return value instanceof Date ? (
+                  <TruncatedCell title={formatTimestamp(value)} value={formatISODate(value)} />
+                ) : (
+                  value
+                );
               },
               header: ({ column }) => <SortableHeader column={column} label={t('datahub.records.dateCollected')} />,
               id: '__date__'

@@ -24,7 +24,9 @@ const mocks = vi.hoisted(() => {
   return state;
 });
 
-vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { tableColorMode: 'tags' } }) }));
+vi.mock('@/hooks/useSetupStateQuery', () => ({
+  useSetupStateQuery: () => ({ data: { displayTimeZone: 'local', tableColorMode: 'tags' } })
+}));
 vi.mock('@/hooks/useAssignmentsQuery', () => ({
   ASSIGNMENTS_QUERY_KEY_PREFIX: 'assignments',
   assignmentsQueryOptions: () => ({}),
@@ -108,6 +110,20 @@ describe('DeleteRemoteAssignments', () => {
     mocks.instrumentInfo = undefined;
     renderComponent();
     expect(screen.getByText(/no outstanding or expired/i)).toBeTruthy();
+  });
+
+  it('should keep the selected bulk expiry day east of UTC even when the local day has rolled over', () => {
+    const assignment = makeAssignment({
+      createdAt: new Date('2027-09-01T23:00:00Z'),
+      expiresAt: new Date('2027-09-10T23:59:59.999Z'),
+      id: 'a-1'
+    });
+    vi.spyOn(assignment.createdAt, 'getTimezoneOffset').mockReturnValue(-120);
+    vi.spyOn(assignment.expiresAt, 'getTimezoneOffset').mockReturnValue(-120);
+    mocks.assignments = [assignment];
+    renderComponent();
+    expect(screen.getByText('2027-09-02')).toBeTruthy();
+    expect(screen.getByText('2027-09-10')).toBeTruthy();
   });
 
   it('should list outstanding and expired assignments', () => {

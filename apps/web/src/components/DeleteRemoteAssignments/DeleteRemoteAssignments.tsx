@@ -12,6 +12,7 @@ import { DataTable } from '@/components/DataTable';
 import { SortableHeader } from '@/components/SortableHeader';
 import { TruncatedCell } from '@/components/TruncatedCell';
 import { useAssignmentsQuery } from '@/hooks/useAssignmentsQuery';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useDeleteBulkAssignmentsMutation } from '@/hooks/useDeleteBulkAssignmentsMutation';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { resolveTheme } from '@/utils/chart-theme';
@@ -50,6 +51,7 @@ export type DeleteRemoteAssignmentsProps = {
 
 export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLength }: DeleteRemoteAssignmentsProps) => {
   const { t } = useTranslation();
+  const { formatISODate } = useDateFormatters();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
 
@@ -66,7 +68,7 @@ export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLengt
   );
 
   const rows: AssignmentRow[] = deletableAssignments.map((assignment) => ({
-    createdAt: toBasicISOString(assignment.createdAt),
+    createdAt: formatISODate(assignment.createdAt),
     expiresAt: toBasicISOString(assignment.expiresAt),
     id: assignment.id,
     instrument: instrumentMap.get(assignment.instrumentId)?.details.title ?? assignment.instrumentId,

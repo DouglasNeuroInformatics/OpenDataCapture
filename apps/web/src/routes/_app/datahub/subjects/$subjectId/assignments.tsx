@@ -17,6 +17,7 @@ import { SortableHeader } from '@/components/SortableHeader';
 import { config } from '@/config';
 import { useAssignmentsQuery } from '@/hooks/useAssignmentsQuery';
 import { useCurrentGroupDetails } from '@/hooks/useCurrentGroupDetails';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useInstrument } from '@/hooks/useInstrument';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useUpdateAssignment } from '@/hooks/useUpdateAssignment';
@@ -98,6 +99,7 @@ const AssignmentsTable: React.FC<{
   const { subjectId } = Route.useParams();
   const { t } = useTranslation('datahub');
   const instrumentInfoQuery = useInstrumentInfoQuery();
+  const { formatISODate } = useDateFormatters();
   const instruments = new Map((instrumentInfoQuery.data ?? []).map((instrument) => [instrument.id, instrument]));
 
   const formatStatus = (status: AssignmentStatus) => {
@@ -141,7 +143,7 @@ const AssignmentsTable: React.FC<{
         },
         {
           accessorKey: 'createdAt',
-          cell: (ctx) => toBasicISOString(ctx.getValue<Date>()),
+          cell: (ctx) => formatISODate(ctx.getValue<Date>()),
           header: ({ column }) => <SortableHeader column={column} label={t('assignments.assignedAt')} />
         },
         {

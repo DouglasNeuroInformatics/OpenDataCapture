@@ -298,7 +298,7 @@ describe('InstrumentRepoSyncLogTable', () => {
     render(<Table logs={[logFixture({ createdAt })]} />);
     const cell = within(rows()[0]!).getByText('Oct 1, 2026');
     expect(cell.title).toBe(
-      new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'medium' }).format(createdAt)
+      new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'long', timeZone: 'UTC' }).format(createdAt)
     );
   });
 

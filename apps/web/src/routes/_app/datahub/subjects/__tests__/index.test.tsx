@@ -22,6 +22,7 @@ type AxiosGetConfig = {
 const mocks = vi.hoisted(() => ({
   addNotification: vi.fn<(notification: Notification) => void>(),
   axios: { get: vi.fn<(url: string, config?: AxiosGetConfig) => Promise<unknown>>() },
+  displayTimeZone: 'UTC',
   download: vi.fn<(filename: string, data: string) => Promise<void>>(),
   downloadSubjectTableExcel: vi.fn(),
   navigate: vi.fn(),
@@ -36,7 +37,9 @@ const mocks = vi.hoisted(() => ({
   theme: 'light'
 }));
 
-vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { tableColorMode: 'tags' } }) }));
+vi.mock('@/hooks/useSetupStateQuery', () => ({
+  useSetupStateQuery: () => ({ data: { displayTimeZone: mocks.displayTimeZone, tableColorMode: 'tags' } })
+}));
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
   useNavigate: () => mocks.navigate
@@ -91,7 +94,7 @@ const exportEntry = (subjectId: string): InstrumentRecordsExport[number] => ({
   measure: 'overallHappiness',
   seriesId: null,
   seriesName: null,
-  sessionDate: '2026-01-01',
+  sessionDate: '2025-12-31T23:15:00.000Z',
   sessionId: 'session-1',
   sessionType: 'IN_PERSON',
   subjectAge: 30,
@@ -150,6 +153,7 @@ describe('Route', () => {
     vi.clearAllMocks();
     mocks.store.currentGroup = { id: 'group-1', settings: {} };
     mocks.theme = 'light';
+    mocks.displayTimeZone = 'UTC';
     mocks.subjects = [ALICE, BOB, CAROL];
     // Only Bob has records, so a minimum of one narrows the list to him alone.
     mocks.summaries = [{ lastCollectedAt: new Date('2026-01-01'), recordCount: 2, subjectId: BOB.id }];
@@ -481,6 +485,31 @@ describe('Route', () => {
       exportAs('JSON');
       await settleExport();
       expect(mocks.addNotification.mock.calls[0]).toEqual([{ message: 'Exporting entries…', type: 'info' }]);
+    });
+
+    it('should export both session and collection times with the local offset', async () => {
+      const offset = vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(300);
+      resolveExport([exportEntry('bob')]);
+      mocks.displayTimeZone = 'local';
+      renderDataHub();
+      exportAs('Excel');
+      await settleExport();
+      offset.mockRestore();
+      expect(mocks.downloadSubjectTableExcel.mock.lastCall?.[1]).toMatchObject([
+        {
+          sessionDate: '2025-12-31T18:15:00.000-05:00',
+          timestamp: '2025-12-31T19:00:00.000-05:00'
+        }
+      ]);
+    });
+
+    it('should leave a missing session date empty in local time', async () => {
+      mocks.displayTimeZone = 'local';
+      resolveExport([{ ...exportEntry('bob'), sessionDate: null }]);
+      renderDataHub();
+      exportAs('Excel');
+      await settleExport();
+      expect(mocks.downloadSubjectTableExcel.mock.lastCall?.[1]).toMatchObject([{ sessionDate: null }]);
     });
 
     it('should export only the entries of subjects the table lists', async () => {

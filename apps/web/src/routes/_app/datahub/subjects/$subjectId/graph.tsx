@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { ActionDropdown, ListboxDropdown } from '@douglasneuroinformatics/libui/components';
 import type { ListboxDropdownOption } from '@douglasneuroinformatics/libui/components';
 import { useDownload, useNotificationsStore, useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
@@ -12,6 +11,7 @@ import { SelectChartPalette } from '@/components/SelectChartPalette';
 import { SelectEdition } from '@/components/SelectEdition';
 import { SelectInstrument } from '@/components/SelectInstrument';
 import { TimeDropdown } from '@/components/TimeDropdown';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useGraphData } from '@/hooks/useGraphData';
 import { useGraphLines } from '@/hooks/useGraphLines';
 import { useInstrumentVisualization } from '@/hooks/useInstrumentVisualization';
@@ -24,6 +24,7 @@ import { inkColors, resolveTheme } from '@/utils/chart-theme';
 import { timeframeMinDate } from '@/utils/timeframe';
 
 const RouteComponent = () => {
+  const { displayTimeZone, formatISODate } = useDateFormatters();
   const downloadCanvas = useDownload();
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const [theme] = useTheme();
@@ -65,7 +66,7 @@ const RouteComponent = () => {
     const subjectId = params.subjectId.slice(0, 7);
     const footnotes = [
       minDate
-        ? `${t('datahub.downloadInfo.time') + toBasicISOString(minDate)} - ${toBasicISOString(new Date())}`
+        ? `${t('datahub.downloadInfo.time') + formatISODate(minDate)} - ${formatISODate(new Date())}`
         : t('datahub.downloadInfo.allTime')
     ];
     if (selectedMeasures.length > 0) {
@@ -138,7 +139,10 @@ const RouteComponent = () => {
               />
             </div>
             <div data-testid="time-select-dropdown-container">
-              <TimeDropdown disabled={!instrumentId} onSelect={(key) => setMinDate(timeframeMinDate(key))} />
+              <TimeDropdown
+                disabled={!instrumentId}
+                onSelect={(key) => setMinDate(timeframeMinDate(key, displayTimeZone))}
+              />
             </div>
             <div data-testid="palette-select-dropdown-container">
               <SelectChartPalette

@@ -462,6 +462,11 @@ enum SeriesCompletionAnimation {
   stars
 }
 
+enum DisplayTimeZone {
+  UTC
+  local
+}
+
 enum TableColorMode {
   none
   tags
@@ -575,6 +580,7 @@ model SetupState {
   activeLanguages               Language[]      @default([en, fr])
   branding                      BrandingConfig?
   defaultAssignmentDurationDays Int?
+  displayTimeZone               DisplayTimeZone?
   isBulkRemoteAssignmentsEnabled Boolean?
   isDemo                        Boolean
   isExperimentalFeaturesEnabled Boolean?

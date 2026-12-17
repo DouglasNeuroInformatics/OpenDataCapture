@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { ActionDropdown, TanstackTable } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { createFileRoute } from '@tanstack/react-router';
@@ -11,6 +10,7 @@ import { SelectInstrument } from '@/components/SelectInstrument';
 import { SortableHeader } from '@/components/SortableHeader';
 import { TimeDropdown } from '@/components/TimeDropdown';
 import { TruncatedCell } from '@/components/TruncatedCell';
+import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useInstrumentVisualization } from '@/hooks/useInstrumentVisualization';
 import type { InstrumentVisualizationRecord } from '@/hooks/useInstrumentVisualization';
 import { useRecordFieldLabel } from '@/hooks/useRecordFieldLabel';
@@ -27,6 +27,7 @@ const RouteComponent = () => {
     });
 
   const { t } = useTranslation();
+  const { displayTimeZone, formatISODate, formatTimestamp } = useDateFormatters();
   const fieldLabel = useRecordFieldLabel();
   const metadataColumns = useRecordMetadataColumns();
   const columnKeys = useMemo(() => extractRecordColumnKeys(records), [records]);
@@ -35,13 +36,13 @@ const RouteComponent = () => {
     return columnKeys.map((subItem) => ({
       accessorKey: subItem,
       cell: (ctx) => {
-        const value = formatRecordValue(ctx.getValue());
+        const value = formatRecordValue(ctx.getValue(), displayTimeZone);
         return <TruncatedCell data-testid={`subject-table-cell-${subItem}`} title={value} value={value} />;
       },
       header: ({ column }) => <SortableHeader column={column} label={fieldLabel(subItem)} />,
       id: subItem
     }));
-  }, [fieldLabel, columnKeys]);
+  }, [displayTimeZone, fieldLabel, columnKeys]);
 
   return (
     <div>
@@ -52,7 +53,10 @@ const RouteComponent = () => {
             <SelectEdition options={editionOptions} value={instrumentId} onSelect={setInstrumentId} />
           </div>
           <div className="flex flex-col gap-2 lg:flex-row">
-            <TimeDropdown disabled={!instrumentId} onSelect={(key) => setMinDate(timeframeMinDate(key))} />
+            <TimeDropdown
+              disabled={!instrumentId}
+              onSelect={(key) => setMinDate(timeframeMinDate(key, displayTimeZone))}
+            />
             <ActionDropdown
               widthFull
               data-spotlight-type="export-data-dropdown"
@@ -76,7 +80,7 @@ const RouteComponent = () => {
               cell: (ctx) => {
                 const value = ctx.getValue();
                 if (value instanceof Date) {
-                  return toBasicISOString(value);
+                  return <TruncatedCell title={formatTimestamp(value)} value={formatISODate(value)} />;
                 }
                 return value;
               },

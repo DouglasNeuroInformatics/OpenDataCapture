@@ -92,7 +92,7 @@ export type InstrumentRecordsExport = {
   seriesId: null | string;
   /** The title of that series instrument, or null if collected individually */
   seriesName: null | string;
-  sessionDate: string;
+  sessionDate: null | string;
   sessionId: string;
   sessionType: SessionType;
   subjectAge: null | number;

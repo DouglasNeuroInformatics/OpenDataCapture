@@ -615,7 +615,7 @@ class CLI:
     def _create_setup_parser(self):
         subparsers = self._create_subcommand_subparsers('setup')
         get_setup_state_parser = subparsers.add_parser(
-            'get-state', help='get the current setup status of the ODC instance'
+            'get-state', help='get the setup status and instance settings, including the display time zone'
         )
         get_setup_state_parser.set_defaults(fn=SetupCommands.get_status)
 

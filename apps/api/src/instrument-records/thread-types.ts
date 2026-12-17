@@ -10,7 +10,7 @@ export type RecordType = {
   /** Null for a record collected outside any series */
   seriesInstrumentId: null | string;
   session: {
-    date: string;
+    date: null | string;
     id: string;
     type: 'IN_PERSON' | 'REMOTE' | 'RETROSPECTIVE';
     user: null | {

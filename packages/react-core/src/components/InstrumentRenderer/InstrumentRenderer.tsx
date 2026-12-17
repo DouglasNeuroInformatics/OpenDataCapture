@@ -42,6 +42,10 @@ export type InstrumentRendererProps = {
   /** A localizable label for the submit button shown on the instrument's form(s). */
   submitButtonLabel?: LocalizedText;
   target: InstrumentBundleContainer;
+  /** The collection timestamp saved with the record, including for retrospective sessions. */
+  timeCollected?: number;
+  /** Time zone for the completion summary, using the host browser by default. */
+  timeZone?: string;
 };
 
 export const InstrumentRenderer = ({ target, ...props }: InstrumentRendererProps) => {

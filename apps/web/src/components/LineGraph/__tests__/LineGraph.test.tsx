@@ -11,6 +11,8 @@ import type { LineGraphLine } from '../LineGraph';
 
 import '@/services/i18n';
 
+vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { displayTimeZone: 'UTC' } }) }));
+
 // happy-dom computes no layout, so the container would measure 0x0 and recharts would draw nothing.
 vi.mock('recharts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('recharts')>()),
@@ -20,9 +22,9 @@ vi.mock('recharts', async (importOriginal) => ({
 }));
 
 const data = [
-  { score: 10, scoreError: 1, time: new Date(2026, 0, 1, 12).getTime() },
-  { score: 25, scoreError: 2, time: new Date(2026, 0, 2, 12).getTime() },
-  { score: 15, scoreError: 3, time: new Date(2026, 0, 3, 12).getTime() }
+  { score: 10, scoreError: 1, time: Date.UTC(2026, 0, 1, 12) },
+  { score: 25, scoreError: 2, time: Date.UTC(2026, 0, 2, 12) },
+  { score: 15, scoreError: 3, time: Date.UTC(2026, 0, 3, 12) }
 ];
 
 type Line = LineGraphLine<typeof data>;

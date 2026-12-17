@@ -6,11 +6,12 @@ import { useInstrumentHubRecords } from '../useInstrumentHubRecords';
 
 import type { InstrumentVisualizationRecord } from '../useInstrumentVisualization';
 
-type HubSearch = { methods?: SessionType[]; minDate?: Date; series?: string[] };
+type HubSearch = { methods?: SessionType[]; minDateKey?: 'all' | 'pastMonth'; series?: string[] };
 
 type VisualizationParams = {
   filterRecord: (record: InstrumentVisualizationRecord) => boolean;
   instrumentId: string | undefined;
+  minDate?: Date;
   seriesInstrumentId: string | undefined;
 };
 
@@ -25,9 +26,10 @@ const mocks: {
   visualizationParams: undefined
 }));
 
+vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { displayTimeZone: 'UTC' } }) }));
 vi.mock('@tanstack/react-router', () => ({
   useParams: () => ({ instrumentId: 'instrument-1' }),
-  useSearch: () => mocks.search
+  useSearch: () => ({ minDateKey: 'all', ...mocks.search })
 }));
 vi.mock('@/hooks/useInstrumentHubFacets', () => ({
   NO_SERIES: '',
@@ -66,7 +68,17 @@ describe('useInstrumentHubRecords', () => {
     mocks.visualizationParams = undefined;
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('should use UTC for the monthly cutoff when the instance uses UTC', () => {
+    vi.useFakeTimers({ now: new Date('2026-03-15T13:00:00Z'), toFake: ['Date'] });
+    mocks.search = { minDateKey: 'pastMonth' };
+    renderHook(() => useInstrumentHubRecords());
+    expect(mocks.visualizationParams?.minDate).toEqual(new Date('2026-02-15T13:00:00Z'));
+  });
 
   // The filter goes *into* the visualization hook rather than being applied to its result, because
   // its download closes over its own records — a filter applied outside would narrow the table

@@ -9,6 +9,8 @@ import { Route } from '@/routes/_app/datahub/subjects/$subjectId/graph';
 
 import '@/services/i18n';
 
+vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { displayTimeZone: 'UTC' } }) }));
+
 type DownloadFunction = (filename: string, fetchData: () => Blob, options: { blobType: string }) => Promise<void>;
 
 const mocks = vi.hoisted(() => ({
@@ -367,8 +369,8 @@ describe('Route', () => {
 
     it('should caption the capture with the chosen timeframe up to today', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(new Date(2026, 9, 4));
-      renderGraph({ minDate: new Date(2026, 0, 1) });
+      vi.setSystemTime(new Date('2026-10-04T00:00:00Z'));
+      renderGraph({ minDate: new Date('2026-01-01T00:00:00Z') });
       await downloadGraph();
       expect(drawnText.at(-1)).toBe('Timeframe: 2026-01-01 - 2026-10-04');
     });

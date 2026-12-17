@@ -21,6 +21,7 @@ type HeaderOptions = Partial<Omit<ComponentProps<typeof SectionHeader>, 'editor'
 const SETUP_STATE: SetupState = {
   activeLanguages: ['en'],
   branding: null,
+  displayTimeZone: 'UTC',
   isDemo: false,
   isGatewayEnabled: false,
   isMailEnabled: false,

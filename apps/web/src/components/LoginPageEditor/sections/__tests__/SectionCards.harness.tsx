@@ -37,6 +37,7 @@ async function renderWithBrandingEditor(
   const setupState: SetupState = {
     activeLanguages: ['en', 'fr'],
     branding,
+    displayTimeZone: 'UTC',
     isDemo: false,
     isGatewayEnabled: false,
     isMailEnabled: false,

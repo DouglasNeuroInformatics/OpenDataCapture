@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   config: { setup: { isGatewayEnabled: true } },
   /** The token's copy of the group, which carries no instrument list. */
   currentGroup: null as null | { id: string },
+  displayTimeZone: 'UTC',
   /** The group as the API has it, which is where the instruments it can assign come from. */
   group: undefined as undefined | { accessibleInstrumentIds: string[] },
   instrumentInfo: undefined as InstrumentInfoStub[] | undefined,
@@ -26,6 +27,9 @@ const mocks = vi.hoisted(() => ({
   useInstrument: vi.fn()
 }));
 
+vi.mock('@/hooks/useSetupStateQuery', () => ({
+  useSetupStateQuery: () => ({ data: { displayTimeZone: mocks.displayTimeZone } })
+}));
 vi.mock('@/config', () => ({ config: mocks.config }));
 vi.mock('@/hooks/useAssignmentsQuery', () => ({ useAssignmentsQuery: mocks.useAssignmentsQuery }));
 vi.mock('@/hooks/useInstrument', () => ({ useInstrument: mocks.useInstrument }));
@@ -56,13 +60,13 @@ vi.mock('@/components/AssignmentEmailForm', () => ({
 
 const createAssignment = (overrides: Partial<Assignment> = {}): Assignment => ({
   completedAt: null,
-  createdAt: new Date(2026, 0, 15),
-  expiresAt: new Date(2026, 6, 1),
+  createdAt: new Date('2026-01-15T00:00:00Z'),
+  expiresAt: new Date('2026-07-01T00:00:00Z'),
   id: 'assignment-1',
   instrumentId: 'instrument-1',
   status: 'OUTSTANDING',
   subjectId: 'subject-1',
-  updatedAt: new Date(2026, 0, 15),
+  updatedAt: new Date('2026-01-15T00:00:00Z'),
   url: 'https://gateway.example.org/assignments/assignment-1',
   ...overrides
 });
@@ -96,6 +100,7 @@ describe('Route', () => {
     mocks.activeWalkthrough = null;
     mocks.config.setup.isGatewayEnabled = true;
     mocks.currentGroup = null;
+    mocks.displayTimeZone = 'UTC';
     mocks.group = undefined;
     mocks.isInstrumentLoaded = true;
     mocks.instrumentInfo = [
@@ -143,6 +148,15 @@ describe('Route', () => {
     it('should show the instrument title and the assigned and expiry dates of each assignment', () => {
       renderAssignments([createAssignment()]);
       expect(cellTexts()).toEqual(['Happiness Questionnaire', '2026-01-15', '2026-07-01', 'Outstanding']);
+    });
+
+    it('should localize the creation time and keep the chosen expiry day west of UTC', () => {
+      mocks.displayTimeZone = 'local';
+      const assignment = createAssignment();
+      vi.spyOn(assignment.createdAt, 'getTimezoneOffset').mockReturnValue(300);
+      vi.spyOn(assignment.expiresAt, 'getTimezoneOffset').mockReturnValue(240);
+      renderAssignments([assignment]);
+      expect(cellTexts().slice(1, 3)).toEqual(['2026-01-14', '2026-07-01']);
     });
 
     it('should fall back to the instrument id when the instrument is not among the known instruments', () => {

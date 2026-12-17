@@ -14,6 +14,8 @@ import { Route } from '@/routes/_app/datahub/subjects/$subjectId/table/$recordId
 
 import '@/services/i18n';
 
+vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { displayTimeZone: 'UTC' } }) }));
+
 const mocks = vi.hoisted(() => ({
   instrumentRecordQueryOptions: vi.fn(({ params }: { params: { id: string } }) => ({
     queryKey: ['record', params.id]
@@ -60,7 +62,7 @@ const subject: Subject = {
 const createRecord = (overrides: Partial<InstrumentRecord> = {}): InstrumentRecord => ({
   createdAt: new Date(2026, 0, 16),
   data: { score: 7 },
-  date: new Date(2026, 0, 15, 10, 30),
+  date: new Date('2026-01-15T10:30:00Z'),
   id: 'record-1',
   instrumentId: 'instrument-1',
   sessionId: 'session-1',
@@ -152,7 +154,7 @@ describe('Route', () => {
         allMeasures: 'true',
         recordData: '{"score":7}',
         subjectId: 'subject-1',
-        timeCollected: String(new Date(2026, 0, 16).getTime())
+        timeCollected: String(new Date('2026-01-15T10:30:00Z').getTime())
       });
     });
   });
@@ -161,7 +163,7 @@ describe('Route', () => {
     it('should show the instrument title and the date the record was completed', () => {
       renderRecord();
       expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('Arbitrary File');
-      expect(screen.getByText(/^Completed on January 15, 2026/)).toBeTruthy();
+      expect(screen.getByText('Completed on January 15, 2026 at 10:30:00 AM UTC')).toBeTruthy();
     });
 
     it('should show that the upload is pending instead of the files of a pending record', () => {
