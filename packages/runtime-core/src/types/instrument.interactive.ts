@@ -3,7 +3,12 @@
 import type { Merge, Promisable } from 'type-fest';
 
 import type { Json, Language } from './core.js';
-import type { InstrumentLanguage, ScalarInstrument } from './instrument.base.js';
+import type {
+  InstrumentLanguage,
+  InstrumentMeasures,
+  InstrumentMeasuresData,
+  ScalarInstrument
+} from './instrument.base.js';
 
 /** @public */
 declare namespace InteractiveInstrument {
@@ -43,6 +48,7 @@ declare type InteractiveInstrument<
       };
     };
     kind: 'INTERACTIVE';
+    measures: InstrumentMeasures<InstrumentMeasuresData<TData, InteractiveInstrument.Data>, TLanguage> | null;
   }
 >;
 

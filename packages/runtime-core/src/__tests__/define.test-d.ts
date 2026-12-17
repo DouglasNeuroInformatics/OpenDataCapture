@@ -5,8 +5,14 @@ import { z as z4 } from 'zod/v4';
 import { defineInstrument } from '../define.js';
 
 import type { DiscriminatedInstrument } from '../define.js';
+import type { Language } from '../types/core.js';
+import type { InstrumentMeasures } from '../types/instrument.base.js';
 import type { FormInstrument } from '../types/instrument.form.js';
-import type { InteractiveInstrument } from '../types/instrument.interactive.js';
+import type {
+  AnyMultilingualInteractiveInstrument,
+  AnyUnilingualInteractiveInstrument,
+  InteractiveInstrument
+} from '../types/instrument.interactive.js';
 
 expectTypeOf<DiscriminatedInstrument<'FORM', 'en', { foo: string }>>().toMatchTypeOf<
   FormInstrument<{ foo: string }, 'en'>
@@ -20,6 +26,19 @@ expectTypeOf<DiscriminatedInstrument<'INTERACTIVE', 'en', { foo: string }>>().to
   InteractiveInstrument<{ foo: string }, 'en'>
 >();
 expectTypeOf<DiscriminatedInstrument<'INTERACTIVE', 'en', undefined>>().toBeNever();
+
+/** A specific interactive instrument is assignable to the widest one, whose measures accept any data */
+expectTypeOf<InteractiveInstrument<{ foo: string }>>().toMatchTypeOf<InteractiveInstrument>();
+expectTypeOf<InteractiveInstrument<{ foo: string }[]>>().toMatchTypeOf<InteractiveInstrument>();
+expectTypeOf<InteractiveInstrument<{ foo: string }, Language>>().toMatchTypeOf<AnyUnilingualInteractiveInstrument>();
+expectTypeOf<
+  InteractiveInstrument<{ foo: string }, Language[]>
+>().toMatchTypeOf<AnyMultilingualInteractiveInstrument>();
+
+/** The measures of a specific interactive instrument are still checked against its own data */
+expectTypeOf<InteractiveInstrument<{ foo: string }>['measures']>().toEqualTypeOf<InstrumentMeasures<{
+  foo: string;
+}> | null>();
 
 const happinessQuestionnaire = {
   clientDetails: {
@@ -180,3 +199,72 @@ expectTypeOf(
     })
   })
 ).toMatchTypeOf<InteractiveInstrument<{ message: string }, 'en'>>();
+
+/** Measures are checked against the data, even when every key is optional */
+defineInstrument({
+  ...happinessQuestionnaire,
+  measures: {
+    computed: {
+      kind: 'computed',
+      label: 'Computed',
+      // @ts-expect-error - the key is misspelled
+      value: (data) => String(data.overallHapiness)
+    },
+    constant: {
+      kind: 'const',
+      // @ts-expect-error - the key is misspelled
+      ref: 'overallHapiness'
+    }
+  },
+  validationSchema: z4.object({
+    overallHappiness: z4.number().optional()
+  })
+});
+
+/** The field returned by a `render` without parameters is inferred from the data, without `as const` */
+expectTypeOf(
+  defineInstrument({
+    ...happinessQuestionnaire,
+    content: {
+      activities: {
+        fieldset: {
+          arrow: {
+            kind: 'dynamic',
+            render: () => ({ kind: 'string', label: 'Arrow', variant: 'input' })
+          },
+          method: {
+            kind: 'dynamic',
+            render() {
+              return { kind: 'string', label: 'Method', variant: 'input' };
+            }
+          }
+        },
+        kind: 'record-array',
+        label: 'Activities'
+      }
+    },
+    validationSchema: z4.object({
+      activities: z4.array(z4.object({ arrow: z4.string(), method: z4.string() }))
+    })
+  })
+).toMatchTypeOf<FormInstrument<{ activities: { arrow: string; method: string }[] }, 'en'>>();
+
+defineInstrument({
+  ...happinessQuestionnaire,
+  content: {
+    activities: {
+      fieldset: {
+        name: {
+          kind: 'dynamic',
+          // @ts-expect-error - a number field cannot collect a string
+          render: () => ({ kind: 'number', label: 'Name', variant: 'input' })
+        }
+      },
+      kind: 'record-array',
+      label: 'Activities'
+    }
+  },
+  validationSchema: z4.object({
+    activities: z4.array(z4.object({ name: z4.string() }))
+  })
+});

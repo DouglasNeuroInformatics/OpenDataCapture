@@ -5,7 +5,7 @@
 `undefined` at runtime.
 
 1. **Check libnest does not already declare it.** `$Env` extends libnest's `$BaseEnv` (`NODE_ENV`,
-   `SECRET_KEY`, `DEBUG`, `VERBOSE`, `LOG`, `THROTTLER_ENABLED`, `API_RESPONSE_DELAY`,
+   `SECRET_KEY`, `HASH_PEPPER`, `DEBUG`, `VERBOSE`, `LOG`, `THROTTLER_ENABLED`, `API_RESPONSE_DELAY`,
    `DANGEROUSLY_DISABLE_PBKDF2_ITERATION`) and `$MongoEnv` (`MONGO_*`); the source is under
    `apps/api/node_modules/@douglasneuroinformatics/libnest/src/schemas/` (pnpm does not hoist it).
    `API_PORT` is deliberately omitted and re-derived from `API_DEV_SERVER_PORT`; leave it.

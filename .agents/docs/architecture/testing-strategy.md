@@ -23,13 +23,19 @@ Scope a package script with `pnpm --filter @opendatacapture/<pkg> <script>` or t
 `--filter=<pkg>`. Scope vitest to one project with `pnpm exec vitest --project <name>` (names come
 from the `name` field in each package's `vitest.config.ts`, e.g. `api`, `web`, `schemas`), or run a
 single file with `pnpm exec vitest path/to/file.test.ts`. A scoped run with `--coverage` measures
-only what it ran against the whole coverage scope, so add `--coverage.thresholds.100=false` to it.
+only what it ran against the whole coverage scope, so add `--coverage.thresholds.100=false` to it:
+`pnpm test:coverage --project <name> --coverage.thresholds.100=false`.
 
-**`pnpm test:coverage` and `pnpm test:e2e` take one lock per machine.** `scripts/with-test-lock.sh`
-holds a directory in the git common directory, which every worktree shares, so a second heavy run —
-from another session or worktree — waits and says whose run it is waiting on, rather than exhausting
-memory or colliding on the e2e ports. A lock whose holder has exited is taken over. `vitest` without
-`--coverage` and the scoped runs above take no lock.
+**Test runs queue for memory, however they are started.** Vitest (`scripts/vitest-queue.ts`) and
+Playwright (`scripts/playwright-queue.ts`) both join the queue in `scripts/test-queue.ts`, kept in the
+git common directory, which every worktree shares. A run waits, and names the runs it waits for, while
+one ahead of it is in the same checkout or on the same ports, or while those ahead leave too little of
+the memory budget that file sets. A run with nothing ahead of it always starts. CPU is not budgeted:
+overlapping runs are only slower. `pnpm test:coverage` and `pnpm test:e2e` queue through
+`scripts/run-queued.ts`, before Vitest claims the coverage directory and before a build replaces files
+in use; a direct `vitest --coverage` of more than four files fails and names the script. Not queued: a
+direct Vitest run of up to four files or in watch mode, and a direct `playwright test` with `--list`,
+`--ui` or `--debug`.
 
 ## A test nothing collects passes silently
 
@@ -77,7 +83,8 @@ outside the project globs by design.
 
 ## Test environment
 
-- **No setup files anywhere** — no `setupFiles`, no `globalSetup`. A test arranges what it needs.
+- **No setup files anywhere** — no `setupFiles`, and the one `globalSetup` only queues the run (§Scoping a
+  run). A test arranges what it needs.
 - **Mock call records are cleared before each test** (Vitest's `clearMocks` default, never
   overridden). A call made at import time or in `beforeAll` is gone by the time an `it` runs, so copy
   what the assertion reads into a variable at the end of `beforeAll`

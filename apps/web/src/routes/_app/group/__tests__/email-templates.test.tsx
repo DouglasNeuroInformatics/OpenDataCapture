@@ -3,14 +3,20 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Route } from '@/routes/_app/group/email-templates';
+import { GroupAccessDeniedError } from '@/utils/group-access';
 
 import '@/services/i18n';
 
 const mocks = vi.hoisted(() => ({
-  config: { setup: { isGatewayEnabled: true } }
+  config: { setup: { isGatewayEnabled: true } },
+  store: {
+    currentGroup: { id: 'group-1' },
+    currentUser: { ability: { rulesFor: (_action: string, _subject: string): { conditions?: object }[] => [{}] } }
+  }
 }));
 
 vi.mock('@/config', () => ({ config: mocks.config }));
+vi.mock('@/store', () => ({ useAppStore: { getState: () => mocks.store } }));
 vi.mock('@/components/GroupEmailTemplates', () => ({
   GroupEmailTemplates: () => <div data-testid="group-email-templates" />
 }));
@@ -28,6 +34,7 @@ const runGuard = () => {
 describe('Route', () => {
   beforeEach(() => {
     mocks.config.setup.isGatewayEnabled = true;
+    mocks.store.currentUser = { ability: { rulesFor: () => [{}] } };
   });
 
   afterEach(cleanup);
@@ -42,6 +49,11 @@ describe('Route', () => {
 
     it('should allow the route when the gateway is deployed', () => {
       expect(runGuard()).toBeNull();
+    });
+
+    it('should deny a user who cannot read the current group the page, since the page reads the group', () => {
+      mocks.store.currentUser = { ability: { rulesFor: () => [] } };
+      expect(runGuard()).toBeInstanceOf(GroupAccessDeniedError);
     });
   });
 

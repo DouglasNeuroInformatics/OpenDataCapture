@@ -8,6 +8,7 @@ import type { TranslatedInstrumentInfo } from '@opendatacapture/schemas/instrume
 import { AnimatePresence, motion } from 'motion/react';
 
 import { getAdministrationChoice } from '@/utils/administration-choice';
+import { sortInstrumentsByTitle } from '@/utils/instrument-order';
 
 import { InstrumentCard } from '../InstrumentCard';
 import { InstrumentKindDropdown } from './InstrumentKindDropdown';
@@ -28,7 +29,7 @@ export const InstrumentShowcase: React.FC<{
 }> = ({ allowedLanguages, data: availableInstruments, onSelect }) => {
   const { resolvedLanguage, t } = useTranslation();
   const [filteredInstruments, setFilteredInstruments] = useState<TranslatedInstrumentInfo[]>(
-    availableInstruments.toSorted((a, b) => a.details.title.localeCompare(b.details.title))
+    sortInstrumentsByTitle(availableInstruments)
   );
   const [selectedKinds, setSelectedKinds] = useState<InstrumentShowcaseKindOption[]>([]);
   const [selectedLanguages, setSelectedLanguages] = useState<InstrumentShowcaseLanguageOption[]>([]);
@@ -74,10 +75,7 @@ export const InstrumentShowcase: React.FC<{
         tags.join(', ').toUpperCase().includes(searchTerm.toUpperCase())
       );
     });
-    updatedFilteredInstruments.sort((a, b) => {
-      return a.details.title.localeCompare(b.details.title);
-    });
-    setFilteredInstruments(updatedFilteredInstruments);
+    setFilteredInstruments(sortInstrumentsByTitle(updatedFilteredInstruments));
     setHighlightedIndex(0);
   }, [availableInstruments, selectedKinds, selectedLanguages, selectedTags, searchTerm]);
 
@@ -98,8 +96,7 @@ export const InstrumentShowcase: React.FC<{
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
       if (event.key === 'Enter') {
-        // The SearchBar is a bare <input> inside a <form>; without preventDefault the Enter keypress
-        // submits that form, reloading the app and dropping the user back at the login page.
+        // Enter on a button inside a card would otherwise click it too, which opens that card.
         event.preventDefault();
         const instrument = filteredInstruments[highlightedIndex];
         if (instrument) {

@@ -6,6 +6,11 @@ import { defineConfig, mergeConfig } from 'vitest/config';
 // field inside a referenced project config as a nested set of projects.
 export const baseConfig = defineConfig({
   test: {
+    // Each test file loads its modules into a new process. The garbage that leaves behind makes V8 grow
+    // the space for new objects, by far more than the tests need, and keep it until the process exits.
+    execArgv: ['--max-semi-space-size=16'],
+    // A path rather than an import, because the Docker images type-check this file without scripts/
+    globalSetup: path.resolve(import.meta.dirname, 'scripts/vitest-queue.ts'),
     include: ['**/*.{test,spec}.?(c|m)[jt]s?(x)'],
     watch: false
   }

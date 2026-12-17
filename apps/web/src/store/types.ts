@@ -1,6 +1,5 @@
-import type { TokenPayload } from '@opendatacapture/schemas/auth';
+import type { TokenGroup, TokenPayload } from '@opendatacapture/schemas/auth';
 import type { BaseAppAbility } from '@opendatacapture/schemas/core';
-import type { Group } from '@opendatacapture/schemas/group';
 import type { Session } from '@opendatacapture/schemas/session';
 import type { Simplify } from 'type-fest';
 import type { StateCreator } from 'zustand';
@@ -20,8 +19,8 @@ export type AccessTokenValidity = {
 export type AuthSlice = {
   accessToken: null | string;
   accessTokenValidity: AccessTokenValidity | null;
-  changeGroup: (group: Group | null) => void;
-  currentGroup: Group | null;
+  changeGroup: (group: null | TokenGroup) => void;
+  currentGroup: null | TokenGroup;
   currentUser: CurrentUser | null;
   /** Marks the token in hand as the last this sign-in gets, for when a renewal can never be used. */
   endAccessTokenRenewal: () => void;
@@ -41,7 +40,7 @@ export type AuthSlice = {
    * `changeGroup` it is not a switch: the session in progress belongs to this group and is kept. A copy
    * of any other group is ignored, so a response that arrives after a switch cannot undo it.
    */
-  refreshCurrentGroup: (group: Group) => void;
+  refreshCurrentGroup: (group: TokenGroup) => void;
   requireReauthentication: () => void;
 };
 

@@ -7,6 +7,8 @@ import { createFileRoute, redirect } from '@tanstack/react-router';
 import { GroupEmailTemplates } from '@/components/GroupEmailTemplates';
 import { PageHeader } from '@/components/PageHeader';
 import { config } from '@/config';
+import { useAppStore } from '@/store';
+import { requireGroupAccess } from '@/utils/group-access';
 
 const RouteComponent = () => {
   const { t } = useTranslation();
@@ -28,6 +30,7 @@ export const Route = createFileRoute('/_app/group/email-templates')({
     if (!config.setup.isGatewayEnabled) {
       throw redirect({ to: '/dashboard' });
     }
+    requireGroupAccess(useAppStore.getState());
   },
   component: RouteComponent
 });

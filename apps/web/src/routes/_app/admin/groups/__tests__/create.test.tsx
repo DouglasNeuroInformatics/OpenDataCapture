@@ -34,7 +34,7 @@ const fillAndSubmit = ({ name, type }: { name: string; type: 'CLINICAL' | 'RESEA
   render(<CreateGroupPage />);
   fireEvent.change(field('name'), { target: { value: name } });
   fireEvent.change(field('type'), { target: { value: type } });
-  fireEvent.click(screen.getByLabelText('Submit'));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Group' }));
 };
 
 const conflict = (message: string) => {
@@ -67,7 +67,7 @@ describe('Route', () => {
 
   it('should label the submit button with the action the page is titled for', () => {
     render(<CreateGroupPage />);
-    expect(screen.getByLabelText('Submit').textContent).toBe('Add Group');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Add Group' }).type).toBe('submit');
   });
 
   it('should create the group with the entered name and chosen type', async () => {
@@ -99,7 +99,7 @@ describe('Route', () => {
   it('should not create a group without a name, since the schema requires one', async () => {
     render(<CreateGroupPage />);
     fireEvent.change(field('type'), { target: { value: 'CLINICAL' } });
-    fireEvent.click(screen.getByLabelText('Submit'));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Group' }));
     await waitFor(() => expect(screen.queryAllByTestId('error-message-text').length).toBeGreaterThan(0));
     expect(mocks.mutateAsync).not.toHaveBeenCalled();
   });

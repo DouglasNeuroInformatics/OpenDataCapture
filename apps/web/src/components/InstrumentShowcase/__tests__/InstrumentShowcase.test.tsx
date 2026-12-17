@@ -120,12 +120,11 @@ describe('InstrumentShowcase', () => {
     vi.restoreAllMocks();
   });
 
-  it('should not submit the wrapping search form when Enter is pressed with no matching instruments', () => {
-    render(<InstrumentShowcase data={[]} onSelect={vi.fn()} />);
-    const searchBar = screen.getByRole('searchbox');
-    // fireEvent returns false when the event was canceled (preventDefault called). Leaving it
-    // un-cancelled lets the SearchBar form submit and reload the app back to the login page.
-    expect(fireEvent.keyDown(searchBar, { key: 'Enter' })).toBe(false);
+  it('should cancel Enter on a button inside a card, so it does not also click the button and open that card', () => {
+    renderShowcase();
+    const licenseButton = within(screen.getByTestId('instrument-card-beta')).getByRole('button');
+    // `fireEvent` returns false once a handler has called `preventDefault`.
+    expect(fireEvent.keyDown(licenseButton, { key: 'Enter' })).toBe(false);
   });
 
   it('should say so when no instrument matches, rather than leave the list blank', () => {

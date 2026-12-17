@@ -78,6 +78,12 @@ describe('DataTable', () => {
     expect(firstRowText()).toBe('row 01');
   });
 
+  it('should cancel the submit of its search box, so Enter does not reload the app and sign the user out', () => {
+    renderTable();
+    // `fireEvent` returns false once a handler has called `preventDefault`.
+    expect(fireEvent.submit(screen.getByTestId('data-table-search-bar'))).toBe(false);
+  });
+
   it('should open on the first page when left with a column filter changed', async () => {
     renderTable({
       togglesComponent: ({ table }) => (
@@ -339,7 +345,8 @@ describe('DataTable', () => {
         tableName="nested"
       />
     );
-    expect(columnWidth('detail_name')).toBe('120');
+    // libui names the column's CSS variable with `_5f_`, the code point of `_`, in its place.
+    expect(columnWidth('detail_5f_name')).toBe('120');
   });
 
   it('should keep the layout of libui for a table that passes breakpoints of its own', () => {

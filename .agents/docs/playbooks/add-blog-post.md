@@ -9,11 +9,12 @@ that directory as a post.
 
 1. **Create `/blog/<slug>.md`.** The filename becomes the URL slug.
 2. **Copy the frontmatter of `blog/open-data-capture-v2.md`.** The `blog` collection in
-   `apps/outreach/src/content/config.ts` is the schema. `language` (`en` or `fr`) routes the post
+   `apps/outreach/src/content.config.ts` is the schema. `language` (`en` or `fr`) routes the post
    to `/en/blog/…` or `/fr/blog/…`. `author` must match a filename, without its extension, in
    `apps/outreach/src/content/team/`. A wrong `author` fails the whole build, not just that page.
-   Leave reading time out: a remark plugin in `apps/outreach/astro.config.ts` computes it.
-3. **To add a new `type` value**, extend the enum in `config.ts` _and_ add the matching key to
+   Leave reading time out: `getReadingMinutes()` in `apps/outreach/src/lib/blog.ts` computes it
+   from the post body.
+3. **To add a new `type` value**, extend the enum in `content.config.ts` _and_ add the matching key to
    `apps/outreach/src/i18n/translations/blog.json`. The badge renders `t('blog.<type>')`, so
    without the key it shows the raw key.
 4. **To translate a post, give the translation its own filename in its language and set

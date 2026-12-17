@@ -1,4 +1,4 @@
-import type { Group } from '@opendatacapture/schemas/group';
+import type { TokenGroup } from '@opendatacapture/schemas/auth';
 import { useQuery } from '@tanstack/react-query';
 
 import { useAppStore } from '@/store';
@@ -13,7 +13,7 @@ import { groupsQueryOptions } from './useGroupsQuery';
  * The API already leaves archived groups off everyone's token, but an admin's fetch lists them too.
  * Sorted by name, so the switcher lists them alphabetically.
  */
-export function useSwitchableGroups(): Group[] {
+export function useSwitchableGroups(): TokenGroup[] {
   const currentUser = useAppStore((store) => store.currentUser);
   const isAdmin = currentUser?.ability.can('manage', 'all') ?? false;
   const groupsQuery = useQuery({ ...groupsQueryOptions(), enabled: isAdmin });

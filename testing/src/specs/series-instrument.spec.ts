@@ -4,9 +4,8 @@ import type { Page } from '@playwright/test';
 
 import { AdminInstrumentsPage } from '../pages/_app/admin/instruments.page';
 import { RenderInstrumentPage } from '../pages/_app/instruments/render/$id.page';
+import { StartSessionPage } from '../pages/_app/session/start-session.page';
 import { expect, test } from '../support/fixtures';
-
-import type { GetPageModel } from '../support/fixtures';
 
 const API = '/api/v1';
 
@@ -45,6 +44,39 @@ function bilingualInteractiveBundle({ name, title }: { name: string; title: stri
   })()`;
 }
 
+/** A task whose Finish button reports its results twice, with a mean over zero trials among them. */
+function finishingInteractiveBundle({ name, title }: { name: string; title: string }) {
+  return `(async () => {
+    const runtimeImport = (specifier) => import(globalThis.__resolveImport?.(specifier) ?? specifier);
+    const { z } = await runtimeImport('/runtime/v1/zod@3.x/v4.js');
+    return {
+      __runtimeVersion: 1,
+      content: {
+        render(done) {
+          const finishButton = document.createElement('button');
+          finishButton.textContent = 'Finish';
+          finishButton.addEventListener('click', () => {
+            done({ comment: undefined, meanRt: 0 / 0 });
+            done({ comment: undefined, meanRt: 0 / 0 });
+          });
+          document.body.appendChild(finishButton);
+        }
+      },
+      details: {
+        description: 'An interactive item that can be finished',
+        license: 'Apache-2.0',
+        title: ${JSON.stringify(title)}
+      },
+      internal: { edition: 1, name: ${JSON.stringify(name)} },
+      kind: 'INTERACTIVE',
+      language: 'en',
+      measures: null,
+      tags: ['Test'],
+      validationSchema: z.object({ comment: z.string().optional(), meanRt: z.number().nullable() })
+    };
+  })()`;
+}
+
 /**
  * Administers `DNP_HAPPINESS_QUESTIONNAIRE` twice with `skipProgress: true`, so both items share
  * every field name and no interstitial screen stands between them.
@@ -53,17 +85,18 @@ const SERIES_INSTRUMENT_TITLE = 'Happiness Questionnaire (Repeated)';
 
 const ITEM_INSTRUMENT_TITLE = 'Happiness Questionnaire';
 
-/** Starts a session for a new subject and opens the repeated series on its overview screen. */
+/** Starts a session for a new subject and opens the series with this title on its overview screen. */
 async function openSeries({
-  getPageModel,
   page,
+  startSessionPage,
+  title,
   uniqueId
 }: {
-  getPageModel: GetPageModel;
   page: Page;
+  startSessionPage: StartSessionPage;
+  title: string;
   uniqueId: string;
 }) {
-  const startSessionPage = await getPageModel('/session/start-session');
   await startSessionPage.sessionForm.waitFor({ state: 'visible' });
   await startSessionPage.selectIdentificationMethod('PERSONAL_INFO');
   await startSessionPage.fillSessionForm(`Series${uniqueId}`, `Subject${uniqueId}`, 'Female');
@@ -73,7 +106,7 @@ async function openSeries({
   await page.getByTestId('nav-button-/instruments/accessible-instruments').click();
   await page.waitForURL('**/instruments/accessible-instruments');
 
-  const card = page.locator('[data-testid^="instrument-card-"]').filter({ hasText: SERIES_INSTRUMENT_TITLE }).first();
+  const card = page.locator('[data-testid^="instrument-card-"]').filter({ hasText: title }).first();
   await expect(card).toBeVisible();
   await card.click();
 
@@ -99,7 +132,7 @@ test.describe('series instrument', () => {
     const group = await api.createGroup({ name: `SeriesCreate${uniqueId}` });
     // `api.createGroup` grants every instrument; take that away so the group's accessible list cannot
     // be what admits the items.
-    await api.setAccessibleInstrumentIds(group.id, []);
+    await api.updateGroup(group.id, { accessibleInstrumentIds: [] });
 
     const infoResponse = await apiRequestContext.get(`${API}/instruments/info`, { headers });
     const items = ((await infoResponse.json()) as InstrumentInfo[])
@@ -141,7 +174,8 @@ test.describe('series instrument', () => {
         errors.push(message.text());
       }
     });
-    const instrumentPage = await openSeries({ getPageModel, page, uniqueId });
+    const startSessionPage = await getPageModel('/session/start-session');
+    const instrumentPage = await openSeries({ page, startSessionPage, title: SERIES_INSTRUMENT_TITLE, uniqueId });
     await instrumentPage.begin();
     await instrumentPage.completeHappinessQuestionnaire();
     await expect(instrumentPage.happinessSatisfiedRadio).toBeChecked();
@@ -168,6 +202,42 @@ test.describe('series instrument', () => {
     // records rather than one.
     await expect(page.getByTestId('data-table-body').getByTestId('data-table-row')).toHaveCount(2);
     expect(errors.filter((error) => error.includes("reading 'kind'"))).toStrictEqual([]);
+  });
+
+  // happy-dom loads no iframe, so only a browser has a task report its results from another window.
+  test('should save the results of an interactive item once when its task reports them twice, holding NaN', async ({
+    api,
+    isolatedGroupManager,
+    page,
+    uniqueId
+  }) => {
+    const item = { edition: 1, name: `FINISHING_SERIES_ITEM_${uniqueId}` };
+    await api.createInstrument(finishingInteractiveBundle({ name: item.name, title: `Finishing Item ${uniqueId}` }));
+    const group = await isolatedGroupManager();
+    const title = `Finishing Series ${uniqueId}`;
+    await api.createSeries(group.id, title, [item, item]);
+
+    const savedData: unknown[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/v1/instrument-records')) {
+        savedData.push((request.postDataJSON() as { data: unknown }).data);
+      }
+    });
+
+    const startSessionPage = new StartSessionPage(page);
+    await startSessionPage.goto('/session/start-session');
+    const instrumentPage = await openSeries({ page, startSessionPage, title, uniqueId });
+    await instrumentPage.begin();
+    await instrumentPage.begin();
+    const finishButton = page
+      .frameLocator('iframe[name="interactive-instrument"]')
+      .getByRole('button', { name: 'Finish' });
+    await finishButton.click();
+    await page.getByRole('button', { name: 'Begin Next Instrument' }).click();
+    await finishButton.click();
+
+    await expect(instrumentPage.seriesCompletionHeading).toBeVisible();
+    expect(savedData).toStrictEqual([{ meanRt: null }, { meanRt: null }]);
   });
 
   // happy-dom disables iframe page loading and has no Fullscreen API, so only a browser loads the

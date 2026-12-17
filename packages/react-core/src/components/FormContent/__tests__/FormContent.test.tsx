@@ -81,7 +81,7 @@ describe('FormContent', () => {
   it('should label the submit button in the active language when the host supplies a label', () => {
     i18n.changeLanguage('fr');
     renderFormContent({ submitButtonLabel: { en: 'Next', es: 'Siguiente', fr: 'Suivant' } });
-    expect(screen.getByRole('button', { name: 'Submit' }).textContent).toBe('Suivant');
+    expect(screen.getByRole('button', { name: 'Suivant' })).toBeTruthy();
   });
 
   it('should offer a reset button when the instrument declares one', () => {

@@ -2,7 +2,7 @@ import { HybridCrypto } from '@douglasneuroinformatics/libcrypto';
 import { ConfigService, LoggingService } from '@douglasneuroinformatics/libnest';
 import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
-import { UnprocessableEntityException } from '@nestjs/common';
+import { NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { RemoteAssignment } from '@opendatacapture/schemas/assignment';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -146,6 +146,17 @@ describe('GatewaySynchronizer', () => {
       await gatewaySynchronizer.sync();
 
       expect(sessionsService.deleteById).toHaveBeenCalledWith('session-1');
+    });
+
+    it('should create the session without creating the subject, and leave the assignment pending if it was deleted', async () => {
+      gatewayService.fetchRemoteAssignments.mockResolvedValue([createRemoteAssignment('assignment-1')]);
+      sessionsService.create.mockRejectedValue(new NotFoundException('subject deleted'));
+
+      await gatewaySynchronizer.sync();
+
+      expect(sessionsService.create).toHaveBeenCalledWith(expect.anything(), { requireExistingSubjects: true });
+      expect(instrumentRecordsService.create).not.toHaveBeenCalled();
+      expect(assignmentsService.updateStatusById).not.toHaveBeenCalled();
     });
 
     it('should continue synchronizing subsequent assignments after one fails', async () => {
@@ -435,7 +446,10 @@ describe('GatewaySynchronizer', () => {
 
     it("should file the session under the stored assignment's group, since creating it enrols the subject there", async () => {
       await gatewaySynchronizer.sync();
-      expect(sessionsService.create).toHaveBeenCalledWith(expect.objectContaining({ groupId: 'group-stored' }));
+      expect(sessionsService.create).toHaveBeenCalledWith(
+        expect.objectContaining({ groupId: 'group-stored' }),
+        expect.anything()
+      );
     });
 
     it('should log an error when the gateway reports another group, since only an altered row can', async () => {

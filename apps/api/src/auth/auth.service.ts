@@ -1,8 +1,14 @@
-import { ConfigService, CryptoService } from '@douglasneuroinformatics/libnest';
+import { ConfigService } from '@douglasneuroinformatics/libnest';
 import type { RequestUser } from '@douglasneuroinformatics/libnest';
 import { ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import type { $LoginCredentials, AuthPayload, TokenPayload, TokenRenewal } from '@opendatacapture/schemas/auth';
+import type {
+  $LoginCredentials,
+  AuthPayload,
+  TokenGroup,
+  TokenPayload,
+  TokenRenewal
+} from '@opendatacapture/schemas/auth';
 import type { Group, PermissionSet, User } from '@prisma/client';
 
 import { AuditLogger } from '@/audit/audit.logger';
@@ -25,7 +31,7 @@ type TokenHolder = Pick<
   | 'tokenGenerationId'
   | 'username'
 > & {
-  groups: Group[];
+  groups: Pick<Group, 'archivedAt' | keyof TokenGroup>[];
   permissionSet: null | PermissionSet;
 };
 
@@ -35,7 +41,6 @@ export class AuthService {
     private readonly abilityFactory: AbilityFactory,
     private readonly auditLogger: AuditLogger,
     private readonly configService: ConfigService,
-    private readonly cryptoService: CryptoService,
     private readonly jwtService: JwtService,
     private readonly usersService: UsersService
   ) {}
@@ -83,7 +88,7 @@ export class AuthService {
 
     // Account status is checked only once the password is proven, so a wrong guess cannot reveal
     // whether a username exists or has been archived.
-    const isCorrectPassword = await this.cryptoService.comparePassword(credentials.password, user.hashedPassword);
+    const isCorrectPassword = await this.usersService.verifyAndRehashPassword(user, credentials.password);
     if (isCorrectPassword !== true) {
       throw new UnauthorizedException('Invalid Credentials');
     }
@@ -169,7 +174,7 @@ export class AuthService {
       ),
       basePermissionLevel: user.basePermissionLevel,
       firstName: user.firstName,
-      groups: activeGroups,
+      groups: activeGroups.map(({ archivedAt: _archivedAt, ...group }) => group),
       id: user.id,
       kind: 'login',
       lastName: user.lastName,

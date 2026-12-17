@@ -29,12 +29,12 @@ export class UserPage extends AppPage {
   }
 
   async saveProfile(): Promise<void> {
-    await this.profileForm.getByRole('button', { name: 'Submit' }).click();
+    await this.profileForm.getByRole('button', { name: 'Save' }).click();
   }
 
   async submitNewPassword(password: string, confirmPassword: string = password): Promise<void> {
     await this.passwordDialog.getByLabel('Password', { exact: true }).fill(password);
     await this.passwordDialog.getByLabel('Confirm Password').fill(confirmPassword);
-    await this.passwordDialog.getByRole('button', { name: 'Submit' }).click();
+    await this.passwordDialog.getByRole('button', { name: 'Save' }).click();
   }
 }

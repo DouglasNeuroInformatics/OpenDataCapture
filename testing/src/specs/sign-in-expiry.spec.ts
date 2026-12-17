@@ -125,13 +125,17 @@ test.describe('sign-in expiry', () => {
     page
   }) => {
     const group = await api.createGroup();
-    const { credentials } = await api.createUser({ groupIds: [group.id] });
+    const { credentials, user } = await api.createUser({ groupIds: [group.id] });
     await page.clock.install();
     await authenticateAs(credentials);
     const dashboardPage = new DashboardPage(page);
     await dashboardPage.goto('/dashboard');
     await expect(dashboardPage.pageHeader).toBeVisible();
     const injectedToken = await page.evaluate(() => window.__PLAYWRIGHT_ACCESS_TOKEN__);
+    // The API signs to the second, by a clock `page.clock` does not move, so a renewal in the second
+    // of the sign-in would be this very token, and the request below could not tell them apart. A
+    // grant made since, which a renewal reads afresh, makes the renewed token another one.
+    await api.setUserPermissions(user.id, [{ action: 'read', groupId: group.id, subject: 'Subject' }]);
 
     // The app asks for a new token at most once a minute.
     await page.clock.fastForward('01:01');

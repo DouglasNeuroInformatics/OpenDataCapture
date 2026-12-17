@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteRouteImport } from './routes/_app/route'
+import { Route as ForbiddenRouteImport } from './routes/forbidden'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAboutRouteImport } from './routes/_app/about'
@@ -19,7 +20,6 @@ import { Route as AppUserRouteImport } from './routes/_app/user'
 import { Route as AuthLoginRouteImport } from './routes/auth/login'
 import { Route as AuthResetPasswordRouteImport } from './routes/auth/reset-password'
 import { Route as AppAdminInstrumentsRouteImport } from './routes/_app/admin/instruments'
-import { Route as AppAdminMailRouteImport } from './routes/_app/admin/mail'
 import { Route as AppAdminSettingsRouteImport } from './routes/_app/admin/settings'
 import { Route as AppDatahubIndexRouteImport } from './routes/_app/datahub/index'
 import { Route as AppGroupEmailTemplatesRouteImport } from './routes/_app/group/email-templates'
@@ -57,6 +57,11 @@ import { Route as AppDatahubSubjectsSubjectIdTableRecordIdRouteImport } from './
 
 const AppRouteRoute = AppRouteRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForbiddenRoute = ForbiddenRouteImport.update({
+  id: '/forbidden',
+  path: '/forbidden',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SetupRoute = SetupRouteImport.update({
@@ -102,11 +107,6 @@ const AuthResetPasswordRoute = AuthResetPasswordRouteImport.update({
 const AppAdminInstrumentsRoute = AppAdminInstrumentsRouteImport.update({
   id: '/admin/instruments',
   path: '/admin/instruments',
-  getParentRoute: () => AppRouteRoute,
-} as any)
-const AppAdminMailRoute = AppAdminMailRouteImport.update({
-  id: '/admin/mail',
-  path: '/admin/mail',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AppAdminSettingsRoute = AppAdminSettingsRouteImport.update({
@@ -300,6 +300,7 @@ const AppDatahubSubjectsSubjectIdTableRecordIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/forbidden': typeof ForbiddenRoute
   '/setup': typeof SetupRoute
   '/about': typeof AppAboutRoute
   '/contact': typeof AppContactRoute
@@ -308,7 +309,6 @@ export interface FileRoutesByFullPath {
   '/auth/login': typeof AuthLoginRoute
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/admin/instruments': typeof AppAdminInstrumentsRoute
-  '/admin/mail': typeof AppAdminMailRoute
   '/admin/settings': typeof AppAdminSettingsRoute
   '/group/email-templates': typeof AppGroupEmailTemplatesRoute
   '/group/manage': typeof AppGroupManageRoute
@@ -345,6 +345,7 @@ export interface FileRoutesByFullPath {
   '/datahub/subjects/$subjectId/table/': typeof AppDatahubSubjectsSubjectIdTableIndexRoute
 }
 export interface FileRoutesByTo {
+  '/forbidden': typeof ForbiddenRoute
   '/setup': typeof SetupRoute
   '/about': typeof AppAboutRoute
   '/contact': typeof AppContactRoute
@@ -354,7 +355,6 @@ export interface FileRoutesByTo {
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/': typeof AppIndexRoute
   '/admin/instruments': typeof AppAdminInstrumentsRoute
-  '/admin/mail': typeof AppAdminMailRoute
   '/admin/settings': typeof AppAdminSettingsRoute
   '/group/email-templates': typeof AppGroupEmailTemplatesRoute
   '/group/manage': typeof AppGroupManageRoute
@@ -392,6 +392,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteRouteWithChildren
+  '/forbidden': typeof ForbiddenRoute
   '/setup': typeof SetupRoute
   '/_app/about': typeof AppAboutRoute
   '/_app/contact': typeof AppContactRoute
@@ -401,7 +402,6 @@ export interface FileRoutesById {
   '/auth/reset-password': typeof AuthResetPasswordRoute
   '/_app/': typeof AppIndexRoute
   '/_app/admin/instruments': typeof AppAdminInstrumentsRoute
-  '/_app/admin/mail': typeof AppAdminMailRoute
   '/_app/admin/settings': typeof AppAdminSettingsRoute
   '/_app/group/email-templates': typeof AppGroupEmailTemplatesRoute
   '/_app/group/manage': typeof AppGroupManageRoute
@@ -441,6 +441,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/forbidden'
     | '/setup'
     | '/about'
     | '/contact'
@@ -449,7 +450,6 @@ export interface FileRouteTypes {
     | '/auth/login'
     | '/auth/reset-password'
     | '/admin/instruments'
-    | '/admin/mail'
     | '/admin/settings'
     | '/group/email-templates'
     | '/group/manage'
@@ -486,6 +486,7 @@ export interface FileRouteTypes {
     | '/datahub/subjects/$subjectId/table/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/forbidden'
     | '/setup'
     | '/about'
     | '/contact'
@@ -495,7 +496,6 @@ export interface FileRouteTypes {
     | '/auth/reset-password'
     | '/'
     | '/admin/instruments'
-    | '/admin/mail'
     | '/admin/settings'
     | '/group/email-templates'
     | '/group/manage'
@@ -532,6 +532,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_app'
+    | '/forbidden'
     | '/setup'
     | '/_app/about'
     | '/_app/contact'
@@ -541,7 +542,6 @@ export interface FileRouteTypes {
     | '/auth/reset-password'
     | '/_app/'
     | '/_app/admin/instruments'
-    | '/_app/admin/mail'
     | '/_app/admin/settings'
     | '/_app/group/email-templates'
     | '/_app/group/manage'
@@ -580,6 +580,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AppRouteRoute: typeof AppRouteRouteWithChildren
+  ForbiddenRoute: typeof ForbiddenRoute
   SetupRoute: typeof SetupRoute
   AuthLoginRoute: typeof AuthLoginRoute
   AuthResetPasswordRoute: typeof AuthResetPasswordRoute
@@ -592,6 +593,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forbidden': {
+      id: '/forbidden'
+      path: '/forbidden'
+      fullPath: '/forbidden'
+      preLoaderRoute: typeof ForbiddenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/setup': {
@@ -655,13 +663,6 @@ declare module '@tanstack/react-router' {
       path: '/admin/instruments'
       fullPath: '/admin/instruments'
       preLoaderRoute: typeof AppAdminInstrumentsRouteImport
-      parentRoute: typeof AppRouteRoute
-    }
-    '/_app/admin/mail': {
-      id: '/_app/admin/mail'
-      path: '/admin/mail'
-      fullPath: '/admin/mail'
-      preLoaderRoute: typeof AppAdminMailRouteImport
       parentRoute: typeof AppRouteRoute
     }
     '/_app/admin/settings': {
@@ -957,7 +958,6 @@ interface AppRouteRouteChildren {
   AppUserRoute: typeof AppUserRoute
   AppIndexRoute: typeof AppIndexRoute
   AppAdminInstrumentsRoute: typeof AppAdminInstrumentsRoute
-  AppAdminMailRoute: typeof AppAdminMailRoute
   AppAdminSettingsRoute: typeof AppAdminSettingsRoute
   AppGroupEmailTemplatesRoute: typeof AppGroupEmailTemplatesRoute
   AppGroupManageRoute: typeof AppGroupManageRoute
@@ -994,7 +994,6 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppUserRoute: AppUserRoute,
   AppIndexRoute: AppIndexRoute,
   AppAdminInstrumentsRoute: AppAdminInstrumentsRoute,
-  AppAdminMailRoute: AppAdminMailRoute,
   AppAdminSettingsRoute: AppAdminSettingsRoute,
   AppGroupEmailTemplatesRoute: AppGroupEmailTemplatesRoute,
   AppGroupManageRoute: AppGroupManageRoute,
@@ -1034,6 +1033,7 @@ const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   AppRouteRoute: AppRouteRouteWithChildren,
+  ForbiddenRoute: ForbiddenRoute,
   SetupRoute: SetupRoute,
   AuthLoginRoute: AuthLoginRoute,
   AuthResetPasswordRoute: AuthResetPasswordRoute,

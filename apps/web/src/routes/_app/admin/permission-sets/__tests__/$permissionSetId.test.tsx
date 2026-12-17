@@ -66,7 +66,7 @@ const renderPage = () => {
 
 const field = (name: string) => document.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
 
-const submit = () => fireEvent.click(screen.getByLabelText('Submit'));
+const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
 
 const runLoader = (queryClient: QueryClient) => {
   const { loader } = Route.options;
@@ -157,7 +157,7 @@ describe('Route', () => {
     it('should offer delete beside save, so the page needs no separate delete section', () => {
       renderPage();
       expect(screen.getByTestId('delete-permission-set').parentElement).toBe(
-        screen.getByLabelText('Submit').parentElement
+        screen.getByRole('button', { name: 'Save Changes' }).parentElement
       );
     });
 

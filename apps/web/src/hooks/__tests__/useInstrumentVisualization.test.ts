@@ -383,6 +383,35 @@ describe('useInstrumentVisualization', () => {
       });
     });
 
+    it('should order the options by title, so an instrument can be found among the twenty a subject may have', () => {
+      mockInfoQuery.data = [
+        {
+          details: { title: 'Zebra Inventory' },
+          id: 'zi-1',
+          internal: { edition: 1, name: 'ZI' },
+          kind: 'FORM'
+        },
+        {
+          details: { title: 'Mood Series' },
+          id: 'series-1',
+          kind: 'SERIES',
+          seriesItems: []
+        },
+        {
+          details: { title: 'Anxiety Scale' },
+          id: 'as-1',
+          internal: { edition: 1, name: 'AS' },
+          kind: 'FORM'
+        }
+      ];
+      const { result } = renderHook(() => useInstrumentVisualization({ params: { subjectId: 'testId' } }));
+      expect(Object.values(result.current.instrumentOptions)).toEqual([
+        'Anxiety Scale',
+        'Mood Series',
+        'Zebra Inventory'
+      ]);
+    });
+
     it('should list each series separately without edition options', () => {
       mockInfoQuery.data = [
         {

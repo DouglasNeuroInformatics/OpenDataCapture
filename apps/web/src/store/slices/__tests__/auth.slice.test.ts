@@ -1,5 +1,4 @@
-import type { TokenPayload } from '@opendatacapture/schemas/auth';
-import type { Group } from '@opendatacapture/schemas/group';
+import type { TokenGroup, TokenPayload } from '@opendatacapture/schemas/auth';
 import type { Session } from '@opendatacapture/schemas/session';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create } from 'zustand';
@@ -10,24 +9,18 @@ import type { AppStore } from '@/store/types';
 
 import { createAuthSlice } from '../auth.slice';
 
-const createGroup = (id: string, name = `Group ${id}`): Group => ({
-  accessibleInstrumentIds: [],
-  createdAt: new Date('2026-01-01T00:00:00.000Z'),
+const createGroup = (id: string, name = `Group ${id}`): TokenGroup => ({
   id,
-  instrumentRepoIds: [],
   name,
   settings: { defaultIdentificationMethod: 'CUSTOM_ID' },
-  subjectIds: [],
-  type: 'CLINICAL',
-  updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-  userIds: []
+  type: 'CLINICAL'
 });
 
 type AccessTokenClaims = TokenPayload & { exp: number; iat: number };
 
 const ISSUED_AT = 1_800_000_000;
 
-const createPayload = (groups: Group[], overrides: Partial<AccessTokenClaims> = {}): AccessTokenClaims => ({
+const createPayload = (groups: TokenGroup[], overrides: Partial<AccessTokenClaims> = {}): AccessTokenClaims => ({
   basePermissionLevel: null,
   exp: ISSUED_AT + 900,
   firstName: 'Jane',
@@ -152,14 +145,14 @@ describe('createAuthSlice', () => {
   describe('refreshing the group in use', () => {
     it('should take a newer copy of the group being worked in, which the access token does not yet carry', () => {
       store.setState({ currentGroup: createGroup('a'), currentSession: session });
-      const refreshed = { ...createGroup('a'), accessibleInstrumentIds: ['instrument-1'] };
+      const refreshed = { ...createGroup('a'), name: 'Renamed' };
       store.getState().refreshCurrentGroup(refreshed);
       expect(store.getState().currentGroup).toBe(refreshed);
     });
 
     it('should keep the session, since the group is the same one it belongs to', () => {
       store.setState({ currentGroup: createGroup('a'), currentSession: session });
-      store.getState().refreshCurrentGroup({ ...createGroup('a'), accessibleInstrumentIds: ['instrument-1'] });
+      store.getState().refreshCurrentGroup({ ...createGroup('a'), name: 'Renamed' });
       expect(store.getState().currentSession).toBe(session);
     });
 

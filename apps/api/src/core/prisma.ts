@@ -7,6 +7,8 @@ import type { Prisma } from '@prisma/client';
 import type { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { z } from 'zod/v4';
 
+import { buildMongoUrl } from '@/core/mongo-url';
+
 /** The scalar fields of a model, which are the only ones an index can be built on. */
 type ModelField<TModel extends PrismaModelName> = keyof Prisma.TypeMap['model'][TModel]['payload']['scalars'] & string;
 
@@ -216,21 +218,16 @@ export class PrismaModuleOptionsFactory implements OnApplicationShutdown {
   }
 
   private getExternalConnection(): string {
-    const mongoUri = this.configService.get('MONGO_URI');
     const env = this.configService.get('NODE_ENV');
-    const url = new URL(`${mongoUri.href}/data-capture-${env}`);
-    const params = {
-      directConnection: this.configService.get('MONGO_DIRECT_CONNECTION'),
-      replicaSet: this.configService.get('MONGO_REPLICA_SET'),
-      retryWrites: this.configService.get('MONGO_RETRY_WRITES'),
-      w: this.configService.get('MONGO_WRITE_CONCERN')
+    const devDatabaseName = env === 'development' ? this.configService.get('MONGO_DEV_DATABASE_NAME') : undefined;
+    const mongoEnv = {
+      MONGO_DIRECT_CONNECTION: this.configService.get('MONGO_DIRECT_CONNECTION'),
+      MONGO_REPLICA_SET: this.configService.get('MONGO_REPLICA_SET'),
+      MONGO_RETRY_WRITES: this.configService.get('MONGO_RETRY_WRITES'),
+      MONGO_URI: this.configService.get('MONGO_URI'),
+      MONGO_WRITE_CONCERN: this.configService.get('MONGO_WRITE_CONCERN')
     };
-    for (const [key, value] of Object.entries(params)) {
-      if (value) {
-        url.searchParams.append(key, String(value));
-      }
-    }
-    return url.href;
+    return buildMongoUrl(mongoEnv, devDatabaseName ?? `data-capture-${env}`).href;
   }
 }
 

@@ -61,7 +61,7 @@ const fillAdmin = ({ confirmPassword = STRONG_PASSWORD, password = STRONG_PASSWO
 
 const chooseInitDemo = (initDemo: boolean) => fireEvent.click(screen.getByLabelText(initDemo ? 'Yes' : 'No'));
 
-const submit = () => fireEvent.click(screen.getByLabelText('Submit'));
+const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
 const errorMessages = () => screen.queryAllByTestId('error-message-text').map((element) => element.textContent);
 

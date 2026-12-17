@@ -188,14 +188,19 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
       );
     }
 
-    const session = await this.sessionsService.create({
-      date: remoteAssignment.completedAt,
-      groupId: assignment.groupId,
-      subjectData: {
-        id: assignment.subjectId
+    // The subject exists while the assignment does. One force-deleted since the assignment was read
+    // must fail this import, not be created again as an empty subject in the group.
+    const session = await this.sessionsService.create(
+      {
+        date: remoteAssignment.completedAt,
+        groupId: assignment.groupId,
+        subjectData: {
+          id: assignment.subjectId
+        },
+        type: 'REMOTE'
       },
-      type: 'REMOTE'
-    });
+      { requireExistingSubjects: true }
+    );
 
     const createdRecordIds: string[] = [];
     try {

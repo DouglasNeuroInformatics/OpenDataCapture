@@ -11,7 +11,7 @@ Read the root `AGENTS.md` first, and `apps/outreach/AGENTS.md` for how this gets
 
 ## Frontmatter
 
-The collection is Starlight's `docsSchema()`, declared in `apps/outreach/src/content/config.ts` —
+The collection is Starlight's `docsSchema()`, declared in `apps/outreach/src/content.config.ts` —
 that file is authoritative. `title` is required; the rest is Starlight's standard set. Two local
 conventions on top:
 

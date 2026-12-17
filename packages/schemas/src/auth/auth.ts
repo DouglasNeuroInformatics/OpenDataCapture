@@ -33,11 +33,18 @@ export type TokenRenewal = {
   isInteractive: boolean;
 };
 
+/**
+ * What a login token carries of each of its holder's groups. A whole group grows with its users,
+ * instruments and email templates, and the token goes out in a request header that the API and any
+ * proxy in front of it limit in size; a page needing more reads the group from the API.
+ */
+export type TokenGroup = Pick<Group, 'id' | 'name' | 'settings' | 'type'>;
+
 export type TokenPayload = {
   additionalPermissions?: Permissions;
   basePermissionLevel: BasePermissionLevel | null;
   firstName: null | string;
-  groups: Group[];
+  groups: TokenGroup[];
   id: string;
   /**
    * `'instrument'` marks the reduced token `GET /auth/create-instrument-token` mints. It carries only

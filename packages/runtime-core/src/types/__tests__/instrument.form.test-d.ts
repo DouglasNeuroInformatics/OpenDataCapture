@@ -4,8 +4,8 @@ import type FormTypes from '@douglasneuroinformatics/libui-form-types';
 import { expectTypeOf } from 'expect-type';
 
 import type { Language } from '../core.js';
-import type { InstrumentLanguage } from '../instrument.base.js';
-import type { FormInstrument } from '../instrument.form.js';
+import type { InstrumentLanguage, InstrumentMeasures } from '../instrument.base.js';
+import type { AnyMultilingualFormInstrument, AnyUnilingualFormInstrument, FormInstrument } from '../instrument.form.js';
 
 /** FormInstrument.ScalarField */
 {
@@ -351,4 +351,19 @@ import type { FormInstrument } from '../instrument.form.js';
     kind: 'FORM';
     measures: FormInstrument<TData>['measures'];
   }>().toMatchTypeOf<Partial<FormInstrument<TData>>>();
+}
+
+/** FormInstrument.measures */
+{
+  type TData = { _: number };
+
+  /** A specific instrument is assignable to the widest instrument, whose measures accept any data */
+  expectTypeOf<FormInstrument<TData>>().toMatchTypeOf<FormInstrument>();
+  expectTypeOf<FormInstrument<TData, Language>>().toMatchTypeOf<AnyUnilingualFormInstrument>();
+  expectTypeOf<FormInstrument<TData, Language[]>>().toMatchTypeOf<AnyMultilingualFormInstrument>();
+
+  /** Data with only optional keys is still specific, although the widest data extends it */
+  expectTypeOf<FormInstrument<{ _?: number }>['measures']>().toEqualTypeOf<InstrumentMeasures<{
+    _?: number;
+  }> | null>();
 }

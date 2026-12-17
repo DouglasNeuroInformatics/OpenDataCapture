@@ -182,7 +182,7 @@ test.describe('playground', () => {
     const frameOrigin = new URL((await playground.previewFrame.getAttribute('src'))!).origin;
     expect(frameOrigin).not.toBe(new URL(playground.$ref.url()).origin);
 
-    await playground.preview.getByRole('button', { name: 'Begin' }).click({ timeout: PREVIEW_TIMEOUT });
+    await playground.begin({ timeout: PREVIEW_TIMEOUT });
     const message = await readAlert(playground.$ref, () => {
       return playground.preview.getByRole('button', { name: 'Submit' }).click();
     });
@@ -220,7 +220,7 @@ test.describe('playground', () => {
     );
 
     await expect(playground.preview.getByRole('heading', { name: title })).toBeVisible({ timeout: PREVIEW_TIMEOUT });
-    await playground.preview.getByRole('button', { name: 'Begin' }).click();
+    await playground.begin();
 
     const icon = playground.preview
       .frameLocator('iframe[name="interactive-instrument"]')
@@ -253,7 +253,7 @@ test.describe('playground', () => {
     await expect(playground.preview.getByRole('heading', { name: 'React Click Task' })).toBeVisible({
       timeout: PREVIEW_TIMEOUT
     });
-    await playground.preview.getByRole('button', { name: 'Begin' }).click();
+    await playground.begin();
 
     const task = playground.preview.frameLocator('iframe[name="interactive-instrument"]');
     await expect(task.getByRole('heading', { name: 'Vite + React' })).toBeVisible({ timeout: PREVIEW_TIMEOUT });
@@ -287,7 +287,7 @@ test.describe('playground', () => {
       await expect(playground.preview.getByRole('heading', { name: title })).toBeVisible({
         timeout: PREVIEW_TIMEOUT
       });
-      await playground.preview.getByRole('button', { name: 'Begin' }).click();
+      await playground.begin();
       const task = playground.preview.frameLocator('iframe[name="interactive-instrument"]');
       const message = await readAlert(playground.$ref, () => {
         return task.getByRole('button', { name: 'Submit' }).click({ timeout: PREVIEW_TIMEOUT });
@@ -318,7 +318,7 @@ test.describe('playground', () => {
     await expect(playground.preview.getByRole('heading', { name: 'Reaction Time Task' })).toBeVisible({
       timeout: PREVIEW_TIMEOUT
     });
-    await playground.preview.getByRole('button', { name: 'Begin' }).click();
+    await playground.begin();
     const task = playground.preview.frameLocator('iframe[name="interactive-instrument"]');
     const body = task.locator('body');
 

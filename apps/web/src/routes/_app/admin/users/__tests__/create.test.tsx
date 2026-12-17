@@ -98,7 +98,7 @@ const choosePermissionLevel = (form: HTMLElement, level: 'ADMIN' | 'GROUP_MANAGE
   fireEvent.change(field(form, 'basePermissionLevel'), { target: { value: level } });
 };
 
-const submit = () => fireEvent.click(screen.getByLabelText('Submit'));
+const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Add User' }));
 
 const fillAndSubmit = (credentials: Parameters<typeof fillCredentials>[1] = {}) => {
   const form = renderPage();
@@ -474,7 +474,7 @@ describe('Route', () => {
 
   it('should label the submit button with the action the page is titled for', () => {
     renderPage();
-    expect(screen.getByLabelText('Submit').textContent).toBe('Add User');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Add User' }).type).toBe('submit');
   });
 
   it('should word the login status as Enabled or Disabled under one Status label, as when managing a user', () => {

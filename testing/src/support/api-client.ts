@@ -14,6 +14,10 @@ import { MAIL_CLIENT_TIMEOUT } from '@opendatacapture/schemas/mail';
 import type { $SendAssignmentEmailData, EmailDeliveryResult } from '@opendatacapture/schemas/mail';
 import type { $CreateSessionData, Session, SessionType } from '@opendatacapture/schemas/session';
 import type { $CreateSubjectData } from '@opendatacapture/schemas/subject';
+import type {
+  $UpdateSubjectIdentificationSettingsData,
+  SubjectIdentificationSettings
+} from '@opendatacapture/schemas/subject-identification';
 import type { $CreateUserData, $UpdateUserPermissionsData, User } from '@opendatacapture/schemas/user';
 import type { APIRequestContext } from '@playwright/test';
 
@@ -78,7 +82,7 @@ export class ApiClient {
       201,
       'create group'
     );
-    await this.setAccessibleInstrumentIds(group.id, await this.getAccessibleInstrumentIds());
+    await this.updateGroup(group.id, { accessibleInstrumentIds: await this.getAccessibleInstrumentIds() });
     return group;
   }
 
@@ -296,26 +300,6 @@ export class ApiClient {
   }
 
   /**
-   * Replaces the instruments a group may administer. The list is replaced wholesale, so the API
-   * requires the revision it was composed against: read the group first rather than reusing a copy
-   * from before an earlier write.
-   */
-  async setAccessibleInstrumentIds(groupId: string, accessibleInstrumentIds: string[]): Promise<void> {
-    const group = await this.expectJson<Group>(
-      this.request.get(`${API}/groups/${groupId}`, { headers: this.authHeaders }),
-      200,
-      `read group '${groupId}'`
-    );
-    await this.expectOk(
-      this.request.patch(`${API}/groups/${groupId}`, {
-        data: { accessibleInstrumentIds, expectedUpdatedAt: group.updatedAt },
-        headers: this.authHeaders
-      }),
-      'grant instrument access'
-    );
-  }
-
-  /**
    * Switch outgoing mail on or off instance-wide, (re)seeding {@link E2E_MAIL_CONFIG}. Every
    * caller must switch it back off — `isMailEnabled` is global, and leaving it on changes the UI
    * for every other spec.
@@ -339,12 +323,31 @@ export class ApiClient {
     return this.putUserPermissions(id, { kind: 'custom', permissions });
   }
 
-  /** Updates a group as admin, for settings a spec needs in place before a user signs in to it. */
-  async updateGroup(id: string, data: $UpdateGroupData): Promise<Group> {
+  /**
+   * Updates a group as admin. The API replaces a group's instruments or email templates wholesale only
+   * when told the revision the list was composed against, so the group is read first rather than a
+   * copy from before an earlier write reused.
+   */
+  async updateGroup(id: string, data: Omit<$UpdateGroupData, 'expectedUpdatedAt'>): Promise<Group> {
+    const { updatedAt } = await this.findGroupById(id);
     return this.expectJson<Group>(
-      this.request.patch(`${API}/groups/${id}`, { data, headers: this.authHeaders }),
+      this.request.patch(`${API}/groups/${id}`, {
+        data: { ...data, expectedUpdatedAt: updatedAt },
+        headers: this.authHeaders
+      }),
       200,
       `update group '${id}'`
+    );
+  }
+
+  /** Replaces the instance's subject identification settings as admin. */
+  async updateSubjectIdentificationSettings(
+    data: $UpdateSubjectIdentificationSettingsData
+  ): Promise<SubjectIdentificationSettings> {
+    return this.expectJson<SubjectIdentificationSettings>(
+      this.request.put(`${API}/subjects/identification/settings`, { data, headers: this.authHeaders }),
+      200,
+      'update subject identification settings'
     );
   }
 

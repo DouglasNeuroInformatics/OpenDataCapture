@@ -13,7 +13,8 @@ const config: KnipConfig = {
   includeEntryExports: true,
   workspaces: {
     '.': {
-      entry: ['scripts/increment-version.ts'],
+      // scripts/run-queued.ts runs behind env-cmd, which knip does not parse past
+      entry: ['scripts/increment-version.ts', 'scripts/run-queued.ts'],
       ignoreBinaries: ['turbo'],
       ignoreDependencies: ['@astrojs/starlight'],
       // docs/**/*.mdx is outreach content, compiled through the aliases in its astro.config.ts
@@ -23,6 +24,8 @@ const config: KnipConfig = {
     'apps/api': {
       entry: [
         'libnest.config.ts!',
+        // run by path from scripts/worktree.sh
+        'scripts/*.ts',
         // spawned as a worker thread by path
         'src/instrument-records/export-worker.js!',
         // test/app.test.ts imports the suites by reading the directory

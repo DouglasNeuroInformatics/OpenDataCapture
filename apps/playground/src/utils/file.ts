@@ -1,13 +1,13 @@
 import { sha256 } from '@douglasneuroinformatics/libcrypto';
-import { extractInputFileExtension, resolveIndexInput } from '@opendatacapture/instrument-bundler';
+import {
+  extractInputFileExtension,
+  InstrumentBundlerError,
+  resolveIndexInput
+} from '@opendatacapture/instrument-bundler';
 import type { BundlerInput } from '@opendatacapture/instrument-bundler';
 import { match, P } from 'ts-pattern';
 
 import type { EditorFile } from '@/models/editor-file.model';
-
-function resolveIndexFile(files: EditorFile[]) {
-  return files.length ? resolveIndexInput(files) : null;
-}
 
 export type FileType = 'asset' | 'css' | 'html' | 'javascript' | 'json' | 'typescript';
 
@@ -40,7 +40,15 @@ export function isBase64EncodedFileType(filename: string) {
 }
 
 export function resolveIndexFilename(files: EditorFile[]) {
-  return resolveIndexFile(files)?.name ?? null;
+  try {
+    return resolveIndexInput(files).name;
+  } catch (err) {
+    // The bundler cannot build without an index file, but the editor can hold files while none is named index
+    if (err instanceof InstrumentBundlerError) {
+      return null;
+    }
+    throw err;
+  }
 }
 
 export function getImageMIMEType(filename: string) {

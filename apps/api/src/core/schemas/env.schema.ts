@@ -19,6 +19,7 @@ export const $Env = $BaseEnv
     GATEWAY_REFRESH_INTERVAL: $NumberLike.pipe(z.number().positive().int()),
     GATEWAY_SITE_ADDRESS: $UrlLike.optional(),
     GITHUB_TOKEN: z.string().min(1).optional(),
+    MONGO_DEV_DATABASE_NAME: z.string().min(1).optional(),
     PASSWORD_BREACH_CHECK_ENABLED: $BooleanLike.default(true),
     STORAGE_ACCESS_KEY: z.string().min(1).optional(),
     STORAGE_BUCKET: z.string().min(1).optional(),
@@ -54,6 +55,13 @@ export const $Env = $BaseEnv
           });
         }
       }
+    }
+    if (env.HASH_PEPPER !== undefined && env.HASH_PEPPER === env.SECRET_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'HASH_PEPPER must not be the same value as SECRET_KEY',
+        path: ['HASH_PEPPER']
+      });
     }
     return { ...env, API_PORT: env.API_DEV_SERVER_PORT ?? 80 };
   });

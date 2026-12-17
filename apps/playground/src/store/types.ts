@@ -22,23 +22,27 @@ type TranspilerBuildingState = {
 
 type TranspilerState = TranspilerBuildingState | TranspilerBuiltState | TranspilerErrorState | TranspilerInitialState;
 
-type EditorState = {
+type EditorActions = {
+  addFile: (file: EditorFile) => void;
+  addFiles: (files: EditorFile[]) => void;
+  closeFile: (name: string) => void;
+  deleteFile: (name: string) => void;
+  renameFile: (currentName: string, updatedName: string) => RenameFileResult;
+  selectFile: (name: string) => void;
+  setSelectedFileContent: (content: string) => void;
+  updateFile: (name: string, update: Pick<EditorFile, 'content'>) => void;
+};
+
+export type EditorState = {
   files: EditorFile[];
   indexFilename: null | string;
   openFilenames: string[];
   selectedFilename: null | string;
 };
 
-type EditorActions = {
-  addFile: (file: EditorFile) => void;
-  addFiles: (files: EditorFile[]) => void;
-  closeFile: (name: string) => void;
-  deleteFile: (name: string) => void;
-  renameFile: (currentName: string, updatedName: string) => void;
-  selectFile: (name: string) => void;
-  setSelectedFileContent: (content: string) => void;
-  updateFile: (name: string, update: Partial<EditorFile>) => void;
-};
+export type RenameFileResult =
+  | { reason: 'already-exists' | 'unsupported-extension'; status: 'error' }
+  | { status: 'ok' };
 
 export type TranspilerInitialState = {
   status: 'initial';

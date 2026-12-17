@@ -37,7 +37,7 @@ const fillAndSubmit = (name: string) => {
   fireEvent.click(screen.getByTestId('rule-action-select-item-read'));
   fireEvent.keyDown(screen.getByTestId('rule-subject-select-trigger'), { key: 'Enter' });
   fireEvent.click(screen.getByTestId('rule-subject-select-item-Subject'));
-  fireEvent.click(screen.getByLabelText('Submit'));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Permission Set' }));
 };
 
 const conflict = (message: string) => {
@@ -70,7 +70,7 @@ describe('Route', () => {
 
   it('should label the submit button with the action the page is titled for', () => {
     render(<CreatePermissionSetPage />);
-    expect(screen.getByLabelText('Submit').textContent).toBe('Add Permission Set');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Add Permission Set' }).type).toBe('submit');
   });
 
   it('should create the set with its name and rules', async () => {

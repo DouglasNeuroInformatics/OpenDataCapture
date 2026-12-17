@@ -79,7 +79,7 @@ const passwordRejection = (code: string) => {
 const submitPasswords = (dialog: HTMLElement, password: string, confirmPassword: string) => {
   fireEvent.change(within(dialog).getByLabelText('Password'), { target: { value: password } });
   fireEvent.change(within(dialog).getByLabelText('Confirm Password'), { target: { value: confirmPassword } });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Submit' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 };
 
 describe('Route', () => {
@@ -136,7 +136,7 @@ describe('Route', () => {
     mocks.userData = { ...FULL_PROFILE, phoneNumber: '555-01' };
     renderPage();
     fireEvent.change(screen.getByLabelText('First Name'), { target: { value: 'Janet' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       expect(mocks.mutate).toHaveBeenCalledWith({
         data: expect.objectContaining({ email: 'jane@example.org', firstName: 'Janet', phoneNumber: undefined }),
@@ -149,7 +149,7 @@ describe('Route', () => {
     renderPage();
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: '' } });
     fireEvent.change(screen.getByLabelText('Phone Number'), { target: { value: '514-555-0199' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       expect(mocks.mutate).toHaveBeenCalledWith({
         data: expect.objectContaining({ email: null, phoneNumber: '514-555-0199' }),
@@ -232,7 +232,7 @@ describe('Route', () => {
 
   it('should keep the saved values in the profile form when a save leaves the stored profile unchanged', async () => {
     const { rerender } = renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
       expect(mocks.mutate).toHaveBeenCalled();
     });

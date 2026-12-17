@@ -53,6 +53,8 @@ test.describe('admin settings', () => {
     page
   }) => {
     const settingsPage = await getPageModel('/admin/settings');
+    // The tab is held in the address, so the reload below reopens it.
+    await settingsPage.openTab('interface');
     await expect(settingsPage.seriesCompletionAnimationSelect).toContainText('Confetti');
 
     const saved = waitForSetupPatch(page);

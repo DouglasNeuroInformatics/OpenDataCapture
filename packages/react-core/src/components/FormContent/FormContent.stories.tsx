@@ -1,6 +1,5 @@
 import { Card } from '@douglasneuroinformatics/libui/components';
 import { unilingualFormInstrument } from '@opendatacapture/instrument-stubs/forms';
-import type { AnyUnilingualFormInstrument } from '@opendatacapture/runtime-core';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { FormContent } from './FormContent';
@@ -11,7 +10,7 @@ export default { component: FormContent } as Meta<typeof FormContent>;
 
 export const Default: Story = {
   args: {
-    instrument: unilingualFormInstrument.instance as AnyUnilingualFormInstrument
+    instrument: unilingualFormInstrument.instance
   },
   decorators: [
     (Story) => {

@@ -42,7 +42,7 @@ vi.mock('@/store', () => ({
 
 const submitPassword = (password: string) => {
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: password } });
-  fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
 };
 
 describe('ReauthenticationDialog', () => {

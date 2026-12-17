@@ -16,6 +16,21 @@ import type { Promisable } from 'type-fest';
 
 import { LANGUAGE_LABELS } from '../../utils/language';
 
+const JSON_VALUE_TAGS = ['Array', 'Boolean', 'Null', 'Number', 'Object', 'String', 'Undefined'];
+
+/**
+ * A `JSON.stringify` replacer that throws on what JSON would otherwise lose without an error: a `Set`
+ * becomes `{}` and a function is dropped. The type is read from the value's tag because an object made
+ * in the instrument's iframe is not an `instanceof` any class of this window.
+ */
+function refuseLossyValue(key: string, value: unknown) {
+  const tag = Object.prototype.toString.call(value).slice('[object '.length, -1);
+  if (!JSON_VALUE_TAGS.includes(tag)) {
+    throw new TypeError(`Cannot represent the ${tag} at key '${key}' as JSON`);
+  }
+  return value;
+}
+
 // eslint-disable-next-line react/function-component-definition -- the named function passed to memo gives the component its display name
 const _InteractiveContent = React.memo<InteractiveContentProps>(function _InteractiveContent({
   bundle,
@@ -88,14 +103,28 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
     [updateTheme]
   );
 
+  // The round trip turns `NaN` and infinities into `null` and drops undefined properties, as it does for
+  // a form's answers, since `$Json` rejects them all. Only it is guarded: a host reports its own failed saves.
   const handleDoneEvent = useCallback(
-    (event: CustomEvent<Json>) => {
-      void (async function () {
-        const data = await $Json.parseAsync(event.detail);
-        await onSubmit({ data, kind: 'INTERACTIVE' });
-      })();
+    (event: CustomEvent<unknown>) => {
+      let data: Json;
+      try {
+        data = $Json.parse(JSON.parse(JSON.stringify(event.detail, refuseLossyValue)));
+      } catch (error) {
+        console.error(error);
+        addNotification({
+          message: t({
+            en: 'This instrument returned results that cannot be processed, so nothing was saved. Contact the platform administrator.',
+            es: 'Este instrumento devolvió resultados que no se pueden procesar, por lo que no se guardó nada. Comuníquese con el administrador de la plataforma.',
+            fr: "Cet instrument a renvoyé des résultats qui ne peuvent pas être traités, donc rien n'a été enregistré. Contactez l'administrateur de la plateforme."
+          }),
+          type: 'error'
+        });
+        return;
+      }
+      void onSubmit({ data, kind: 'INTERACTIVE' });
     },
-    [onSubmit]
+    [addNotification, onSubmit, t]
   );
 
   const handleToggleFullScreen = async () => {

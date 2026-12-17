@@ -1,12 +1,12 @@
 ---
-import { getEntry } from 'astro:content';
+import { getEntry, render } from 'astro:content';
 import type { CollectionEntry } from 'astro:content';
 
 import PostInfoCard from '@/components/blog/PostInfoCard.astro';
 import PageHeading from '@/components/common/PageHeading.astro';
 import { useTranslations } from '@/i18n';
 import Page from '@/layouts/Page.astro';
-import { getPublishedAltPost, getPublishedPosts } from '@/lib/blog';
+import { getPublishedAltPost, getPublishedPosts, getReadingMinutes } from '@/lib/blog';
 
 type Props = {
   altPost: CollectionEntry<'blog'> | undefined;
@@ -15,9 +15,9 @@ type Props = {
 
 const { altPost, post } = Astro.props;
 const { altLanguage } = useTranslations(Astro.url);
-const altURL = new URL(`/${altLanguage}/blog/${altPost?.slug ?? ''}`, Astro.url);
+const altURL = new URL(`/${altLanguage}/blog/${altPost?.id ?? ''}`, Astro.url);
 
-const { Content, remarkPluginFrontmatter } = await post.render();
+const { Content } = await render(post);
 
 const author = await getEntry(post.data.author);
 
@@ -27,7 +27,7 @@ export const getStaticPaths = async () => {
   const paths = posts.map(async (post) => ({
     params: {
       locale: post.data.language,
-      slug: post.slug
+      slug: post.id
     },
     props: { altPost: await getPublishedAltPost(post), post }
   }));
@@ -43,7 +43,7 @@ export const getStaticPaths = async () => {
       author={author}
       className="not-prose"
       datePublished={post.data.datePublished}
-      readingTime={remarkPluginFrontmatter.readingTime}
+      readingTime={getReadingMinutes(post)}
     />
     <Content />
   </article>

@@ -1,0 +1,3 @@
+interface:
+  display_name: 'Working in Worktrees'
+  short_description: 'Create, use and remove an isolated development worktree'

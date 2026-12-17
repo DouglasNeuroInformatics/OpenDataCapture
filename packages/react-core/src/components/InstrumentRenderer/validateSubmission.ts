@@ -10,14 +10,18 @@ export type SubmissionValidationResult = { issues: unknown; success: false } | {
  * into the shape the schema expects — exactly as the API does prior to validating. The gateway
  * cannot evaluate the bundle to run this check itself (it is internet-facing, unlike the API), so
  * this is the last opportunity to reject nonconforming data before it is encrypted and submitted.
+ *
+ * `safeParse` throws what a refinement or transform throws, and for any asynchronous one. Data that
+ * cannot be checked is rejected like data that fails the check, so the person is told it was not saved.
  */
 export function validateSubmission(
   instrument: AnyUnilingualScalarInstrument,
   serializedData: Json
 ): SubmissionValidationResult {
-  const result = instrument.validationSchema.safeParse(JSON.parse(JSON.stringify(serializedData), reviver));
-  if (result.success) {
-    return { success: true };
+  try {
+    const result = instrument.validationSchema.safeParse(JSON.parse(JSON.stringify(serializedData), reviver));
+    return result.success ? { success: true } : { issues: result.error.issues, success: false };
+  } catch (error) {
+    return { issues: error, success: false };
   }
-  return { issues: result.error.issues, success: false };
 }

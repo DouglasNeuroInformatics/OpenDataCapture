@@ -1,0 +1,17 @@
+# Worktrunk (`wt`) hooks. Each worktree gets its own development environment, so it runs beside the primary
+# checkout and the other worktrees without sharing ports or data: see
+# .agents/skills/working-in-worktrees/SKILL.md.
+
+# A fresh .env with its own secrets, five consecutive dev ports, MongoDB database, gateway database and bucket
+[[pre-start]]
+env = "scripts/worktree.sh create {{ primary_worktree_path }} {{ branch }} {{ branch | hash_port }}"
+
+[[pre-start]]
+install = "pnpm install --frozen-lockfile"
+
+[[pre-start]]
+build = "pnpm build:exports"
+
+# Deletes the worktree's MongoDB database and bucket, once .env shows both are its own
+[pre-remove]
+data = "scripts/worktree.sh remove {{ branch }}"
