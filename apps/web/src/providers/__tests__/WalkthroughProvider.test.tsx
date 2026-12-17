@@ -22,10 +22,17 @@ type Rect = { bottom: number; left: number; right: number; top: number };
 
 const mocks = vi.hoisted(() => {
   const can = vi.fn((_action: string, _subject: string) => true);
+  /** The rules the API writes on `read Group`: one with no condition covers every group the token holds. */
+  const rulesFor = vi.fn((_action: string, _subject: string): { conditions?: object }[] => [{}]);
   const store: {
     activeWalkthrough: ActiveWalkthrough;
     currentGroup: null | { id: string };
-    currentUser: null | { ability: { can: (action: string, subject: string) => boolean } };
+    currentUser: null | {
+      ability: {
+        can: (action: string, subject: string) => boolean;
+        rulesFor: (action: string, subject: string) => { conditions?: object }[];
+      };
+    };
     endSession: () => void;
     isDisclaimerAccepted: boolean;
     isWalkthroughComplete: boolean;
@@ -35,7 +42,7 @@ const mocks = vi.hoisted(() => {
   } = {
     activeWalkthrough: 'WELCOME',
     currentGroup: { id: 'group-1' },
-    currentUser: { ability: { can } },
+    currentUser: { ability: { can, rulesFor } },
     endSession: vi.fn(),
     isDisclaimerAccepted: true,
     isWalkthroughComplete: false,
@@ -51,6 +58,7 @@ const mocks = vi.hoisted(() => {
     },
     isDesktop: true,
     navigate: vi.fn(),
+    rulesFor,
     setupState: { isBulkRemoteAssignmentsEnabled: true, isMailEnabled: false },
     store
   };
@@ -158,20 +166,16 @@ const addFocusedPageControl = () => {
 const isSpotlit = (selector: string) => document.querySelector(selector)?.getAttribute('data-spotlight') === 'true';
 
 describe('WalkthroughProvider', () => {
-  it('should restore forward focus after a step opens a dialog that takes focus', async () => {
+  it('should restore forward focus once a step whose page took it has been positioned', async () => {
     mocks.store.activeWalkthrough = 'REMOTE_ASSIGNMENT';
-    const { target } = addInstrumentCard();
-    const dialog = document.createElement('div');
-    dialog.setAttribute('role', 'dialog');
-    const input = document.createElement('input');
-    dialog.append(input);
-    target.addEventListener('click', () => {
-      document.body.append(dialog);
-      input.focus();
-    });
     renderProvider();
-    clickNext(4);
-    await waitFor(() => expect(isSpotlit('[role="dialog"]')).toBe(true));
+    clickNext(2);
+    // The page this step describes focuses its search bar as it mounts, which is after the step has
+    // focused the card: the step focuses it again once it has found what it points at.
+    const control = addFocusedPageControl();
+    addTarget('<div data-testid="instrument-search-bar"></div>');
+    await waitFor(() => expect(isSpotlit('[data-testid="instrument-search-bar"]')).toBe(true));
+    expect(document.activeElement).not.toBe(control);
     expect(document.activeElement).toBe(screen.getByTestId('walkthrough-next'));
   });
 
@@ -231,7 +235,8 @@ describe('WalkthroughProvider', () => {
     mocks.setupState.isMailEnabled = false;
     mocks.store.activeWalkthrough = 'WELCOME';
     mocks.store.currentGroup = { id: 'group-1' };
-    mocks.store.currentUser = { ability: { can: mocks.can } };
+    mocks.rulesFor.mockReturnValue([{}]);
+    mocks.store.currentUser = { ability: { can: mocks.can, rulesFor: mocks.rulesFor } };
     mocks.store.isDisclaimerAccepted = true;
     mocks.store.isWalkthroughComplete = false;
     vi.stubEnv('DEV', false);
@@ -338,6 +343,12 @@ describe('WalkthroughProvider', () => {
       mocks.setupState.isBulkRemoteAssignmentsEnabled = false;
       renderProvider();
       expect(screen.queryByTestId('walkthrough-option-BULK_REMOTE_ASSIGNMENTS')).toBeNull();
+    });
+
+    it('should withhold both assignment tutorials from a user who cannot read the group being worked in', () => {
+      mocks.rulesFor.mockReturnValue([{ conditions: { id: { in: ['group-2'] } } }]);
+      renderProvider();
+      expect(walkthroughOptions()).toHaveLength(1);
     });
 
     it('should withhold both assignment tutorials from a user with no permission over assignments', () => {
@@ -676,52 +687,19 @@ describe('WalkthroughProvider', () => {
       });
     });
 
-    it('should open the create dialog by clicking an instrument, since no page shows it on arrival', async () => {
+    it('should draw the create form instead of opening the real dialog, so the card stays in the accessibility tree', async () => {
       const { target } = addInstrumentCard();
-      target.addEventListener('click', () => addTarget('<div role="dialog"></div>'));
+      const clicks: string[] = [];
+      target.addEventListener('click', () => clicks.push('instrument'));
       renderProvider();
       clickNext(4);
-      expect(screen.getByText('Create Remote Assignment')).toBeTruthy();
-      await waitFor(() => expect(isSpotlit('[role="dialog"]')).toBe(true));
-    });
-
-    it('should leave a dialog that is already open alone, so stepping back and forward does not reopen it', async () => {
-      const { target } = addInstrumentCard();
-      target.addEventListener('click', () => addTarget('<div id="instrument-clicked"></div>'));
-      addTarget('<div role="dialog"></div>');
-      renderProvider();
-      clickNext(4);
-      await waitFor(() => expect(isSpotlit('[role="dialog"]')).toBe(true));
-      expect(document.querySelector('#instrument-clicked')).toBeNull();
-    });
-
-    it('should shut the create dialog when the user steps back to the instrument it covers', async () => {
-      const { target } = addInstrumentCard();
-      target.addEventListener('click', () => {
-        const { target: dialog } = addTarget('<div role="dialog"></div>');
-        // Stands in for Radix, which owns the dialog and closes it on Escape wherever it is pressed.
-        document.addEventListener('keydown', (event) => {
-          if (event.key === 'Escape') {
-            dialog.remove();
-          }
-        });
-      });
-      renderProvider();
-      clickNext(4);
-      await waitFor(() => expect(isSpotlit('[role="dialog"]')).toBe(true));
-      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-      await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
-    });
-
-    it('should place the card beside the create dialog, rather than over the fields it describes', async () => {
-      stubPopoverSize(120, 60);
-      const { target } = addInstrumentCard();
-      target.addEventListener('click', () => {
-        addTarget('<div role="dialog"></div>', { bottom: 500, left: 400, right: 800, top: 200 });
-      });
-      renderProvider();
-      clickNext(4);
-      await waitFor(() => expect(popoverPosition('Create Remote Assignment')).toEqual({ x: 260, y: 200 }));
+      await waitFor(() => expect(isSpotlit('[data-testid="assignment-preview"]')).toBe(true));
+      expect(screen.getByTestId('assignment-preview-create')).toBeTruthy();
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(clicks).toEqual([]);
+      // The card's own controls answer to their roles, which a real modal over the page would hide.
+      expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy();
     });
 
     it('should show the link and management panels without creating a real assignment', async () => {

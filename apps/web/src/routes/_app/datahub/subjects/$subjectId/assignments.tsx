@@ -16,6 +16,7 @@ import { QRCode } from '@/components/QRCode';
 import { SortableHeader } from '@/components/SortableHeader';
 import { config } from '@/config';
 import { useAssignmentsQuery } from '@/hooks/useAssignmentsQuery';
+import { useCurrentGroupDetails } from '@/hooks/useCurrentGroupDetails';
 import { useInstrument } from '@/hooks/useInstrument';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useUpdateAssignment } from '@/hooks/useUpdateAssignment';
@@ -163,7 +164,9 @@ const AssignmentsTable: React.FC<{
 const RouteComponent = () => {
   const params = Route.useParams();
   const activeWalkthrough = useAppStore((store) => store.activeWalkthrough);
-  const currentGroup = useAppStore((store) => store.currentGroup);
+  // The whole group, not the token's copy, which carries no instruments: the examples are built on
+  // the instruments this group can assign, and none are shown while that group is still loading.
+  const currentGroupDetails = useCurrentGroupDetails();
   const { t } = useTranslation();
   const [isEditSliderOpen, setIsEditSliderOpen] = useState(false);
 
@@ -180,7 +183,7 @@ const RouteComponent = () => {
   const subjectAssignments = assignmentsQuery.data ?? [];
   const assignments =
     subjectAssignments.length === 0 && activeWalkthrough === 'REMOTE_ASSIGNMENT' && params.subjectId === DEMO_SUBJECT_ID
-      ? demoAssignments(selectRemotelyAssignableInstruments(instrumentInfoQuery.data ?? [], currentGroup))
+      ? demoAssignments(selectRemotelyAssignableInstruments(instrumentInfoQuery.data, currentGroupDetails) ?? [])
       : subjectAssignments;
 
   return (

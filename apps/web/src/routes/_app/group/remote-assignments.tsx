@@ -72,6 +72,7 @@ const RouteComponent = () => {
   // a card here, or by reloading the page all land in the same place — and leaving it for the choices
   // mounts a fresh wizard rather than returning to the batch a visitor had half-assembled.
   const mode = searchModeToMode(searchMode);
+  const activeWalkthrough = useAppStore((store) => store.activeWalkthrough);
   const currentGroup = useAppStore((store) => store.currentGroup);
   const currentGroupDetails = useCurrentGroupDetails();
   const setupStateQuery = useSetupStateQuery();
@@ -137,6 +138,11 @@ const RouteComponent = () => {
           groupId={currentGroup.id}
           groupName={currentGroup.name}
           instruments={instruments}
+          // The tutorial drives this wizard and ticks a subject in it, so entering or leaving that
+          // tutorial mounts a fresh one: a batch a clinician assembles afterwards can hold nobody the
+          // tutorial chose, however the tutorial was left - its card closed, the window resized, or
+          // its last step reached.
+          key={activeWalkthrough === 'BULK_REMOTE_ASSIGNMENTS' ? 'tutorial' : 'user'}
           subjectIdDisplayLength={currentGroup.settings.subjectIdDisplayLength ?? 9}
           subjects={subjectsQuery.data}
         />

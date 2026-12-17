@@ -27,6 +27,7 @@ type MockState = {
   search: { mode?: string };
   /** The token's copy of the group, which a test may give a stale instrument list the page must ignore. */
   store: {
+    activeWalkthrough: null | string;
     currentGroup: null | (TokenGroup & { accessibleInstrumentIds?: string[] });
     currentUser: null | { ability: { rulesFor: (action: string, subject: string) => { conditions?: object }[] } };
   };
@@ -38,7 +39,7 @@ const mocks = vi.hoisted(() => {
     group: undefined,
     instrumentInfo: undefined,
     search: {},
-    store: { currentGroup: null, currentUser: null }
+    store: { activeWalkthrough: null, currentGroup: null, currentUser: null }
   };
   return {
     ...state,
@@ -106,6 +107,7 @@ describe('Route', () => {
     mocks.instrumentInfo = undefined;
     mocks.search = {};
     mocks.group = { accessibleInstrumentIds: ['instrument-1'] };
+    mocks.store.activeWalkthrough = null;
     mocks.store.currentGroup = createGroup();
     mocks.store.currentUser = { ability: { rulesFor: () => [{}] } };
   });
@@ -141,6 +143,25 @@ describe('Route', () => {
       render(<RemoteAssignmentsPage />);
       expect(screen.getByRole('heading', { name: 'Delete Remote Assignments' })).toBeTruthy();
       expect(screen.getByTestId('delete-assignments')).toBeTruthy();
+    });
+
+    it('should mount a fresh wizard when the tutorial driving it ends, so nothing it ticked joins a real batch', () => {
+      mocks.search = { mode: 'create' };
+      mocks.store.activeWalkthrough = 'BULK_REMOTE_ASSIGNMENTS';
+      const { rerender } = render(<RemoteAssignmentsPage />);
+      const duringTutorial = screen.getByTestId('bulk-wizard');
+      mocks.store.activeWalkthrough = null;
+      rerender(<RemoteAssignmentsPage />);
+      expect(screen.getByTestId('bulk-wizard')).not.toBe(duringTutorial);
+    });
+
+    it('should keep a half-assembled batch while another tutorial runs, which never touches this wizard', () => {
+      mocks.search = { mode: 'create' };
+      const { rerender } = render(<RemoteAssignmentsPage />);
+      const beforeTutorial = screen.getByTestId('bulk-wizard');
+      mocks.store.activeWalkthrough = 'WELCOME';
+      rerender(<RemoteAssignmentsPage />);
+      expect(screen.getByTestId('bulk-wizard')).toBe(beforeTutorial);
     });
 
     it('should follow a later change of the url mode, so navigating from the sidebar resets the view', () => {

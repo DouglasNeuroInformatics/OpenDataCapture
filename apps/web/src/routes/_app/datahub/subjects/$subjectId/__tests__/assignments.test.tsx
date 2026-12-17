@@ -15,7 +15,10 @@ const mocks = vi.hoisted(() => ({
   activeWalkthrough: null as null | string,
   assignments: undefined as Assignment[] | undefined,
   config: { setup: { isGatewayEnabled: true } },
-  currentGroup: null as null | { accessibleInstrumentIds: string[] },
+  /** The token's copy of the group, which carries no instrument list. */
+  currentGroup: null as null | { id: string },
+  /** The group as the API has it, which is where the instruments it can assign come from. */
+  group: undefined as undefined | { accessibleInstrumentIds: string[] },
   instrumentInfo: undefined as InstrumentInfoStub[] | undefined,
   isInstrumentLoaded: true,
   mutate: vi.fn(),
@@ -30,12 +33,10 @@ vi.mock('@/hooks/useInstrumentInfoQuery', () => ({
   useInstrumentInfoQuery: () => ({ data: mocks.instrumentInfo })
 }));
 vi.mock('@/hooks/useUpdateAssignment', () => ({ useUpdateAssignment: () => ({ mutate: mocks.mutate }) }));
+vi.mock('@/hooks/useGroupQuery', () => ({ useGroupQuery: () => ({ data: mocks.group }) }));
 vi.mock('@/store', () => ({
   useAppStore: (
-    selector: (store: {
-      activeWalkthrough: null | string;
-      currentGroup: null | { accessibleInstrumentIds: string[] };
-    }) => unknown
+    selector: (store: { activeWalkthrough: null | string; currentGroup: null | { id: string } }) => unknown
   ) => {
     return selector({ activeWalkthrough: mocks.activeWalkthrough, currentGroup: mocks.currentGroup });
   }
@@ -95,6 +96,7 @@ describe('Route', () => {
     mocks.activeWalkthrough = null;
     mocks.config.setup.isGatewayEnabled = true;
     mocks.currentGroup = null;
+    mocks.group = undefined;
     mocks.isInstrumentLoaded = true;
     mocks.instrumentInfo = [
       { details: { title: 'Happiness Questionnaire' }, id: 'instrument-1', supportedLanguages: ['en', 'fr'] }
@@ -196,7 +198,8 @@ describe('Route', () => {
 
     it('should name in its example rows only an instrument this group could really assign remotely', () => {
       mocks.activeWalkthrough = 'REMOTE_ASSIGNMENT';
-      mocks.currentGroup = { accessibleInstrumentIds: ['instrument-2'] };
+      mocks.currentGroup = { id: 'group-1' };
+      mocks.group = { accessibleInstrumentIds: ['instrument-2'] };
       mocks.instrumentInfo = [
         { details: { title: 'Happiness Questionnaire' }, id: 'instrument-1', supportedLanguages: ['en'] },
         { details: { title: 'Assignable Questionnaire' }, id: 'instrument-2', supportedLanguages: ['en'] }
@@ -215,6 +218,14 @@ describe('Route', () => {
       mocks.activeWalkthrough = 'REMOTE_ASSIGNMENT';
       renderAssignments([createAssignment({ instrumentId: 'instrument-9' })]);
       expect(cellTexts()[0]).toBe('instrument-9');
+    });
+
+    it('should show no example rows while the group is still loading, whose instruments are not yet known', () => {
+      mocks.activeWalkthrough = 'REMOTE_ASSIGNMENT';
+      mocks.currentGroup = { id: 'group-1' };
+      mocks.group = undefined;
+      renderAssignments([]);
+      expect(screen.queryAllByTestId('data-table-row')).toHaveLength(0);
     });
 
     it('should show no example rows before the instruments have loaded, since a row would have no title', () => {

@@ -5,23 +5,14 @@ import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { AssignmentPreview } from '@/components/AssignmentPreview';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useAppStore } from '@/store';
-import {
-  clickThrough,
-  DEMO_SESSION,
-  DEMO_START_SESSION_DATA,
-  DEMO_SUBJECT_ID,
-  dismissDialog
-} from '@/utils/walkthrough';
+import { DEMO_SESSION, DEMO_START_SESSION_DATA, DEMO_SUBJECT_ID } from '@/utils/walkthrough';
 import type { WalkthroughStep } from '@/utils/walkthrough';
-
-/** The create dialog, which no URL opens: only a click on an instrument does. */
-const CREATE_DIALOG = '[role="dialog"]';
 
 /** The showcase numbers its list items, so the walkthrough can point at one without naming an instrument. */
 const FIRST_INSTRUMENT = 'li[data-instrument-index="0"]';
 
-/** The card inside that item carries the click which opens the dialog; the item itself carries none. */
-const FIRST_INSTRUMENT_CARD = `${FIRST_INSTRUMENT} [data-testid^="instrument-card-"]`;
+/** Every panel of the real screen is drawn instead of opened, so the tutorial creates nothing. */
+const ASSIGNMENT_PREVIEW = '[data-testid="assignment-preview"]';
 
 /** Creating one remote assignment, from the session it belongs to through to the link it produces. */
 export function useRemoteAssignmentWalkthroughSteps(): WalkthroughStep[] {
@@ -97,11 +88,6 @@ export function useRemoteAssignmentWalkthroughSteps(): WalkthroughStep[] {
         navigateOptions: {
           to: '/session/remote-assignment'
         },
-        onBeforeQuery() {
-          // The step after this one opens the dialog on this same screen, and no navigation comes
-          // between them to unmount it, so stepping back here would light this item underneath it.
-          dismissDialog(CREATE_DIALOG);
-        },
         position: 'bottom-left',
         target: FIRST_INSTRUMENT,
         title: t({
@@ -112,20 +98,18 @@ export function useRemoteAssignmentWalkthroughSteps(): WalkthroughStep[] {
       },
       {
         content: t({
-          en: "Set Expires At to the date when the link should stop working. You can also enter a Redirect URL to send the subject to another page after completion. If the instrument supports several languages, Language lets you choose which one the link opens in; by default, the link follows the subject's browser.",
-          es: 'Establezca en Vence el la fecha en que el enlace debe dejar de funcionar. También puede introducir una URL de redirección para enviar al sujeto a otra página al terminar. Si el instrumento admite varios idiomas, Idioma permite elegir en cuál se abre el enlace; de forma predeterminada, se usa el idioma del navegador del sujeto.',
-          fr: 'Indiquez dans Date d’expiration la date à laquelle le lien doit cesser de fonctionner. Vous pouvez aussi saisir une URL de redirection pour diriger le sujet vers une autre page après avoir terminé. Si l’instrument propose plusieurs langues, Langue permet de choisir celle dans laquelle le lien s’ouvre ; par défaut, il suit la langue du navigateur du sujet.'
+          en: "Set Expires At to the date when the link should stop working. You can also enter a Redirect URL to send the subject to another page after completion. If the instrument supports several languages, Language lets you choose which one the link opens in; by default, the link follows the subject's browser. The form shown here is an example, so the tutorial creates no assignment.",
+          es: 'Establezca en Vence el la fecha en que el enlace debe dejar de funcionar. También puede introducir una URL de redirección para enviar al sujeto a otra página al terminar. Si el instrumento admite varios idiomas, Idioma permite elegir en cuál se abre el enlace; de forma predeterminada, se usa el idioma del navegador del sujeto. El formulario que se muestra aquí es un ejemplo, por lo que el tutorial no crea ninguna tarea.',
+          fr: 'Indiquez dans Date d’expiration la date à laquelle le lien doit cesser de fonctionner. Vous pouvez aussi saisir une URL de redirection pour diriger le sujet vers une autre page après avoir terminé. Si l’instrument propose plusieurs langues, Langue permet de choisir celle dans laquelle le lien s’ouvre ; par défaut, il suit la langue du navigateur du sujet. Le formulaire affiché ici est un exemple : le tutoriel ne crée aucune tâche.'
         }),
         navigateOptions: {
           to: '/session/remote-assignment'
         },
-        onBeforeQuery(signal) {
-          return clickThrough({ clicks: [FIRST_INSTRUMENT_CARD], signal, until: CREATE_DIALOG });
-        },
-        // Beside the dialog rather than over it: the card is as tall as this step is long, and above
-        // the dialog it is held inside the viewport by covering the fields the step is describing.
+        // Beside the drawing rather than over it: the card is as tall as this step is long, and above
+        // the form it is held inside the viewport by covering the fields the step is describing.
         position: 'left-top',
-        target: CREATE_DIALOG,
+        stage: <AssignmentPreview view="create" />,
+        target: ASSIGNMENT_PREVIEW,
         title: t({
           en: 'Create Remote Assignment',
           es: 'Crear tarea remota',
@@ -139,12 +123,9 @@ export function useRemoteAssignmentWalkthroughSteps(): WalkthroughStep[] {
           fr: 'Lorsque vous êtes prêt, Soumettre crée la tâche et ouvre ce panneau. Copiez le lien pour le partager avec le sujet, ou laissez-le scanner le code QR avec son appareil. Les deux ouvrent la même tâche. Fermer ferme le panneau sans supprimer la tâche. Cet exemple utilise un lien de démonstration ; le tutoriel ne crée aucune tâche.'
         }),
         navigateOptions: { to: '/session/remote-assignment' },
-        onBeforeQuery() {
-          dismissDialog(CREATE_DIALOG);
-        },
         position: 'left-top',
         stage: <AssignmentPreview view="link" />,
-        target: '[data-testid="assignment-preview"]',
+        target: ASSIGNMENT_PREVIEW,
         title: t({
           en: 'Share the Link or QR Code',
           es: 'Compartir el enlace o el código QR',
@@ -162,7 +143,7 @@ export function useRemoteAssignmentWalkthroughSteps(): WalkthroughStep[] {
               navigateOptions: { to: '/session/remote-assignment' },
               position: 'left-top',
               stage: <AssignmentPreview view="email" />,
-              target: '[data-testid="assignment-preview"]',
+              target: ASSIGNMENT_PREVIEW,
               title: t({
                 en: 'Email the Assignment',
                 es: 'Enviar la tarea por correo',
@@ -178,7 +159,7 @@ export function useRemoteAssignmentWalkthroughSteps(): WalkthroughStep[] {
               navigateOptions: { to: '/session/remote-assignment' },
               position: 'left-top',
               stage: <AssignmentPreview view="language" />,
-              target: '[data-testid="assignment-preview"]',
+              target: ASSIGNMENT_PREVIEW,
               title: t({
                 en: 'Check the Languages',
                 es: 'Comprobar los idiomas',
@@ -230,7 +211,7 @@ export function useRemoteAssignmentWalkthroughSteps(): WalkthroughStep[] {
         navigateOptions: { to: `/datahub/subjects/${DEMO_SUBJECT_ID}/assignments` },
         position: 'left-top',
         stage: <AssignmentPreview view="manage" />,
-        target: '[data-testid="assignment-preview"]',
+        target: ASSIGNMENT_PREVIEW,
         title: t({
           en: 'Manage the Assignment Link',
           es: 'Gestionar el enlace de la tarea',

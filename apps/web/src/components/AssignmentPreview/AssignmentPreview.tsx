@@ -1,31 +1,92 @@
 import { Button, Input, Label, Select } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { cn } from '@douglasneuroinformatics/libui/utils';
 import { CopyButton } from '@opendatacapture/react-core';
+import { match } from 'ts-pattern';
 
 import { QRCode } from '@/components/QRCode';
+import { exampleExpiryDate } from '@/utils/walkthrough';
 
 const EXAMPLE_URL = 'https://example.org/assignments/example?lang=en';
 
 type AssignmentPreviewProps = {
-  view: 'email' | 'language' | 'link' | 'manage';
+  view: 'create' | 'email' | 'language' | 'link' | 'manage';
 };
 
 /** Inert samples of the assignment panels; no real assignment, send or cancel controller. */
 export const AssignmentPreview = ({ view }: AssignmentPreviewProps) => {
   const { t } = useTranslation();
 
+  // The create form is a dialog on the real screen, so it is drawn centred; every other panel is the
+  // slide-over the page opens against its right edge.
+  const isDialog = view === 'create';
+
   return (
-    <div className="flex h-full justify-end">
+    <div className={cn('flex h-full', isDialog ? 'items-center justify-center' : 'justify-end')}>
       <div
         inert
-        className="bg-background flex w-full max-w-md flex-col gap-4 overflow-y-auto border p-6 shadow-lg"
+        className={cn(
+          'bg-background flex w-full flex-col gap-4 overflow-y-auto border p-6 shadow-lg',
+          isDialog ? 'max-w-lg rounded-md' : 'max-w-md'
+        )}
         data-testid="assignment-preview"
       >
         <h2 className="text-lg font-semibold">
-          {view === 'language'
-            ? t({ en: 'Languages Do Not Match', es: 'Los idiomas no coinciden', fr: 'Langues différentes' })
-            : t({ en: 'Example Instrument', es: 'Instrumento de ejemplo', fr: 'Instrument d’exemple' })}
+          {match(view)
+            .with('create', () => {
+              return t({ en: 'Create Remote Assignment', es: 'Crear tarea remota', fr: 'Créer une tâche à distance' });
+            })
+            .with('language', () => {
+              return t({ en: 'Languages Do Not Match', es: 'Los idiomas no coinciden', fr: 'Langues différentes' });
+            })
+            .otherwise(() => t({ en: 'Example Instrument', es: 'Instrumento de ejemplo', fr: 'Instrument d’exemple' }))}
         </h2>
+        {view === 'create' && (
+          <div className="flex flex-col gap-3" data-testid="assignment-preview-create">
+            <p className="text-muted-foreground text-sm">
+              {t({
+                en: 'Assign "Example Instrument" to the current subject for remote completion.',
+                es: 'Asignar "Instrumento de ejemplo" al sujeto actual para que la complete de forma remota.',
+                fr: 'Assigner « Instrument d’exemple » au sujet actuel pour une réalisation à distance.'
+              })}
+            </p>
+            <Label htmlFor="preview-assignment-language-choice">{t('core.language')}</Label>
+            <Select value="automatic">
+              <Select.Trigger id="preview-assignment-language-choice">
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                <Select.Item value="automatic">
+                  {t({
+                    en: "The Subject's Browser Language",
+                    es: 'El idioma del navegador del sujeto',
+                    fr: 'La langue du navigateur du sujet'
+                  })}
+                </Select.Item>
+              </Select.Content>
+            </Select>
+            <Label htmlFor="preview-assignment-expiry">
+              {t({ en: 'Expires At', es: 'Vence el', fr: "Date d'expiration" })}
+            </Label>
+            <Input readOnly id="preview-assignment-expiry" type="date" value={exampleExpiryDate()} />
+            <Label htmlFor="preview-assignment-redirect">
+              {t({
+                en: 'Redirect URL (Optional)',
+                es: 'URL de redirección (opcional)',
+                fr: 'URL de redirection (facultatif)'
+              })}
+            </Label>
+            <Input readOnly id="preview-assignment-redirect" value="" />
+            <p className="text-muted-foreground text-xs">
+              {t({
+                en: 'Where to send the subject once they finish. Must start with https://.',
+                es: 'Adónde enviar al sujeto cuando termine. Debe comenzar con https://.',
+                fr: "Adresse vers laquelle rediriger le sujet une fois qu'il a terminé. Doit commencer par https://."
+              })}
+            </p>
+            <Button type="button">{t('core.submit')}</Button>
+          </div>
+        )}
         {view === 'language' && (
           <>
             <p className="text-muted-foreground text-sm">

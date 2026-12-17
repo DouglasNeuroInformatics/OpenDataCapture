@@ -18,6 +18,7 @@ import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useWelcomeWalkthroughSteps } from '@/hooks/useWelcomeWalkthroughSteps';
 import { useAppStore } from '@/store';
 import type { WalkthroughName } from '@/store/types';
+import { canReadCurrentGroup } from '@/utils/group-access';
 import { availableWalkthroughs, waitForTarget } from '@/utils/walkthrough';
 import type { WalkthroughStep } from '@/utils/walkthrough';
 
@@ -104,7 +105,7 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
    * a keystroke meant for the card would send the example assignment to the API and be refused with
    * a 422. Everything outside the card is spotlit, overlaid or `inert` - none of it is the user's to
    * operate - so a key that activates a control is refused there and focus is handed back to the
-   * card. Every other key still reaches the page, since `dismissDialog` shuts a dialog with Escape.
+   * card. Only those keys are refused: Escape and the rest still reach the page they are pressed on.
    */
   const refuseActivationOutsideCard = (event: KeyboardEvent) => {
     if (!ACTIVATION_KEYS.includes(event.key) || popoverRef.current!.contains(document.activeElement)) {
@@ -408,6 +409,7 @@ export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = (
       config.setup.isGatewayEnabled &&
       Boolean(ability?.can('create', 'Assignment')) &&
       Boolean(ability?.can('read', 'Assignment')),
+    canReadCurrentGroup: canReadCurrentGroup({ currentGroup, currentUser }),
     canReadSubjects: Boolean(ability?.can('read', 'Subject')),
     canStartSession: Boolean(ability?.can('create', 'Session')),
     hasGroup: currentGroup !== null,

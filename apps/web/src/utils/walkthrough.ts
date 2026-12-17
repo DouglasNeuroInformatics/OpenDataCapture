@@ -182,26 +182,16 @@ export const clickThrough = async ({
 };
 
 /**
- * Shuts a dialog a later step opened, for a step on the screen behind it: lit under an open modal,
- * its target reads as unlit, because the dialog's own overlay is painted above the spotlight. The
- * open state belongs to the page's own component and to Radix, which owns every way of dismissing
- * one, so its Escape handler is the only way in from here. Nothing waits for the dialog to go: what
- * the step points at is behind it and does not move as it closes.
- */
-export const dismissDialog = (selector: string): void => {
-  if (document.querySelector(selector)) {
-    document.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
-  }
-};
-
-/**
  * The tutorials this user can run, in the order the menu offers them. One is offered only when the
  * pages it visits can be reached: both remote assignment tutorials drive a feature an instance can
  * have switched off, and for which a user may hold no permission, and their first navigation would
- * otherwise land back on the dashboard.
+ * otherwise land back on the dashboard. Each of their pages reads the current group from the API,
+ * which refuses a user whose rules do not cover it, so a tutorial of theirs would walk into the
+ * Access Denied notice `requireGroupAccess` throws.
  */
 export const availableWalkthroughs = ({
   canCreateRemoteAssignment,
+  canReadCurrentGroup,
   canReadSubjects,
   canStartSession,
   hasGroup,
@@ -209,12 +199,17 @@ export const availableWalkthroughs = ({
 }: {
   /** Whether this instance serves assignments at all, and the user may create and read them. */
   canCreateRemoteAssignment: boolean;
+  /** Whether the pages both assignment tutorials visit are open to this user for the current group. */
+  canReadCurrentGroup: boolean;
   canReadSubjects: boolean;
   canStartSession: boolean;
   hasGroup: boolean;
   isBulkRemoteAssignmentsEnabled: boolean;
 }): WalkthroughName[] => {
   const names: WalkthroughName[] = ['WELCOME'];
+  if (!canReadCurrentGroup) {
+    return names;
+  }
   if (canCreateRemoteAssignment && canStartSession) {
     names.push('REMOTE_ASSIGNMENT');
   }

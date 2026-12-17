@@ -19,6 +19,7 @@ const addTarget = (html: string) => {
 
 const permissions = {
   canCreateRemoteAssignment: true,
+  canReadCurrentGroup: true,
   canReadSubjects: true,
   canStartSession: true,
   hasGroup: true,
@@ -163,6 +164,7 @@ describe('availableWalkthroughs', () => {
     expect(
       availableWalkthroughs({
         canCreateRemoteAssignment: false,
+        canReadCurrentGroup: true,
         canReadSubjects: false,
         canStartSession: false,
         hasGroup: false,
@@ -173,6 +175,10 @@ describe('availableWalkthroughs', () => {
 
   it('should offer every tutorial to a user who may create assignments in a group', () => {
     expect(availableWalkthroughs(permissions)).toEqual(['WELCOME', 'REMOTE_ASSIGNMENT', 'BULK_REMOTE_ASSIGNMENTS']);
+  });
+
+  it('should withhold both assignment tutorials from a user who cannot read the group they work in, whose pages refuse them', () => {
+    expect(availableWalkthroughs({ ...permissions, canReadCurrentGroup: false })).toEqual(['WELCOME']);
   });
 
   it('should withhold both assignment tutorials where assignments cannot be created at all', () => {

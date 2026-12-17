@@ -19,6 +19,7 @@ import { useAdministrationChoice } from '@/hooks/useAdministrationChoice';
 import { useCreateAssignment } from '@/hooks/useCreateAssignment';
 import { useCurrentGroupDetails } from '@/hooks/useCurrentGroupDetails';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
+import { useInstrumentSearchFocus } from '@/hooks/useInstrumentSearchFocus';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useAppStore } from '@/store';
 import { selectRemotelyAssignableInstruments } from '@/utils/administrable-instruments';
@@ -115,11 +116,7 @@ const RouteComponent = () => {
       void navigate({ to: '/session/start-session' });
     }
   }, [currentSession]);
-
-  useEffect(() => {
-    const input = document.querySelector<HTMLInputElement>('[data-testid="instrument-search-bar"] input');
-    input?.focus();
-  }, []);
+  useInstrumentSearchFocus();
 
   if (!currentSession) {
     return null;

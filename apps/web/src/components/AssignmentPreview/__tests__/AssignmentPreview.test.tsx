@@ -25,6 +25,16 @@ describe('AssignmentPreview', () => {
     expect(screen.getByTestId('assignment-preview').hasAttribute('inert')).toBe(true);
   });
 
+  it('should show the fields of the create form, with an expiry still to come and no redirect', () => {
+    render(<AssignmentPreview view="create" />);
+    const expiry = screen.getByLabelText('Expires At').getAttribute('value')!;
+    expect(new Date(expiry).getTime()).toBeGreaterThan(Date.now());
+    expect(screen.getByLabelText('Redirect URL (Optional)').getAttribute('value')).toBe('');
+    expect(screen.getByLabelText('Language')).toBeTruthy();
+    expect(screen.getByText('Submit')).toBeTruthy();
+    expect(screen.getByTestId('assignment-preview').hasAttribute('inert')).toBe(true);
+  });
+
   it('should show recipient and language fields in the email sample', () => {
     render(<AssignmentPreview view="email" />);
     expect(screen.getByLabelText('Email Link to Participant').getAttribute('value')).toBe('participant@example.org');
