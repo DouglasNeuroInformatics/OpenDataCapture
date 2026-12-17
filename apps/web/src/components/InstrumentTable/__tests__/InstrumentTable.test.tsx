@@ -173,6 +173,13 @@ describe('InstrumentTable', () => {
     expect(listedTitles()).toStrictEqual(['Big Study']);
   });
 
+  it('should ask for the numeric keypad on the minimum records filter', () => {
+    renderTable([row()]);
+    openFilters();
+    const input: HTMLInputElement = screen.getByTestId('instrument-table-filter-min-records');
+    expect(input.inputMode).toBe('numeric');
+  });
+
   it('should list only instruments holding at least the minimum number of records', () => {
     renderTable([row(), row({ id: 'never-1', recordCount: 0, subjectCount: 0, title: 'Never Collected' })]);
     openFilters();
