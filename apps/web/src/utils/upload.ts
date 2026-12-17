@@ -1037,7 +1037,15 @@ export namespace Zod4 {
               fr: `Type non pris en charge pour innerType d'enregistrement de tableau '${convertResult.innerType.typeName}' : doit être « objet »`
             });
           }
+          const keys = Object.keys(convertResult.innerType.dimensions);
           return mapValues(parsedRecord, (value, key): unknown => {
+            if (!keys.includes(key)) {
+              throw new UploadError({
+                en: `Unknown key '${key}' in RECORD_ARRAY: expected one of ${keys.join('/')}`,
+                es: `Clave desconocida '${key}' en RECORD_ARRAY: se esperaba una de ${keys.join('/')}`,
+                fr: `Clé inconnue '${key}' dans RECORD_ARRAY : une des clés ${keys.join('/')} était attendue`
+              });
+            }
             return interpretZodConvertResult(
               (convertResult.innerType as ObjectZodConvertResult).dimensions[key]!,
               value

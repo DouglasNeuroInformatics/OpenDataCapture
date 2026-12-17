@@ -1356,14 +1356,41 @@ describe('Zod4', () => {
       }
     );
 
-    it('should fall back to a generic error for a record key outside the schema, rather than naming the key', async () => {
+    it('should fall back to a generic error when a value fails to convert for an unexpected reason', async () => {
+      const unreadable = Object.defineProperty(z4.string(), 'def', {
+        get(): never {
+          throw new Error('def is unreadable');
+        }
+      });
+      const file = csvFile([
+        ['subjectID', 'date', 'unreadable'],
+        ['subject1', '2024-01-01', '1']
+      ]);
+      await expectRejection(
+        processInstrumentCSV(file, instrumentWith(z4.object({ unreadable }))),
+        'Could not parse the CSV file'
+      );
+    });
+
+    it('should reject a RECORD_ARRAY field the schema does not declare, naming the keys it accepts', async () => {
       const file = csvFile([
         ['subjectID', 'date', 'items'],
         ['subject1', '2024-01-01', 'RECORD_ARRAY(unknown:a)']
       ]);
       await expectRejection(
         processInstrumentCSV(file, instrumentWith(z4.object({ items: z4.array(z4.object({ name: z4.string() })) }))),
-        'Could not parse the CSV file'
+        "Unknown key 'unknown' in RECORD_ARRAY: expected one of name at column name: 'items' and row number '1'"
+      );
+    });
+
+    it('should reject a RECORD_ARRAY field named for an inherited property, which a presence check would admit', async () => {
+      const file = csvFile([
+        ['subjectID', 'date', 'items'],
+        ['subject1', '2024-01-01', 'RECORD_ARRAY(toString:a)']
+      ]);
+      await expectRejection(
+        processInstrumentCSV(file, instrumentWith(z4.object({ items: z4.array(z4.object({ name: z4.string() })) }))),
+        "Unknown key 'toString' in RECORD_ARRAY: expected one of name at column name: 'items' and row number '1'"
       );
     });
 
