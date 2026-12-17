@@ -196,8 +196,17 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
     const stage = stageRef.current;
     const content = document.querySelector('main');
     if (stage && content) {
-      const { height, left, top, width } = content.getBoundingClientRect();
-      Object.assign(stage.style, { height: `${height}px`, left: `${left}px`, top: `${top}px`, width: `${width}px` });
+      const { bottom, left, top, width } = content.getBoundingClientRect();
+      // Clamped to the part of the page the user can see: `main` grows with its own content inside
+      // the layout's scroll container, so on a page taller than the window a drawing centred in it
+      // would be laid out below the fold, behind a stage that is fixed to the window regardless.
+      const stageTop = Math.max(top, 0);
+      Object.assign(stage.style, {
+        height: `${Math.min(bottom, window.innerHeight) - stageTop}px`,
+        left: `${left}px`,
+        top: `${stageTop}px`,
+        width: `${width}px`
+      });
     }
     void (async function () {
       // After the navigation, so that a step arrived at from another page acts on its own page: the

@@ -61,20 +61,14 @@ test.describe('walkthrough', () => {
       while (await next.isVisible()) {
         const spotlit = page.locator(SPOTLIT);
         await expect(spotlit).toBeVisible();
-        // Raised above the overlay rather than painted under it, and still positioned the way its own
-        // screen positions it: a static element ignores a z-index unless it is positioned or a flex
-        // or grid item, while a dialog that is centred on the viewport has to stay fixed to it.
+        // Raised above the overlay rather than painted under it: a static element ignores a z-index
+        // unless it is positioned or a flex or grid item.
         const style = await spotlit.evaluate((node) => {
           const { position, zIndex } = getComputedStyle(node);
           return { position, zIndex: Number(zIndex) };
         });
-        const isDialog = (await spotlit.getAttribute('role')) === 'dialog';
         expect(style.zIndex).toBeGreaterThan(OVERLAY_Z_INDEX);
         expect(style.position).not.toBe('static');
-        // A dialog is centred on the viewport, so it has to stay fixed to it: the `relative` the
-        // spotlight gives a target that would otherwise ignore a z-index would place it instead
-        // against where the dialog's portal sits at the end of the body, which is off-screen.
-        expect({ isDialog, position: style.position }).not.toEqual({ isDialog: true, position: 'relative' });
         await expect(next).toBeFocused();
         await page.keyboard.press('Enter');
         steps++;
@@ -86,8 +80,8 @@ test.describe('walkthrough', () => {
     };
 
     // Every tutorial on offer is walked, not only the one that opens by itself: the others are the
-    // ones that drive the app between steps, and light a dialog and a sidebar group rather than the
-    // plain page elements this one points at.
+    // ones that drive the app between steps, and light a drawn screen and a sidebar group rather
+    // than the plain page elements this one points at.
     const WELCOME_OPTION = 'walkthrough-option-WELCOME';
     await walk(WELCOME_OPTION);
     await page.getByTestId('walkthrough-done').click();

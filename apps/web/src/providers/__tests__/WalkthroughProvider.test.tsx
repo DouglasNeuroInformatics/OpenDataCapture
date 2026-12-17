@@ -984,6 +984,21 @@ describe('WalkthroughProvider', () => {
       );
     });
 
+    it('should hold a drawn screen inside the window, so a page taller than it does not centre below the fold', async () => {
+      const content = document.createElement('main');
+      // A page scrolled past its first screen: `main` starts above the window and ends below it.
+      vi.spyOn(content, 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ height: 3000, width: 800, x: 300, y: -500 })
+      );
+      document.body.append(content);
+      renderProvider();
+      clickNext(9);
+      await waitFor(() => expect(isSpotlit('[data-testid="bulk-links-preview-actions"]')).toBe(true));
+      expect(screen.getByTestId('walkthrough-stage').getAttribute('style')).toBe(
+        `height: ${window.innerHeight}px; left: 300px; top: 0px; width: 800px;`
+      );
+    });
+
     it('should draw nothing over a step that describes the real page', () => {
       renderProvider();
       expect(screen.queryByTestId('walkthrough-stage')).toBeNull();

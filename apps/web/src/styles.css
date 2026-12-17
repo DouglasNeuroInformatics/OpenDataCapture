@@ -40,22 +40,14 @@
   @apply border bg-slate-100 dark:bg-slate-900;
 }
 
-/* A spotlit dialog keeps the position and z-index that centre it over the overlay rendered with it,
-   which the spotlight's own would otherwise take away: the rule above is unlayered, so it beats the
-   utilities layer the dialog's own `fixed z-50` is in, and `top/left: 50%` would then resolve
-   against the portal's place at the end of the body rather than the viewport. */
-[role='dialog'][data-spotlight='true'] {
-  @apply fixed z-50;
-}
-
 /* Raised above the walkthrough's dimmed page, a container that paints no background of its own
    would show that dimming through it, and read as unlit. */
-[data-testid='bulk-breadcrumb-REVIEW'][data-spotlight='true'],
 [data-testid='bulk-breadcrumbs'][data-spotlight='true'],
-[data-testid='bulk-instrument-select'][data-spotlight='true'],
-[data-testid='bulk-redirect-url-input'][data-spotlight='true'],
+[data-testid='bulk-instrument-field'][data-spotlight='true'],
+[data-testid='bulk-redirect-url-field'][data-spotlight='true'],
 [data-testid='bulk-source-mode'][data-spotlight='true'],
-[data-testid='bulk-subject-picker'][data-spotlight='true'] {
+[data-testid='bulk-subject-picker'][data-spotlight='true'],
+[data-testid='email-list-upload'][data-spotlight='true'] {
   @apply bg-background;
 }
 
@@ -65,8 +57,8 @@
   @apply bg-slate-900 py-1;
 }
 
-/* A spotlit control the step describes as not yet available - the wizard's Review button before an
-   instrument is added - would otherwise be drawn at the faded opacity libui gives a disabled one. */
+/* A spotlit control the step describes as not yet available - Continue With Selected before a
+   subject is ticked - would otherwise be drawn at the faded opacity libui gives a disabled one. */
 [data-spotlight='true']:disabled {
   @apply opacity-100;
 }
