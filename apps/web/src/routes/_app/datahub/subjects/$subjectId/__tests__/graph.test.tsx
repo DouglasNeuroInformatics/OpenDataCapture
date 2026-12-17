@@ -9,6 +9,8 @@ import { Route } from '@/routes/_app/datahub/subjects/$subjectId/graph';
 
 import '@/services/i18n';
 
+vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { displayTimeZone: 'UTC' } }) }));
+
 type DownloadFunction = (filename: string, fetchData: () => Blob, options: { blobType: string }) => Promise<void>;
 
 const mocks = vi.hoisted(() => ({

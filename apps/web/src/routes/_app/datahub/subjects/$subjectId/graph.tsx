@@ -24,7 +24,7 @@ import { inkColors, resolveTheme } from '@/utils/chart-theme';
 import { timeframeMinDate } from '@/utils/timeframe';
 
 const RouteComponent = () => {
-  const { formatISODate } = useDateFormatters();
+  const { displayTimeZone, formatISODate } = useDateFormatters();
   const downloadCanvas = useDownload();
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const [theme] = useTheme();
@@ -139,7 +139,10 @@ const RouteComponent = () => {
               />
             </div>
             <div data-testid="time-select-dropdown-container">
-              <TimeDropdown disabled={!instrumentId} onSelect={(key) => setMinDate(timeframeMinDate(key))} />
+              <TimeDropdown
+                disabled={!instrumentId}
+                onSelect={(key) => setMinDate(timeframeMinDate(key, displayTimeZone))}
+              />
             </div>
             <div data-testid="palette-select-dropdown-container">
               <SelectChartPalette

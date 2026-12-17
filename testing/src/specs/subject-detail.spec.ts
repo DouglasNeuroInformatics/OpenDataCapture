@@ -30,7 +30,7 @@ function dateAndNullableFormBundle({ name, title }: { name: string; title: strin
       internal: { edition: 1, name: ${JSON.stringify(name)} },
       kind: 'FORM',
       language: 'en',
-      measures: null,
+      measures: { dob: { kind: 'const', label: 'Reported birthday', ref: 'dob' } },
       tags: [],
       validationSchema: z.object({ dob: z.date(), notes: z.string().nullable() })
     };
@@ -158,6 +158,10 @@ test.describe('subject detail', () => {
     expect(dataRow).toMatch(/,2000-01-02,$/);
     expect(csv).not.toContain('"2000-01-02');
     expect(dataRow).not.toContain('null');
+
+    await page.getByTestId('subject-table-cell-dob').dblclick();
+    await expect(page.getByText('Reported birthday', { exact: true })).toBeVisible();
+    await expect(page.getByText('2000-01-02', { exact: true })).toBeVisible();
   });
 });
 

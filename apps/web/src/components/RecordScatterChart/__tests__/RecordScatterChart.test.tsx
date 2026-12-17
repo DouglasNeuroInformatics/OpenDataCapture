@@ -11,6 +11,8 @@ import { RecordScatterChart } from '../RecordScatterChart';
 
 import '@/services/i18n';
 
+vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { displayTimeZone: 'UTC' } }) }));
+
 // happy-dom computes no layout, so the container would measure 0x0 and recharts would draw nothing.
 vi.mock('recharts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('recharts')>()),
@@ -19,14 +21,14 @@ vi.mock('recharts', async (importOriginal) => ({
   }
 }));
 
-const JANUARY_SECOND = new Date(2026, 0, 2, 12).getTime();
+const JANUARY_SECOND = Date.UTC(2026, 0, 2, 12);
 
 const seriesOf = (key: string, color: string): RecordChartSeries => ({
   color,
   key,
   label: key,
   points: [
-    { time: new Date(2026, 0, 1, 12).getTime(), value: 10 },
+    { time: Date.UTC(2026, 0, 1, 12), value: 10 },
     { time: JANUARY_SECOND, value: 20 }
   ]
 });
@@ -100,7 +102,7 @@ describe('RecordScatterChart', () => {
       label: 'a',
       points: [
         { time: JANUARY_SECOND, value: 20 },
-        { time: new Date(2026, 0, 1, 12).getTime(), value: 10 }
+        { time: Date.UTC(2026, 0, 1, 12), value: 10 }
       ]
     };
     expect(

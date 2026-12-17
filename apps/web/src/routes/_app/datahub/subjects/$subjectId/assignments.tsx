@@ -3,6 +3,7 @@
 
 import React, { useState } from 'react';
 
+import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { Button, Heading, Input, Label, Sheet } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { CopyButton } from '@opendatacapture/react-core';
@@ -147,7 +148,7 @@ const AssignmentsTable: React.FC<{
         },
         {
           accessorKey: 'expiresAt',
-          cell: (ctx) => formatISODate(ctx.getValue<Date>()),
+          cell: (ctx) => toBasicISOString(ctx.getValue<Date>()),
           header: ({ column }) => <SortableHeader column={column} label={t('assignments.expiresAt')} />
         },
         {

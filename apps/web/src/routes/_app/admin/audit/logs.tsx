@@ -22,6 +22,7 @@ import { DataTable } from '@/components/DataTable';
 import { FilterMenu } from '@/components/FilterMenu';
 import { PageHeader } from '@/components/PageHeader';
 import { SortableHeader } from '@/components/SortableHeader';
+import { TruncatedCell } from '@/components/TruncatedCell';
 import { auditLogsQueryOptions, fetchAllAuditLogs, useAuditLogsQuery } from '@/hooks/useAuditLogsQuery';
 import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { groupsQueryOptions, useGroupsQuery } from '@/hooks/useGroupsQuery';
@@ -210,7 +211,8 @@ const AuditLogsTable: React.FC<{ search: AuditLogsSearchParams }> = ({ search })
           accessorKey: 'timestamp',
           cell: (ctx) => {
             const value = ctx.getValue() as number;
-            return dateFormat === 'iso' ? formatTimestamp(new Date(value)) : formatDateTime(value);
+            const timestamp = dateFormat === 'iso' ? formatTimestamp(new Date(value)) : formatDateTime(value);
+            return <TruncatedCell title={timestamp} value={timestamp} />;
           },
           enableResizing: false,
           header: ({ column, table }) => (

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 
+import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { Button, Card, Checkbox, Dialog } from '@douglasneuroinformatics/libui/components';
 import { useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { Assignment } from '@opendatacapture/schemas/assignment';
@@ -68,7 +69,7 @@ export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLengt
 
   const rows: AssignmentRow[] = deletableAssignments.map((assignment) => ({
     createdAt: formatISODate(assignment.createdAt),
-    expiresAt: formatISODate(assignment.expiresAt),
+    expiresAt: toBasicISOString(assignment.expiresAt),
     id: assignment.id,
     instrument: instrumentMap.get(assignment.instrumentId)?.details.title ?? assignment.instrumentId,
     status: assignment.status,

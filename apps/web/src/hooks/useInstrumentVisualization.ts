@@ -179,17 +179,26 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
      * row alone — without this, a series export silently dropped every column the first record's
      * instrument happened not to measure.
      */
-    const allMeasureKeys = Array.from(new Set(exportRecords.flatMap(({ measures }) => Object.keys(measures))));
+    const allMeasureKeys = new Set(exportRecords.flatMap(({ measures }) => Object.keys(measures)));
 
-    const makeWideRows = () => {
+    const makeWideRows = (format: 'json' | 'table' = 'table') => {
+      const tableKeys = Array.from(allMeasureKeys);
       return exportRecords.map(({ measures, meta }) => {
-        const row = withMetadataColumns(meta);
-        for (const key of allMeasureKeys) {
-          // An instrument that does not measure this field leaves the cell empty rather than
-          // claiming a value it never collected.
-          row[key] = serializeExportValue(measures[key], displayTimeZone);
-        }
-        return row;
+        const metadata = withMetadataColumns(meta);
+        const columns = format === 'json' ? Object.keys(measures) : tableKeys;
+        const values = columns.map((key) => {
+          // A measure named Date must keep its value without replacing the collection timestamp.
+          // Reserve names across the whole series so every row uses the same header.
+          let name = key;
+          if (Object.hasOwn(metadata, key)) {
+            do {
+              name = `Measure_${name}`;
+            } while (allMeasureKeys.has(name));
+          }
+          const value = format === 'json' ? measures[key] : serializeExportValue(measures[key], displayTimeZone);
+          return [name, value] as const;
+        });
+        return { ...metadata, ...Object.fromEntries(values) };
       });
     };
 
@@ -262,10 +271,7 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
         break;
       }
       case 'JSON': {
-        const rows = exportRecords.map(({ measures, meta }) => ({
-          ...withMetadataColumns(meta),
-          ...measures
-        }));
+        const rows = makeWideRows('json');
         void download(`${baseFilename}.json`, () => {
           return Promise.resolve(stringifyRecord(rows, displayTimeZone, 2));
         });

@@ -15,7 +15,6 @@ import {
   useBulkAssignmentPreflightMutation,
   useCreateBulkAssignmentsMutation
 } from '@/hooks/useBulkAssignments';
-import { useDateFormatters } from '@/hooks/useDateFormatters';
 import type { BulkParseResult, CanonicalField, SubjectEmails } from '@/utils/bulk-assignments';
 import { buildResultRows, toResultTsv, unavailableSubjectIds } from '@/utils/bulk-assignments';
 import { omittedIfBlank } from '@/utils/validation';
@@ -41,7 +40,6 @@ export function useBulkAssignmentWizard({
   subjectIdDisplayLength
 }: UseBulkAssignmentWizardOptions) {
   const { t } = useTranslation();
-  const { displayTimeZone } = useDateFormatters();
   const [step, setStep] = useState<WizardStep>('SOURCE');
   const [parsed, setParsed] = useState<BulkParseResult | null>(null);
   const [subjectIds, setSubjectIds] = useState<string[]>([]);
@@ -103,7 +101,6 @@ export function useBulkAssignmentWizard({
   const resultRows = () => {
     return buildResultRows({
       assignments,
-      displayTimeZone,
       instrumentTitleById: Object.fromEntries(instruments.map(({ id, title }) => [id, title])),
       sourceRowBySubjectId: sourceRows
     });

@@ -1,5 +1,5 @@
 import { reviver } from '@douglasneuroinformatics/libjs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { extractRecordColumnKeys, formatRecordValue, serializeExportValue } from '../record-value';
 
@@ -41,7 +41,6 @@ describe('formatRecordValue', () => {
     expect(formatRecordValue(date)).toBe('2026-01-15');
     const instant = new Date('2026-01-15T00:01:00.123Z');
     expect(formatRecordValue(instant)).toBe(instant.toISOString());
-    expect(serializeExportValue({ instant })).toBe('{"instant":"2026-01-15T00:01:00.123Z"}');
     expect(formatRecordValue({ a: 1 })).toBe('{"a":1}');
     expect(formatRecordValue([{ tags: new Set(['FRIENDS', 'MONEY']) }])).toBe('[{"tags":"FRIENDS, MONEY"}]');
   });
@@ -63,6 +62,16 @@ describe('serializeExportValue', () => {
   it('should write UTC-midnight dates as calendar dates and other instants as ISO timestamps', () => {
     expect(serializeExportValue(new Date('2000-01-02T00:00:00.000Z'))).toBe('2000-01-02');
     expect(serializeExportValue(new Date('2000-01-02T14:30:00.000Z'))).toBe('2000-01-02T14:30:00.000Z');
+  });
+
+  it('should localize nested instants while preserving calendar dates and text', () => {
+    const text = '2026-01-15T00:01:00.123Z';
+    const instant = new Date(text);
+    vi.spyOn(instant, 'getTimezoneOffset').mockReturnValue(300);
+    const birthday = new Date('2000-01-02');
+    expect(serializeExportValue({ birthday, instant, text }, 'local')).toBe(
+      JSON.stringify({ birthday, instant: '2026-01-14T19:01:00.123-05:00', text })
+    );
   });
 
   it('should format sets at top level and inside serialized objects', () => {

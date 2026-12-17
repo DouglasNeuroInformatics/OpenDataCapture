@@ -277,7 +277,9 @@ const Toggles: React.FC<{
 
         if (displayTimeZone === 'local') {
           for (const entry of filteredData) {
-            entry.sessionDate = formatTimestamp(new Date(entry.sessionDate));
+            if (entry.sessionDate !== null) {
+              entry.sessionDate = formatTimestamp(new Date(entry.sessionDate));
+            }
             entry.timestamp = formatTimestamp(new Date(entry.timestamp));
           }
         }

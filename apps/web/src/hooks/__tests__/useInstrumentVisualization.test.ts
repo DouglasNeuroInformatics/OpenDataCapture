@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useInstrumentVisualization } from '../useInstrumentVisualization';
 
+vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { displayTimeZone: 'UTC' } }) }));
+
 const MOCK_INSTRUMENT = { internal: { edition: 1, name: 'test' } };
 
 const mockUseInstrument = vi.hoisted(() => vi.fn<() => null | typeof MOCK_INSTRUMENT>());
@@ -291,19 +293,38 @@ describe('useInstrumentVisualization', () => {
       }
     ];
 
-    const renderSeries = async () => {
+    const renderSeries = async (records: { [key: string]: unknown }[] = SERIES_RECORDS) => {
       mockUseInstrument.mockReturnValue(null);
       mockInfoQuery.data = [
         { details: { title: 'Member One' }, id: 'member-1', internal: { edition: 1, name: 'one' }, kind: 'FORM' },
         { details: { title: 'Member Two' }, id: 'member-2', internal: { edition: 3, name: 'two' }, kind: 'FORM' }
       ];
-      mockInstrumentRecords.data = SERIES_RECORDS;
+      mockInstrumentRecords.data = records;
       const { result } = renderHook(() => useInstrumentVisualization({ params: { seriesInstrumentId: 'series-1' } }));
       await waitFor(() => {
         expect(result.current.records.length).toBe(2);
       });
       return result;
     };
+
+    it('should keep timestamps and both measures when a series contains Date and Measure_Date', async () => {
+      const result = await renderSeries([
+        { ...SERIES_RECORDS[0], data: { Date: 'visit' } },
+        { ...SERIES_RECORDS[1], data: { Measure_Date: 'follow-up' } }
+      ]);
+      act(() => result.current.dl('Excel'));
+      expect(mockExcelDownloadFn.mock.lastCall?.[1]).toMatchObject([
+        { Date: COLLECTED_AT, Measure_Date: null, Measure_Measure_Date: 'visit' },
+        { Date: COLLECTED_AT, Measure_Date: 'follow-up', Measure_Measure_Date: null }
+      ]);
+
+      act(() => result.current.dl('JSON'));
+      const [, getJson] = mockDownloadFn.mock.calls[0] ?? [];
+      expect(JSON.parse(await getJson())).toMatchObject([
+        { Date: COLLECTED_AT, Measure_Measure_Date: 'visit' },
+        { Date: COLLECTED_AT, Measure_Date: 'follow-up' }
+      ]);
+    });
 
     it('should name the instrument and edition that produced each row', async () => {
       const result = await renderSeries();

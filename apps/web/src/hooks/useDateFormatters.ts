@@ -1,17 +1,17 @@
-import { createContext, useContext, useMemo } from 'react';
+import { useMemo } from 'react';
 
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import { DEFAULT_DISPLAY_TIME_ZONE } from '@opendatacapture/schemas/setup';
-import type { DisplayTimeZone } from '@opendatacapture/schemas/setup';
 
 import { formatISODate, formatTimestamp } from '@/utils/date-time';
 
-export const DisplayTimeZoneContext = createContext<DisplayTimeZone>(DEFAULT_DISPLAY_TIME_ZONE);
+import { useSetupStateQuery } from './useSetupStateQuery';
 
 /** Localized labels and ISO values use the same clock. Calendar dates such as birthdays have no time zone. */
 export function useDateFormatters() {
   const { resolvedLanguage } = useTranslation();
-  const displayTimeZone = useContext(DisplayTimeZoneContext);
+  const {
+    data: { displayTimeZone }
+  } = useSetupStateQuery();
   return useMemo(() => {
     // Intl uses the browser's time zone when timeZone is undefined.
     const timeZone = displayTimeZone === 'local' ? undefined : 'UTC';

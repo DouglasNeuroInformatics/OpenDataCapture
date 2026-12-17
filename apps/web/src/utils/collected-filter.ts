@@ -22,27 +22,32 @@ type CollectedFilter = {
 
 const DEFAULT_COLLECTED_FILTER: CollectedFilter = { max: null, min: null, preset: 'all' };
 
-/** The earliest date a preset admits, or null for no lower bound */
-function presetMinDate(preset: CollectedPreset): Date | null {
-  const now = new Date();
-  const monthsAgo = (count: number) => new Date(new Date(now).setMonth(now.getMonth() - count));
-  const yearsAgo = (count: number) => new Date(new Date(now).setFullYear(now.getFullYear() - count));
-  switch (preset) {
-    case 'pastMonth':
-      return monthsAgo(1);
-    case 'pastSixMonths':
-      return monthsAgo(6);
-    case 'pastThreeMonths':
-      return monthsAgo(3);
-    case 'pastTwoYears':
-      return yearsAgo(2);
-    case 'pastWeek':
-      return new Date(new Date(now).setDate(now.getDate() - 7));
-    case 'pastYear':
-      return yearsAgo(1);
-    default:
-      return null;
+const MONTHS = {
+  pastMonth: 1,
+  pastSixMonths: 6,
+  pastThreeMonths: 3,
+  pastTwoYears: 24,
+  pastYear: 12
+};
+
+/** Keep the same wall-clock time across daylight saving transitions in the selected zone. */
+function presetMinDate(preset: CollectedPreset, zone: DisplayTimeZone = DEFAULT_DISPLAY_TIME_ZONE): Date | null {
+  if (preset === 'all' || preset === 'custom') {
+    return null;
   }
+  const date = new Date();
+  if (zone === 'local') {
+    if (preset === 'pastWeek') {
+      date.setDate(date.getDate() - 7);
+    } else {
+      date.setMonth(date.getMonth() - MONTHS[preset]);
+    }
+  } else if (preset === 'pastWeek') {
+    date.setUTCDate(date.getUTCDate() - 7);
+  } else {
+    date.setUTCMonth(date.getUTCMonth() - MONTHS[preset]);
+  }
+  return date;
 }
 
 /**
@@ -69,12 +74,12 @@ function selectCollectedPreset(
   zone: DisplayTimeZone = DEFAULT_DISPLAY_TIME_ZONE
 ): CollectedFilter {
   if (preset !== 'custom') {
-    return { max: null, min: presetMinDate(preset), preset };
+    return { max: null, min: presetMinDate(preset, zone), preset };
   }
   if (previous.preset === 'custom') {
     return previous;
   }
-  const min = previous.min ?? presetMinDate(previous.preset);
+  const min = previous.min ?? presetMinDate(previous.preset, zone);
   return { max: null, min: min && dateBoundary(formatISODate(min, zone), 'min', zone), preset };
 }
 

@@ -53,7 +53,10 @@ const RouteComponent = () => {
             <SelectEdition options={editionOptions} value={instrumentId} onSelect={setInstrumentId} />
           </div>
           <div className="flex flex-col gap-2 lg:flex-row">
-            <TimeDropdown disabled={!instrumentId} onSelect={(key) => setMinDate(timeframeMinDate(key))} />
+            <TimeDropdown
+              disabled={!instrumentId}
+              onSelect={(key) => setMinDate(timeframeMinDate(key, displayTimeZone))}
+            />
             <ActionDropdown
               widthFull
               data-spotlight-type="export-data-dropdown"

@@ -8,6 +8,8 @@ import type { InstrumentPreviewItem } from '../InstrumentPreviewDialog';
 
 import '@/services/i18n';
 
+vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { displayTimeZone: 'UTC' } }) }));
+
 type BundleState = { data?: { id: string }; isError: boolean; isLoading: boolean };
 
 const bundle = vi.hoisted(() => {

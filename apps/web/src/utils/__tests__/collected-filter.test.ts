@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   DEFAULT_COLLECTED_FILTER,
@@ -25,6 +25,18 @@ describe('presetMinDate', () => {
       expect(presetMinDate(preset)!.getTime()).toBeLessThan(Date.now());
     }
   );
+
+  it('should keep the selected clock time across a daylight saving change', () => {
+    vi.useFakeTimers({ now: new Date('2026-03-09T13:00:00Z'), toFake: ['Date'] });
+    try {
+      expect(presetMinDate('pastWeek', 'UTC')).toEqual(new Date('2026-03-02T13:00:00Z'));
+      vi.setSystemTime(new Date(2026, 2, 9, 9));
+      expect(presetMinDate('pastWeek', 'local')).toEqual(new Date(2026, 2, 2, 9));
+      expect(presetMinDate('pastMonth', 'local')).toEqual(new Date(2026, 1, 9, 9));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('should order the windows so a longer one reaches further back', () => {
     expect(presetMinDate('pastWeek')!.getTime()).toBeGreaterThan(presetMinDate('pastYear')!.getTime());

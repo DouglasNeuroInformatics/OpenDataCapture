@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from 'react';
 import { createElement, Suspense } from 'react';
 
+import { replacer } from '@douglasneuroinformatics/libjs';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,8 +36,18 @@ describe('instrumentRecordQueryOptions', () => {
 
   it('should request the record by id and parse its date', async () => {
     const record = await createQueryClient().fetchQuery(instrumentRecordQueryOptions({ params: { id: 'record-1' } }));
-    expect(mockAxios.get).toHaveBeenCalledWith('/v1/instrument-records/record-1');
+    expect(mockAxios.get).toHaveBeenCalledWith('/v1/instrument-records/record-1', expect.anything());
     expect(record.date).toEqual(new Date(RECORD.date));
+  });
+
+  it('should revive date answers so a reopened summary can compute its constant measures', async () => {
+    const visit = new Date('2026-01-02T01:30:00Z');
+    const body = JSON.stringify({ ...RECORD, data: { visit } }, replacer);
+    mockAxios.get.mockImplementation((_url: string, config: { transformResponse: [(data: string) => unknown] }) => {
+      return Promise.resolve({ data: config.transformResponse[0](body) });
+    });
+    const record = await createQueryClient().fetchQuery(instrumentRecordQueryOptions({ params: { id: 'record-1' } }));
+    expect(record.data).toEqual({ visit });
   });
 
   it('should reject a response that is not a record', async () => {

@@ -372,9 +372,9 @@ describe('buildResultRows', () => {
     url: 'http://localhost:3500/assignments/a1'
   };
 
-  it('should export the exact instant the link expires', () => {
+  it('should render the expiry as a plain date rather than a timestamp', () => {
     const [row] = buildResultRows({ assignments: [assignment], instrumentTitleById: {} });
-    expect(row?.expiresAt).toBe(assignment.expiresAt);
+    expect(row?.expiresAt).toBe('2027-09-10');
   });
 
   it('should name the instrument rather than exporting its id, which reads as noise', () => {

@@ -439,6 +439,7 @@ describe('Route', () => {
       fireEvent.keyDown(screen.getByLabelText('Date Format'), { key: 'Enter' });
       fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'ISO 8601' }));
       expect(cellTexts()[0]).toBe('2026-10-04T14:30:15.000Z');
+      expect(screen.getByTitle('2026-10-04T14:30:15.000Z').className).toContain('whitespace-nowrap');
     });
 
     it('should check the date format in use when the menu is opened', () => {

@@ -14,6 +14,8 @@ import { Route } from '@/routes/_app/datahub/subjects/$subjectId/table/$recordId
 
 import '@/services/i18n';
 
+vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { displayTimeZone: 'UTC' } }) }));
+
 const mocks = vi.hoisted(() => ({
   instrumentRecordQueryOptions: vi.fn(({ params }: { params: { id: string } }) => ({
     queryKey: ['record', params.id]
