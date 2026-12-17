@@ -20,7 +20,7 @@ export const UserDropup = ({ surface }: UserDropupProps) => {
   const currentUser = useAppStore((store) => store.currentUser);
   const currentSession = useAppStore((store) => store.currentSession);
   const logout = useAppStore((store) => store.logout);
-  const setIsWalkthroughOpen = useAppStore((store) => store.setIsWalkthroughOpen);
+  const setActiveWalkthrough = useAppStore((store) => store.setActiveWalkthrough);
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
 
@@ -83,7 +83,7 @@ export const UserDropup = ({ surface }: UserDropupProps) => {
             data-testid="user-dropup-tutorial"
             disabled={currentSession !== null}
             onClick={() => {
-              setIsWalkthroughOpen(true);
+              setActiveWalkthrough('PICKER');
             }}
           >
             <SchoolIcon />

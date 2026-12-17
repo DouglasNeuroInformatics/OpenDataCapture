@@ -1,5 +1,3 @@
-import { useEffect } from 'react';
-
 import { Heading } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
@@ -9,6 +7,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { WithFallback } from '@/components/WithFallback';
 import { useCurrentGroupDetails } from '@/hooks/useCurrentGroupDetails';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
+import { useInstrumentSearchFocus } from '@/hooks/useInstrumentSearchFocus';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useAppStore } from '@/store';
 import { selectAdministrableInstruments } from '@/utils/administrable-instruments';
@@ -20,11 +19,7 @@ const RouteComponent = () => {
   const { t } = useTranslation();
   const instrumentInfoQuery = useInstrumentInfoQuery();
   const setupStateQuery = useSetupStateQuery();
-
-  useEffect(() => {
-    const input = document.querySelector<HTMLInputElement>('[data-testid="instrument-search-bar"] input');
-    input?.focus();
-  }, []);
+  useInstrumentSearchFocus();
 
   return (
     <div data-testid="accessible-instruments-page">

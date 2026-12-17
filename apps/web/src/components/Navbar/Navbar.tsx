@@ -71,7 +71,7 @@ export const Navbar = () => {
         <nav className="flex w-full grow flex-col divide-y divide-slate-200 overflow-auto dark:divide-slate-700">
           {navItems.map((items, i) => (
             <div className="flex flex-col py-1 first:pt-0 last:pb-0" key={i}>
-              {items.map(({ disabled, url, ...props }) => {
+              {items.map(({ disabled, testId, url, ...props }) => {
                 return props.children ? (
                   <NavGroup
                     activeClassName="bg-slate-200 text-slate-900 dark:text-slate-100 dark:bg-slate-800"
@@ -81,6 +81,7 @@ export const Navbar = () => {
                     items={props.children}
                     key={props.label}
                     label={props.label}
+                    testId={testId}
                     onNavigate={(to, search) => {
                       setIsOpen(false);
                       void navigate({ search, to });

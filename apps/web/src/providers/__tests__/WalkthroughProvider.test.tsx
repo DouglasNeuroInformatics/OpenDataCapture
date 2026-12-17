@@ -4,40 +4,74 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WalkthroughProvider } from '@/providers/WalkthroughProvider';
+import type { ActiveWalkthrough } from '@/store/types';
+import { TARGET_TIMEOUT } from '@/utils/walkthrough';
 
 import '@/services/i18n';
 
 // Test scaffolding rather than copy, so it is not translated -- `jsx-no-literals` still applies here.
 const CHILD_TEXT = 'Page Content';
 
+/** The welcome tutorial's own steps, before the card every tutorial closes on. */
 const STEP_COUNT_WITHOUT_GATEWAY = 16;
+
+// Not copy: the address of the documentation every tutorial ends by pointing at.
+const DOCS_URL = 'https://opendatacapture.org/en/docs';
 
 type Rect = { bottom: number; left: number; right: number; top: number };
 
-const mocks = vi.hoisted(() => ({
-  config: {
-    dev: { disableTutorial: false },
-    setup: { isGatewayEnabled: false }
-  },
-  isDesktop: true,
-  navigate: vi.fn(),
-  store: {
+const mocks = vi.hoisted(() => {
+  const can = vi.fn((_action: string, _subject: string) => true);
+  /** The rules the API writes on `read Group`: one with no condition covers every group the token holds. */
+  const rulesFor = vi.fn((_action: string, _subject: string): { conditions?: object }[] => [{}]);
+  const store: {
+    activeWalkthrough: ActiveWalkthrough;
+    currentGroup: null | { id: string };
+    currentUser: null | {
+      ability: {
+        can: (action: string, subject: string) => boolean;
+        rulesFor: (action: string, subject: string) => { conditions?: object }[];
+      };
+    };
+    endSession: () => void;
+    isDisclaimerAccepted: boolean;
+    isWalkthroughComplete: boolean;
+    setActiveWalkthrough: (activeWalkthrough: ActiveWalkthrough) => void;
+    setIsWalkthroughComplete: (isWalkthroughComplete: boolean) => void;
+    startSession: (session: unknown) => void;
+  } = {
+    activeWalkthrough: 'WELCOME',
+    currentGroup: { id: 'group-1' },
+    currentUser: { ability: { can, rulesFor } },
     endSession: vi.fn(),
     isDisclaimerAccepted: true,
     isWalkthroughComplete: false,
-    isWalkthroughOpen: true,
+    setActiveWalkthrough: vi.fn(),
     setIsWalkthroughComplete: vi.fn(),
-    setIsWalkthroughOpen: vi.fn(),
     startSession: vi.fn()
-  }
-}));
+  };
+  return {
+    can,
+    config: {
+      dev: { disableTutorial: false },
+      setup: { isGatewayEnabled: false }
+    },
+    isDesktop: true,
+    navigate: vi.fn(),
+    rulesFor,
+    setupState: { isBulkRemoteAssignmentsEnabled: true, isMailEnabled: false },
+    store
+  };
+});
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
   useNavigate: () => mocks.navigate
 }));
+vi.mock('qrcode', () => ({ default: { toCanvas: vi.fn() } }));
 vi.mock('@/config', () => ({ config: mocks.config }));
 vi.mock('@/hooks/useIsDesktop', () => ({ useIsDesktop: () => mocks.isDesktop }));
+vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: mocks.setupState }) }));
 vi.mock('@/store', () => ({
   useAppStore: (selector: (store: typeof mocks.store) => unknown) => selector(mocks.store)
 }));
@@ -73,13 +107,11 @@ const addTarget = (html: string, rect: Rect = { bottom: 0, left: 0, right: 0, to
   const container = document.createElement('div');
   container.innerHTML = html;
   const target = container.firstElementChild!;
-  const measure = vi
-    .spyOn(target, 'getBoundingClientRect')
-    .mockReturnValue(
-      DOMRect.fromRect({ height: rect.bottom - rect.top, width: rect.right - rect.left, x: rect.left, y: rect.top })
-    );
+  vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(
+    DOMRect.fromRect({ height: rect.bottom - rect.top, width: rect.right - rect.left, x: rect.left, y: rect.top })
+  );
   document.body.append(target);
-  return { measure, target };
+  return { target };
 };
 
 const stubPopoverSize = (width: number, height: number) => {
@@ -100,14 +132,113 @@ const popoverPosition = (title: string) => {
 
 const closeButton = () => document.querySelector('.lucide-x')!.closest('button')!;
 
+/**
+ * Lets a step's effect run to the end: it puts the app into the state the step needs before it
+ * navigates, so the navigation is a microtask behind the render.
+ */
+const flushStep = async () => {
+  await act(async () => {
+    await Promise.resolve();
+  });
+};
+
+/** The picker's option buttons, told apart from the dialog's own close button by their test id. */
+const walkthroughOptions = () => document.querySelectorAll('[data-testid^="walkthrough-option-"]');
+
+/**
+ * The showcase's list item and the card inside it, which is where the click that opens the create
+ * dialog sits. Built as two elements so a walkthrough clicking the item would not pass.
+ */
+const addInstrumentCard = () => {
+  addTarget('<li data-instrument-index="0"><div data-testid="instrument-card-1"></div></li>');
+  return { target: document.querySelector('[data-testid="instrument-card-1"]')! };
+};
+
+/** A control of the page's own, focused as the real screens behind a tutorial focus theirs. */
+const addFocusedPageControl = () => {
+  const control = document.createElement('button');
+  control.type = 'submit';
+  document.body.append(control);
+  control.focus();
+  return control;
+};
+
+const isSpotlit = (selector: string) => document.querySelector(selector)?.getAttribute('data-spotlight') === 'true';
+
 describe('WalkthroughProvider', () => {
+  it('should restore forward focus once a step whose page took it has been positioned', async () => {
+    mocks.store.activeWalkthrough = 'REMOTE_ASSIGNMENT';
+    renderProvider();
+    clickNext(2);
+    // The page this step describes focuses its search bar as it mounts, which is after the step has
+    // focused the card: the step focuses it again once it has found what it points at.
+    const control = addFocusedPageControl();
+    addTarget('<div data-testid="instrument-search-bar"></div>');
+    await waitFor(() => expect(isSpotlit('[data-testid="instrument-search-bar"]')).toBe(true));
+    expect(document.activeElement).not.toBe(control);
+    expect(document.activeElement).toBe(screen.getByTestId('walkthrough-next'));
+  });
+
+  describe.each(['Enter', ' '])('activation key %j outside the card', (key) => {
+    it('should refuse it and hand focus back, so a control the page has focused cannot be activated', () => {
+      renderProvider();
+      const control = addFocusedPageControl();
+      expect(fireEvent.keyDown(control, { key })).toBe(false);
+      expect(document.activeElement).toBe(screen.getByTestId('walkthrough-next'));
+      // Refocused, since the press that went down outside the card has just handed focus back: a
+      // key held down when the tutorial opened comes back up on the page's own control.
+      control.focus();
+      expect(fireEvent.keyUp(control, { key })).toBe(false);
+    });
+
+    it('should leave it alone inside the card, so the keyboard still works the card itself', () => {
+      renderProvider();
+      const next = screen.getByTestId('walkthrough-next');
+      expect(fireEvent.keyDown(next, { key })).toBe(true);
+      expect(fireEvent.keyUp(next, { key })).toBe(true);
+    });
+  });
+
+  it('should leave every other key to the page, so a dialog a step opened can still be dismissed', () => {
+    renderProvider();
+    const control = addFocusedPageControl();
+    expect(fireEvent.keyDown(control, { key: 'Escape' })).toBe(true);
+    expect(document.activeElement).toBe(control);
+  });
+
+  describe.each([
+    ['WELCOME', 16],
+    ['REMOTE_ASSIGNMENT', 9],
+    ['BULK_REMOTE_ASSIGNMENTS', 10]
+  ] as const)('%s keyboard focus', (name, stepCount) => {
+    it('should focus the forward action on opening, returning to a step and completing the tutorial', async () => {
+      mocks.store.activeWalkthrough = name;
+      renderProvider();
+      expect(document.activeElement).toBe(screen.getByTestId('walkthrough-next'));
+      clickNext(2);
+      const back = screen.getByRole('button', { name: 'Back' });
+      back.focus();
+      fireEvent.click(back);
+      expect(document.activeElement).toBe(screen.getByTestId('walkthrough-next'));
+      clickNext(stepCount - 1);
+      await flushStep();
+      expect(document.activeElement).toBe(screen.getByTestId('walkthrough-done'));
+    });
+  });
+
   beforeEach(() => {
+    mocks.can.mockReturnValue(true);
     mocks.config.dev.disableTutorial = false;
     mocks.config.setup.isGatewayEnabled = false;
     mocks.isDesktop = true;
+    mocks.setupState.isBulkRemoteAssignmentsEnabled = true;
+    mocks.setupState.isMailEnabled = false;
+    mocks.store.activeWalkthrough = 'WELCOME';
+    mocks.store.currentGroup = { id: 'group-1' };
+    mocks.rulesFor.mockReturnValue([{}]);
+    mocks.store.currentUser = { ability: { can: mocks.can, rulesFor: mocks.rulesFor } };
     mocks.store.isDisclaimerAccepted = true;
     mocks.store.isWalkthroughComplete = false;
-    mocks.store.isWalkthroughOpen = true;
     vi.stubEnv('DEV', false);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     window.history.replaceState(null, '', '/');
@@ -126,44 +257,44 @@ describe('WalkthroughProvider', () => {
     expect(screen.getByText(CHILD_TEXT)).toBeTruthy();
   });
 
-  it('should open the walkthrough once the disclaimer is accepted, ignoring the disable flag outside development', () => {
+  it('should open the welcome walkthrough once the disclaimer is accepted, ignoring the disable flag outside development', () => {
     mocks.config.dev.disableTutorial = true;
-    mocks.store.isWalkthroughOpen = false;
+    mocks.store.activeWalkthrough = null;
     renderProvider();
-    expect(mocks.store.setIsWalkthroughOpen).toHaveBeenCalledWith(true);
+    expect(mocks.store.setActiveWalkthrough).toHaveBeenCalledWith('WELCOME');
   });
 
-  it('should open the walkthrough in development when the tutorial is not disabled', () => {
+  it('should open the welcome walkthrough in development when the tutorial is not disabled', () => {
     vi.stubEnv('DEV', true);
-    mocks.store.isWalkthroughOpen = false;
+    mocks.store.activeWalkthrough = null;
     renderProvider();
-    expect(mocks.store.setIsWalkthroughOpen).toHaveBeenCalledWith(true);
+    expect(mocks.store.setActiveWalkthrough).toHaveBeenCalledWith('WELCOME');
   });
 
   it('should not open the walkthrough in development when the tutorial is disabled', () => {
     vi.stubEnv('DEV', true);
     mocks.config.dev.disableTutorial = true;
-    mocks.store.isWalkthroughOpen = false;
+    mocks.store.activeWalkthrough = null;
     renderProvider();
-    expect(mocks.store.setIsWalkthroughOpen).not.toHaveBeenCalledWith(true);
+    expect(mocks.store.setActiveWalkthrough).not.toHaveBeenCalled();
   });
 
   it('should not open the walkthrough before the disclaimer is accepted, so the two never overlap', () => {
     mocks.store.isDisclaimerAccepted = false;
-    mocks.store.isWalkthroughOpen = false;
+    mocks.store.activeWalkthrough = null;
     renderProvider();
-    expect(mocks.store.setIsWalkthroughOpen).not.toHaveBeenCalled();
+    expect(mocks.store.setActiveWalkthrough).not.toHaveBeenCalled();
   });
 
   it('should not open the walkthrough once the user has completed it', () => {
     mocks.store.isWalkthroughComplete = true;
-    mocks.store.isWalkthroughOpen = false;
+    mocks.store.activeWalkthrough = null;
     renderProvider();
-    expect(mocks.store.setIsWalkthroughOpen).not.toHaveBeenCalled();
+    expect(mocks.store.setActiveWalkthrough).not.toHaveBeenCalled();
   });
 
   it('should not show the walkthrough while it is closed', () => {
-    mocks.store.isWalkthroughOpen = false;
+    mocks.store.activeWalkthrough = null;
     renderProvider();
     expect(screen.queryByText('Welcome to Open Data Capture 👋')).toBeNull();
   });
@@ -175,32 +306,108 @@ describe('WalkthroughProvider', () => {
     expect(screen.queryByText('Welcome to Open Data Capture 👋')).toBeNull();
   });
 
-  describe('Walkthrough', () => {
+  describe('WalkthroughPicker', () => {
+    beforeEach(() => {
+      mocks.store.activeWalkthrough = 'PICKER';
+      mocks.config.setup.isGatewayEnabled = true;
+    });
+
+    it('should not be shown while no tutorial is being chosen', () => {
+      mocks.store.activeWalkthrough = 'WELCOME';
+      renderProvider();
+      expect(screen.queryByTestId('walkthrough-picker')).toBeNull();
+    });
+
+    it('should offer every tutorial to a user who may create assignments in a group', () => {
+      renderProvider();
+      expect([...walkthroughOptions()].map((option) => option.getAttribute('data-testid'))).toEqual([
+        'walkthrough-option-WELCOME',
+        'walkthrough-option-REMOTE_ASSIGNMENT',
+        'walkthrough-option-BULK_REMOTE_ASSIGNMENTS'
+      ]);
+    });
+
+    it('should offer only the welcome tutorial where assignments are not served, whose pages would redirect', () => {
+      mocks.config.setup.isGatewayEnabled = false;
+      renderProvider();
+      expect(screen.queryByTestId('walkthrough-option-REMOTE_ASSIGNMENT')).toBeNull();
+    });
+
+    it('should withhold the bulk tutorial from a user working in no group', () => {
+      mocks.store.currentGroup = null;
+      renderProvider();
+      expect(screen.queryByTestId('walkthrough-option-BULK_REMOTE_ASSIGNMENTS')).toBeNull();
+    });
+
+    it('should withhold the bulk tutorial where the instance has that feature switched off', () => {
+      mocks.setupState.isBulkRemoteAssignmentsEnabled = false;
+      renderProvider();
+      expect(screen.queryByTestId('walkthrough-option-BULK_REMOTE_ASSIGNMENTS')).toBeNull();
+    });
+
+    it('should withhold both assignment tutorials from a user who cannot read the group being worked in', () => {
+      mocks.rulesFor.mockReturnValue([{ conditions: { id: { in: ['group-2'] } } }]);
+      renderProvider();
+      expect(walkthroughOptions()).toHaveLength(1);
+    });
+
+    it('should withhold both assignment tutorials from a user with no permission over assignments', () => {
+      mocks.can.mockReturnValue(false);
+      renderProvider();
+      expect(walkthroughOptions()).toHaveLength(1);
+    });
+
+    it('should withhold both assignment tutorials while nobody is signed in', () => {
+      mocks.store.currentUser = null;
+      renderProvider();
+      expect(walkthroughOptions()).toHaveLength(1);
+    });
+
+    it('should start the tutorial the user picks', () => {
+      renderProvider();
+      fireEvent.click(screen.getByTestId('walkthrough-option-REMOTE_ASSIGNMENT'));
+      expect(mocks.store.setActiveWalkthrough).toHaveBeenCalledWith('REMOTE_ASSIGNMENT');
+    });
+
+    it('should start nothing when dismissed', () => {
+      renderProvider();
+      fireEvent.keyDown(screen.getByTestId('walkthrough-picker'), { key: 'Escape' });
+      expect(mocks.store.setActiveWalkthrough).toHaveBeenCalledWith(null);
+    });
+  });
+
+  describe('Welcome walkthrough', () => {
     it('should start on the welcome step', () => {
       renderProvider();
       expect(screen.getByText('Welcome to Open Data Capture 👋')).toBeTruthy();
     });
 
-    it("should navigate to the step's page when the user is elsewhere", () => {
+    it("should navigate to the step's page when the user is elsewhere", async () => {
       renderProvider();
-      expect(mocks.navigate).toHaveBeenCalledWith({ state: undefined, to: '/dashboard' });
+      await waitFor(() => {
+        expect(mocks.navigate).toHaveBeenCalledWith({ search: undefined, state: undefined, to: '/dashboard' });
+      });
     });
 
-    it("should not navigate when the user is already on the step's page", () => {
+    it("should not navigate when the user is already on the step's page", async () => {
       window.history.replaceState(null, '', '/dashboard');
       renderProvider();
+      await flushStep();
       expect(mocks.navigate).not.toHaveBeenCalled();
     });
 
-    it('should pass the example session values to the start session page, so the form shows a filled-in example', () => {
+    it('should pass the example session values to the start session page, so the form shows a filled-in example', async () => {
       renderProvider();
       clickNext(6);
       expect(screen.getByText('Start Session')).toBeTruthy();
-      expect(mocks.navigate).toHaveBeenLastCalledWith({
-        state: {
-          initialValues: { sessionType: 'IN_PERSON', subjectId: '123', subjectIdentificationMethod: 'CUSTOM_ID' }
-        },
-        to: '/session/start-session'
+      await waitFor(() => {
+        expect(mocks.navigate).toHaveBeenLastCalledWith({
+          search: undefined,
+          state: {
+            initialValues: { sessionType: 'IN_PERSON', subjectId: '123', subjectIdentificationMethod: 'CUSTOM_ID' }
+          },
+          to: '/session/start-session'
+        });
       });
     });
 
@@ -208,6 +415,28 @@ describe('WalkthroughProvider', () => {
       const { target } = addTarget('<div id="sidebar-branding-container"></div>');
       renderProvider();
       await waitFor(() => expect(target.getAttribute('data-spotlight')).toBe('true'));
+    });
+
+    it('should take the keyboard from the element it spotlights, so a form inside it cannot be submitted', async () => {
+      const { target } = addTarget('<div id="sidebar-branding-container"></div>');
+      renderProvider();
+      await waitFor(() => expect(target.hasAttribute('inert')).toBe(true));
+      clickNext();
+      expect(target.hasAttribute('inert')).toBe(false);
+    });
+
+    it('should centre its card when the target never arrives, so the step still says its piece', async () => {
+      stubPopoverSize(120, 60);
+      renderProvider();
+      await waitFor(
+        () => {
+          expect(popoverPosition('Welcome to Open Data Capture 👋')).toEqual({
+            x: (window.innerWidth - 120) / 2,
+            y: (window.innerHeight - 60) / 2
+          });
+        },
+        { timeout: TARGET_TIMEOUT * 2 }
+      );
     });
 
     it('should remove the spotlight from the previous element when moving to the next step', async () => {
@@ -218,11 +447,14 @@ describe('WalkthroughProvider', () => {
       expect(target.getAttribute('data-spotlight')).toBe('false');
     });
 
-    it('should log the selector of a target that is missing from the page', async () => {
+    it('should log the selector of a target that never arrives', async () => {
       renderProvider();
-      await waitFor(() => {
-        expect(console.error).toHaveBeenCalledWith('Failed to find element with query: #sidebar-branding-container');
-      });
+      await waitFor(
+        () => {
+          expect(console.error).toHaveBeenCalledWith('Failed to find element with query: #sidebar-branding-container');
+        },
+        { timeout: TARGET_TIMEOUT * 2 }
+      );
     });
 
     it('should place a bottom-left popover below the left edge of its target', async () => {
@@ -260,11 +492,26 @@ describe('WalkthroughProvider', () => {
       await waitFor(() => expect(popoverPosition('Type of Assessment')).toEqual({ x: 100, y: 120 }));
     });
 
-    it('should measure its target without failing when the walkthrough closes before the measurement runs', async () => {
-      const { measure } = addTarget('<div id="sidebar-branding-container"></div>');
+    it('should hold a popover whose target sits past the bottom of the viewport inside it', async () => {
+      stubPopoverSize(120, 60);
+      addTarget('<div id="sidebar-branding-container"></div>', { bottom: 900, left: 100, right: 300, top: 870 });
+      renderProvider();
+      await waitFor(() => {
+        expect(popoverPosition('Welcome to Open Data Capture 👋')).toEqual({ x: 100, y: window.innerHeight - 76 });
+      });
+    });
+
+    it('should not spotlight a target that arrives after the walkthrough has closed', async () => {
       const { unmount } = renderProvider();
+      await flushStep();
+      const { target } = addTarget('<div id="sidebar-branding-container"></div>');
       unmount();
-      await waitFor(() => expect(measure).toHaveBeenCalled());
+      await act(async () => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 100);
+        });
+      });
+      expect(target.getAttribute('data-spotlight')).toBeNull();
     });
 
     it('should start an example session before showing the session in progress', async () => {
@@ -292,52 +539,93 @@ describe('WalkthroughProvider', () => {
       renderProvider();
       fireEvent.click(closeButton());
       expect(mocks.store.endSession).toHaveBeenCalledOnce();
-      expect(mocks.store.setIsWalkthroughOpen).toHaveBeenCalledWith(false);
+      expect(mocks.store.setActiveWalkthrough).toHaveBeenCalledWith(null);
       expect(mocks.store.setIsWalkthroughComplete).not.toHaveBeenCalled();
     });
 
-    it('should restart from the first step after being dismissed', () => {
+    it('should not navigate anywhere once dismissed, so the user keeps the page they closed it on', async () => {
       renderProvider();
       clickNext(2);
+      await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
+      mocks.navigate.mockClear();
       fireEvent.click(closeButton());
-      expect(screen.getByText('Welcome to Open Data Capture 👋')).toBeTruthy();
+      await flushStep();
+      expect(mocks.navigate).not.toHaveBeenCalled();
     });
 
     it('should mark the walkthrough complete and close when the user asks not to see it again', () => {
       renderProvider();
       fireEvent.click(screen.getByRole('button', { name: "Don't Show Again" }));
       expect(mocks.store.setIsWalkthroughComplete).toHaveBeenCalledWith(true);
-      expect(mocks.store.setIsWalkthroughOpen).toHaveBeenCalledWith(false);
+      expect(mocks.store.setActiveWalkthrough).toHaveBeenCalledWith(null);
     });
 
-    it('should end on the graph step when the gateway is disabled', () => {
+    it('should end its own steps on the graph step when the gateway is disabled', () => {
       renderProvider();
       clickNext(STEP_COUNT_WITHOUT_GATEWAY - 1);
       expect(screen.getByText('Graph')).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy();
     });
 
-    it('should add an assignments step at the end when the gateway is enabled', () => {
+    it('should add an assignments step before the closing card when the gateway is enabled', () => {
       mocks.config.setup.isGatewayEnabled = true;
       renderProvider();
       clickNext(STEP_COUNT_WITHOUT_GATEWAY);
       expect(screen.getByText('Assignments')).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Done' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy();
+    });
+
+    it('should close on a card of its own that thanks the user by name and links the documentation', () => {
+      renderProvider();
+      clickNext(STEP_COUNT_WITHOUT_GATEWAY);
+      expect(screen.getByText('Tutorial Complete')).toBeTruthy();
+      expect(screen.getByTestId('walkthrough-completion').textContent).toContain(
+        'Thanks for completing the Welcome tutorial.'
+      );
+      expect(screen.getByRole('link', { name: DOCS_URL }).getAttribute('href')).toBe(DOCS_URL);
+    });
+
+    it('should keep its closing card on the page the tutorial ended on, so finishing moves nobody', async () => {
+      renderProvider();
+      clickNext(STEP_COUNT_WITHOUT_GATEWAY - 1);
+      await flushStep();
+      const lastStepDestination = mocks.navigate.mock.lastCall;
+      clickNext();
+      await flushStep();
+      expect(mocks.navigate.mock.lastCall).toEqual(lastStepDestination);
+    });
+
+    it('should centre the closing card, which points at nothing on the page', async () => {
+      stubPopoverSize(120, 60);
+      renderProvider();
+      clickNext(STEP_COUNT_WITHOUT_GATEWAY);
+      await waitFor(() => {
+        expect(popoverPosition('Tutorial Complete')).toEqual({
+          x: (window.innerWidth - 120) / 2,
+          y: (window.innerHeight - 60) / 2
+        });
+      });
+      expect(console.error).not.toHaveBeenCalled();
+    });
+
+    it('should thank nobody before the closing card, which is where a tutorial is finished', () => {
+      renderProvider();
+      expect(screen.queryByTestId('walkthrough-completion')).toBeNull();
     });
 
     it('should hide the option not to show again on the last step, where done already completes it', () => {
       renderProvider();
-      clickNext(STEP_COUNT_WITHOUT_GATEWAY - 1);
+      clickNext(STEP_COUNT_WITHOUT_GATEWAY);
       expect(screen.queryByRole('button', { name: "Don't Show Again" })).toBeNull();
     });
 
     it('should mark the walkthrough complete and close when the user finishes the last step', () => {
       renderProvider();
-      clickNext(STEP_COUNT_WITHOUT_GATEWAY - 1);
+      clickNext(STEP_COUNT_WITHOUT_GATEWAY);
       fireEvent.click(screen.getByRole('button', { name: 'Done' }));
       expect(mocks.store.setIsWalkthroughComplete).toHaveBeenCalledWith(true);
       expect(mocks.store.endSession).toHaveBeenCalledOnce();
-      expect(mocks.store.setIsWalkthroughOpen).toHaveBeenCalledWith(false);
+      expect(mocks.store.setActiveWalkthrough).toHaveBeenCalledWith(null);
     });
 
     it('should close when the window is resized, since the spotlight positions would be stale', () => {
@@ -345,7 +633,414 @@ describe('WalkthroughProvider', () => {
       act(() => {
         window.dispatchEvent(new Event('resize'));
       });
-      expect(mocks.store.setIsWalkthroughOpen).toHaveBeenCalledWith(false);
+      expect(mocks.store.setActiveWalkthrough).toHaveBeenCalledWith(null);
+      expect(mocks.store.endSession).toHaveBeenCalledOnce();
+    });
+
+    it('should stop the step it was setting up when dismissed, so the page it hands back is left alone', async () => {
+      renderProvider();
+      fireEvent.click(closeButton());
+      const { target } = addTarget('<div id="sidebar-branding-container"></div>');
+      await act(async () => {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 100);
+        });
+      });
+      expect(target.getAttribute('data-spotlight')).toBeNull();
+    });
+  });
+
+  describe('Remote assignment walkthrough', () => {
+    beforeEach(() => {
+      mocks.config.setup.isGatewayEnabled = true;
+      mocks.store.activeWalkthrough = 'REMOTE_ASSIGNMENT';
+    });
+
+    it('should begin at its own first step when it follows another tutorial, whose step it is not on', () => {
+      mocks.store.activeWalkthrough = 'WELCOME';
+      const { rerender } = renderProvider();
+      clickNext(3);
+      mocks.store.activeWalkthrough = 'REMOTE_ASSIGNMENT';
+      rerender(
+        <WalkthroughProvider>
+          <p>{CHILD_TEXT}</p>
+        </WalkthroughProvider>
+      );
+      expect(screen.getByText('Start With a Session')).toBeTruthy();
+    });
+
+    it('should start on the session a remote assignment belongs to', () => {
+      renderProvider();
+      expect(screen.getByText('Start With a Session')).toBeTruthy();
+    });
+
+    it('should start the example session before the remote assignment page, which sends a user with none away', async () => {
+      renderProvider();
+      clickNext();
+      expect(mocks.store.startSession).toHaveBeenCalledWith(expect.objectContaining({ subjectId: '123' }));
+      await waitFor(() => {
+        expect(mocks.navigate).toHaveBeenLastCalledWith({
+          search: undefined,
+          state: undefined,
+          to: '/session/remote-assignment'
+        });
+      });
+    });
+
+    it('should draw the create form instead of opening the real dialog, so the card stays in the accessibility tree', async () => {
+      const { target } = addInstrumentCard();
+      const clicks: string[] = [];
+      target.addEventListener('click', () => clicks.push('instrument'));
+      renderProvider();
+      clickNext(4);
+      await waitFor(() => expect(isSpotlit('[data-testid="assignment-preview"]')).toBe(true));
+      expect(screen.getByTestId('assignment-preview-create')).toBeTruthy();
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(clicks).toEqual([]);
+      // The card's own controls answer to their roles, which a real modal over the page would hide.
+      expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy();
+    });
+
+    it('should show the link and management panels without creating a real assignment', async () => {
+      renderProvider();
+      clickNext(5);
+      await waitFor(() => expect(isSpotlit('[data-testid="assignment-preview"]')).toBe(true));
+      expect(screen.getByTestId('assignment-preview-qr')).toBeTruthy();
+      expect(document.activeElement).toBe(screen.getByTestId('walkthrough-next'));
+      clickNext(3);
+      expect(screen.getByTestId('assignment-preview-management')).toBeTruthy();
+    });
+
+    it('should show email and language confirmation samples only when email is enabled', async () => {
+      mocks.setupState.isMailEnabled = true;
+      renderProvider();
+      clickNext(6);
+      await waitFor(() => expect(isSpotlit('[data-testid="assignment-preview"]')).toBe(true));
+      expect(screen.getByTestId('assignment-preview-email')).toBeTruthy();
+      clickNext();
+      expect(screen.getByText('Send Anyway')).toBeTruthy();
+      clickNext(4);
+      expect(screen.getByTestId('walkthrough-completion')).toBeTruthy();
+    });
+
+    it('should name itself in the thanks on its closing card', () => {
+      renderProvider();
+      clickNext(9);
+      expect(screen.getByTestId('walkthrough-completion').textContent).toContain(
+        'Thanks for completing the Remote Assignment for One Subject tutorial.'
+      );
+    });
+
+    it('should not offer to stop showing a tutorial that only opens when it is asked for', () => {
+      renderProvider();
+      expect(screen.queryByRole('button', { name: "Don't Show Again" })).toBeNull();
+    });
+
+    it('should close without completing the welcome walkthrough when the last step is finished', () => {
+      renderProvider();
+      clickNext(9);
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+      expect(mocks.store.setIsWalkthroughComplete).not.toHaveBeenCalled();
+      expect(mocks.store.setActiveWalkthrough).toHaveBeenCalledWith(null);
+    });
+  });
+
+  describe('Bulk remote assignments walkthrough', () => {
+    beforeEach(() => {
+      mocks.config.setup.isGatewayEnabled = true;
+      mocks.store.activeWalkthrough = 'BULK_REMOTE_ASSIGNMENTS';
+    });
+
+    it('should start on the page in no mode, so a batch the user had begun is never acted on', async () => {
+      window.history.replaceState(null, '', '/group/remote-assignments?mode=create');
+      renderProvider();
+      await waitFor(() => {
+        expect(mocks.navigate).toHaveBeenCalledWith({
+          search: {},
+          state: undefined,
+          to: '/group/remote-assignments'
+        });
+      });
+    });
+
+    it('should not navigate when the user is already on the page in no mode', async () => {
+      window.history.replaceState(null, '', '/group/remote-assignments');
+      renderProvider();
+      await flushStep();
+      expect(mocks.navigate).not.toHaveBeenCalled();
+    });
+
+    it('should open the wizard with the mode that creates assignments in the URL', async () => {
+      renderProvider();
+      clickNext();
+      await waitFor(() => {
+        expect(mocks.navigate).toHaveBeenLastCalledWith({
+          search: { mode: 'create' },
+          state: undefined,
+          to: '/group/remote-assignments'
+        });
+      });
+    });
+
+    it('should return the wizard to its subjects screen for a user who steps back to it', async () => {
+      const { target } = addTarget('<button data-testid="bulk-breadcrumb-SUBJECTS"></button>');
+      target.addEventListener('click', () => addTarget('<div data-testid="bulk-source-step"></div>'));
+      renderProvider();
+      clickNext(2);
+      await waitFor(() => expect(document.querySelector('[data-testid="bulk-source-step"]')).toBeTruthy());
+    });
+
+    it('should expand the email instructions after choosing subjects without collapsing them on return', async () => {
+      mocks.setupState.isMailEnabled = true;
+      addTarget('<div data-testid="bulk-source-step"></div>');
+      const { target: subject } = addTarget(
+        '<button data-testid="bulk-select-subject-1" data-state="unchecked"></button>'
+      );
+      subject.addEventListener('click', () => subject.setAttribute('data-state', 'checked'));
+      const { target: section } = addTarget(
+        '<div data-testid="email-list-upload"><button data-testid="email-list-upload-toggle"></button></div>'
+      );
+      const toggle = vi.fn(() => {
+        section.insertAdjacentHTML('beforeend', '<button data-testid="email-list-download-template"></button>');
+      });
+      section.querySelector('button')!.addEventListener('click', toggle);
+      addTarget('<button data-testid="bulk-use-selected-subjects"></button>');
+      renderProvider();
+      clickNext(4);
+      await waitFor(() => expect(isSpotlit('[data-testid="email-list-upload"]')).toBe(true));
+      expect(subject.getAttribute('data-state')).toBe('checked');
+      expect(screen.getByText('Emails for Assignment Links')).toBeTruthy();
+      clickNext();
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      await waitFor(() => expect(isSpotlit('[data-testid="email-list-upload"]')).toBe(true));
+      expect(toggle).toHaveBeenCalledOnce();
+    });
+
+    it('should spotlight Email All after sharing links when email is enabled', async () => {
+      mocks.setupState.isMailEnabled = true;
+      renderProvider();
+      clickNext(11);
+      expect(screen.getByText('Email All')).toBeTruthy();
+      await waitFor(() => expect(isSpotlit('[data-testid="bulk-links-preview-email"]')).toBe(true));
+      expect(mocks.navigate).toHaveBeenLastCalledWith({
+        search: {},
+        state: undefined,
+        to: '/group/remote-assignments'
+      });
+      clickNext();
+      expect(screen.getByText('Send the Emails')).toBeTruthy();
+      await waitFor(() => expect(isSpotlit('[data-testid="bulk-email-preview"]')).toBe(true));
+      expect(screen.getByTestId('bulk-email-preview').hasAttribute('inert')).toBe(true);
+      clickNext();
+      expect(screen.getByTestId('walkthrough-completion')).toBeTruthy();
+    });
+
+    it('should skip email instructions when the instance cannot send email', () => {
+      renderProvider();
+      clickNext(4);
+      expect(screen.queryByText('Emails for Assignment Links')).toBeNull();
+      expect(screen.getByText('Continue With Selected')).toBeTruthy();
+    });
+
+    it('should carry the wizard to its instruments screen by choosing a subject and continuing', async () => {
+      // As the wizard behaves: the button that carries the batch forward is disabled until a subject
+      // is ticked, so the step cannot reach the instruments screen without ticking one first.
+      const { target: subject } = addTarget(
+        '<button data-testid="bulk-select-subject-1" data-state="unchecked"></button>'
+      );
+      const { target: next } = addTarget('<button disabled data-testid="bulk-use-selected-subjects"></button>');
+      subject.addEventListener('click', () => {
+        subject.setAttribute('data-state', 'checked');
+        next.removeAttribute('disabled');
+      });
+      next.addEventListener('click', () => {
+        addTarget('<div data-testid="bulk-timepoints-step"></div>');
+        addTarget(
+          '<div data-testid="bulk-instrument-field"><button data-testid="bulk-instrument-select"></button></div>'
+        );
+      });
+      renderProvider();
+      clickNext(5);
+      expect(screen.getByText('Choose Instruments')).toBeTruthy();
+      await waitFor(() => expect(isSpotlit('[data-testid="bulk-instrument-field"]')).toBe(true));
+      expect(subject.getAttribute('data-state')).toBe('checked');
+    });
+
+    it('should not tick a second subject when the wizard already holds a selection', async () => {
+      addTarget('<button data-testid="bulk-select-subject-1" data-state="checked"></button>');
+      const { target } = addTarget('<button data-testid="bulk-select-subject-2" data-state="unchecked"></button>');
+      target.addEventListener('click', () => addTarget('<div id="extra-ticked"></div>'));
+      const next = addTarget('<button data-testid="bulk-use-selected-subjects"></button>');
+      next.target.addEventListener('click', () => {
+        addTarget('<div data-testid="bulk-timepoints-step"></div>');
+        addTarget(
+          '<div data-testid="bulk-instrument-field"><button data-testid="bulk-instrument-select"></button></div>'
+        );
+      });
+      renderProvider();
+      clickNext(5);
+      await waitFor(() => expect(isSpotlit('[data-testid="bulk-instrument-field"]')).toBe(true));
+      expect(document.querySelector('#extra-ticked')).toBeNull();
+    });
+
+    it('should leave the wizard where it is when the instruments screen is already showing', async () => {
+      // The instruments screen replaces the subject picker, so only its own controls are on the page.
+      const { target } = addTarget('<button data-testid="bulk-use-selected-subjects"></button>');
+      target.addEventListener('click', () => addTarget('<div id="continued-again"></div>'));
+      addTarget('<div data-testid="bulk-timepoints-step"></div>');
+      addTarget(
+        '<div data-testid="bulk-instrument-field"><button data-testid="bulk-instrument-select"></button></div>'
+      );
+      renderProvider();
+      clickNext(5);
+      await waitFor(() => expect(isSpotlit('[data-testid="bulk-instrument-field"]')).toBe(true));
+      expect(document.querySelector('#continued-again')).toBeNull();
+    });
+
+    it('should open the sidebar down to the two options the first card names, which start out of sight', async () => {
+      // As the sidebar behaves: both groups are collapsed on this page, and each reveals the next.
+      addTarget('<div data-testid="remote-assignments-landing"></div>');
+      const { target: group } = addTarget(
+        '<div data-testid="nav-group-group-actions"><button aria-expanded="false"></button></div>'
+      );
+      group.querySelector('button')!.addEventListener('click', () => {
+        const { target: subgroup } = addTarget(
+          '<div data-testid="nav-group-remote-assignments"><button aria-expanded="false"></button></div>'
+        );
+        subgroup
+          .querySelector('button')!
+          .addEventListener('click', () => addTarget('<button data-nav-url="/group/remote-assignments"></button>'));
+      });
+      renderProvider();
+      await waitFor(() => {
+        expect(document.querySelector('button[data-nav-url="/group/remote-assignments"]')).toBeTruthy();
+      });
+      expect(isSpotlit('[data-testid="nav-group-group-actions"]')).toBe(true);
+    });
+
+    it('should not touch the sidebar until its own page is showing, whose group the sidebar shuts on arrival', async () => {
+      // Coming back from the wizard, the sidebar still holds that page's open group with these two
+      // options already in it, and shuts it as the navigation lands: acting on that is acting on a
+      // page that is going away.
+      const { target: group } = addTarget(
+        '<div data-testid="nav-group-group-actions"><button aria-expanded="false"></button></div>'
+      );
+      group.querySelector('button')!.addEventListener('click', () => addTarget('<div id="group-opened"></div>'));
+      renderProvider();
+      await flushStep();
+      expect(document.querySelector('#group-opened')).toBeNull();
+    });
+
+    it('should draw the review screen rather than open it, so no batch is left assembled behind it', async () => {
+      // Reaching the real screen means assembling a real batch, which a user who dismissed the
+      // tutorial there would be left holding one click from being created.
+      const { target: review } = addTarget('<button data-testid="bulk-confirm-timepoints"></button>');
+      review.addEventListener('click', () => addTarget('<div id="went-to-review"></div>'));
+      renderProvider();
+      clickNext(7);
+      expect(screen.getByTestId('bulk-review-preview')).toBeTruthy();
+      await waitFor(() => expect(isSpotlit('[data-testid="bulk-review-preview-checks"]')).toBe(true));
+      expect(document.querySelector('#went-to-review')).toBeNull();
+    });
+
+    it('should leave the wizard for the page in no mode on the drawn steps, so it holds no batch', async () => {
+      renderProvider();
+      clickNext(7);
+      await waitFor(() => {
+        expect(mocks.navigate).toHaveBeenLastCalledWith({
+          search: {},
+          state: undefined,
+          to: '/group/remote-assignments'
+        });
+      });
+    });
+
+    it('should point that drawing at Create Assignments on the step which describes that button', async () => {
+      renderProvider();
+      clickNext(8);
+      expect([...screen.getByTestId('bulk-review-preview-create').classList]).toContain('ring-2');
+      await waitFor(() => expect(isSpotlit('[data-testid="bulk-review-preview-create"]')).toBe(true));
+    });
+
+    it('should draw the screen the wizard ends on, which creating a real batch is the only way to', async () => {
+      renderProvider();
+      clickNext(9);
+      expect(screen.getByTestId('bulk-links-preview')).toBeTruthy();
+      await waitFor(() => expect(isSpotlit('[data-testid="bulk-links-preview-actions"]')).toBe(true));
+    });
+
+    it('should lay a drawn screen over the page’s own content, so it reads as the page itself', async () => {
+      const content = document.createElement('main');
+      vi.spyOn(content, 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ height: 400, width: 800, x: 300, y: 50 })
+      );
+      document.body.append(content);
+      renderProvider();
+      clickNext(9);
+      await waitFor(() => expect(isSpotlit('[data-testid="bulk-links-preview-actions"]')).toBe(true));
+      expect(screen.getByTestId('walkthrough-stage').getAttribute('style')).toBe(
+        'height: 400px; left: 300px; top: 50px; width: 800px;'
+      );
+    });
+
+    it('should hold a drawn screen inside the window, so a page taller than it does not centre below the fold', async () => {
+      const content = document.createElement('main');
+      // A page scrolled past its first screen: `main` starts above the window and ends below it.
+      vi.spyOn(content, 'getBoundingClientRect').mockReturnValue(
+        DOMRect.fromRect({ height: 3000, width: 800, x: 300, y: -500 })
+      );
+      document.body.append(content);
+      renderProvider();
+      clickNext(9);
+      await waitFor(() => expect(isSpotlit('[data-testid="bulk-links-preview-actions"]')).toBe(true));
+      expect(screen.getByTestId('walkthrough-stage').getAttribute('style')).toBe(
+        `height: ${window.innerHeight}px; left: 300px; top: 0px; width: 800px;`
+      );
+    });
+
+    it('should draw nothing over a step that describes the real page', () => {
+      renderProvider();
+      expect(screen.queryByTestId('walkthrough-stage')).toBeNull();
+    });
+
+    it('should end on the page in no mode, so the wizard is unmounted with whatever it held', async () => {
+      renderProvider();
+      clickNext(9);
+      await waitFor(() => {
+        expect(mocks.navigate).toHaveBeenLastCalledWith({
+          search: {},
+          state: undefined,
+          to: '/group/remote-assignments'
+        });
+      });
+    });
+
+    it("should navigate to a step's page without waiting for the work that brings its screen into view", async () => {
+      // This step waits for a breadcrumb the fixture never provides, so the navigation would be a
+      // second behind if it were made after that wait rather than before it.
+      renderProvider();
+      clickNext(1);
+      await flushStep();
+      mocks.navigate.mockClear();
+      clickNext();
+      await flushStep();
+      expect(mocks.navigate).toHaveBeenCalledOnce();
+    });
+
+    it('should name itself in the thanks on its closing card', () => {
+      renderProvider();
+      clickNext(10);
+      expect(screen.getByTestId('walkthrough-completion').textContent).toContain(
+        'Thanks for completing the Remote Assignments for a Group tutorial.'
+      );
+    });
+
+    it('should end its own steps on the one link each subject is given', () => {
+      renderProvider();
+      clickNext(9);
+      expect(screen.getByText('Share Assignment Links')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy();
     });
   });
 });

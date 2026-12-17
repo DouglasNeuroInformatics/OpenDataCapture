@@ -24,7 +24,8 @@ const items: NavItem[] = [
   {
     children: [{ disabled: true, icon: FileTextIcon, label: 'Audit', url: '/admin/audit' }],
     icon: LayersIcon,
-    label: 'Admin'
+    label: 'Admin',
+    testId: 'nav-group-admin'
   }
 ];
 
@@ -47,6 +48,17 @@ describe('NavGroup', () => {
   });
 
   afterEach(cleanup);
+
+  it('should expose the whole group under the test id a walkthrough points at, since its label is translated', () => {
+    render(<NavGroup icon={LayersIcon} items={items} label="Tools" testId="nav-group-tools" />);
+    expect(screen.getByTestId('nav-group-tools').getAttribute('data-spotlight-type')).toBe('nav-group-container');
+  });
+
+  it('should pass the test id of a nested group on to it, which is how the sidebar nests its own', () => {
+    renderGroup();
+    fireEvent.click(toggle());
+    expect(screen.getByTestId('nav-group-admin')).toBeTruthy();
+  });
 
   it('should start collapsed when none of its items is the current page', () => {
     renderGroup();

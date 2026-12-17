@@ -113,7 +113,7 @@ export const TimepointsStep = ({
           instead of widening its column. Laid out with flex and a min-width, the row re-flowed every
           time a different instrument was chosen. */}
         <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,20rem)_10rem_max-content]">
-          <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-col gap-1" data-testid="bulk-instrument-field">
             <label className="text-sm font-medium" htmlFor="bulk-instrument">
               {t({ en: 'Instrument', es: 'Instrumento', fr: 'Instrument' })}
             </label>
@@ -182,7 +182,7 @@ export const TimepointsStep = ({
           )}
         </div>
 
-        <div className="flex max-w-xl flex-col gap-1">
+        <div className="flex max-w-xl flex-col gap-1" data-testid="bulk-redirect-url-field">
           <label className="text-sm font-medium" htmlFor="bulk-redirect-url">
             {t({
               en: 'Redirect URL (Optional)',

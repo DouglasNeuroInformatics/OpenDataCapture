@@ -16,6 +16,7 @@ type NavGroupProps = {
   items: NavItem[];
   label: string;
   onNavigate?: (url: string, search?: { [key: string]: string }) => void;
+  testId?: string;
 };
 
 const isAtOrBeneath = (url: string, pathname: string) => pathname === url || pathname.startsWith(`${url}/`);
@@ -40,7 +41,8 @@ export const NavGroup = ({
   icon: Icon,
   items,
   label,
-  onNavigate
+  onNavigate,
+  testId
 }: NavGroupProps) => {
   const location = useLocation();
   const searchParams = (location.search ?? {}) as { [key: string]: unknown };
@@ -56,7 +58,8 @@ export const NavGroup = ({
   }, [location.pathname, location.search]);
 
   return (
-    <div className="flex flex-col">
+    // The whole group is what a walkthrough lights up, so that the items inside it are on show.
+    <div className="flex flex-col" data-spotlight-type="nav-group-container" data-testid={testId}>
       <button
         aria-expanded={isOpen}
         className={cn(
@@ -83,6 +86,7 @@ export const NavGroup = ({
                 items={item.children}
                 key={item.label}
                 label={item.label}
+                testId={item.testId}
                 onNavigate={onNavigate}
               />
             ) : (

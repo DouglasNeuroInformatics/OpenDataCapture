@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ActiveWalkthrough } from '@/store/types';
+
 import { UserDropup } from '../UserDropup';
 
 import '@/services/i18n';
@@ -9,7 +11,7 @@ type MockStore = {
   currentSession: null | { id: string };
   currentUser: null | { username: string };
   logout: () => void;
-  setIsWalkthroughOpen: (isOpen: boolean) => void;
+  setActiveWalkthrough: (activeWalkthrough: ActiveWalkthrough) => void;
 };
 
 const mocks = vi.hoisted(() => {
@@ -17,7 +19,7 @@ const mocks = vi.hoisted(() => {
     currentSession: null,
     currentUser: { username: 'jane.doe' },
     logout: vi.fn(),
-    setIsWalkthroughOpen: vi.fn()
+    setActiveWalkthrough: vi.fn()
   };
   return { navigate: vi.fn(), store };
 });
@@ -41,7 +43,7 @@ describe('UserDropup', () => {
     mocks.store.currentUser = { username: 'jane.doe' };
     mocks.navigate.mockReset();
     vi.mocked(mocks.store.logout).mockReset();
-    vi.mocked(mocks.store.setIsWalkthroughOpen).mockReset();
+    vi.mocked(mocks.store.setActiveWalkthrough).mockReset();
   });
 
   afterEach(cleanup);
@@ -79,10 +81,10 @@ describe('UserDropup', () => {
     expect(mocks.navigate).toHaveBeenCalledWith({ to: '/user' });
   });
 
-  it('should open the tutorial walkthrough', () => {
+  it('should open the menu of tutorials, so the user chooses which one to run', () => {
     openMenu();
     fireEvent.click(screen.getByTestId('user-dropup-tutorial'));
-    expect(mocks.store.setIsWalkthroughOpen).toHaveBeenCalledWith(true);
+    expect(mocks.store.setActiveWalkthrough).toHaveBeenCalledWith('PICKER');
   });
 
   it('should disable the tutorial during a session, since the walkthrough would navigate away from it', () => {

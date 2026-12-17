@@ -5,7 +5,7 @@ import { useNavigate } from '@tanstack/react-router';
 
 import type { NavItem } from '@/hooks/useNavItems';
 
-type NavButtonProps = Omit<NavItem, 'children' | 'search' | 'url'> & {
+type NavButtonProps = Omit<NavItem, 'children' | 'search' | 'testId' | 'url'> & {
   activeClassName?: string;
   className?: string;
   isActive: boolean;

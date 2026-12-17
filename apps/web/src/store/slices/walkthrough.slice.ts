@@ -1,16 +1,16 @@
 import type { SliceCreator, WalkthroughSlice } from '../types';
 
 export const createWalkthroughSlice: SliceCreator<WalkthroughSlice> = (set) => ({
+  activeWalkthrough: null,
   isWalkthroughComplete: false,
-  isWalkthroughOpen: false,
+  setActiveWalkthrough: (activeWalkthrough) => {
+    set((state) => {
+      state.activeWalkthrough = activeWalkthrough;
+    });
+  },
   setIsWalkthroughComplete: (isWalkthroughComplete) => {
     set((state) => {
       state.isWalkthroughComplete = isWalkthroughComplete;
-    });
-  },
-  setIsWalkthroughOpen: (isWalkthroughOpen) => {
-    set((state) => {
-      state.isWalkthroughOpen = isWalkthroughOpen;
     });
   }
 });
