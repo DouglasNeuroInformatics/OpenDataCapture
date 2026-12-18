@@ -54,9 +54,9 @@ const COMPLETION_MESSAGES = {
     fr: "Merci d'avoir terminé le tutoriel de la tâche à distance pour un sujet."
   },
   WELCOME: {
-    en: 'Thanks for completing the Welcome tutorial. If you found it useful and would like to see more, select Done, then click your profile icon at the bottom of the sidebar. Choose Tutorial from the menu to see all the tutorials available to you.',
-    es: 'Gracias por completar el tutorial de bienvenida. Si le ha resultado útil y quiere ver más, seleccione Listo y luego haga clic en el icono de su perfil en la parte inferior de la barra lateral. Elija Tutorial en el menú para ver todos los tutoriales disponibles para usted.',
-    fr: 'Merci d’avoir terminé le tutoriel d’accueil. Si vous avez trouvé ce tutoriel utile et souhaitez en découvrir d’autres, choisissez Terminer, puis cliquez sur l’icône de votre profil au bas de la barre latérale. Choisissez Tutoriel dans le menu pour voir tous les tutoriels auxquels vous avez accès.'
+    en: 'Thanks for completing the Welcome tutorial. If you found it useful and want to check for other tutorials, click your profile icon at the bottom of the sidebar and choose Tutorial from the menu.',
+    es: 'Gracias por completar el tutorial de bienvenida. Si le ha resultado útil y quiere saber si hay otros tutoriales, haga clic en el icono de su perfil en la parte inferior de la barra lateral y elija Tutorial en el menú.',
+    fr: 'Merci d’avoir terminé le tutoriel d’accueil. Si vous l’avez trouvé utile et souhaitez savoir si d’autres tutoriels sont disponibles, cliquez sur l’icône de votre profil au bas de la barre latérale et choisissez Tutoriel dans le menu.'
   }
 } as const satisfies { [K in WalkthroughName]: { [L in Language]: string } };
 
