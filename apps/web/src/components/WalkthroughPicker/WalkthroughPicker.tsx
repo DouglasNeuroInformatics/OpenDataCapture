@@ -31,9 +31,9 @@ const WALKTHROUGH_LABELS = {
   },
   WELCOME: {
     description: {
-      en: 'An overview of the platform: the Dashboard, the Data Hub, and running a session.',
-      es: 'Una introducción a la plataforma: el Panel de control, el Centro de datos y cómo realizar una sesión.',
-      fr: "Un aperçu de la plateforme : le Tableau de bord, le Centre de données et le déroulement d'une session."
+      en: 'How to find a subject, start a session and review assessment results.',
+      es: 'Cómo buscar a un sujeto, iniciar una sesión y consultar los resultados de una evaluación.',
+      fr: 'Comment trouver un sujet, démarrer une session et consulter les résultats d’une évaluation.'
     },
     label: {
       en: 'Welcome Tutorial',
