@@ -18,9 +18,9 @@ export function useWelcomeWalkthroughSteps(): WalkthroughStep[] {
         content: (
           <p>
             {t({
-              en: 'This tutorial shows you how to find a subject, start a session and review the results of an assessment. Use Next to follow along. You won’t need to enter any data. To take the tour again, choose Tutorial from your account menu.',
-              es: 'Este tutorial le muestra cómo buscar a un sujeto, iniciar una sesión y consultar los resultados de una evaluación. Elija Siguiente para avanzar. No tendrá que introducir datos. Para repetir el tutorial, elija Tutorial en el menú de su cuenta.',
-              fr: 'Ce tutoriel vous montre comment trouver un sujet, démarrer une session et consulter les résultats d’une évaluation. Choisissez Suivant pour avancer. Vous n’aurez aucune donnée à saisir. Pour revoir le tutoriel, choisissez Tutoriel dans le menu de votre compte.'
+              en: 'This tutorial shows you how to find a subject, start a session and review the results of an assessment. Use Next to follow along. You won’t need to enter any data. To take the tour again, click your profile icon at the bottom of the sidebar. Choose Tutorial from the menu, then select Welcome Tutorial.',
+              es: 'Este tutorial le muestra cómo buscar a un sujeto, iniciar una sesión y consultar los resultados de una evaluación. Elija Siguiente para avanzar. No tendrá que introducir datos. Para repetir el tutorial, haga clic en el icono de su perfil en la parte inferior de la barra lateral. Elija Tutorial en el menú y luego seleccione Tutorial de bienvenida.',
+              fr: 'Ce tutoriel vous montre comment trouver un sujet, démarrer une session et consulter les résultats d’une évaluation. Choisissez Suivant pour avancer. Vous n’aurez aucune donnée à saisir. Pour revoir ce tutoriel, cliquez sur l’icône de votre profil au bas de la barre latérale. Choisissez Tutoriel dans le menu, puis sélectionnez Tutoriel d’accueil.'
             })}
           </p>
         ),
