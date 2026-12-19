@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { ActionDropdown, ListboxDropdown } from '@douglasneuroinformatics/libui/components';
 import type { ListboxDropdownOption } from '@douglasneuroinformatics/libui/components';
 import { useDownload, useNotificationsStore, useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { removeSubjectIdScope } from '@opendatacapture/subject-utils';
 import { createFileRoute } from '@tanstack/react-router';
 import { z } from 'zod/v4';
 
@@ -17,8 +18,9 @@ import { useGraphLines } from '@/hooks/useGraphLines';
 import { useInstrumentVisualization } from '@/hooks/useInstrumentVisualization';
 import { useLinearModelQuery } from '@/hooks/useLinearModelQuery';
 import { useMeasureOptions } from '@/hooks/useMeasureOptions';
+import { useSubjectDisplayId } from '@/hooks/useSubjectDisplayId';
 import { useAppStore } from '@/store';
-import { renderChartPng } from '@/utils/chart-image';
+import { chartImageFilename, renderChartPng } from '@/utils/chart-image';
 import { CHART_PALETTE_NAMES } from '@/utils/chart-palette';
 import { inkColors, resolveTheme } from '@/utils/chart-theme';
 import { timeframeMinDate } from '@/utils/timeframe';
@@ -31,6 +33,7 @@ const RouteComponent = () => {
   const currentGroup = useAppStore((store) => store.currentGroup);
   const navigate = Route.useNavigate();
   const params = Route.useParams();
+  const subjectDisplayId = useSubjectDisplayId(params.subjectId);
   const { palette } = Route.useSearch();
   const { editionOptions, instrument, instrumentId, instrumentOptions, minDate, records, setInstrumentId, setMinDate } =
     useInstrumentVisualization({
@@ -63,7 +66,6 @@ const RouteComponent = () => {
     if (!graphContainerRef.current) {
       return;
     }
-    const subjectId = params.subjectId.slice(0, 7);
     const footnotes = [
       minDate
         ? `${t('datahub.downloadInfo.time') + formatISODate(minDate)} - ${formatISODate(new Date())}`
@@ -77,7 +79,9 @@ const RouteComponent = () => {
     try {
       const blob = await renderChartPng(graphContainerRef.current, {
         footnotes,
-        headings: [t('datahub.downloadInfo.subjectText', { args: [instrument?.details.title ?? '', subjectId] })],
+        headings: [
+          t('datahub.downloadInfo.subjectText', { args: [instrument?.details.title ?? '', subjectDisplayId] })
+        ],
         // The trend lines carry `legendType: 'none'` on screen and are left out here for the same
         // reason: each one restates the measure it accompanies.
         legend: lines
@@ -85,7 +89,9 @@ const RouteComponent = () => {
           .map((line) => ({ color: line.stroke ?? inkColors[resolveTheme(theme)], label: line.name })),
         mode: resolveTheme(theme)
       });
-      await downloadCanvas(`${subjectId}.png`, () => blob, { blobType: 'image/png' });
+      await downloadCanvas(chartImageFilename(removeSubjectIdScope(params.subjectId)), () => blob, {
+        blobType: 'image/png'
+      });
     } catch (error) {
       console.error(error);
       addNotification({
