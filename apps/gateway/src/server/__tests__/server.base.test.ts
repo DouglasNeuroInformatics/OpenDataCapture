@@ -49,7 +49,7 @@ vi.mock('@/routers/root.router', async () => {
   const { Router } = await import('express');
   const router = Router();
   router.get('/', (_, res) => {
-    res.end(res.locals.loadRoot(landingProps));
+    res.set({ 'Content-Type': 'text/html' }).end(res.locals.loadRoot(landingProps));
   });
   return { rootRouter: router };
 });
@@ -191,6 +191,27 @@ describe('BaseServer', () => {
         method: 'POST'
       });
       expect(await response.json()).toStrictEqual({ bundle });
+    });
+  });
+
+  describe('compression', () => {
+    it('should compress a server-rendered page, so a patient does not download the embedded instrument bundle at full size', async () => {
+      const server = new TestServer(undefined, () => TEMPLATE + 'x'.repeat(4096));
+      const response = await request(server, '/', { headers: { 'Accept-Encoding': 'gzip' } });
+      expect(response.headers.get('content-encoding')).toBe('gzip');
+    });
+
+    it('should compress an api response, so the api does not download every stored bundle at full size when it syncs', async () => {
+      const response = await request(new TestServer(), '/api/echo', {
+        body: JSON.stringify({ bundle: 'x'.repeat(4096) }),
+        headers: {
+          'Accept-Encoding': 'gzip',
+          Authorization: `Bearer ${API_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        method: 'POST'
+      });
+      expect(response.headers.get('content-encoding')).toBe('gzip');
     });
   });
 
