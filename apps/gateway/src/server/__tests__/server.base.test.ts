@@ -49,7 +49,7 @@ vi.mock('@/routers/root.router', async () => {
   const { Router } = await import('express');
   const router = Router();
   router.get('/', (_, res) => {
-    res.end(res.locals.loadRoot(landingProps));
+    res.type('html').end(res.locals.loadRoot(landingProps));
   });
   return { rootRouter: router };
 });
@@ -214,6 +214,30 @@ describe('BaseServer', () => {
       await vi.waitFor(() => {
         expect(readLogEntries()).toContainEqual(expect.objectContaining({ level: 50, res: 500 }));
       });
+    });
+  });
+
+  describe('compression', () => {
+    it('should gzip a server-rendered page, so the instrument bundle embedded in it is not sent uncompressed', async () => {
+      const largeTemplate = `<script>{{ ROOT_PROPS_OUTLET }}</script><div id="root">{{ ROOT_SSR_OUTLET }}</div><!-- ${'x'.repeat(2048)} -->`;
+      const response = await request(new TestServer(undefined, () => largeTemplate), '/', {
+        headers: { 'Accept-Encoding': 'gzip' }
+      });
+      expect(response.headers.get('content-encoding')).toBe('gzip');
+    });
+
+    it('should gzip an api response, so the sync response is not sent uncompressed', async () => {
+      const payload = 'x'.repeat(2048);
+      const response = await request(new TestServer(), '/api/echo', {
+        body: JSON.stringify({ payload }),
+        headers: {
+          'Accept-Encoding': 'gzip',
+          Authorization: `Bearer ${API_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        method: 'POST'
+      });
+      expect(response.headers.get('content-encoding')).toBe('gzip');
     });
   });
 

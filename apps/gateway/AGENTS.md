@@ -41,7 +41,7 @@ serializes it with `btoa(JSON.stringify(props))` into `{{ ROOT_PROPS_OUTLET }}`,
 ## Server
 
 `src/server/index.ts` picks `DevelopmentServer` or `ProductionServer` off `import.meta.env.DEV`;
-both extend `BaseServer`, which owns the middleware order:
+both extend `BaseServer`, which mounts `compression()` first and owns the middleware order:
 
 | Mount       | Handler                                                                                      |
 | ----------- | -------------------------------------------------------------------------------------------- |

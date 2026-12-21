@@ -96,11 +96,6 @@ describe('ProductionServer', () => {
     expect(response.status).toBe(404);
   });
 
-  it('should compress responses for clients that accept it, so patients on slow connections load faster', async () => {
-    const response = await request('/assets/app.js', { headers: { 'Accept-Encoding': 'gzip' } });
-    expect(response.headers.get('content-encoding')).toBe('gzip');
-  });
-
   it('should use the built client index.html as the template, so the page references the hashed production assets', () => {
     expect(new TestProductionServer().template()).toBe(TEMPLATE);
   });
