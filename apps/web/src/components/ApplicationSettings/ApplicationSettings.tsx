@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import type React from 'react';
 
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
@@ -14,29 +15,41 @@ import type { AutosaveSetupState } from './types';
 
 const useSetupStateAutosave = () => {
   // A failed autosave belongs beside the control the admin changed, not on the router error boundary.
-  const { mutate } = useUpdateSetupStateMutation({ throwOnError: false });
-  const [saveState, setSaveState] = useState<'error' | 'idle' | 'saved' | 'saving'>('idle');
+  const { isPending, mutateAsync } = useUpdateSetupStateMutation({ throwOnError: false });
+  const [failedSettings, setFailedSettings] = useState<readonly string[]>([]);
+  const [isSavedShown, setIsSavedShown] = useState(false);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  // `mutate` is referentially stable across renders, so callbacks that depend on `autosave` stay stable too.
-  // A failed save leaves its status showing rather than clearing on a timer: the controls all render
-  // from server state, so once the pill is gone nothing else tells the admin their change never landed.
+  // `mutateAsync` is referentially stable across renders, so callbacks that depend on `autosave` stay stable too.
+  // Its promise settles for every save, where the callbacks given to `mutate` run only for the latest one.
   const autosave: AutosaveSetupState = useCallback(
     (data) => {
-      clearTimeout(savedTimerRef.current);
-      setSaveState('saving');
-      mutate(data, {
-        onError: () => setSaveState('error'),
-        onSuccess: () => {
-          setSaveState('saved');
-          savedTimerRef.current = setTimeout(() => setSaveState('idle'), 2000);
-        }
-      });
+      const settings = Object.keys(data);
+      // Only changing a setting again clears its failure. Once the page has gone back to the stored value,
+      // nothing else tells the admin their change was lost, so no other save may hide it.
+      setFailedSettings((failed) => failed.filter((setting) => !settings.includes(setting)));
+      void mutateAsync(data).then(
+        () => {
+          clearTimeout(savedTimerRef.current);
+          setIsSavedShown(true);
+          savedTimerRef.current = setTimeout(() => setIsSavedShown(false), 2000);
+        },
+        () => setFailedSettings((failed) => [...failed, ...settings])
+      );
     },
-    [mutate]
+    [mutateAsync]
   );
 
-  return { autosave, saveState };
+  const getSaveState = (): React.ComponentProps<typeof SaveStatus>['state'] => {
+    if (failedSettings.length > 0) {
+      return 'error';
+    } else if (isPending) {
+      return 'saving';
+    }
+    return isSavedShown ? 'saved' : 'idle';
+  };
+
+  return { autosave, saveState: getSaveState() };
 };
 
 type ApplicationSettingsProps = {
