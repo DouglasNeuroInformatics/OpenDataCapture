@@ -593,6 +593,89 @@ describe('useInstrumentVisualization', () => {
       ]);
     });
 
+    describe('list answers in a long table', () => {
+      const exportLongRows = async (data: { [key: string]: unknown }) => {
+        const result = await renderWithRecords(createMockRecords(data));
+        act(() => result.current.dl('Excel Long'));
+        const rows = mockExcelDownloadFn.mock.calls[0]?.[1] as { Value: unknown; Variable: string }[];
+        return rows.map(({ Value, Variable }) => [Variable, Value]);
+      };
+
+      it('should give each number and boolean its own numbered row, so none is dropped', async () => {
+        expect(await exportLongRows({ correct: [true, false], rts: [512, 640] })).toEqual([
+          ['correct-0', true],
+          ['correct-1', false],
+          ['rts-0', 512],
+          ['rts-1', 640]
+        ]);
+      });
+
+      it('should keep each string whole rather than splitting it into letters', async () => {
+        expect(await exportLongRows({ colors: ['red', 'blue'] })).toEqual([
+          ['colors-0', 'red'],
+          ['colors-1', 'blue']
+        ]);
+      });
+
+      it('should format each date and set in a list, neither of which has keys to expand', async () => {
+        const list = [new Date('2000-01-02T00:00:00.000Z'), new Set(['FRIENDS', 'MONEY'])];
+        expect(await exportLongRows({ list })).toEqual([
+          ['list-0', '2000-01-02'],
+          ['list-1', 'FRIENDS, MONEY']
+        ]);
+      });
+
+      it('should leave the value of a missed item empty, so the items after it keep their positions', async () => {
+        const result = await renderWithRecords(createMockRecords({ rts: [512, null, 640] }));
+        act(() => result.current.dl('CSV Long'));
+        const [, getContentFn] = mockDownloadFn.mock.calls[0] ?? [];
+        const [, ...rows] = (getContentFn() as string).split('\r\n');
+        expect(rows.map((row) => row.split(',').slice(-2))).toEqual([
+          ['rts-0', '512'],
+          ['rts-1', ''],
+          ['rts-2', '640']
+        ]);
+      });
+
+      it('should name the fields of a record array as before when one of its items is missing', async () => {
+        const meds = [{ dose: 5, name: 'A' }, null, { dose: 10, name: 'B' }];
+        expect(await exportLongRows({ meds })).toEqual([
+          ['meds-dose', 5],
+          ['meds-name', 'A'],
+          ['meds-1', null],
+          ['meds-dose', 10],
+          ['meds-name', 'B']
+        ]);
+      });
+
+      it('should keep naming the values of a list of lists by their inner positions, since exported names are stable', async () => {
+        const path = [
+          [12, 30],
+          [14, 35]
+        ];
+        expect(await exportLongRows({ path })).toEqual([
+          ['path-0', 12],
+          ['path-1', 30],
+          ['path-0', 14],
+          ['path-1', 35]
+        ]);
+      });
+
+      it('should not number a missed item beside nested lists, where it would pass for one of their values', async () => {
+        expect(await exportLongRows({ path: [[12, 30], null, [14, 35]] })).toEqual([
+          ['path-0', 12],
+          ['path-1', 30],
+          ['path', null],
+          ['path-0', 14],
+          ['path-1', 35]
+        ]);
+      });
+
+      it('should keep a matrix answer in a single cell', async () => {
+        expect(await exportLongRows({ matrix: { q1: 1, q2: 2 } })).toEqual([['matrix', '{"q1":1,"q2":2}']]);
+      });
+    });
+
     it('should attribute a wide export to the record group, not the current group', async () => {
       mockStore.currentGroup = null;
       const result = await renderWithRecords(createMockRecords({ someValue: 'abc' }));
