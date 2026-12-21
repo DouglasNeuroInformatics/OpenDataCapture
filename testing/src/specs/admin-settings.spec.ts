@@ -68,4 +68,37 @@ test.describe('admin settings', () => {
     await settingsPage.selectSeriesCompletionAnimation('confetti');
     expect((await restored).ok()).toBe(true);
   });
+
+  // Spanish alone, which starts inactive and ends so: specs running beside this one need English and French.
+  test('should build a language change on one still saving, and save the two in the order they were made', async ({
+    getPageModel,
+    page
+  }) => {
+    const settingsPage = await getPageModel('/admin/settings');
+    await settingsPage.openTab('interface');
+    const spanish = page.getByTestId('active-language-es');
+
+    const saves = Promise.withResolvers<void>();
+    const sentUpdates: unknown[] = [];
+    await page.route('**/v1/setup', async (route) => {
+      if (route.request().method() === 'PATCH') {
+        sentUpdates.push(route.request().postDataJSON());
+        await saves.promise;
+      }
+      await route.fallback();
+    });
+
+    await spanish.click();
+    await expect(spanish).toBeChecked();
+    await spanish.click();
+    await expect(spanish).not.toBeChecked();
+    expect(sentUpdates).toEqual([{ activeLanguages: ['en', 'es', 'fr'] }]);
+
+    saves.resolve();
+    await expect(page.getByTestId('save-status-saved')).toBeVisible();
+    expect(sentUpdates).toEqual([{ activeLanguages: ['en', 'es', 'fr'] }, { activeLanguages: ['en', 'fr'] }]);
+
+    await page.reload();
+    await expect(spanish).not.toBeChecked();
+  });
 });
