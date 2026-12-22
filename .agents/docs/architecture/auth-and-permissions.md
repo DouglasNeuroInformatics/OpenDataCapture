@@ -63,7 +63,8 @@ beforehand, the subject too, or else takes back the group the session added to i
 (`SubjectsService.removeAddedGroup`). `SessionsService.createMany` rolls back the same way. `SubjectsService.hasCustomFieldsSubjects`
 (whether any id has the custom-fields shape, which locks the instance-wide definition; only a boolean
 leaves it) and `SubjectsService.countByIdentificationMethod` (every group's subjects, behind `ADMIN_ONLY`)
-read across groups on purpose.
+read across groups on purpose. So does `SubjectNamesService`, which counts and deletes the names saved in
+every group: the setting it serves covers the whole instance, and only an `ADMIN_ONLY` route changes it.
 
 ## Layer 2: row scoping
 

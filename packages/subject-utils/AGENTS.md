@@ -1,7 +1,7 @@
 # packages/subject-utils
 
-Derives and formats clinical subject identifiers. Ten exports: `generateSubjectHash`,
-`encodeScopedSubjectId`, `isSubjectWithPersonalInfo`, `inferSubjectIdentificationMethod`,
+Derives and formats clinical subject identifiers. Eleven exports: `generateSubjectHash`,
+`encodeScopedSubjectId`, `formatSubjectFullName`, `isSubjectWithPersonalInfo`, `inferSubjectIdentificationMethod`,
 `toStoredSubjectId`, `CUSTOM_FIELDS_SUBJECT_ID_PREFIX`, `DERIVED_SUBJECT_ID_PATTERNS`,
 `normalizeCustomFieldValue`, `deriveCustomFieldsSubjectId`, and `removeSubjectIdScope` (re-exported from
 `@opendatacapture/runtime-internal`). Source-only — `exports` is `"./src/index.ts"`, no build step.

@@ -33,6 +33,15 @@ describe('$UpdateSubjectIdentificationSettingsData', () => {
     expect(result.success).toBe(true);
   });
 
+  it('should leave out whether names are saved when the client did, so it cannot be read as turning that off', () => {
+    const result = $UpdateSubjectIdentificationSettingsData.parse({
+      customFields: null,
+      expectedIsCustomFieldsLocked: false,
+      offeredMethods: ['CUSTOM_ID']
+    });
+    expect(result.isNameSavingEnabled).toBeUndefined();
+  });
+
   it('should reject a definition with no field, which would give every subject the same id', () => {
     expect(update([]).success).toBe(false);
   });

@@ -18,6 +18,7 @@ export default {
       queryClient.setQueryData(subjectIdentificationSettingsQueryOptions().queryKey, {
         customFields: null,
         isCustomFieldsLocked: false,
+        isNameSavingEnabled: false,
         offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO']
       });
       return (

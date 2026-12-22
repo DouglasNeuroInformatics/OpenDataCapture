@@ -26,6 +26,12 @@ type SubjectIdentificationDraft = {
   customFields: CustomFieldsDraft | null;
   /** The lock the field list was read under, which the editor may have reordered within. */
   expectedIsCustomFieldsLocked: boolean;
+  /**
+   * What the administrator chose, or undefined until they do. Turning it off deletes the saved names,
+   * so a value only read from the settings, which another administrator may since have changed, is
+   * never held here to be sent back.
+   */
+  isNameSavingEnabled: boolean | undefined;
   offeredMethods: SubjectIdentificationMethod[];
 };
 
@@ -57,14 +63,14 @@ const toSubjectIdentificationDraft = ({
     label: customFields.label
   },
   expectedIsCustomFieldsLocked: isCustomFieldsLocked,
+  isNameSavingEnabled: undefined,
   offeredMethods
 });
 
-const toUpdateSubjectIdentificationSettingsData = ({
-  customFields,
-  expectedIsCustomFieldsLocked,
-  offeredMethods
-}: SubjectIdentificationDraft): UncheckedSubjectIdentificationSettingsData => ({
+const toUpdateSubjectIdentificationSettingsData = (
+  { customFields, expectedIsCustomFieldsLocked, isNameSavingEnabled, offeredMethods }: SubjectIdentificationDraft,
+  settings: Pick<SubjectIdentificationSettings, 'isNameSavingEnabled'>
+): UncheckedSubjectIdentificationSettingsData => ({
   customFields: customFields && {
     fields: customFields.fields.map(({ description, label, pattern, patternErrorMessage }) => ({
       description: omitBlankOptionalText(description),
@@ -75,6 +81,8 @@ const toUpdateSubjectIdentificationSettingsData = ({
     label: omitBlankLanguages(customFields.label)
   },
   expectedIsCustomFieldsLocked,
+  ...(isNameSavingEnabled !== undefined &&
+    isNameSavingEnabled !== settings.isNameSavingEnabled && { isNameSavingEnabled }),
   offeredMethods
 });
 

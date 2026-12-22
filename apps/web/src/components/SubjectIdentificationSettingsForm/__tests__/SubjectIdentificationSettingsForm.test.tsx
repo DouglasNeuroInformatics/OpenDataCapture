@@ -29,6 +29,7 @@ const storedSettings = (overrides: Partial<SubjectIdentificationSettings> = {}):
     salt: SALT
   },
   isCustomFieldsLocked: false,
+  isNameSavingEnabled: false,
   offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'],
   ...overrides
 });
@@ -36,6 +37,7 @@ const storedSettings = (overrides: Partial<SubjectIdentificationSettings> = {}):
 const unsetSettings: SubjectIdentificationSettings = {
   customFields: null,
   isCustomFieldsLocked: false,
+  isNameSavingEnabled: false,
   offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO']
 };
 
@@ -78,9 +80,16 @@ describe('SubjectIdentificationSettingsForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockAxios.put.mockImplementation(
-      (_url, { customFields, offeredMethods }: $UpdateSubjectIdentificationSettingsData) => {
+      (_url, { customFields, isNameSavingEnabled, offeredMethods }: $UpdateSubjectIdentificationSettingsData) => {
         const saved = customFields && { ...customFields, iterations: 600_000, salt: SALT };
-        return Promise.resolve({ data: { customFields: saved, isCustomFieldsLocked: false, offeredMethods } });
+        return Promise.resolve({
+          data: {
+            customFields: saved,
+            isCustomFieldsLocked: false,
+            isNameSavingEnabled: isNameSavingEnabled ?? false,
+            offeredMethods
+          }
+        });
       }
     );
     mockAxios.get.mockResolvedValue({ data: { CUSTOM_FIELDS: 0, CUSTOM_ID: 4, PERSONAL_INFO: 7 } });
@@ -245,8 +254,14 @@ describe('SubjectIdentificationSettingsForm', () => {
 
   it('should list its sections by their translated label, as every settings tab orders its items', () => {
     renderForm(storedSettings());
-    const titles = screen.getAllByRole('heading', { name: /^(Custom Identifying Fields|Offered Methods)$/ });
-    expect(titles.map((title) => title.textContent)).toStrictEqual(['Custom Identifying Fields', 'Offered Methods']);
+    const titles = screen.getAllByRole('heading', {
+      name: /^(Custom Identifying Fields|Offered Methods|Subject Names)$/
+    });
+    expect(titles.map((title) => title.textContent)).toStrictEqual([
+      'Custom Identifying Fields',
+      'Offered Methods',
+      'Subject Names'
+    ]);
   });
 
   describe('offered methods', () => {
@@ -317,6 +332,107 @@ describe('SubjectIdentificationSettingsForm', () => {
           offeredMethods: ['CUSTOM_ID']
         });
       });
+    });
+  });
+
+  describe('the saving of names', () => {
+    const confirmButton = () => screen.getByTestId<HTMLButtonElement>('subject-identification-confirm-save');
+
+    const turnOff = (savedNames: Promise<{ data: { subjectCount: number } }>) => {
+      mockAxios.get.mockReturnValue(savedNames);
+      renderForm(storedSettings({ isNameSavingEnabled: true }));
+      click('save-subject-names');
+      click('subject-identification-save');
+    };
+
+    const withSavedNames = (subjectCount: number) => Promise.resolve({ data: { subjectCount } });
+
+    it('should turn on without confirmation, since that deletes nothing', async () => {
+      renderForm(storedSettings());
+      click('save-subject-names');
+      click('subject-identification-save');
+      await waitFor(() => expect(lastPutBody()).toMatchObject({ isNameSavingEnabled: true }));
+      expect(screen.queryByTestId('subject-identification-confirm-dialog')).toBeNull();
+    });
+
+    it('should say how many subjects lose their name before turning off, and delete them only once confirmed', async () => {
+      turnOff(withSavedNames(12));
+      await waitFor(() => expect(screen.getByTestId('delete-names-count').textContent).toMatch(/: 12$/));
+      expect(confirmButton().textContent).toBe('Delete Names and Save');
+      expect(mockAxios.put).not.toHaveBeenCalled();
+      click('subject-identification-confirm-save');
+      await waitFor(() => expect(lastPutBody()).toMatchObject({ isNameSavingEnabled: false }));
+    });
+
+    it('should warn that the names cannot be recovered and that backups still contain them', async () => {
+      turnOff(withSavedNames(12));
+      await waitFor(() => expect(confirmButton().disabled).toBe(false));
+      const warning = screen.getByTestId('delete-names-warning').textContent;
+      expect(warning).toContain('Turning this setting back on does not bring them back.');
+      expect(warning).toContain('Existing backups of the database still contain them.');
+    });
+
+    it('should not raise an alarm when no subject has a name saved', async () => {
+      turnOff(withSavedNames(0));
+      await waitFor(() => expect(screen.getByTestId('no-names-to-delete')).toBeTruthy());
+      expect(screen.queryByTestId('delete-names-warning')).toBeNull();
+      expect(confirmButton().textContent).toBe('Save');
+    });
+
+    it('should not be confirmed before the number of names is known, so nobody deletes them unaware', () => {
+      turnOff(Promise.race([]));
+      expect(screen.getByText('Counting the subjects with a saved name…')).toBeTruthy();
+      expect(confirmButton().disabled).toBe(true);
+    });
+
+    it('should not be confirmed when the number of names cannot be read, and say so', async () => {
+      turnOff(Promise.reject(new Error('Network Error')));
+      await waitFor(() => expect(screen.getByTestId('delete-names-count-failed')).toBeTruthy());
+      expect(confirmButton().disabled).toBe(true);
+    });
+
+    it('should delete nothing when the confirmation is cancelled', async () => {
+      turnOff(withSavedNames(12));
+      await waitFor(() => expect(confirmButton().disabled).toBe(false));
+      click('subject-identification-cancel-save');
+      expect(mockAxios.put).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { change: 'turned on', isNameSavingEnabled: true },
+      { change: 'turned off', isNameSavingEnabled: false }
+    ])(
+      'should follow a setting another administrator $change, not send it back reversed with another change',
+      async ({ isNameSavingEnabled }) => {
+        const { rerenderWith } = renderForm(storedSettings({ isNameSavingEnabled: !isNameSavingEnabled }));
+        rerenderWith(storedSettings({ isNameSavingEnabled }));
+        expect(screen.getByTestId('save-subject-names').getAttribute('aria-checked')).toBe(String(isNameSavingEnabled));
+        type('custom-field-0-label-fr', "ID de l'animal");
+        click('subject-identification-save');
+        await waitFor(() => expect(lastNotification()?.type).toBe('success'));
+        expect(lastPutBody()).not.toHaveProperty('isNameSavingEnabled');
+      }
+    );
+
+    it('should follow the settings again once its own change is saved, so a later save does not repeat it', async () => {
+      const { rerenderWith } = renderForm(storedSettings());
+      click('save-subject-names');
+      click('subject-identification-save');
+      await waitFor(() => expect(lastPutBody()).toMatchObject({ isNameSavingEnabled: true }));
+      await waitFor(() => expect(lastNotification()?.type).toBe('success'));
+      rerenderWith(storedSettings({ isNameSavingEnabled: false }));
+      click('subject-identification-save');
+      await waitFor(() => expect(mockAxios.put).toHaveBeenCalledTimes(2));
+      expect(lastPutBody()).not.toHaveProperty('isNameSavingEnabled');
+    });
+
+    it('should ask for nothing when the checkbox is put back as it was', async () => {
+      renderForm(storedSettings());
+      click('save-subject-names');
+      click('save-subject-names');
+      click('subject-identification-save');
+      await waitFor(() => expect(lastNotification()?.type).toBe('success'));
+      expect(lastPutBody()).not.toHaveProperty('isNameSavingEnabled');
     });
   });
 

@@ -286,7 +286,7 @@ describe('SetupService', () => {
       expect(prismaClient.$runCommandRaw).toHaveBeenCalledWith({ dropDatabase: 1 });
       expect(usersService.create).toHaveBeenCalledWith(expect.objectContaining({ basePermissionLevel: 'ADMIN' }));
       expect(demoService.init).not.toHaveBeenCalled();
-      expect(setupStateModel.create).toHaveBeenCalledWith({
+      expect(setupStateModel.create.mock.lastCall?.[0]).toMatchObject({
         data: { isDemo: false, isExperimentalFeaturesEnabled: true, isSetup: true }
       });
     });
@@ -303,6 +303,18 @@ describe('SetupService', () => {
 
       expect(commandsBeforeAdmin[0]).toEqual({ dropDatabase: 1 });
       expect(commandsBeforeAdmin).toContainEqual(expect.objectContaining({ createIndexes: 'UserModel' }));
+    });
+
+    // A missing value is read as an instance set up before the setting existed, which saves names.
+    it('should store that a new instance does not save the names of subjects, rather than leave it unsaid', async () => {
+      stubConfig({ NODE_ENV: 'test' });
+      setupStateModel.findFirst.mockResolvedValue(null);
+
+      await setupService.initApp(options);
+
+      expect(setupStateModel.create.mock.lastCall?.[0].data.subjectIdentificationSettings).toStrictEqual({
+        isNameSavingEnabled: false
+      });
     });
 
     it('should seed demo data with the requested volume', async () => {
