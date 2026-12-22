@@ -82,7 +82,7 @@ describe('rootRouter', () => {
         activeLanguages: ['en', 'fr'],
         kind: 'unavailable',
         language: 'fr',
-        reason: 'not-found'
+        reason: 'ASSIGNMENT_NOT_FOUND'
       });
     });
 
@@ -91,7 +91,7 @@ describe('rootRouter', () => {
       const response = await fetch(`${baseUrl}/assignments/assignment-1`);
       expect(response.status).toBe(409);
       expect(response.headers.get('Content-Type')).toMatch(/^text\/html/);
-      expect(await response.json()).toMatchObject({ kind: 'unavailable', reason: 'completed' });
+      expect(await response.json()).toMatchObject({ kind: 'unavailable', reason: 'ASSIGNMENT_COMPLETED' });
     });
 
     it('should fail with a server error when the stored instrument no longer parses, so a corrupt bundle is never rendered', async () => {
@@ -102,11 +102,19 @@ describe('rootRouter', () => {
       expect(loadRoot).not.toHaveBeenCalled();
     });
 
+    it('should not call a link inactive when the lookup itself fails, since the assignment may still be open', async () => {
+      prisma.remoteAssignmentModel.findFirst.mockRejectedValueOnce(new Error('database is locked'));
+      const response = await fetch(`${baseUrl}/assignments/assignment-1`);
+      expect(response.status).toBe(500);
+      expect(loadRoot).not.toHaveBeenCalled();
+    });
+
     it('should render the assignment with a token scoped to it, so the page can submit only this assignment', async () => {
       storeAssignment({});
       expect(await getRootProps('/assignments/assignment-1?lang=fr')).toEqual({
         activeLanguages: ['en', 'fr'],
         id: 'assignment-1',
+        initialSeriesIndex: 0,
         kind: 'assignment',
         language: 'fr',
         target,
@@ -137,11 +145,6 @@ describe('rootRouter', () => {
     it('should resume a series after the items already submitted, so a returning patient does not repeat them', async () => {
       storeAssignment({ encryptedData: '$item-1$item-2' });
       expect(await getRootProps('/assignments/assignment-1')).toMatchObject({ initialSeriesIndex: 2 });
-    });
-
-    it('should not resume from data that was not written as a series', async () => {
-      storeAssignment({ encryptedData: 'scalar-data' });
-      expect(await getRootProps('/assignments/assignment-1')).not.toHaveProperty('initialSeriesIndex');
     });
   });
 

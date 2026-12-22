@@ -7,17 +7,20 @@ import { Branding, InstrumentRenderer, LanguageToggle } from '@opendatacapture/r
 import type { InstrumentSubmitHandler } from '@opendatacapture/react-core';
 import type { UpdateRemoteAssignmentData } from '@opendatacapture/schemas/assignment';
 import type { ActiveLanguages, Language } from '@opendatacapture/schemas/core';
+import type { AssignmentRefusal } from '@opendatacapture/schemas/gateway';
 import type { InstrumentBundleContainer } from '@opendatacapture/schemas/instrument';
 import axios from 'axios';
 
 import CapWidget from './components/Cap';
 import CompletionRedirect from './components/CompletionRedirect';
 import Landing from './components/Landing';
+import SeriesResumeNotice from './components/SeriesResumeNotice';
+import SubmissionRefused from './components/SubmissionRefused';
 import Unavailable from './components/Unavailable';
+import { getAssignmentRefusal } from './services/axios';
 
 import type { UnavailableReason } from './components/Unavailable';
 
-import './services/axios';
 import './services/i18n';
 
 type BaseRootProps = {
@@ -47,6 +50,8 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target, token }: Assi
 
   const [verified, setVerified] = useState(false);
   const [isComplete, setIsComplete] = useState(false);
+  const [refusal, setRefusal] = useState<AssignmentRefusal['code']>();
+  const [resumeIndex, setResumeIndex] = useState<number>();
 
   // Solving the Cap challenge redeems a short-lived token; exchange it immediately for a
   // server-side verification flag so the form is not bound by the token's 20-minute lifetime.
@@ -66,6 +71,7 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target, token }: Assi
     }
   };
 
+  // The renderer goes on as though the answers were saved unless this throws.
   const handleSubmit: InstrumentSubmitHandler = async (result) => {
     if (!verified) {
       notifications.addNotification({
@@ -76,7 +82,7 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target, token }: Assi
         }),
         type: 'error'
       });
-      return;
+      throw new Error('Cannot submit before verification');
     }
     let updateData: UpdateRemoteAssignmentData;
     if (target.kind === 'SERIES' && result.kind === 'SERIES') {
@@ -99,31 +105,59 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target, token }: Assi
         }),
         type: 'error'
       });
-      return;
+      throw new Error(`Cannot submit result of kind '${result.kind}' for target of kind '${target.kind}'`);
     }
-    await axios.patch(`/api/assignments/${id}`, updateData, {
-      headers: {
-        Authorization: `Bearer ${token}`
+    try {
+      await axios.patch(`/api/assignments/${id}`, updateData, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+    } catch (error) {
+      const newRefusal = getAssignmentRefusal(error);
+      // Answers that end the series, as when consent is declined, must not lead on to its next item.
+      if (newRefusal?.code === 'SERIES_ITEM_MISMATCH' && updateData.status !== 'COMPLETE') {
+        setResumeIndex(newRefusal.nextItemIndex);
+      } else if (newRefusal) {
+        setRefusal(newRefusal.code);
       }
-    });
+      throw error;
+    }
     notifications.addNotification({ type: 'success' });
     if (updateData.status === 'COMPLETE') {
       setIsComplete(true);
     }
   };
 
+  if (refusal) {
+    return (
+      <>
+        <SubmissionRefused reason={refusal} />
+        {refusal === 'ASSIGNMENT_COMPLETED' && redirectUrl && <CompletionRedirect url={redirectUrl} />}
+      </>
+    );
+  }
+
   return (
     <>
       <InstrumentRenderer
         disableSummaryActions
-        beforeBegin={<CapWidget onSolve={(token) => void handleSolve(token)} />}
+        beforeBegin={
+          resumeIndex === undefined ? (
+            <CapWidget onSolve={(token) => void handleSolve(token)} />
+          ) : (
+            <SeriesResumeNotice />
+          )
+        }
         className="min-h-full w-full"
         // A celebration is drawn only where somebody could have turned it off. Traffic flows API ->
         // gateway alone, and the push carries no such setting, so a participant completing an
         // assignment here cannot be covered by the instance or group choice an administrator makes.
         completionAnimation="none"
         disableBegin={!verified}
-        initialSeriesIndex={initialSeriesIndex}
+        initialSeriesIndex={resumeIndex ?? initialSeriesIndex}
+        // Mounted again at each new position, since the renderer reads the initial one only once.
+        key={resumeIndex}
         target={target}
         onSubmit={handleSubmit}
       />

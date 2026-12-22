@@ -585,6 +585,22 @@ describe('SeriesInstrumentRenderer', () => {
     expect(getProgressBar().getAttribute('aria-valuenow')).toBe('1');
   });
 
+  it('should submit each item with its position in the series, counting from the initial series index', async () => {
+    globalThis.__testSeriesParams = { skipProgress: true };
+    const onSubmit = vi.fn();
+    render(
+      <SeriesInstrumentRenderer
+        initialSeriesIndex={1}
+        target={createParamsTarget([ITEM_BUNDLE, ITEM_BUNDLE, ITEM_BUNDLE])}
+        onSubmit={onSubmit}
+      />
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Begin' }));
+    await screen.findByLabelText('Answer');
+    await completeEverySeriesItem(onSubmit);
+    expect(onSubmit.mock.calls).toMatchObject([[{ itemIndex: 1 }], [{ itemIndex: 2 }]]);
+  });
+
   it('should show progress on the form screen of a skipProgress series, which has no interstitial to show it', async () => {
     const { onSubmit } = await beginSeries({ skipProgress: true });
     expect(screen.getByText('Instrument 1 of 2')).toBeTruthy();

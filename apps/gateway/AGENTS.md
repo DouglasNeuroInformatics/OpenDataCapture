@@ -51,7 +51,8 @@ both extend `BaseServer`, which owns the middleware order:
 
 Reordering those lines is a security change. Wrap every async handler in `ah()`
 (`src/utils/async-handler.ts`); an unwrapped rejection never reaches `errorHandlerMiddleware`.
-Throw `HttpException(status, message)`. An unknown path gets Express's built-in 404, except
+Throw `HttpException(status, message)`, with an `AssignmentRefusal` when the page must tell the
+refusal apart. An unknown path gets Express's built-in 404, except
 `/assignments/:id`, which renders the `unavailable` page.
 
 Auth is not the web app's JWT. Two credentials, both sent as `Authorization: Bearer …`:

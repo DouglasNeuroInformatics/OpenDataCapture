@@ -27,7 +27,7 @@ export namespace InstrumentSubmitHandler {
 
   type SeriesContext = ContextMixin<{
     complete: boolean;
-    index: number;
+    itemIndex: number;
     kind: Extract<InstrumentKind, 'SERIES'>;
     /** The id of the series instrument orchestrating this submission (instrumentId is the scalar item). */
     seriesInstrumentId: string;

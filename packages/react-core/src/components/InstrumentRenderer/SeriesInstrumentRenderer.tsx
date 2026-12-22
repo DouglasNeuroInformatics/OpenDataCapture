@@ -157,8 +157,8 @@ export const SeriesInstrumentRenderer = ({
         onSubmit({
           complete: isLastItem || shouldTerminate,
           data: serializedData,
-          index,
           instrumentId: scalarId!,
+          itemIndex: currentItemIndex,
           kind: 'SERIES',
           seriesInstrumentId: target.id
         })

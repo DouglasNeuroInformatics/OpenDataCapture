@@ -21,6 +21,17 @@ export const $RemoteSetupState = z.object({
   activeLanguages: $ActiveLanguages
 });
 
+/**
+ * Why the gateway refused a request from the assignment page, for the refusals the page explains to
+ * the patient. Sent in the response body, beside `message` and `statusCode`.
+ */
+export type AssignmentRefusal = z.infer<typeof $AssignmentRefusal>;
+export const $AssignmentRefusal = z.discriminatedUnion('code', [
+  z.object({ code: z.literal('ASSIGNMENT_COMPLETED') }),
+  z.object({ code: z.literal('ASSIGNMENT_NOT_FOUND') }),
+  z.object({ code: z.literal('SERIES_ITEM_MISMATCH'), nextItemIndex: z.number().int().nonnegative() })
+]);
+
 export type GatewayHealthcheckSuccessResult = z.infer<typeof $GatewayHealthcheckSuccessResult>;
 export const $GatewayHealthcheckSuccessResult = z.object({
   ok: z.literal(true),

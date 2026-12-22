@@ -1,8 +1,9 @@
 import { $InstrumentBundleContainer } from '@opendatacapture/schemas/instrument';
 import { Router } from 'express';
-import type { Request, Response } from 'express';
+import type { ErrorRequestHandler, Request, Response } from 'express';
 
-import { prisma } from '@/lib/prisma';
+import { AssignmentUnavailableException, findOutstandingAssignment } from '@/lib/outstanding-assignment';
+import { countSubmittedSeriesItems } from '@/lib/series-progress';
 import { getActiveLanguages, resolveLanguage } from '@/lib/setup-state';
 import { logger } from '@/logger';
 import type { RootProps } from '@/Root';
@@ -25,16 +26,7 @@ router.get(
   '/assignments/:id',
   ah(async (req, res) => {
     const id = req.params.id! as string;
-    const assignment = await prisma.remoteAssignmentModel.findFirst({
-      where: { id }
-    });
-    if (!assignment) {
-      sendPage(res, 404, { ...getBaseRootProps(req), kind: 'unavailable', reason: 'not-found' });
-      return;
-    } else if (assignment.completedAt) {
-      sendPage(res, 409, { ...getBaseRootProps(req), kind: 'unavailable', reason: 'completed' });
-      return;
-    }
+    const assignment = await findOutstandingAssignment(id);
 
     const targetParseResult = await $InstrumentBundleContainer.safeParseAsync(JSON.parse(assignment.targetStringified));
     if (!targetParseResult.success) {
@@ -47,15 +39,10 @@ router.get(
       return;
     }
 
-    let initialSeriesIndex: number | undefined;
-    if (assignment.encryptedData?.startsWith('$')) {
-      initialSeriesIndex = assignment.encryptedData.slice(1).split('$').length;
-    }
-
     sendPage(res, 200, {
       ...getBaseRootProps(req),
       id,
-      initialSeriesIndex,
+      initialSeriesIndex: countSubmittedSeriesItems(assignment.encryptedData),
       kind: 'assignment',
       redirectUrl: assignment.redirectUrl ?? undefined,
       target: targetParseResult.data,
@@ -67,5 +54,15 @@ router.get(
 router.get('/', (req, res) => {
   sendPage(res, 200, { ...getBaseRootProps(req), kind: 'landing' });
 });
+
+const unavailablePageMiddleware: ErrorRequestHandler = (err, req, res, next) => {
+  if (!(err instanceof AssignmentUnavailableException)) {
+    next(err);
+    return;
+  }
+  sendPage(res, err.status, { ...getBaseRootProps(req), kind: 'unavailable', reason: err.reason });
+};
+
+router.use(unavailablePageMiddleware);
 
 export { router as rootRouter };

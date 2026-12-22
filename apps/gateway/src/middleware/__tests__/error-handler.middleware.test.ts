@@ -43,6 +43,18 @@ describe('errorHandlerMiddleware', () => {
     expect(send).toHaveBeenCalledWith({ message: 'Unauthorized', statusCode: 401 });
   });
 
+  it('should respond with the refusal of an HTTP exception, so the page can explain it to the patient', () => {
+    const { response, send } = createResponse({ headersSent: false });
+    const error = new HttpException(409, 'Conflict', { code: 'SERIES_ITEM_MISMATCH', nextItemIndex: 1 });
+    errorHandlerMiddleware(error, {} as Request, response, vi.fn());
+    expect(send).toHaveBeenCalledWith({
+      code: 'SERIES_ITEM_MISMATCH',
+      message: 'Conflict',
+      nextItemIndex: 1,
+      statusCode: 409
+    });
+  });
+
   it('should respond with a generic 500 for any other error, so internal details are not leaked to the client', () => {
     const { response, send, status } = createResponse({ headersSent: false });
     errorHandlerMiddleware(new Error('database password is hunter2'), {} as Request, response, vi.fn());

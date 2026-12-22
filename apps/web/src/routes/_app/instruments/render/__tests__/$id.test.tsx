@@ -271,8 +271,8 @@ describe('Route', () => {
       await submit({
         complete: false,
         data: {},
-        index: 0,
         instrumentId: 'item-1',
+        itemIndex: 0,
         kind: 'SERIES',
         seriesInstrumentId: 'series-1'
       });

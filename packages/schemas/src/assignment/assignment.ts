@@ -216,12 +216,21 @@ const $CancelAssignmentData = $UpdateAssignmentData.extend({
   status: z.literal('CANCELED')
 });
 
-type UpdateRemoteAssignmentData = z.infer<typeof $UpdateRemoteAssignmentData>;
-const $UpdateRemoteAssignmentData = z.object({
+const $UpdateRemoteAssignmentBase = z.object({
   data: $Json.optional(),
-  kind: z.enum(['SERIES', 'SCALAR']),
   status: z.literal('COMPLETE').optional()
 });
+
+type UpdateRemoteAssignmentData = z.infer<typeof $UpdateRemoteAssignmentData>;
+const $UpdateRemoteAssignmentData = z.discriminatedUnion('kind', [
+  $UpdateRemoteAssignmentBase.extend({
+    kind: z.literal('SCALAR')
+  }),
+  $UpdateRemoteAssignmentBase.extend({
+    itemIndex: z.number().int().nonnegative(),
+    kind: z.literal('SERIES')
+  })
+]);
 
 export type {
   Assignment,

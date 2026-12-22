@@ -1,13 +1,15 @@
 import React from 'react';
 
-import { Heading } from '@douglasneuroinformatics/libui/components';
-import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import type { LocalizedText } from '@opendatacapture/react-core';
+import type { AssignmentRefusal } from '@opendatacapture/schemas/gateway';
 
-type UnavailableReason = 'completed' | 'not-found';
+import PageMessage from './PageMessage';
+
+import type { PageMessageProps } from './PageMessage';
+
+type UnavailableReason = Exclude<AssignmentRefusal['code'], 'SERIES_ITEM_MISMATCH'>;
 
 const COPY = {
-  completed: {
+  ASSIGNMENT_COMPLETED: {
     heading: {
       en: 'Already Completed',
       es: 'Ya completado',
@@ -21,7 +23,7 @@ const COPY = {
   },
   // The gateway forgets an assignment once the API has imported it, so this is also what most
   // patients who come back to a questionnaire they completed are told.
-  'not-found': {
+  ASSIGNMENT_NOT_FOUND: {
     heading: {
       en: 'Link Not Active',
       es: 'Enlace inactivo',
@@ -33,19 +35,12 @@ const COPY = {
       fr: "Ce lien n'est pas actif. Si vous avez déjà rempli ce questionnaire, vos réponses ont été reçues. Sinon, communiquez avec la personne qui vous a envoyé ce lien."
     }
   }
-} satisfies { [K in UnavailableReason]: { heading: LocalizedText; message: LocalizedText } };
+} satisfies { [K in UnavailableReason]: Omit<PageMessageProps, 'data-testid'> };
 
-const Unavailable: React.FC<{ reason: UnavailableReason }> = ({ reason }) => {
-  const { t } = useTranslation();
-  const { heading, message } = COPY[reason];
-
-  return (
-    <div className="flex grow flex-col items-center justify-center gap-4 text-center" data-testid="gateway-unavailable">
-      <Heading variant="h2">{t(heading)}</Heading>
-      <p className="text-muted-foreground max-w-prose">{t(message)}</p>
-    </div>
-  );
-};
+/** The page a patient gets when they open the link of an assignment that accepts no submissions. */
+const Unavailable: React.FC<{ reason: UnavailableReason }> = ({ reason }) => (
+  <PageMessage data-testid="gateway-unavailable" {...COPY[reason]} />
+);
 
 export type { UnavailableReason };
 

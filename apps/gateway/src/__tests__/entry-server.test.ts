@@ -20,7 +20,7 @@ describe('render', () => {
       activeLanguages: ['en', 'fr'],
       kind: 'unavailable',
       language: 'en',
-      reason: 'completed'
+      reason: 'ASSIGNMENT_COMPLETED'
     });
     expect(html).toContain('data-testid="gateway-unavailable"');
     expect(html).toContain('You have already completed this questionnaire. Your answers were received.');
@@ -31,7 +31,7 @@ describe('render', () => {
       activeLanguages: ['en', 'fr'],
       kind: 'unavailable',
       language: 'fr',
-      reason: 'not-found'
+      reason: 'ASSIGNMENT_NOT_FOUND'
     });
     expect(html).toContain('Lien inactif');
     expect(html).toContain('communiquez avec la personne qui vous a envoyé ce lien');

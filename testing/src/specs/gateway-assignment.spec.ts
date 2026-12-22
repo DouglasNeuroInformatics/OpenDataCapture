@@ -96,7 +96,7 @@ test.describe('gateway remote assignment', () => {
 });
 
 test.describe('gateway assignment records', () => {
-  test('should link every record of a remote series to its assignment, record its completion, and send the subject on to its redirect URL', async ({
+  test('should link one record of each item of a remote series to its assignment, even when one is submitted twice, record its completion, and send the subject on to its redirect URL', async ({
     api,
     context,
     uniqueId
@@ -112,10 +112,23 @@ test.describe('gateway assignment records', () => {
     await gatewayPage.route('https://redirect.example.test/**', (route) => {
       return route.fulfill({ body: '<h1>Study portal</h1>', contentType: 'text/html' });
     });
+    // The gateway stores the first item but the page never hears so, as when the connection drops.
+    await gatewayPage.route(
+      '**/api/assignments/*',
+      async (route) => {
+        await route.fetch();
+        await route.abort();
+      },
+      { times: 1 }
+    );
     await gatewayInstrument.begin();
     await gatewayInstrument.completeHappinessQuestionnaire();
     await gatewayInstrument.submit();
-    // Waits out the first item, whose answers would otherwise take the second item's keystrokes.
+    await expect(gatewayPage.getByText('The request could not be completed.')).toBeVisible();
+    // Submitted again, it is refused, and the series resumes at the second item without another Cap challenge.
+    await gatewayInstrument.submit();
+    await expect(gatewayPage.getByTestId('series-resume-notice')).toBeVisible();
+    await gatewayInstrument.begin();
     await expect(gatewayInstrument.happinessSatisfiedRadio).not.toBeChecked();
     await gatewayInstrument.completeHappinessQuestionnaire();
     await gatewayInstrument.submit();
