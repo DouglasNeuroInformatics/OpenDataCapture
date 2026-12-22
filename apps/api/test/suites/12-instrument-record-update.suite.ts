@@ -17,17 +17,23 @@ const INSTRUMENT_BUNDLE = `(async () => {
   return {
     __runtimeVersion: 1,
     content: {
+      medications: {
+        kind: 'record-array',
+        label: 'Medications',
+        fieldset: { name: { kind: 'string', label: 'Name', variant: 'input' } }
+      },
       reasons: { kind: 'set', label: 'Reasons', options: { FRIENDS: 'Friends', MONEY: 'Money' }, variant: 'listbox' },
       score: { kind: 'number', label: 'Score', variant: 'input' },
       visitDate: { kind: 'date', label: 'Visit Date' }
     },
-    details: { description: 'A form with a set and a date', license: 'Apache-2.0', title: 'Record Update' },
+    details: { description: 'A form with a record array, a set and a date', license: 'Apache-2.0', title: 'Record Update' },
     internal: { edition: 1, name: 'RECORD_UPDATE' },
     kind: 'FORM',
     language: 'en',
     measures: null,
     tags: [],
     validationSchema: z.object({
+      medications: z.array(z.object({ name: z.string() })),
       reasons: z.set(z.enum(['FRIENDS', 'MONEY'])),
       score: z.number(),
       visitDate: z.date()
@@ -36,6 +42,7 @@ const INSTRUMENT_BUNDLE = `(async () => {
 })()`;
 
 const DATA = {
+  medications: [{ name: 'A' }, { name: 'B' }],
   reasons: { __deserializedType: 'Set', __isSerializedType: true, value: ['MONEY'] },
   score: 1,
   visitDate: { __deserializedType: 'Date', __isSerializedType: true, value: '2024-01-01T00:00:00.000Z' }
@@ -110,5 +117,11 @@ export default defineSuite('instrument record update', function () {
     ['date', { visitDate: { ...DATA.visitDate, value: null } }]
   ])('should refuse a malformed %s as a bad request, rather than fail or store another value', async (_, data) => {
     await updateData(data, 400);
+  });
+
+  it('should replace a list with the one the update supplies, so entries can be corrected and removed', async () => {
+    await updateData({ medications: [{ name: 'C' }] });
+
+    expect(await readData()).toMatchObject({ medications: [{ name: 'C' }] });
   });
 });

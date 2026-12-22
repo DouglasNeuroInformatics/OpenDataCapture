@@ -579,7 +579,7 @@ class CLI:
 
         update_parser = subparsers.add_parser(
             'update',
-            help='update an instrument record with a partial json object (merged recursively)',
+            help='update an instrument record with a partial json object (objects are merged, array fields are replaced)',
         )
         update_parser.add_argument('--id', required=True, help='id of the instrument record to update')
         update_parser.add_argument(
@@ -587,7 +587,8 @@ class CLI:
             required=True,
             type=ArgumentTypes.json,
             help=(
-                'partial json object with fields to update; send a date or set in the form a record returns it, such as '
+                'partial json object with fields to update; if the data of the record is itself an array, send an array, '
+                'which is merged into it by position and keeps the entries it does not reach; send a date or set in the form a record returns it, such as '
                 '{"__deserializedType": "Date", "__isSerializedType": true, "value": "2026-01-01T00:00:00.000Z"}'
             ),
         )

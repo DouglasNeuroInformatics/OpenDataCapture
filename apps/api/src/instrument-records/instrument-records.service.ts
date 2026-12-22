@@ -36,7 +36,7 @@ import type {
 } from '@opendatacapture/schemas/instrument-records';
 import { Prisma } from '@prisma/client';
 import type { InstrumentRecord as PrismaInstrumentRecord } from '@prisma/client';
-import { isNumber, mergeWith, pickBy, uniqBy } from 'lodash-es';
+import { isNumber, isPlainObject, mergeWith, pickBy, uniqBy } from 'lodash-es';
 
 import { AuditLogger } from '@/audit/audit.logger';
 import { changedDataFields } from '@/audit/audit.utils';
@@ -538,15 +538,10 @@ export class InstrumentRecordsService {
     const updatedData = mergeWith(
       this.parseJson(instrumentRecord.data),
       this.parseJson(data),
+      // Only objects are merged. By default, arrays are merged index by index, and an object's keys are written onto a
+      // stored array, date or set, which then passes validation unchanged.
       (storedValue: unknown, submittedValue: unknown) => {
-        // By default, an object's keys are written onto a stored date or set, which then passes validation unchanged.
-        if (storedValue instanceof Date || storedValue instanceof Set) {
-          return submittedValue;
-        }
-        if (Array.isArray(submittedValue)) {
-          return storedValue;
-        }
-        return undefined;
+        return isPlainObject(storedValue) && isPlainObject(submittedValue) ? undefined : submittedValue;
       }
     );
 
