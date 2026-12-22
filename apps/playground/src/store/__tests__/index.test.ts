@@ -25,8 +25,8 @@ vi.mock('@/instruments', () => {
   return { defaultInstruments: [defaultSelectedInstrument], defaultSelectedInstrument };
 });
 
-function seedDatabase(files: EditorFile[]) {
-  const mine = { category: 'Saved', files, id: 'mine', kind: null, label: 'Mine' };
+function seedDatabase(files: EditorFile[], { label = 'Mine' }: { label?: null | string } = {}) {
+  const mine = { category: 'Saved', files, id: 'mine', kind: null, label };
   const state = { instruments: [mine], selectedInstrument: mine, settings: { refreshInterval: 500 } };
   database.set('app', JSON.stringify({ state, version: 1 }));
 }
@@ -72,6 +72,16 @@ describe('useAppStore', () => {
     seedDatabase(files);
     const useAppStore = await loadStore();
     expect(useAppStore.getState()).toMatchObject({ files, indexFilename: null, openFilenames: [] });
+  });
+
+  it('should give a saved instrument without a label one, so a bad share link opened in an earlier version cannot crash every load', async () => {
+    const files = [{ content: 'export default "mine";', name: 'index.ts' }];
+    seedDatabase(files, { label: null });
+    const useAppStore = await loadStore();
+    expect(useAppStore.getState()).toMatchObject({
+      instruments: [{ id: 'default' }, { files, id: 'mine', label: 'Unlabeled' }],
+      selectedInstrument: { id: 'mine', label: 'Unlabeled' }
+    });
   });
 
   it('should open the default instrument when nothing has been saved', async () => {

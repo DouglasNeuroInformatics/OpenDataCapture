@@ -8,6 +8,7 @@ import { UploadIcon } from 'lucide-react';
 import { FileUploadDialog } from '@/components/FileUploadDialog';
 import type { InstrumentRepository } from '@/models/instrument-repository.model';
 import { useAppStore } from '@/store';
+import { createUniqueLabel } from '@/utils/instrument';
 import { loadEditorFilesFromZip } from '@/utils/load';
 
 import { ActionButton } from '../ActionButton';
@@ -24,7 +25,7 @@ export const UploadButton = () => {
     try {
       const zip = new JSZip() as JSZip & { comment?: unknown };
       await zip.loadAsync(files[0]!);
-      let label = t({ en: 'Unlabeled', fr: 'Sans nom' });
+      let label = '';
       try {
         const comment = JSON.parse(String(zip.comment)) as unknown;
         if (isPlainObject(comment) && typeof comment.label === 'string') {
@@ -33,18 +34,12 @@ export const UploadButton = () => {
       } catch {
         // The comment of an archive made elsewhere need not be JSON
       }
-      let suffixNumber = 1;
-      let uniqueLabel = label;
-      while (instruments.find((instrument) => instrument.label === uniqueLabel)) {
-        uniqueLabel = `${label} (${suffixNumber})`;
-        suffixNumber++;
-      }
       const item: InstrumentRepository = {
         category: 'Saved',
         files: await loadEditorFilesFromZip(zip),
         id: crypto.randomUUID(),
         kind: null,
-        label: uniqueLabel
+        label: createUniqueLabel(label, instruments)
       };
       addInstrument(item);
       setSelectedInstrument(item.id);
