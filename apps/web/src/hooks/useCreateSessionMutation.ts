@@ -4,6 +4,8 @@ import type { $StartSessionData } from '@opendatacapture/schemas/session';
 import { useMutation } from '@tanstack/react-query';
 import axios from 'axios';
 
+export const CREATE_SESSION_MUTATION_KEY = ['create-session'];
+
 export function useCreateSessionMutation() {
   const addNotification = useNotificationsStore((store) => store.addNotification);
   return useMutation({
@@ -11,6 +13,7 @@ export function useCreateSessionMutation() {
       const response = await axios.post('/v1/sessions', data);
       return $Session.parseAsync(response.data);
     },
+    mutationKey: CREATE_SESSION_MUTATION_KEY,
     onSuccess() {
       addNotification({ type: 'success' });
     }

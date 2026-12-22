@@ -73,6 +73,7 @@ vi.mock('@/hooks/useInstrumentInfoQuery', () => ({
 vi.mock('@/hooks/useSetupStateQuery', () => ({
   useSetupStateQuery: () => ({ data: { activeLanguages: mocks.activeLanguages } })
 }));
+vi.mock('@/hooks/useShownWalkthrough', () => ({ useShownWalkthrough: () => null }));
 vi.mock('@/store', () => ({
   useAppStore: Object.assign((selector: (store: typeof mocks.store) => unknown) => selector(mocks.store), {
     getState: () => mocks.store

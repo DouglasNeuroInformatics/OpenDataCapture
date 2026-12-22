@@ -16,6 +16,8 @@ vi.mock('axios');
 // eslint-disable-next-line @typescript-eslint/unbound-method -- a vitest mock, never invoked as a method
 const get = vi.mocked(axios).get;
 
+const onDraftChange = vi.fn();
+
 const onSubmit = vi.fn();
 
 const groupWithSettings = (settings: Partial<GroupSettings>): Group => ({
@@ -63,6 +65,7 @@ const renderForm = (
           offeredMethods: definition ? ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'] : ['CUSTOM_ID', 'PERSONAL_INFO']
         }}
         username="admin"
+        onDraftChange={onDraftChange}
         onSubmit={onSubmit}
       />
     </QueryClientProvider>
@@ -311,6 +314,18 @@ describe('StartSessionForm', () => {
       expect(get).not.toHaveBeenCalled();
     });
 
+    it('should clear and unlock the details when another method of identification is chosen, since they were for the subject identified before', async () => {
+      existingSubject({ dateOfBirth: '1990-06-15', sex: 'FEMALE' });
+      const form = renderForm(['alpha']);
+      pickIdentifier('alpha');
+      await waitFor(() => expect(dateOfBirthInput().disabled).toBe(true));
+      fireEvent.change(form.querySelector('[name="subjectIdentificationMethod"]')!, {
+        target: { value: 'PERSONAL_INFO' }
+      });
+      await waitFor(() => expect(dateOfBirthInput().disabled).toBe(false));
+      expect(dateOfBirthInput().value).toBe('');
+    });
+
     it('should clear and unlock the details when the identifier changes to a new one, so a new subject inherits nothing', async () => {
       existingSubject({ dateOfBirth: '1990-06-15', sex: 'FEMALE' });
       renderForm(['alpha']);
@@ -341,6 +356,7 @@ describe('StartSessionForm', () => {
             customSubjectIds={[]}
             readOnly={false}
             subjectIdentificationSettings={{ customFields: null, offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'] }}
+            onDraftChange={onDraftChange}
             onSubmit={onSubmit}
           />
         </QueryClientProvider>
@@ -528,6 +544,55 @@ describe('StartSessionForm', () => {
         });
       });
       expect(get).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('draft', () => {
+    const renderUntouchedForm = (
+      customSubjectIds: string[],
+      subjectIdentificationMethod: 'CUSTOM_ID' | 'PERSONAL_INFO'
+    ) => {
+      return render(
+        <QueryClientProvider client={createQueryClient()}>
+          <StartSessionForm
+            currentGroup={null}
+            customSubjectIds={customSubjectIds}
+            initialValues={{ sessionType: 'IN_PERSON', subjectIdentificationMethod }}
+            readOnly={false}
+            subjectIdentificationSettings={{ customFields: null, offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'] }}
+            onDraftChange={onDraftChange}
+            onSubmit={onSubmit}
+          />
+        </QueryClientProvider>
+      );
+    };
+
+    const firstNameInput = () => document.querySelector('[name="subjectFirstName"]')!;
+
+    it('should report none for the values the form opens with, since the user has entered nothing', () => {
+      renderUntouchedForm([], 'PERSONAL_INFO');
+      expect(onDraftChange).not.toHaveBeenCalled();
+    });
+
+    it('should report one from the first detail typed, even if it is emptied again, since answers may already have been given for it', () => {
+      renderUntouchedForm([], 'PERSONAL_INFO');
+      fireEvent.change(firstNameInput(), { target: { value: 'Ada' } });
+      expect(onDraftChange).toHaveBeenLastCalledWith(true);
+      fireEvent.change(firstNameInput(), { target: { value: '' } });
+      expect(onDraftChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('should report one for an identifier picked from the options, although nothing was typed', () => {
+      renderUntouchedForm(['alpha'], 'CUSTOM_ID');
+      pickIdentifier('alpha');
+      expect(onDraftChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('should report none once the form is gone, so what depends on it is not held back for good', () => {
+      const { unmount } = renderUntouchedForm([], 'PERSONAL_INFO');
+      fireEvent.change(firstNameInput(), { target: { value: 'Ada' } });
+      unmount();
+      expect(onDraftChange).toHaveBeenLastCalledWith(false);
     });
   });
 

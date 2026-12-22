@@ -165,6 +165,13 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
     }
   };
 
+  /** The example and no other: a tutorial has no business ending a session the user has started. */
+  const endExampleSession = () => {
+    if (useAppStore.getState().currentSession === DEMO_SESSION) {
+      endSession();
+    }
+  };
+
   // No index reset: the card stays mounted while it animates out, so a reset here would re-run the
   // first step's effect and navigate the user away from the page they closed the walkthrough on. A
   // walkthrough opened again is a new one, which starts at its first step.
@@ -172,7 +179,7 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
     // The card is still mounted while it animates out, so without this the step would go on
     // clicking, spotlighting and scrolling the page the user has just been handed back.
     stepRef.current.abort();
-    endSession();
+    endExampleSession();
     removeSpotlight();
     setActiveWalkthrough(null);
   };
@@ -347,7 +354,7 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
                 variant="outline"
                 onClick={() => {
                   if (currentStep.startsDemoSession) {
-                    endSession();
+                    endExampleSession();
                   }
                   setIndex(index - 1);
                 }}

@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => {
   const store: {
     activeWalkthrough: ActiveWalkthrough;
     currentGroup: null | { id: string };
+    currentSession: unknown;
     currentUser: null | {
       ability: {
         can: (action: string, subject: string) => boolean;
@@ -42,13 +43,18 @@ const mocks = vi.hoisted(() => {
   } = {
     activeWalkthrough: 'WELCOME',
     currentGroup: { id: 'group-1' },
+    currentSession: null,
     currentUser: { ability: { can, rulesFor } },
-    endSession: vi.fn(),
+    endSession: vi.fn(() => {
+      store.currentSession = null;
+    }),
     isDisclaimerAccepted: true,
     isWalkthroughComplete: false,
     setActiveWalkthrough: vi.fn(),
     setIsWalkthroughComplete: vi.fn(),
-    startSession: vi.fn()
+    startSession: vi.fn((session) => {
+      store.currentSession = session;
+    })
   };
   return {
     can,
@@ -72,8 +78,11 @@ vi.mock('qrcode', () => ({ default: { toCanvas: vi.fn() } }));
 vi.mock('@/config', () => ({ config: mocks.config }));
 vi.mock('@/hooks/useIsDesktop', () => ({ useIsDesktop: () => mocks.isDesktop }));
 vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: mocks.setupState }) }));
+vi.mock('@/hooks/useIsStartingSession', () => ({ useIsStartingSession: () => false }));
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (store: typeof mocks.store) => unknown) => selector(mocks.store)
+  useAppStore: Object.assign((selector: (store: typeof mocks.store) => unknown) => selector(mocks.store), {
+    getState: () => mocks.store
+  })
 }));
 // happy-dom has no layout or animation, so the popover exposes the position it is animated to instead.
 vi.mock('motion/react', () => {
@@ -235,6 +244,7 @@ describe('WalkthroughProvider', () => {
     mocks.setupState.isMailEnabled = false;
     mocks.store.activeWalkthrough = 'WELCOME';
     mocks.store.currentGroup = { id: 'group-1' };
+    mocks.store.currentSession = null;
     mocks.rulesFor.mockReturnValue([{}]);
     mocks.store.currentUser = { ability: { can: mocks.can, rulesFor: mocks.rulesFor } };
     mocks.store.isDisclaimerAccepted = true;
@@ -557,8 +567,17 @@ describe('WalkthroughProvider', () => {
       expect(mocks.store.endSession).not.toHaveBeenCalled();
     });
 
+    it('should leave a session the user has started alone when it closes', () => {
+      renderProvider();
+      mocks.store.currentSession = { id: 'session-1' };
+      fireEvent.click(closeButton());
+      expect(mocks.store.setActiveWalkthrough).toHaveBeenCalledWith(null);
+      expect(mocks.store.endSession).not.toHaveBeenCalled();
+    });
+
     it('should end the example session and close when the user dismisses the walkthrough', () => {
       renderProvider();
+      clickNext(10);
       fireEvent.click(closeButton());
       expect(mocks.store.endSession).toHaveBeenCalledOnce();
       expect(mocks.store.setActiveWalkthrough).toHaveBeenCalledWith(null);
@@ -652,6 +671,7 @@ describe('WalkthroughProvider', () => {
 
     it('should close when the window is resized, since the spotlight positions would be stale', () => {
       renderProvider();
+      clickNext(10);
       act(() => {
         window.dispatchEvent(new Event('resize'));
       });

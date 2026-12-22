@@ -40,6 +40,12 @@ describe('createSessionSlice', () => {
     expect(store.getState().currentSession).toEqual(session);
   });
 
+  it('should record whether details have been entered for a session that has yet to start', () => {
+    expect(store.getState().hasSessionDraft).toBe(false);
+    store.getState().setHasSessionDraft(true);
+    expect(store.getState().hasSessionDraft).toBe(true);
+  });
+
   it('should clear the current session when it ends', () => {
     store.getState().startSession(session);
     store.getState().endSession();

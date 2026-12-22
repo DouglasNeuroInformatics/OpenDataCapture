@@ -1,6 +1,6 @@
 /* eslint-disable perfectionist/sort-objects -- the form renders fields in key order, so they must follow the order the user fills them in */
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 
 import { Form } from '@douglasneuroinformatics/libui/components';
@@ -44,6 +44,8 @@ type StartSessionFormProps = {
   currentGroup: null | TokenGroup;
   customSubjectIds: string[];
   initialValues?: FormTypes.PartialNullableData<StartSessionFormData>;
+  /** Told that there is a draft from the first thing the user enters, and that there is none once the form is gone. */
+  onDraftChange: (hasDraft: boolean) => void;
   onSubmit: (data: $CreateSessionData) => Promisable<void>;
   readOnly: boolean;
   subjectIdentificationSettings: Pick<SubjectIdentificationSettings, 'customFields' | 'offeredMethods'>;
@@ -57,12 +59,14 @@ export const StartSessionForm = ({
   username,
   initialValues,
   readOnly,
+  onDraftChange,
   onSubmit
 }: StartSessionFormProps) => {
   const { resolvedLanguage, t } = useTranslation();
   const lookupDemographics = useSubjectDemographicsLookup();
   const [autofilled, setAutofilled] = useState<AutofilledDemographics>({});
   const latestIdentity = useRef('');
+  const untouchedValues = useRef<null | string>(null);
   const customFields = useCustomIdentificationFields(subjectIdentificationSettings.customFields);
   const { options: methodOptions } = useSubjectIdentificationMethodOptions(subjectIdentificationSettings);
 
@@ -119,6 +123,24 @@ export const StartSessionForm = ({
     }));
     setAutofilled(next);
   };
+
+  const handleValuesChange = async (
+    values: StartSessionFormValues,
+    setValues: Dispatch<SetStateAction<StartSessionFormValues>>
+  ) => {
+    const serializedValues = JSON.stringify(values);
+    untouchedValues.current ??= serializedValues;
+    if (serializedValues !== untouchedValues.current) {
+      onDraftChange(true);
+    }
+    if (selectIdentity(values) !== latestIdentity.current) {
+      await autofillExistingSubject(values, setValues);
+    }
+  };
+
+  useEffect(() => {
+    return () => onDraftChange(false);
+  }, []);
 
   return (
     <Form
@@ -237,8 +259,8 @@ export const StartSessionForm = ({
       readOnly={readOnly}
       submitBtnLabel={t('core.submit')}
       subscribe={{
-        onChange: autofillExistingSubject,
-        selector: selectIdentity
+        onChange: handleValuesChange,
+        selector: (values) => JSON.stringify(values)
       }}
       validationSchema={z
         .object({
