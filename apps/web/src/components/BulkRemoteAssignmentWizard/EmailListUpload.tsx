@@ -13,7 +13,9 @@ import {
   isWorkbookFile,
   parseEmailListText,
   parseEmailListWorkbook,
-  resolveEmailList
+  resolveEmailList,
+  SUBJECT_ID_SPELLING_HINT,
+  toWritableSubjectId
 } from '@/utils/bulk-assignments';
 import type { BulkParseError, CanonicalField, EmailListParseResult, SubjectEmails } from '@/utils/bulk-assignments';
 
@@ -107,6 +109,7 @@ export const EmailListUpload = ({
   const run = async (parse: () => EmailListParseResult | Promise<EmailListParseResult>) => {
     setErrors([]);
     setAppliedEmails(null);
+    setUnmatchedSubjects([]);
     try {
       const result = await parse();
       setParsed(result);
@@ -157,6 +160,7 @@ export const EmailListUpload = ({
       missingEmail,
       unmatched
     } = resolveEmailList(parsed!.rows, mapping, { groupName, knownSubjectIds });
+    setUnmatchedSubjects(unmatched);
     const count = Object.keys(resolved).length;
     if (count === 0) {
       setErrors([
@@ -172,7 +176,6 @@ export const EmailListUpload = ({
     }
     onEmailsMerged(resolved);
     setAppliedEmails(resolved);
-    setUnmatchedSubjects(unmatched);
     setMissingEmailSubjects(missingEmail);
     setParsed(null);
     setMapping({});
@@ -180,7 +183,7 @@ export const EmailListUpload = ({
   };
 
   const handleDownloadTemplate = () => {
-    const rows = selectedIds.map((id) => `${removeSubjectIdScope(id)},`);
+    const rows = selectedIds.map((id) => `${toWritableSubjectId(id, { groupName })},`);
     downloadCsv(`subject_id,email\r\n${rows.join('\r\n')}`, 'email-list-template.csv');
   };
 
@@ -293,18 +296,18 @@ export const EmailListUpload = ({
           )}
           {unmatchedSubjects.length > 0 && (
             <WarningLine
-              message={tCount(unmatchedSubjects.length, {
+              message={`${tCount(unmatchedSubjects.length, {
                 one: {
-                  en: '{} subject in the file does not exist in this group.',
-                  es: '{} sujeto del archivo no existe en este grupo.',
-                  fr: "{} sujet du fichier n'existe pas dans ce groupe."
+                  en: '{} subject ID in the file could not be matched to a subject in this group.',
+                  es: 'No se pudo asociar {} identificador de sujeto del archivo con un sujeto de este grupo.',
+                  fr: "{} identifiant de sujet du fichier n'a pas pu être associé à un sujet de ce groupe."
                 },
                 other: {
-                  en: '{} subjects in the file do not exist in this group.',
-                  es: '{} sujetos del archivo no existen en este grupo.',
-                  fr: "{} sujets du fichier n'existent pas dans ce groupe."
+                  en: '{} subject IDs in the file could not be matched to a subject in this group.',
+                  es: 'No se pudieron asociar {} identificadores de sujeto del archivo con un sujeto de este grupo.',
+                  fr: "{} identifiants de sujet du fichier n'ont pas pu être associés à un sujet de ce groupe."
                 }
-              })}
+              })} ${t(SUBJECT_ID_SPELLING_HINT)}`}
               // As the file spells them: these match nothing, so there is no stored id to show.
               subjects={unmatchedSubjects}
               testId="email-list-unmatched"
@@ -361,6 +364,7 @@ export const EmailListUpload = ({
                   <li key={index}>{error.message}</li>
                 ))}
               </ul>
+              {unmatchedSubjects.length > 0 && <p className="mt-2">{t(SUBJECT_ID_SPELLING_HINT)}</p>}
             </div>
           )}
 

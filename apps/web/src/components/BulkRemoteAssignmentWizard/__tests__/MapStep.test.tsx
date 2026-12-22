@@ -186,9 +186,25 @@ describe('MapStep', () => {
     const { onResolved } = renderMapStep(byId, ['Depression_Clinic$001']);
     fireEvent.click(continueButton());
     const errorList = await screen.findByTestId('bulk-error-list');
-    expect(errorList.textContent).toContain('1 row names a subject this group does not have');
+    expect(errorList.textContent).toContain('1 row could not be matched to a subject in this group');
     expect(errorList.textContent).toContain('Row 3');
     expect(onResolved).not.toHaveBeenCalled();
+  });
+
+  it('should say how to write an identifier that matched nothing, since the app may display it shortened', async () => {
+    renderMapStep(byId, ['Depression_Clinic$001-A', 'Depression_Clinic$002']);
+    fireEvent.click(continueButton());
+    const errorList = await screen.findByTestId('bulk-error-list');
+    expect(errorList.textContent).toContain('Row 2');
+    expect(errorList.textContent).toContain('Write a custom identifier in full');
+  });
+
+  it('should not say how to write an identifier for a file of personal information, which holds none', async () => {
+    renderMapStep(byPersonalInformation, []);
+    fireEvent.click(continueButton());
+    const errorList = await screen.findByTestId('bulk-error-list');
+    expect(errorList.textContent).toContain('1 row could not be matched to a subject in this group');
+    expect(errorList.textContent).not.toContain('custom identifier');
   });
 
   it('should continue with the rows it can place once the user asks for the rest to be left out', async () => {

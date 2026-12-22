@@ -199,6 +199,7 @@ describe('BulkRemoteAssignmentWizard', () => {
     renderWizard();
     expect(useBulkAssignmentWizard).toHaveBeenCalledWith({
       groupId: 'group-1',
+      groupName: 'Depression Clinic',
       instruments,
       subjectIdDisplayLength: 9
     });

@@ -23,6 +23,7 @@ const { useBulkAssignmentWizard } = await import('../useBulkAssignmentWizard');
 
 const OPTIONS = {
   groupId: 'group-1',
+  groupName: 'Clinic',
   instruments: [{ id: 'instrument-1', title: 'Happiness Questionnaire' }],
   subjectIdDisplayLength: 9
 };
