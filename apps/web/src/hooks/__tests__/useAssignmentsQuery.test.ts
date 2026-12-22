@@ -53,7 +53,9 @@ describe('useAssignmentsQuery', () => {
   });
 
   it('should load an assignment whose time zone this browser does not know, so it does not hide the others', async () => {
-    mockAxios.get.mockResolvedValue({ data: [ASSIGNMENT, { ...ASSIGNMENT, expiryTimeZone: 'Mars/Olympus' }] });
+    mockAxios.get.mockResolvedValue({
+      data: [ASSIGNMENT, { ...ASSIGNMENT, expiryTimeZone: 'America/Not_Created_Yet' }]
+    });
     const { result } = renderAssignmentsQuery();
     await waitFor(() => expect(result.current.data).toHaveLength(2));
   });

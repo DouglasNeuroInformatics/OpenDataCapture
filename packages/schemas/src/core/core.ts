@@ -7,6 +7,14 @@ import { z } from 'zod/v4';
 
 const $JsonLiteral: z.ZodType<JsonLiteral> = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 
+/** Time zones named by their rules, which Chromium can report, by a city that keeps them. Safari knows only the city. */
+const CITIES_BY_RULE_NAME = new Map([
+  ['CST6CDT', 'America/Chicago'],
+  ['EST5EDT', 'America/New_York'],
+  ['MST7MDT', 'America/Denver'],
+  ['PST8PDT', 'America/Los_Angeles']
+]);
+
 export const DEFAULT_GROUP_NAME = 'root';
 
 export type AppAction = z.infer<typeof $AppAction>;
@@ -168,22 +176,27 @@ export const $AuthoredLocalizedString = $LocalizedString.refine(
  */
 export const $DateLike = z.union([z.date(), z.iso.datetime({ offset: true }).transform((value) => new Date(value))]);
 
-/** A time zone by its name in the IANA database, such as `America/Toronto`. */
+/**
+ * The name of a time zone in the IANA database: an area with a location, such as `America/Toronto`, or
+ * `UTC`. A browser that can tell its time zone reports one of these, or one named by its rules, which is
+ * read as its city. An abbreviation is refused, because `BST` is the time of both London and Dhaka. The
+ * location is not looked up, because a browser may know zones created since this runtime was released.
+ */
 export const $TimeZone = z
   .string()
-  // `Intl` also takes an offset like `-05:00`, which names no zone.
-  .regex(/^[A-Za-z]/)
-  .refine(
-    (name) => {
-      try {
-        new Intl.DateTimeFormat('en', { timeZone: name });
-      } catch {
-        return false;
-      }
-      return true;
-    },
-    { message: 'Invalid time zone' }
-  );
+  .regex(
+    /^(?!Etc\/Unknown$)(?:GMT|UTC|CST6CDT|EST5EDT|MST7MDT|PST8PDT|(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Brazil|Canada|Chile|Etc|Europe|Indian|Mexico|Pacific|US)\/[\w+/-]+)$/
+  )
+  .transform((name) => CITIES_BY_RULE_NAME.get(name) ?? name);
+
+/** The time zone to show a date in: the one named, or UTC when there is none or this runtime does not know it. */
+export const resolveTimeZone = (name: null | string | undefined): string => {
+  try {
+    return new Intl.DateTimeFormat('en', { timeZone: name ?? 'UTC' }).resolvedOptions().timeZone;
+  } catch {
+    return 'UTC';
+  }
+};
 
 /** The 24 hexadecimal characters of a MongoDB ObjectID, the only value Prisma accepts for an `@db.ObjectId` field. */
 export const $ObjectId = z.string().regex(/^[a-fA-F0-9]{24}$/, 'Invalid ObjectID');

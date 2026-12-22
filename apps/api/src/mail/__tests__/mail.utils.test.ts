@@ -100,7 +100,7 @@ describe('formatExpiryDate', () => {
     expect(formatExpiryDate({ expiresAt: new Date(expiresAt), expiryTimeZone }, 'en')).toBe(expected);
   });
 
-  it.each([null, undefined])('gives an expiry whose zone is %s in UTC', (expiryTimeZone) => {
+  it.each([null, undefined, 'America/Not_Created_Yet'])('gives an expiry whose zone is %s in UTC', (expiryTimeZone) => {
     const expiresAt = new Date('2030-01-15T23:59:59.999Z');
     expect(formatExpiryDate({ expiresAt, expiryTimeZone }, 'en')).toBe('January 15, 2030 at 11:59 PM UTC');
   });
