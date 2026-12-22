@@ -214,8 +214,9 @@ computed `__modelName` field, which is what CASL subject detection reads.
 
 `enum Language` is a third hand-maintained list that must agree with `packages/schemas`, alongside
 `AppSubject` above: its values are the language codes themselves, so `LANGUAGES` in
-`packages/schemas/src/core/core.ts` and this enum have to stay in step. Nothing checks it — a code
-in one and not the other type-checks on both sides and fails when a document is written.
+`packages/schemas/src/core/core.ts` and this enum have to stay in step.
+`test/suites/11-interface-languages.suite.ts` fails when a code in `LANGUAGES` is missing here; nothing
+checks the reverse.
 
 ## Configuration
 
