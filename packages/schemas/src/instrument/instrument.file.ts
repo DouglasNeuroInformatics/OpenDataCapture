@@ -45,6 +45,15 @@ const $NewFileInstrument = $$FileInstrument().check((ctx) => {
         path: ['content', 'fileGroups', index, 'count', 'min']
       });
     }
+    // The renderer looks groups up by basename on plain objects, which inherit these names.
+    if (basename in Object.prototype) {
+      ctx.issues.push({
+        code: 'custom',
+        input: basename,
+        message: `'${basename}' is reserved and cannot be a basename`,
+        path: ['content', 'fileGroups', index, 'basename']
+      });
+    }
     if (basenames.has(basename)) {
       ctx.issues.push({
         code: 'custom',

@@ -55,6 +55,13 @@ describe('$NewFileInstrument', () => {
     ]);
   });
 
+  it('should reject a basename that every object inherits, since the renderer would crash on it', () => {
+    const instrument = createInstrument([{ basename: 'constructor', count: { max: 1, min: 1 } }]);
+    expect($NewFileInstrument.safeParse(instrument).error?.issues).toMatchObject([
+      { path: ['content', 'fileGroups', 0, 'basename'] }
+    ]);
+  });
+
   it('should reject two file groups with the same basename, since their uploads would overwrite each other', () => {
     expect($NewFileInstrument.safeParse(SHARED_BASENAME).error?.issues).toMatchObject([
       { path: ['content', 'fileGroups', 1, 'basename'] }
