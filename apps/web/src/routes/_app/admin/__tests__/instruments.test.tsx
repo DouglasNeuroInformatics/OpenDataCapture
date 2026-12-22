@@ -15,14 +15,17 @@ const mocks = vi.hoisted(() => ({
   archive: { isPending: false, mutate: vi.fn() },
   groups: [] as Group[],
   groupsQueryOptions: vi.fn(() => ({ queryKey: ['groups'] })),
-  instrumentInfo: undefined as TranslatedInstrumentInfo[] | undefined,
+  instrumentInfo: [] as TranslatedInstrumentInfo[],
+  instrumentInfoQueryOptions: vi.fn((options: object) => ({ options, queryKey: ['instrument-info'] })),
   InstrumentPreviewDialog: vi.fn(({ item, onClose }: PreviewProps) => (
     <div data-testid="preview-dialog" data-title={item.title}>
       <button aria-label="Close preview" type="button" onClick={onClose} />
     </div>
   )),
   seriesInstrumentsOverviewQueryOptions: vi.fn(() => ({ queryKey: ['series-instruments-overview'] })),
-  seriesOverview: [] as SeriesInstrumentOverview[]
+  seriesOverview: [] as SeriesInstrumentOverview[],
+  store: { currentGroup: null as null | { id: string } },
+  useSuspenseInstrumentInfoQuery: vi.fn()
 }));
 
 vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { tableColorMode: 'tags' } }) }));
@@ -31,7 +34,13 @@ vi.mock('@/hooks/useGroupsQuery', () => ({
   groupsQueryOptions: mocks.groupsQueryOptions,
   useGroupsQuery: () => ({ data: mocks.groups })
 }));
-vi.mock('@/hooks/useInstrumentInfoQuery', () => ({ useInstrumentInfoQuery: () => ({ data: mocks.instrumentInfo }) }));
+vi.mock('@/hooks/useInstrumentInfoQuery', () => ({ instrumentInfoQueryOptions: mocks.instrumentInfoQueryOptions }));
+vi.mock('@/hooks/useSuspenseInstrumentInfoQuery', () => ({
+  useSuspenseInstrumentInfoQuery: (options: unknown) => {
+    mocks.useSuspenseInstrumentInfoQuery(options);
+    return { data: mocks.instrumentInfo };
+  }
+}));
 vi.mock('@/hooks/useSeriesInstrumentsOverviewQuery', () => ({
   seriesInstrumentsOverviewQueryOptions: mocks.seriesInstrumentsOverviewQueryOptions,
   useSeriesInstrumentsOverviewQuery: () => ({ data: mocks.seriesOverview })
@@ -39,6 +48,7 @@ vi.mock('@/hooks/useSeriesInstrumentsOverviewQuery', () => ({
 vi.mock('@/hooks/useUpdateSeriesInstrumentArchiveMutation', () => ({
   useUpdateSeriesInstrumentArchiveMutation: () => mocks.archive
 }));
+vi.mock('@/store', () => ({ useAppStore: { getState: () => mocks.store } }));
 
 const scalarFixture = ({
   createdAt = null,
@@ -156,8 +166,9 @@ describe('Route', () => {
     vi.clearAllMocks();
     mocks.archive = { isPending: false, mutate: vi.fn() };
     mocks.groups = [];
-    mocks.instrumentInfo = undefined;
+    mocks.instrumentInfo = [];
     mocks.seriesOverview = [];
+    mocks.store.currentGroup = null;
   });
 
   afterEach(() => {
@@ -166,14 +177,28 @@ describe('Route', () => {
   });
 
   describe('admin instruments page', () => {
-    it('should prefetch the series overview and groups in the loader, so either view renders without a waterfall', async () => {
+    it('should prefetch the series overview, groups and instruments in the loader, so either view renders without a waterfall', async () => {
       const queryClient = new QueryClient();
       const ensureQueryData = vi.spyOn(queryClient, 'ensureQueryData').mockResolvedValue([]);
       await runLoader(queryClient);
       expect(ensureQueryData.mock.calls).toEqual([
         [{ queryKey: ['series-instruments-overview'] }],
-        [{ queryKey: ['groups'] }]
+        [{ queryKey: ['groups'] }],
+        [expect.objectContaining({ queryKey: ['instrument-info'] })]
       ]);
+    });
+
+    it('should prefetch the list the page reads, so it never says there are no instruments while they load', async () => {
+      mocks.store.currentGroup = { id: 'group-1' };
+      const queryClient = new QueryClient();
+      vi.spyOn(queryClient, 'ensureQueryData').mockResolvedValue([]);
+      await runLoader(queryClient);
+      renderPage();
+      expect(mocks.instrumentInfoQueryOptions).toHaveBeenCalledWith({
+        groupId: 'group-1',
+        params: { allEditions: true }
+      });
+      expect(mocks.useSuspenseInstrumentInfoQuery).toHaveBeenCalledWith({ params: { allEditions: true } });
     });
 
     it.each(['Name', 'Source', 'Groups Using It', 'Kind', 'Edition', 'Added'])(
