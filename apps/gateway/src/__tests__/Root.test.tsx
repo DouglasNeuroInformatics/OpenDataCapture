@@ -163,6 +163,16 @@ describe('Root', () => {
     expect(notifications()).toMatchObject([{ message: 'Verification failed. Try again.', type: 'error' }]);
   });
 
+  it('should replace the solved widget when verification fails, since one that is solved cannot be solved again', async () => {
+    post.mockRejectedValueOnce(new Error('Network Error'));
+    renderAssignment();
+    const solvedWidget = document.querySelector('cap-widget');
+    await solveChallenge();
+    expect(document.querySelector('cap-widget')).not.toBe(solvedWidget);
+    await solveChallenge();
+    expect(screen.getByTestId('instrument-renderer').getAttribute('data-disable-begin')).toBe('false');
+  });
+
   it('should refuse to submit before the challenge is solved, since the server would reject it', async () => {
     renderAssignment();
     await expect(submit(formResult)).rejects.toThrow('Cannot submit before verification');

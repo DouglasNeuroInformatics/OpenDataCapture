@@ -48,6 +48,7 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target }: AssignmentP
   const notifications = useNotificationsStore();
 
   const [token, setToken] = useState<string>();
+  const [failedVerificationCount, setFailedVerificationCount] = useState(0);
   const [isComplete, setIsComplete] = useState(false);
   const [refusal, setRefusal] = useState<AssignmentRefusal['code']>();
   const [resumeIndex, setResumeIndex] = useState<number>();
@@ -64,6 +65,7 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target }: AssignmentP
         window.location.reload();
         return;
       }
+      setFailedVerificationCount((count) => count + 1);
       notifications.addNotification({
         message: t({
           en: 'Verification failed. Try again.',
@@ -148,7 +150,8 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target }: AssignmentP
         savesSubmissions
         beforeBegin={
           resumeIndex === undefined ? (
-            <CapWidget onSolve={(capToken) => void handleSolve(capToken)} />
+            // A solved widget stays disabled until its token expires, so each failure needs a new one.
+            <CapWidget key={failedVerificationCount} onSolve={(capToken) => void handleSolve(capToken)} />
           ) : (
             <SeriesResumeNotice />
           )
