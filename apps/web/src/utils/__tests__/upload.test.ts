@@ -282,6 +282,7 @@ describe('Zod3', () => {
         uploadErrorOf(() => Zod3.generateSampleData({ enumValues, isOptional: false, typeName: 'ZodSet' }))
       ).toEqual({
         en: 'Failed to generate sample data for ZodSet',
+        es: 'Error al generar datos de ejemplo para ZodSet',
         fr: "Échec de la génération de données d'exemple pour ZodSet"
       });
     });
@@ -320,6 +321,7 @@ describe('Zod3', () => {
     it('should name the cause when a record array has no fields', () => {
       expect(uploadErrorOf(() => Zod3.generateSampleData({ isOptional: false, typeName: 'ZodObject' }))).toEqual({
         en: 'Invalid record array error: Record array is empty or does not exist',
+        es: 'Error de arreglo de registros no válido: El arreglo de registros está vacío o no existe',
         fr: "Erreur de tableau d'enregistrements invalide : Le tableau d'enregistrements est vide ou n'existe pas"
       });
     });
@@ -332,6 +334,7 @@ describe('Zod3', () => {
         })
       ).toEqual({
         en: 'Invalid record array error',
+        es: 'Error de arreglo de registros no válido',
         fr: "Erreur de tableau d'enregistrements invalide"
       });
     });
@@ -386,10 +389,27 @@ describe('Zod3', () => {
     });
 
     it('should locate an error only in the languages it was written in', () => {
-      const schema = z3.object({ tags: z3.set(z3.tuple([z3.string()])) });
+      const unreadable = Object.defineProperty(z3.string(), '_def', {
+        get(): never {
+          throw new UploadError({ en: 'Unreadable field' });
+        }
+      });
+      expect(uploadErrorOf(() => createUploadTemplateCSV(instrumentWith(z3.object({ unreadable }))))).toStrictEqual({
+        en: "Unreadable field at column name: 'unreadable'"
+      });
+    });
+
+    it('should give the cause of a record array error in English where it has no Spanish text', () => {
+      const options = Object.assign(['a'] as ['a'], {
+        join(): never {
+          throw new UploadError({ en: 'Unreadable options', fr: 'Options illisibles' });
+        }
+      });
+      const schema = z3.object({ observations: z3.array(z3.object({ score: z3.enum(options) })) });
       expect(uploadErrorOf(() => createUploadTemplateCSV(instrumentWith(schema)))).toStrictEqual({
-        en: "Invalid inner type: ZodSet value type must have a valid type definition at column name: 'tags'",
-        fr: "Type interne invalide : le type de valeur ZodSet doit avoir une définition de type valide au nom de colonne : 'tags'"
+        en: "Invalid record array error: Unreadable options at column name: 'observations'",
+        es: "Error de arreglo de registros no válido: Unreadable options en la columna: 'observations'",
+        fr: "Erreur de tableau d'enregistrements invalide : Options illisibles au nom de colonne : 'observations'"
       });
     });
 
@@ -596,6 +616,7 @@ describe('Zod3', () => {
       await expect(processInstrumentCSV(file, mockInstrument)).rejects.toMatchObject({
         description: {
           en: "Invalid number type: 'abc' at column name: 'score' and row number '1'",
+          es: "Tipo de número no válido: 'abc' en la columna: 'score' y el número de fila '1'",
           fr: "Type de nombre invalide : 'abc' au nom de colonne : 'score' et numéro de ligne '1'"
         }
       });
