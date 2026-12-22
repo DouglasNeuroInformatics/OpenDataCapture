@@ -5,7 +5,7 @@ import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
-import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
+import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditLogger } from '@/audit/audit.logger';
@@ -260,7 +260,7 @@ describe('GroupsService', () => {
         groupRow({ settings: {}, updatedAt: new Date('2026-07-01T00:00:00Z') })
       );
       groupModel.update.mockRejectedValueOnce(
-        new PrismaClientKnownRequestError('No record was found for an update', {
+        new Prisma.PrismaClientKnownRequestError('No record was found for an update', {
           clientVersion: '6.19.3',
           code: 'P2025'
         })
@@ -434,7 +434,7 @@ describe('GroupsService', () => {
       const expectedUpdatedAt = new Date('2026-07-01T00:00:00Z');
       groupModel.findFirst.mockResolvedValueOnce(groupRow({ settings: {}, updatedAt: expectedUpdatedAt }));
       groupModel.update.mockRejectedValueOnce(
-        new PrismaClientKnownRequestError('No record was found for an update', {
+        new Prisma.PrismaClientKnownRequestError('No record was found for an update', {
           clientVersion: '6.19.3',
           code: 'P2025'
         })
@@ -442,6 +442,22 @@ describe('GroupsService', () => {
       await expect(
         groupsService.updateById('123', { emailTemplates: [], expectedUpdatedAt }, admin)
       ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    // Naming an instrument repository that does not exist fails with P2025 as well.
+    it('should not disguise a missing related record as a conflict while the group is at the expected revision', async () => {
+      const expectedUpdatedAt = new Date('2026-07-01T00:00:00Z');
+      const error = new Prisma.PrismaClientKnownRequestError('Expected 1 records to be connected, found only 0.', {
+        clientVersion: '6.19.3',
+        code: 'P2025'
+      });
+      groupModel.findFirst.mockResolvedValueOnce(groupRow({ settings: {}, updatedAt: expectedUpdatedAt }));
+      groupModel.update.mockRejectedValueOnce(error);
+      groupModel.exists.mockResolvedValueOnce(true);
+      await expect(
+        groupsService.updateById('123', { expectedUpdatedAt, instrumentRepoIds: ['repo-1'] }, admin)
+      ).rejects.toBe(error);
+      expect(groupModel.exists.mock.lastCall?.[0]).toMatchObject({ id: '123', updatedAt: expectedUpdatedAt });
     });
 
     it('should not disguise an unrelated database error as a conflict', async () => {
