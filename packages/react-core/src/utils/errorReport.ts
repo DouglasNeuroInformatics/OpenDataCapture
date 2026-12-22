@@ -13,8 +13,11 @@ type ErrorReport = {
   status?: number;
 };
 
-const removeOriginAndQuery = (url: string): string => {
-  return url.replace(/^(?:[a-z][a-z\d+.-]*:)?\/\/[^/?#]*/i, '').replace(/[?#].*$/s, '');
+const getPathWithoutCredentials = (url: string): string => {
+  const { pathname } = new URL(url, 'http://localhost');
+  // The gateway asks for nothing but the ID of an assignment, so whoever has it can answer as the
+  // participant. `bulk` is the one literal segment the API serves in its place.
+  return pathname.replace(/\/assignments\/(?!bulk(?:\/|$))[^/]+/, '/assignments/:id');
 };
 
 const describeError = (error: unknown, ancestors: readonly unknown[]): ErrorReport => {
@@ -36,7 +39,7 @@ const describeError = (error: unknown, ancestors: readonly unknown[]): ErrorRepo
     code: error.code,
     request: {
       method: error.config?.method,
-      path: error.config?.url && removeOriginAndQuery(error.config.url)
+      path: error.config?.url && getPathWithoutCredentials(error.config.url)
     },
     status: error.status
   };
@@ -45,8 +48,8 @@ const describeError = (error: unknown, ancestors: readonly unknown[]): ErrorRepo
 /**
  * What a user may send to someone else about an error. It names each field it takes, because an
  * `AxiosError` carries the whole request, with the access token and the body, and a field a library
- * or an interceptor adds later must stay out too. The path can name a subject, and is kept because it
- * is how an administrator finds the request in the API's log.
+ * or an interceptor adds later must stay out too. The path is kept because it is how an administrator
+ * finds the request in the API's log. It can name a subject, but holds nothing that grants access.
  */
 const toErrorReport = (error: unknown): ErrorReport => describeError(error, []);
 

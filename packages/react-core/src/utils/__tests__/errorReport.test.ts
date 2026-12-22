@@ -44,6 +44,20 @@ describe('toErrorReport', () => {
     expect(report.request?.path).toBe('/v1/subjects/GROUP$1');
   });
 
+  it.each([
+    ['cancellation', '/v1/assignments/0b8f3a52-6c1d-4e7f-9a20-5d4c3b2a1f00', '/v1/assignments/:id'],
+    ['email', '/v1/assignments/0b8f3a52-6c1d-4e7f-9a20-5d4c3b2a1f00/email', '/v1/assignments/:id/email']
+  ])('should leave the ID of an assignment out of its refused %s, since the ID alone opens it', (_, url, path) => {
+    const report = toErrorReport(new Error('boom', { cause: createAxiosError(url) }));
+    expect(report.cause?.request?.path).toBe(path);
+    expect(JSON.stringify(report)).not.toContain('0b8f3a52');
+  });
+
+  it('should keep the path of a bulk assignment request, which has no ID to leave out', () => {
+    const report = toErrorReport(createAxiosError('/v1/assignments/bulk/email'));
+    expect(report.request?.path).toBe('/v1/assignments/bulk/email');
+  });
+
   it('should reduce the URL of a failed request to its path, since the rest of it can hold credentials too', () => {
     const report = toErrorReport(createAxiosError('https://user:my-password@example.org/v1/users?token=my-token#hash'));
     expect(report.request?.path).toBe('/v1/users');

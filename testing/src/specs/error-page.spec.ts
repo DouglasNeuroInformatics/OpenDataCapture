@@ -18,7 +18,7 @@ test.describe('error page', () => {
     });
   });
 
-  test('should offer the error report beside its download, and put it on the clipboard so it need not be downloaded to be shared', async ({
+  test('should offer the error report beside its download, and put it on the clipboard without the access token, so it can be shared', async ({
     context,
     page
   }) => {
