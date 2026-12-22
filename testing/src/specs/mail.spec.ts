@@ -99,6 +99,33 @@ test.describe('mail delivery', () => {
     await page.getByTestId('walkthrough-close').click();
   });
 
+  // The group management tutorial ends on the templates page only where mail is on, so this is the
+  // one block that can walk those steps.
+  test('should show the email template steps in the group management tutorial', async ({
+    isolatedGroupManager,
+    page
+  }) => {
+    await isolatedGroupManager();
+    await page.goto('/dashboard');
+    await page.getByTestId('sidebar').getByTestId('user-dropup-trigger').click();
+    await page.getByTestId('user-dropup-tutorial').click();
+    await page.getByTestId('walkthrough-option-MANAGE_GROUP').click();
+    await expect(page.getByTestId('walkthrough-picker')).toBeHidden();
+    for (let step = 0; step < 13; step++) {
+      await page.getByTestId('walkthrough-next').click();
+    }
+    // The first row of the list is the built-in message, which is what the step points at.
+    const builtInRow = page.getByTestId('template-row').first();
+    await expect(builtInRow).toHaveAttribute('data-spotlight', 'true');
+    await expect(builtInRow).toContainText('Built-In');
+    await expect(page.getByTestId('walkthrough-card')).toContainText('Set Default');
+    await page.getByTestId('walkthrough-next').click();
+    await expect(page.getByTestId('template-create-form')).toHaveAttribute('data-spotlight', 'true');
+    await expect(page.getByTestId('walkthrough-card')).toContainText('{{expiresAt}}');
+    await page.getByTestId('walkthrough-close').click();
+    await expect(page.getByTestId('walkthrough-card')).toBeHidden();
+  });
+
   test('should show the single assignment result and email panels without submitting an assignment', async ({
     isolatedGroupManager,
     page

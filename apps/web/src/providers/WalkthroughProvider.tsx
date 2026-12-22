@@ -13,6 +13,7 @@ import { WalkthroughPicker } from '@/components/WalkthroughPicker';
 import { config } from '@/config';
 import { useBulkRemoteAssignmentsWalkthroughSteps } from '@/hooks/useBulkRemoteAssignmentsWalkthroughSteps';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
+import { useManageGroupWalkthroughSteps } from '@/hooks/useManageGroupWalkthroughSteps';
 import { useRemoteAssignmentWalkthroughSteps } from '@/hooks/useRemoteAssignmentWalkthroughSteps';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useWelcomeWalkthroughSteps } from '@/hooks/useWelcomeWalkthroughSteps';
@@ -47,6 +48,11 @@ const COMPLETION_MESSAGES = {
     en: 'Thanks for completing the Remote Assignments for a Group tutorial.',
     es: 'Gracias por completar el tutorial de tareas remotas para un grupo.',
     fr: "Merci d'avoir terminé le tutoriel des tâches à distance pour un groupe."
+  },
+  MANAGE_GROUP: {
+    en: 'Thanks for completing the Managing Your Group tutorial.',
+    es: 'Gracias por completar el tutorial de gestión de su grupo.',
+    fr: 'Merci d’avoir terminé le tutoriel de gestion de votre groupe.'
   },
   REMOTE_ASSIGNMENT: {
     en: 'Thanks for completing the Remote Assignment for One Subject tutorial.',
@@ -398,6 +404,7 @@ export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = (
   const setupStateQuery = useSetupStateQuery();
   const isDesktop = useIsDesktop();
   const bulkRemoteAssignmentsSteps = useBulkRemoteAssignmentsWalkthroughSteps();
+  const manageGroupSteps = useManageGroupWalkthroughSteps();
   const remoteAssignmentSteps = useRemoteAssignmentWalkthroughSteps();
   const welcomeSteps = useWelcomeWalkthroughSteps();
 
@@ -418,6 +425,7 @@ export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = (
       config.setup.isGatewayEnabled &&
       Boolean(ability?.can('create', 'Assignment')) &&
       Boolean(ability?.can('read', 'Assignment')),
+    canManageGroup: Boolean(ability?.can('manage', 'Group')),
     canReadCurrentGroup: canReadCurrentGroup({ currentGroup, currentUser }),
     canReadSubjects: Boolean(ability?.can('read', 'Subject')),
     canStartSession: Boolean(ability?.can('create', 'Session')),
@@ -426,6 +434,7 @@ export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = (
   });
   const steps: { [K in WalkthroughName]: WalkthroughStep[] } = {
     BULK_REMOTE_ASSIGNMENTS: bulkRemoteAssignmentsSteps,
+    MANAGE_GROUP: manageGroupSteps,
     REMOTE_ASSIGNMENT: remoteAssignmentSteps,
     WELCOME: welcomeSteps
   };

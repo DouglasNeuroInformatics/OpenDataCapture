@@ -209,7 +209,8 @@ describe('WalkthroughProvider', () => {
   describe.each([
     ['WELCOME', 16],
     ['REMOTE_ASSIGNMENT', 9],
-    ['BULK_REMOTE_ASSIGNMENTS', 10]
+    ['BULK_REMOTE_ASSIGNMENTS', 10],
+    ['MANAGE_GROUP', 12]
   ] as const)('%s keyboard focus', (name, stepCount) => {
     it('should focus the forward action on opening, returning to a step and completing the tutorial', async () => {
       mocks.store.activeWalkthrough = name;
@@ -318,13 +319,20 @@ describe('WalkthroughProvider', () => {
       expect(screen.queryByTestId('walkthrough-picker')).toBeNull();
     });
 
-    it('should offer every tutorial to a user who may create assignments in a group', () => {
+    it('should offer every tutorial to a group manager who may create assignments in a group', () => {
       renderProvider();
       expect([...walkthroughOptions()].map((option) => option.getAttribute('data-testid'))).toEqual([
         'walkthrough-option-WELCOME',
         'walkthrough-option-REMOTE_ASSIGNMENT',
-        'walkthrough-option-BULK_REMOTE_ASSIGNMENTS'
+        'walkthrough-option-BULK_REMOTE_ASSIGNMENTS',
+        'walkthrough-option-MANAGE_GROUP'
       ]);
+    });
+
+    it('should withhold the group management tutorial from a user working in no group', () => {
+      mocks.store.currentGroup = null;
+      renderProvider();
+      expect(screen.queryByTestId('walkthrough-option-MANAGE_GROUP')).toBeNull();
     });
 
     it('should offer only the welcome tutorial where assignments are not served, whose pages would redirect', () => {
@@ -1041,6 +1049,82 @@ describe('WalkthroughProvider', () => {
       clickNext(9);
       expect(screen.getByText('Share Assignment Links')).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy();
+    });
+  });
+
+  describe('Manage group walkthrough', () => {
+    beforeEach(() => {
+      mocks.store.activeWalkthrough = 'MANAGE_GROUP';
+    });
+
+    it('should start on the dashboard, where the group being worked in is named', async () => {
+      addTarget('<div data-testid="group-switcher"></div>');
+      renderProvider();
+      await waitFor(() => expect(isSpotlit('[data-testid="group-switcher"]')).toBe(true));
+      expect(screen.getByText('Your Group')).toBeTruthy();
+      expect(mocks.navigate).toHaveBeenCalledWith({ search: undefined, state: undefined, to: '/dashboard' });
+    });
+
+    it('should open the page the group is managed from before describing its settings', async () => {
+      renderProvider();
+      clickNext(2);
+      await waitFor(() => {
+        expect(mocks.navigate).toHaveBeenLastCalledWith({
+          search: undefined,
+          state: undefined,
+          to: '/group/manage'
+        });
+      });
+      expect(screen.getByText('Manage Group')).toBeTruthy();
+    });
+
+    it('should spotlight the submit button that writes every change on the page at once', async () => {
+      addTarget('<form data-testid="group-settings-form"><button type="submit"></button></form>');
+      renderProvider();
+      clickNext(11);
+      await waitFor(() => {
+        expect(isSpotlit('[data-testid="group-settings-form"] button[type="submit"]')).toBe(true);
+      });
+      expect(screen.getByText('Saving Your Changes')).toBeTruthy();
+    });
+
+    it('should skip the email template steps where the instance cannot send email', () => {
+      renderProvider();
+      clickNext(12);
+      expect(screen.queryByText('Email Templates')).toBeNull();
+      expect(screen.getByTestId('walkthrough-completion')).toBeTruthy();
+    });
+
+    it('should skip the email template steps where no gateway serves the links they carry', () => {
+      mocks.setupState.isMailEnabled = true;
+      renderProvider();
+      clickNext(12);
+      expect(screen.queryByText('Email Templates')).toBeNull();
+      expect(screen.getByTestId('walkthrough-completion')).toBeTruthy();
+    });
+
+    it('should describe the email templates a remote assignment link is sent with', async () => {
+      mocks.setupState.isMailEnabled = true;
+      mocks.config.setup.isGatewayEnabled = true;
+      addTarget('<div data-testid="template-row"></div>');
+      addTarget('<form data-testid="template-create-form"></form>');
+      renderProvider();
+      clickNext(12);
+      expect(screen.getByText('Email Templates')).toBeTruthy();
+      clickNext();
+      await waitFor(() => expect(isSpotlit('[data-testid="template-row"]')).toBe(true));
+      expect(screen.getByText('The Default Message')).toBeTruthy();
+      clickNext();
+      await waitFor(() => expect(isSpotlit('[data-testid="template-create-form"]')).toBe(true));
+      expect(screen.getByText('A Template of Your Own')).toBeTruthy();
+    });
+
+    it('should name itself in the thanks on its closing card', () => {
+      renderProvider();
+      clickNext(12);
+      expect(screen.getByTestId('walkthrough-completion').textContent).toContain(
+        'Thanks for completing the Managing Your Group tutorial.'
+      );
     });
   });
 });

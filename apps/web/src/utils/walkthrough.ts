@@ -187,10 +187,12 @@ export const clickThrough = async ({
  * have switched off, and for which a user may hold no permission, and their first navigation would
  * otherwise land back on the dashboard. Each of their pages reads the current group from the API,
  * which refuses a user whose rules do not cover it, so a tutorial of theirs would walk into the
- * Access Denied notice `requireGroupAccess` throws.
+ * Access Denied notice `requireGroupAccess` throws. The group management tutorial visits pages a
+ * group manager and an administrator hold between them, which is what managing a group is.
  */
 export const availableWalkthroughs = ({
   canCreateRemoteAssignment,
+  canManageGroup,
   canReadCurrentGroup,
   canReadSubjects,
   canStartSession,
@@ -199,6 +201,8 @@ export const availableWalkthroughs = ({
 }: {
   /** Whether this instance serves assignments at all, and the user may create and read them. */
   canCreateRemoteAssignment: boolean;
+  /** Whether the user may change the group they are working in, as a group manager or an admin may. */
+  canManageGroup: boolean;
   /** Whether the pages both assignment tutorials visit are open to this user for the current group. */
   canReadCurrentGroup: boolean;
   canReadSubjects: boolean;
@@ -215,6 +219,10 @@ export const availableWalkthroughs = ({
   }
   if (canCreateRemoteAssignment && canReadSubjects && hasGroup && isBulkRemoteAssignmentsEnabled) {
     names.push('BULK_REMOTE_ASSIGNMENTS');
+  }
+  // Every page it visits is a group's own, so there is nothing for it to show a user working in none.
+  if (canManageGroup && hasGroup) {
+    names.push('MANAGE_GROUP');
   }
   return names;
 };

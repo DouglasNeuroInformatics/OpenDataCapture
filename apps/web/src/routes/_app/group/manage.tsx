@@ -785,18 +785,22 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
           onDeleted={handleDeselect}
         />
       )}
-      <Heading variant="h4">{t('group.manage.accessibleInstruments')}</Heading>
-      <p className="text-muted-foreground mt-1 mb-3 text-sm">{description}</p>
-      <div className="mb-4">
-        <SearchBar
-          placeholder={t({
-            en: 'Search instruments...',
-            es: 'Buscar instrumentos...',
-            fr: 'Rechercher des instruments...'
-          })}
-          value={search}
-          onValueChange={setSearch}
-        />
+      {/* The heading, what the list is for and the search over it, together: a tutorial points at the
+          three as one, since the heading alone says nothing about what ticking a row does. */}
+      <div data-testid="group-accessible-instruments">
+        <Heading variant="h4">{t('group.manage.accessibleInstruments')}</Heading>
+        <p className="text-muted-foreground mt-1 mb-3 text-sm">{description}</p>
+        <div className="mb-4">
+          <SearchBar
+            placeholder={t({
+              en: 'Search instruments...',
+              es: 'Buscar instrumentos...',
+              fr: 'Rechercher des instruments...'
+            })}
+            value={search}
+            onValueChange={setSearch}
+          />
+        </div>
       </div>
       <InstrumentSection
         items={instruments.form}
@@ -818,7 +822,11 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
       />
       {/* The same right padding the rows carry, so the button ends on the eye's line rather than the
           trash's. */}
-      <div className="mb-2 flex items-center justify-between" style={{ paddingRight: ACTION_GUTTER }}>
+      <div
+        className="mb-2 flex items-center justify-between"
+        data-testid="group-series-section"
+        style={{ paddingRight: ACTION_GUTTER }}
+      >
         <h3 className="text-sm font-semibold">{t('group.manage.series')}</h3>
         {!readOnly && (
           // The date column, the gap after it and the eye: the button spans exactly the two columns it
@@ -983,6 +991,7 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
             title: t({ en: 'Starting a Session', es: 'Inicio de una sesión', fr: "Démarrage d'une session" })
           }
         ]}
+        data-testid="group-settings-form"
         fieldsFooter={uiPreferences}
         initialValues={settingsInitialValues}
         readOnly={readOnly}

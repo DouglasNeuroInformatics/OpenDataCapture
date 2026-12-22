@@ -19,6 +19,7 @@ const addTarget = (html: string) => {
 
 const permissions = {
   canCreateRemoteAssignment: true,
+  canManageGroup: true,
   canReadCurrentGroup: true,
   canReadSubjects: true,
   canStartSession: true,
@@ -164,6 +165,7 @@ describe('availableWalkthroughs', () => {
     expect(
       availableWalkthroughs({
         canCreateRemoteAssignment: false,
+        canManageGroup: false,
         canReadCurrentGroup: true,
         canReadSubjects: false,
         canStartSession: false,
@@ -173,37 +175,59 @@ describe('availableWalkthroughs', () => {
     ).toEqual(['WELCOME']);
   });
 
-  it('should offer every tutorial to a user who may create assignments in a group', () => {
-    expect(availableWalkthroughs(permissions)).toEqual(['WELCOME', 'REMOTE_ASSIGNMENT', 'BULK_REMOTE_ASSIGNMENTS']);
+  it('should offer every tutorial to a group manager who may create assignments in a group', () => {
+    expect(availableWalkthroughs(permissions)).toEqual([
+      'WELCOME',
+      'REMOTE_ASSIGNMENT',
+      'BULK_REMOTE_ASSIGNMENTS',
+      'MANAGE_GROUP'
+    ]);
   });
 
-  it('should withhold both assignment tutorials from a user who cannot read the group they work in, whose pages refuse them', () => {
+  it('should withhold every group tutorial from a user who cannot read the group they work in, whose pages refuse them', () => {
     expect(availableWalkthroughs({ ...permissions, canReadCurrentGroup: false })).toEqual(['WELCOME']);
   });
 
   it('should withhold both assignment tutorials where assignments cannot be created at all', () => {
-    expect(availableWalkthroughs({ ...permissions, canCreateRemoteAssignment: false })).toEqual(['WELCOME']);
+    expect(availableWalkthroughs({ ...permissions, canCreateRemoteAssignment: false })).toEqual([
+      'WELCOME',
+      'MANAGE_GROUP'
+    ]);
   });
 
   it('should withhold the remote assignment tutorial from a user who cannot start a session', () => {
     expect(availableWalkthroughs({ ...permissions, canStartSession: false })).toEqual([
       'WELCOME',
-      'BULK_REMOTE_ASSIGNMENTS'
+      'BULK_REMOTE_ASSIGNMENTS',
+      'MANAGE_GROUP'
     ]);
   });
 
   it('should withhold the bulk tutorial where the instance has that feature switched off', () => {
     expect(availableWalkthroughs({ ...permissions, isBulkRemoteAssignmentsEnabled: false })).toEqual([
       'WELCOME',
-      'REMOTE_ASSIGNMENT'
+      'REMOTE_ASSIGNMENT',
+      'MANAGE_GROUP'
     ]);
   });
 
   it('should withhold the bulk tutorial from a user who cannot read the subjects it lists', () => {
-    expect(availableWalkthroughs({ ...permissions, canReadSubjects: false })).toEqual(['WELCOME', 'REMOTE_ASSIGNMENT']);
+    expect(availableWalkthroughs({ ...permissions, canReadSubjects: false })).toEqual([
+      'WELCOME',
+      'REMOTE_ASSIGNMENT',
+      'MANAGE_GROUP'
+    ]);
   });
 
-  it('should withhold the bulk tutorial while no group is being worked in, since the wizard needs one', () => {
+  it('should withhold the bulk and group management tutorials while no group is being worked in', () => {
     expect(availableWalkthroughs({ ...permissions, hasGroup: false })).toEqual(['WELCOME', 'REMOTE_ASSIGNMENT']);
+  });
+
+  it('should withhold the group management tutorial from a user who may not change the group', () => {
+    expect(availableWalkthroughs({ ...permissions, canManageGroup: false })).toEqual([
+      'WELCOME',
+      'REMOTE_ASSIGNMENT',
+      'BULK_REMOTE_ASSIGNMENTS'
+    ]);
   });
 });

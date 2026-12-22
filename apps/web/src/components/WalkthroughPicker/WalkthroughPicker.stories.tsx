@@ -13,7 +13,7 @@ export default {
     isOpen: true,
     onDismiss: noop,
     onSelect: noop,
-    walkthroughs: ['WELCOME', 'REMOTE_ASSIGNMENT', 'BULK_REMOTE_ASSIGNMENTS']
+    walkthroughs: ['WELCOME', 'REMOTE_ASSIGNMENT', 'BULK_REMOTE_ASSIGNMENTS', 'MANAGE_GROUP']
   },
   component: WalkthroughPicker,
   decorators: [withAppFrame('Dashboard')],
