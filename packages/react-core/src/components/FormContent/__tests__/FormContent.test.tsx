@@ -1,9 +1,10 @@
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import type { AnyUnilingualFormInstrument } from '@opendatacapture/runtime-core';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod/v3';
 
+import { captureUnhandledRejection } from '../../../__tests__/capture-unhandled-rejection';
 import { FormContent } from '../FormContent';
 
 import type { FormContentProps } from '../FormContent';
@@ -139,6 +140,18 @@ describe('FormContent', () => {
       await waitFor(() => {
         expect(onSubmit).toHaveBeenCalledWith({ data: { favoriteNumber: 3, maritalStatus: 'single' }, kind: 'FORM' });
       });
+    });
+
+    it('should keep every answer when the save fails, so the subject can retry without entering them again', async () => {
+      const error = new Error('Network Error');
+      renderFormContent({ instrument: resettable, onSubmit: () => Promise.reject(error) });
+      answer('7', 'married');
+      const rejection = await act(() => {
+        return captureUnhandledRejection(() => fireEvent.click(screen.getByRole('button', { name: 'Submit' })));
+      });
+      expect(rejection).toBe(error);
+      expect(screen.getByLabelText<HTMLInputElement>('Favorite Number').value).toBe('7');
+      expect(getMaritalStatus().value).toBe('married');
     });
   });
 

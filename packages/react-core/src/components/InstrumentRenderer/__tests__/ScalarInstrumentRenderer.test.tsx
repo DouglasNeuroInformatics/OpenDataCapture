@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod/v4';
 
+import { captureUnhandledRejection } from '../../../__tests__/capture-unhandled-rejection';
 import { ScalarInstrumentRenderer } from '../ScalarInstrumentRenderer';
 
 import type { NavigationBlockerProps } from '../../NavigationBlockerDialog';
@@ -17,12 +18,14 @@ declare global {
   var __testValidationSchema: z.ZodTypeAny;
   var __testFileValidationSchema: z.ZodTypeAny;
   var __testRejectingSchema: z.ZodTypeAny;
+  var __testNonReparsableSchema: z.ZodTypeAny;
   var __testInteractiveValidationSchema: z.ZodTypeAny;
 }
 
 globalThis.__testValidationSchema = z.object({ answer: z.string().min(1) });
 globalThis.__testFileValidationSchema = z.any();
 globalThis.__testRejectingSchema = z.never();
+globalThis.__testNonReparsableSchema = z.object({ answer: z.string().transform(Number) });
 globalThis.__testInteractiveValidationSchema = z.object({});
 
 const FORM_BUNDLE = `(async () => ({
@@ -42,6 +45,12 @@ const FORM_BUNDLE = `(async () => ({
   measures: null,
   validationSchema: globalThis.__testValidationSchema
 }))()`;
+
+/** The form accepts an answer, but the renderer then refuses the number that the schema turned it into. */
+const REFUSED_RESETTABLE_FORM_BUNDLE = FORM_BUNDLE.replace(
+  'validationSchema: globalThis.__testValidationSchema',
+  'resetButton: true, validationSchema: globalThis.__testNonReparsableSchema'
+);
 
 const FILE_BUNDLE = `(async () => ({
   __runtimeVersion: 1,
@@ -342,6 +351,18 @@ describe('ScalarInstrumentRenderer', () => {
         { message: expect.stringContaining('The information submitted is invalid'), type: 'error' }
       ]);
     });
+    expect(await screen.findByText('Something Went Wrong')).toBeTruthy();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('should keep the answers of a resettable form when it refuses the submission', async () => {
+    const { onSubmit } = await beginAt(REFUSED_RESETTABLE_FORM_BUNDLE);
+    fireEvent.change(screen.getByLabelText('Answer'), { target: { value: '7' } });
+    const refusal = await act(() => {
+      return captureUnhandledRejection(() => fireEvent.submit(screen.getByTestId('form-content')));
+    });
+    expect(refusal).toMatchObject({ cause: [{ path: ['answer'] }] });
+    expect(screen.getByLabelText<HTMLInputElement>('Answer').value).toBe('7');
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
