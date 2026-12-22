@@ -592,10 +592,17 @@ describe('parseWorkbook', () => {
     expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
   });
 
-  it('should keep a number no date can hold as the number, so an identifier formatted as a date still works', async () => {
-    const result = await parseWorkbook(workbookFile([['subjectId'], [{ t: 'n', v: 987_654_321, z: 'm/d/yyyy' }]]));
-    expect(result.rows).toEqual([{ subjectId: '987654321' }]);
-  });
+  it.each([
+    [2_958_465, '9999-12-31'],
+    [2_958_466, '2958466'],
+    [987_654_321, '987654321']
+  ])(
+    'should read %d formatted as a date as %s, so an identifier too large to be a date still works',
+    async (v, text) => {
+      const result = await parseWorkbook(workbookFile([['subjectId'], [{ t: 'n', v, z: 'm/d/yyyy' }]]));
+      expect(result.rows).toEqual([{ subjectId: text }]);
+    }
+  );
 
   it('should stringify number and boolean cells', async () => {
     const result = await parseWorkbook(

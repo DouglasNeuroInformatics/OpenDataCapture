@@ -304,7 +304,7 @@ function cellToString(value: unknown): string {
   return '';
 }
 
-type ZipArchive = { FileIndex: { content: Uint8Array; size: number }[] };
+type ZipArchive = { FileIndex: { content: Uint8Array }[] };
 
 /** `xlsx` with its archive reader typed, since its own types declare that as `any`. */
 type SpreadsheetModule = Omit<typeof import('xlsx'), 'CFB'> & {
@@ -332,7 +332,6 @@ function markIsoDatesAsText(bytes: Uint8Array, CFB: SpreadsheetModule['CFB']): U
     const markedXml = xml.replaceAll(ISO_DATE_CELL, '$1$2str$2');
     if (markedXml !== xml) {
       file.content = new TextEncoder().encode(markedXml);
-      file.size = file.content.length;
       hasIsoDates = true;
     }
   }
@@ -369,10 +368,12 @@ async function readWorkbook(file: File): Promise<SourceTable> {
     if (typeof value !== 'number') {
       return cellToString(value).slice(0, 'yyyy-mm-dd'.length);
     }
+    // Excel also counts a 29 February 1900 that never was, so its earlier dates come out a day early here,
+    // as they do in LibreOffice and Google Sheets.
     const dayCount = Math.floor(value);
     const date = new Date(date1904 ? Date.UTC(1904, 0, 1 + dayCount) : Date.UTC(1899, 11, 30 + dayCount));
-    // A number formatted as a date can be too large to be one, such as an identifier.
-    return Number.isNaN(date.getTime()) ? cellToString(value) : toBasicISOString(date);
+    // A number past the last date a workbook can hold is something else, such as an identifier.
+    return date.getTime() <= Date.UTC(9999, 11, 31) ? toBasicISOString(date) : cellToString(value);
   };
   // `raw: true` keeps a number as it is stored, rather than as its cell displays it, like "1,001".
   const toRows = ({ Sheets }: WorkBook) => {
