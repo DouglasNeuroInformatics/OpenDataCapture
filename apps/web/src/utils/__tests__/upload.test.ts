@@ -1680,6 +1680,42 @@ describe('processInstrumentCSV', () => {
     }
   );
 
+  describe.each([
+    ['Zod 3', z3.object({ name: z3.string() })],
+    ['Zod 4', z4.object({ name: z4.string() })]
+  ])('files with accented letters, for a %s form', (_, schema) => {
+    const processBytes = (...parts: BlobPart[]) => {
+      return processInstrumentCSV(new File(parts, 'data.csv'), instrumentWith(schema));
+    };
+
+    it.each([
+      ['without', ''],
+      ['with', '\ufeff']
+    ])('should read UTF-8 %s a byte order mark', async (_, byteOrderMark) => {
+      await expect(processBytes(`${byteOrderMark}subjectID,date,name\nPé,2024-01-01,Zoë\n`)).resolves.toMatchObject([
+        { name: 'Zoë', subjectID: 'Pé' }
+      ]);
+    });
+
+    it('should refuse Windows-1252, the plain CSV of Excel, rather than give Pé and Pè one ID', async () => {
+      // In Windows-1252, as in Latin-1, é is the byte E9 and è the byte E8.
+      const bytes = Buffer.from('subjectID,date,name\nPé,2024-01-01,Zoe\nPè,2024-01-01,Zoe\n', 'latin1');
+      await expect(processBytes(bytes)).rejects.toMatchObject({
+        description: {
+          en: "This file has letters that could not be read. In Excel, save the original again with the file type 'CSV UTF-8', then upload the new file",
+          es: "Este archivo tiene letras que no se pudieron leer. En Excel, guarde de nuevo el original con el tipo de archivo 'CSV UTF-8' y cargue el archivo nuevo",
+          fr: "Ce fichier contient des lettres qui n'ont pas pu être lues. Dans Excel, enregistrez de nouveau l'original avec le type de fichier 'CSV UTF-8', puis téléversez le nouveau fichier"
+        }
+      });
+    });
+
+    it('should refuse a file whose letters an earlier program already replaced', async () => {
+      await expect(processBytes('subjectID,date,name\nsubject1,2024-01-01,Zo\ufffd\n')).rejects.toBeInstanceOf(
+        UploadError
+      );
+    });
+  });
+
   it.each([
     ['little', (text: string) => Buffer.from(`\ufeff${text}`, 'utf16le')],
     ['big', (text: string) => Buffer.from(`\ufeff${text}`, 'utf16le').swap16()]

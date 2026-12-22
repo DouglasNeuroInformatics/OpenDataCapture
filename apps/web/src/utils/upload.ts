@@ -338,7 +338,16 @@ function detectEncoding([first, second]: Uint8Array) {
 /** Spreadsheets may save UTF-16, which `File.text()` would decode as UTF-8. */
 async function readText(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
-  return new TextDecoder(detectEncoding(bytes)).decode(bytes);
+  const text = new TextDecoder(detectEncoding(bytes)).decode(bytes);
+  // The decoder replaces each byte it cannot read with this character, as in a file saved as Windows-1252.
+  if (text.includes('\ufffd')) {
+    throw new UploadError({
+      en: "This file has letters that could not be read. In Excel, save the original again with the file type 'CSV UTF-8', then upload the new file",
+      es: "Este archivo tiene letras que no se pudieron leer. En Excel, guarde de nuevo el original con el tipo de archivo 'CSV UTF-8' y cargue el archivo nuevo",
+      fr: "Ce fichier contient des lettres qui n'ont pas pu être lues. Dans Excel, enregistrez de nouveau l'original avec le type de fichier 'CSV UTF-8', puis téléversez le nouveau fichier"
+    });
+  }
+  return text;
 }
 
 const CSV_OPTIONS = { header: false, skipEmptyLines: true } as const;
