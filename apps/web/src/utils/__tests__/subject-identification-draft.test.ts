@@ -95,38 +95,20 @@ describe('toUpdateSubjectIdentificationSettingsData', () => {
     offeredMethods: ['CUSTOM_ID']
   };
 
-  it.each([true, false])(
-    'should leave out whether names are saved (stored as %s) while the administrator has not chosen',
-    (isNameSavingEnabled) => {
-      const data = toUpdateSubjectIdentificationSettingsData(draft, { isNameSavingEnabled });
-      expect(data).not.toHaveProperty('isNameSavingEnabled');
-    }
-  );
-
-  it('should send whether names are saved once the administrator has chosen otherwise', () => {
-    const data = toUpdateSubjectIdentificationSettingsData(
-      { ...draft, isNameSavingEnabled: false },
-      { isNameSavingEnabled: true }
-    );
-    expect(data.isNameSavingEnabled).toBe(false);
+  it('should leave out whether names are saved while the administrator has chosen nothing', () => {
+    expect(toUpdateSubjectIdentificationSettingsData(draft)).not.toHaveProperty('isNameSavingEnabled');
   });
 
-  it('should leave out a choice that is already stored, which would ask to confirm a deletion for nothing', () => {
-    const data = toUpdateSubjectIdentificationSettingsData(
-      { ...draft, isNameSavingEnabled: false },
-      { isNameSavingEnabled: false }
-    );
-    expect(data).not.toHaveProperty('isNameSavingEnabled');
+  it.each([true, false])('should send whether names are saved once the administrator chose %s', (choice) => {
+    const data = toUpdateSubjectIdentificationSettingsData({ ...draft, isNameSavingEnabled: choice });
+    expect(data.isNameSavingEnabled).toBe(choice);
   });
 
   it('should send the fields without their keys and with blank languages left out', () => {
-    const data = toUpdateSubjectIdentificationSettingsData(
-      {
-        ...draft,
-        customFields: { fields: [field({ label: { en: 'Animal ID', fr: ' ' } })], label: { en: 'Animal', es: '' } }
-      },
-      settings
-    );
+    const data = toUpdateSubjectIdentificationSettingsData({
+      ...draft,
+      customFields: { fields: [field({ label: { en: 'Animal ID', fr: ' ' } })], label: { en: 'Animal', es: '' } }
+    });
     expect(data).toStrictEqual({
       customFields: {
         fields: [{ description: null, label: { en: 'Animal ID' }, pattern: '[0-9]+', patternErrorMessage: null }],
@@ -138,16 +120,13 @@ describe('toUpdateSubjectIdentificationSettingsData', () => {
   });
 
   it('should send optional text written in any language', () => {
-    const data = toUpdateSubjectIdentificationSettingsData(
-      {
-        ...draft,
-        customFields: {
-          fields: [field({ description: { fr: 'Aide' }, patternErrorMessage: { es: 'Error' } })],
-          label: {}
-        }
-      },
-      settings
-    );
+    const data = toUpdateSubjectIdentificationSettingsData({
+      ...draft,
+      customFields: {
+        fields: [field({ description: { fr: 'Aide' }, patternErrorMessage: { es: 'Error' } })],
+        label: {}
+      }
+    });
     expect(data.customFields?.fields[0]).toMatchObject({
       description: { fr: 'Aide' },
       patternErrorMessage: { es: 'Error' }
@@ -155,7 +134,7 @@ describe('toUpdateSubjectIdentificationSettingsData', () => {
   });
 
   it('should send a removed definition as null', () => {
-    expect(toUpdateSubjectIdentificationSettingsData(draft, settings)).toStrictEqual({
+    expect(toUpdateSubjectIdentificationSettingsData(draft)).toStrictEqual({
       customFields: null,
       expectedIsCustomFieldsLocked: false,
       offeredMethods: ['CUSTOM_ID']

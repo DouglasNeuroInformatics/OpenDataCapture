@@ -51,8 +51,19 @@ describe('useUpdateSubjectIdentificationSettingsMutation', () => {
         expectedIsCustomFieldsLocked: false,
         offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO']
       },
-      { meta: { disableDefaultErrorNotification: true, disableDefaultTimeout: true } }
+      { meta: { disableDefaultErrorNotification: true, disableDefaultTimeout: false } }
     );
+  });
+
+  it('should wait as long as it takes for the deletion of every saved name', async () => {
+    const { result } = renderUpdateMutation();
+    await result.current.mutateAsync({
+      customFields: definition,
+      expectedIsCustomFieldsLocked: false,
+      isNameSavingEnabled: false,
+      offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO']
+    });
+    expect(mockAxios.put.mock.lastCall?.[2]).toMatchObject({ meta: { disableDefaultTimeout: true } });
   });
 
   // The tab asks for confirmation only while no definition is stored, so the cache must hold the

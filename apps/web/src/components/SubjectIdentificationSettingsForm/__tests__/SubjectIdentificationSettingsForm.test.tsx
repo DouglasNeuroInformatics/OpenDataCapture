@@ -391,6 +391,32 @@ describe('SubjectIdentificationSettingsForm', () => {
       expect(confirmButton().disabled).toBe(true);
     });
 
+    it('should count again when the dialog is opened again, since names may have been saved meanwhile', async () => {
+      turnOff(withSavedNames(0));
+      await waitFor(() => expect(confirmButton().disabled).toBe(false));
+      click('subject-identification-cancel-save');
+      mockAxios.get.mockReturnValue(Promise.race([]));
+      click('subject-identification-save');
+      expect(screen.queryByTestId('no-names-to-delete')).toBeNull();
+      expect(confirmButton().disabled).toBe(true);
+    });
+
+    it('should keep a change made while its save is in flight, rather than drop it and report success', async () => {
+      const inFlight = Promise.withResolvers<{ data: SubjectIdentificationSettings }>();
+      mockAxios.put.mockReturnValueOnce(inFlight.promise);
+      const { rerenderWith } = renderForm(storedSettings());
+      click('save-subject-names');
+      click('subject-identification-save');
+      await waitFor(() => {
+        expect(screen.getByTestId<HTMLButtonElement>('subject-identification-save').disabled).toBe(true);
+      });
+      click('save-subject-names');
+      rerenderWith(storedSettings({ isNameSavingEnabled: true }));
+      inFlight.resolve({ data: storedSettings({ isNameSavingEnabled: true }) });
+      await waitFor(() => expect(lastNotification()?.type).toBe('success'));
+      expect(screen.getByTestId('save-subject-names').getAttribute('aria-checked')).toBe('false');
+    });
+
     it('should delete nothing when the confirmation is cancelled', async () => {
       turnOff(withSavedNames(12));
       await waitFor(() => expect(confirmButton().disabled).toBe(false));
@@ -420,16 +446,19 @@ describe('SubjectIdentificationSettingsForm', () => {
       click('subject-identification-save');
       await waitFor(() => expect(lastPutBody()).toMatchObject({ isNameSavingEnabled: true }));
       await waitFor(() => expect(lastNotification()?.type).toBe('success'));
+      rerenderWith(storedSettings({ isNameSavingEnabled: true }));
       rerenderWith(storedSettings({ isNameSavingEnabled: false }));
       click('subject-identification-save');
       await waitFor(() => expect(mockAxios.put).toHaveBeenCalledTimes(2));
       expect(lastPutBody()).not.toHaveProperty('isNameSavingEnabled');
     });
 
-    it('should ask for nothing when the checkbox is put back as it was', async () => {
-      renderForm(storedSettings());
+    // Kept as a choice, it would turn saving back on after someone else turned it off.
+    it('should forget a change that is undone, so it cannot undo what another administrator stores next', async () => {
+      const { rerenderWith } = renderForm(storedSettings({ isNameSavingEnabled: true }));
       click('save-subject-names');
       click('save-subject-names');
+      rerenderWith(storedSettings({ isNameSavingEnabled: false }));
       click('subject-identification-save');
       await waitFor(() => expect(lastNotification()?.type).toBe('success'));
       expect(lastPutBody()).not.toHaveProperty('isNameSavingEnabled');

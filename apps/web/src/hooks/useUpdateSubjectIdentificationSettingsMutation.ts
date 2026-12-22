@@ -16,7 +16,7 @@ export function useUpdateSubjectIdentificationSettingsMutation() {
         meta: {
           disableDefaultErrorNotification: true,
           // Turning off the saving of names deletes one from every subject in the instance.
-          disableDefaultTimeout: true
+          disableDefaultTimeout: data.isNameSavingEnabled === false
         }
       });
       return $SubjectIdentificationSettings.parseAsync(response.data);
