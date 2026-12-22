@@ -3,11 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
 import { useEditorErrorSync } from '@/hooks/useEditorErrorSync';
+import { useEditorModelSync } from '@/hooks/useEditorModelSync';
 import { useFilesRef } from '@/hooks/useFilesRef';
 import { useRuntime } from '@/hooks/useRuntime';
 import type { EditorFile } from '@/models/editor-file.model';
 import { useAppStore } from '@/store';
-import { getImageMIMEType, inferFileType, isBase64EncodedFileType } from '@/utils/file';
+import { getImageMIMEType, getModelPath, inferFileType, isBase64EncodedFileType } from '@/utils/file';
 
 import { EditorPanePlaceholder } from './EditorPanePlaceholder';
 import { MonacoEditor } from './MonacoEditor';
@@ -16,8 +17,8 @@ import type { MonacoEditorType, MonacoType } from './types';
 
 export const EditorPane = () => {
   const selectedFilename = useAppStore((store) => store.selectedFilename);
-  const setSelectedFileContent = useAppStore((store) => store.setSelectedFileContent);
   const selectedInstrumentId = useAppStore((store) => store.selectedInstrument.id);
+  const updateFile = useAppStore((store) => store.updateFile);
 
   const [theme] = useTheme();
   const [isMounted, setIsMounted] = useState(false);
@@ -26,9 +27,10 @@ export const EditorPane = () => {
 
   const monacoRef = useRef<MonacoType | null>(null);
 
-  const [defaultFile, setDefaultFile] = useState<(EditorFile & { id: string }) | null>(null);
+  const [defaultFile, setDefaultFile] = useState<(EditorFile & { path: string }) | null>(null);
   const filesRef = useFilesRef();
 
+  useEditorModelSync(isMounted ? monacoRef.current : null);
   useEditorErrorSync(isMounted ? monacoRef.current : null);
 
   useEffect(() => {
@@ -58,36 +60,10 @@ export const EditorPane = () => {
     }
     setDefaultFile({
       content: selectedFile.content,
-      id: `${selectedInstrumentId}-${selectedFilename}`,
-      name: selectedFilename
+      name: selectedFilename,
+      path: getModelPath(selectedInstrumentId, selectedFilename)
     });
   }, [selectedFilename, selectedInstrumentId]);
-
-  useEffect(() => {
-    const monaco = monacoRef.current;
-    if (!monaco) {
-      return;
-    }
-    const files = filesRef.current;
-    for (const file of files) {
-      const fileType = inferFileType(file.name);
-      if (!(fileType === 'javascript' || fileType === 'typescript')) {
-        continue;
-      }
-      const uri = monaco.Uri.parse(file.name);
-      if (monaco.editor.getModel(uri)) {
-        continue;
-      } else if (fileType === 'typescript') {
-        monaco.typescript.typescriptDefaults.addExtraLib(file.content, file.name);
-        monaco.editor.createModel(file.content, 'typescript', uri);
-      } else if (fileType === 'javascript') {
-        monaco.editor.createModel(file.content, 'javascript', uri);
-      }
-    }
-    return () => {
-      monaco.editor.getModels().forEach((model) => model.dispose());
-    };
-  }, [isMounted, selectedInstrumentId]);
 
   const handleEditorDidMount = (_editor: MonacoEditorType, monaco: MonacoType) => {
     monacoRef.current = monaco;
@@ -134,7 +110,7 @@ export const EditorPane = () => {
       className="h-full min-h-144 w-full"
       defaultLanguage={fileType satisfies 'css' | 'html' | 'javascript' | 'json' | 'typescript'}
       defaultValue={defaultFile.content}
-      key={defaultFile.id}
+      key={defaultFile.path}
       options={{
         automaticLayout: true,
         codeLens: false,
@@ -158,10 +134,10 @@ export const EditorPane = () => {
         tabCompletion: 'on',
         tabSize: 2
       }}
-      path={defaultFile.name}
+      path={defaultFile.path}
       theme={`odc-${theme}`}
-      onChange={(value) => {
-        setSelectedFileContent(value);
+      onChange={(content) => {
+        updateFile(defaultFile.name, { content });
       }}
       onMount={handleEditorDidMount}
     />

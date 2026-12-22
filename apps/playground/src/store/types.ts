@@ -29,7 +29,6 @@ type EditorActions = {
   deleteFile: (name: string) => void;
   renameFile: (currentName: string, updatedName: string) => RenameFileResult;
   selectFile: (name: string) => void;
-  setSelectedFileContent: (content: string) => void;
   updateFile: (name: string, update: Pick<EditorFile, 'content'>) => void;
 };
 
