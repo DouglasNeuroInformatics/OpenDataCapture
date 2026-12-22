@@ -1,7 +1,7 @@
 import type { InstrumentKind, InstrumentMeasureValue } from '@opendatacapture/runtime-core';
 import { z } from 'zod/v4';
 
-import { $BaseModel, $DateLike, $Json } from '../core/core.js';
+import { $BaseModel, $CollectionDate, $DateLike, $Json } from '../core/core.js';
 import { $InstrumentMeasureValue } from '../instrument/instrument.js';
 import { $SessionType } from '../session/session.js';
 import { $FileMetadata } from '../storage/storage.js';
@@ -27,7 +27,7 @@ const hasOnlyValidSerializedValues = (data: unknown): boolean => {
 export type $CreateInstrumentRecordData = z.infer<typeof $CreateInstrumentRecordData>;
 export const $CreateInstrumentRecordData = z.object({
   data: $Json,
-  date: $DateLike,
+  date: $CollectionDate,
   groupId: z.string().optional(),
   instrumentId: z.string(),
   seriesInstrumentId: z.string().optional(),
@@ -52,7 +52,7 @@ export const $UploadInstrumentRecordsData = z.object({
   records: z.array(
     z.object({
       data: $Json,
-      date: $DateLike,
+      date: $CollectionDate,
       subjectId: z.string()
     })
   ),

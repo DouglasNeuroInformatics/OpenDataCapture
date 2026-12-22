@@ -104,6 +104,13 @@ export default defineSuite('session instrument', function () {
       ]);
     });
 
+    it('should refuse a session dated in the future, creating neither it nor its subject', async () => {
+      const group = await createGroup();
+      const { request, subjectId } = startSession(group.id, { date: new Date(Date.now() + 365 * 86_400_000) });
+      expect((await request).statusCode).toBe(400);
+      expect(await subjectExists(subjectId)).toBe(false);
+    });
+
     it('should refuse a session without the answers, creating neither it nor its subject', async () => {
       const group = await groupRequiringSessionInstrument();
       const { request, subjectId } = startSession(group.id);

@@ -1,6 +1,6 @@
 import { z } from 'zod/v4';
 
-import { $BaseModel, $DateLike, $Json } from '../core/core.js';
+import { $BaseModel, $CollectionDate, $DateLike, $Json } from '../core/core.js';
 import { $CreateSubjectData, $Subject } from '../subject/subject.js';
 
 export type SessionType = z.infer<typeof $SessionType>;
@@ -18,7 +18,7 @@ export const $Session = $BaseModel.extend({
 
 export type $CreateSessionData = z.infer<typeof $CreateSessionData>;
 export const $CreateSessionData = z.object({
-  date: $DateLike,
+  date: $CollectionDate,
   groupId: z.string().nullable(),
   subjectData: $CreateSubjectData,
   type: $SessionType,
