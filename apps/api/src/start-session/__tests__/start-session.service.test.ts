@@ -239,11 +239,16 @@ describe('StartSessionService', () => {
       const failure = new Error('write failed');
       subjectsService.findGroupIds.mockResolvedValueOnce(null);
       instrumentRecordsService.create.mockRejectedValueOnce(failure);
-      sessionsService.deleteById.mockRejectedValueOnce(new Error('delete failed'));
+      const rollbackFailure = new Error('delete failed');
+      sessionsService.deleteById.mockRejectedValueOnce(rollbackFailure);
       await expect(startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, ability)).rejects.toBe(
         failure
       );
-      expect(loggingService.error).toHaveBeenCalledOnce();
+      expect(loggingService.error).toHaveBeenCalledExactlyOnceWith(
+        new Error("Failed to roll back session 'session-1' after its session instrument record failed", {
+          cause: rollbackFailure
+        })
+      );
     });
   });
 });

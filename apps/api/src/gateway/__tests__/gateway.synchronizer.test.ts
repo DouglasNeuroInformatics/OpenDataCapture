@@ -5,6 +5,7 @@ import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { RemoteAssignment } from '@opendatacapture/schemas/assignment';
+import { AxiosError, AxiosHeaders } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 
@@ -217,10 +218,9 @@ describe('GatewaySynchronizer', () => {
       const cause = new Error('Unreachable');
       gatewayService.deleteRemoteAssignment.mockRejectedValueOnce(cause);
       await gatewaySynchronizer.sync();
-      expect(loggingService.error).toHaveBeenCalledWith({
-        cause,
-        error: 'Failed to delete orphaned remote assignment with ID: orphaned-1'
-      });
+      expect(loggingService.error).toHaveBeenCalledWith(
+        new Error('Failed to delete orphaned remote assignment with ID: orphaned-1', { cause })
+      );
       expect(assignmentsService.updateStatusById).toHaveBeenCalledExactlyOnceWith(
         'assignment-1',
         expect.objectContaining({ status: 'COMPLETE' })
@@ -244,14 +244,13 @@ describe('GatewaySynchronizer', () => {
     });
 
     it('should still synchronize assignments when the setup state cannot be pushed, since the two are independent', async () => {
-      gatewayService.updateRemoteSetupState.mockRejectedValue(new Error('Unreachable'));
+      const cause = new Error('Unreachable');
+      gatewayService.updateRemoteSetupState.mockRejectedValue(cause);
       gatewayService.fetchRemoteAssignments.mockResolvedValue([
         { ...createRemoteAssignment('assignment-1'), status: 'EXPIRED' }
       ]);
       await gatewaySynchronizer.sync();
-      expect(loggingService.error).toHaveBeenCalledWith(
-        expect.objectContaining({ error: 'Failed to Update Remote Setup State' })
-      );
+      expect(loggingService.error).toHaveBeenCalledWith(new Error('Failed to Update Remote Setup State', { cause }));
       expect(assignmentsService.updateStatusById).toHaveBeenCalledWith(
         'assignment-1',
         expect.objectContaining({ status: 'EXPIRED' })
@@ -262,7 +261,7 @@ describe('GatewaySynchronizer', () => {
       const cause = new Error('Unreachable');
       gatewayService.fetchRemoteAssignments.mockRejectedValue(cause);
       await expect(gatewaySynchronizer.sync()).resolves.toBeUndefined();
-      expect(loggingService.error).toHaveBeenCalledWith({ cause, error: 'Failed to Fetch Remote Assignments' });
+      expect(loggingService.error).toHaveBeenCalledWith(new Error('Failed to Fetch Remote Assignments', { cause }));
     });
   });
 
@@ -298,7 +297,7 @@ describe('GatewaySynchronizer', () => {
       await gatewaySynchronizer.sync();
       expect(assignmentsService.updateStatusById).not.toHaveBeenCalled();
       expect(loggingService.error).toHaveBeenCalledWith(
-        expect.objectContaining({ error: 'Failed to synchronize remote assignment with ID: assignment-1' })
+        expect.objectContaining({ message: 'Failed to synchronize remote assignment with ID: assignment-1' })
       );
     });
 
@@ -312,10 +311,11 @@ describe('GatewaySynchronizer', () => {
         expect(sessionsService.create).not.toHaveBeenCalled();
         expect(gatewayService.deleteRemoteAssignment).not.toHaveBeenCalled();
         expect(assignmentsService.updateStatusById).not.toHaveBeenCalled();
-        expect(loggingService.error).toHaveBeenCalledWith({
-          cause: new Error(`Field '${field}' is null for completed remote assignment with id 'assignment-1'`),
-          error: 'Failed to synchronize remote assignment with ID: assignment-1'
-        });
+        expect(loggingService.error).toHaveBeenCalledWith(
+          new Error('Failed to synchronize remote assignment with ID: assignment-1', {
+            cause: new Error(`Field '${field}' is null for completed remote assignment with id 'assignment-1'`)
+          })
+        );
       }
     );
   });
@@ -457,8 +457,42 @@ describe('GatewaySynchronizer', () => {
     });
   });
 
+  // These read what the real logger writes, since what it leaves out of an error cannot be seen from the call.
   describe('logging', () => {
-    const loggedErrors = () => JSON.stringify(loggingService.error.mock.calls);
+    let stderr: MockInstance<typeof process.stderr.write>;
+
+    const loggedErrors = () => stderr.mock.calls.join('\n');
+
+    beforeEach(() => {
+      const logger = new LoggingService(gatewaySynchronizer);
+      loggingService.error.mockImplementation((message: unknown) => logger.error(message));
+      stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    });
+
+    afterEach(() => {
+      stderr.mockRestore();
+    });
+
+    it('should log why an assignment was not imported', async () => {
+      gatewayService.fetchRemoteAssignments.mockResolvedValue([
+        { ...createRemoteAssignment('assignment-1'), completedAt: null }
+      ]);
+
+      await gatewaySynchronizer.sync();
+
+      expect(loggedErrors()).toContain('Failed to synchronize remote assignment with ID: assignment-1');
+      expect(loggedErrors()).toContain("Field 'completedAt' is null");
+    });
+
+    it('should not log the key that authenticates the API to the gateway when a request fails', async () => {
+      const config = { headers: new AxiosHeaders({ Authorization: 'Bearer GATEWAY-KEY' }) };
+      gatewayService.fetchRemoteAssignments.mockRejectedValue(new AxiosError('Unreachable', 'ECONNREFUSED', config));
+
+      await gatewaySynchronizer.sync();
+
+      expect(loggedErrors()).toContain('Unreachable');
+      expect(loggedErrors()).not.toContain('GATEWAY-KEY');
+    });
 
     it('should not log a submission that fails validation, since a process log has none of the access control a record has', async () => {
       gatewayService.fetchRemoteAssignments.mockResolvedValue([createRemoteAssignment('assignment-1')]);
@@ -471,9 +505,9 @@ describe('GatewaySynchronizer', () => {
       expect(loggedErrors()).not.toContain('PATIENT-ANSWER');
     });
 
-    it('should not log decrypted text that is not valid JSON', async () => {
+    it('should not log decrypted text that is not valid JSON, which a syntax error quotes', async () => {
       gatewayService.fetchRemoteAssignments.mockResolvedValue([createRemoteAssignment('assignment-1')]);
-      vi.mocked(HybridCrypto).decrypt.mockResolvedValue('{"answer":"PATIENT-ANSWER"');
+      vi.mocked(HybridCrypto).decrypt.mockResolvedValue('PATIENT-ANSWER');
 
       await gatewaySynchronizer.sync();
 

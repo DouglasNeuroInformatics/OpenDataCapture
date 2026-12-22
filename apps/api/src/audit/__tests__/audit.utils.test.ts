@@ -42,10 +42,15 @@ describe('changedDataFields', () => {
     expect(changedDataFields([{ score: 1 }, { score: 2 }], [{ score: 1 }, { score: 3 }])).toEqual(['1']);
   });
 
-  it.each([null, 'text', 7])('should refuse to compare %j, which has no fields to name', (value) => {
-    expect(() => changedDataFields(value, {})).toThrow(TypeError);
-    expect(() => changedDataFields({}, value)).toThrow(TypeError);
-  });
+  // The error reaches the log, and the value it refuses can be an answer.
+  it.each([null, 'text', 7])(
+    'should refuse to compare %j, which has no fields to name, without quoting it',
+    (value) => {
+      const error = new TypeError('Cannot name the changed fields of a value that is not an object');
+      expect(() => changedDataFields(value, {})).toThrow(error);
+      expect(() => changedDataFields({}, value)).toThrow(error);
+    }
+  );
 });
 
 describe('changedRowFields', () => {

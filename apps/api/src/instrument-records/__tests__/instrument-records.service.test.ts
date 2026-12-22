@@ -179,11 +179,26 @@ describe('InstrumentRecordsService', () => {
       const error = new Error('storage failed');
       storageService.deleteObjects.mockRejectedValueOnce(error);
       await expect(instrumentRecordsService.deleteById('record-1')).resolves.toEqual({ id: 'record-1' });
-      expect(loggingService.error).toHaveBeenCalledWith({
-        error,
-        files: [storageFile],
-        message: expect.stringContaining('orphaned objects require cleanup')
-      });
+      expect(loggingService.error).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cause: error,
+          details: { files: [storageFile] },
+          message: expect.stringContaining('orphaned objects require cleanup')
+        })
+      );
+    });
+
+    // Read from the real logger, since what it leaves out of an error cannot be seen from the call.
+    it('should write to the log why storage was not cleaned up and which objects remain', async () => {
+      const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+      const logger = new LoggingService(instrumentRecordsService);
+      loggingService.error.mockImplementationOnce((message: unknown) => logger.error(message));
+      storageService.deleteObjects.mockRejectedValueOnce(new Error('storage failed'));
+      await instrumentRecordsService.deleteById('record-1');
+      const written = stderr.mock.calls.join('\n');
+      stderr.mockRestore();
+      expect(written).toContain('storage failed');
+      expect(written).toContain('"basename": "file"');
     });
 
     it('should delete records without files', async () => {

@@ -73,10 +73,11 @@ export class StartSessionService {
     } catch (err) {
       // The failure the caller gets is the record's, whatever happens to the rollback.
       await this.rollBack(session, group.id, groupIdsBefore).catch((rollbackError: unknown) => {
-        this.loggingService.error({
-          error: rollbackError,
-          message: `Failed to roll back session '${session.id}' after its session instrument record failed`
-        });
+        this.loggingService.error(
+          new Error(`Failed to roll back session '${session.id}' after its session instrument record failed`, {
+            cause: rollbackError
+          })
+        );
       });
       throw err;
     }

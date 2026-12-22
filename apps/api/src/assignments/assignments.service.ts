@@ -176,10 +176,7 @@ export class AssignmentsService {
         await this.assignmentModel.delete({ where: { id: assignment.id } });
         deleted.push(assignment);
       } catch (err) {
-        this.loggingService.error({
-          error: err,
-          message: `Failed to delete assignment ${assignment.id}`
-        });
+        this.loggingService.error(new Error(`Failed to delete assignment ${assignment.id}`, { cause: err }));
         failedIds.push(assignment.id);
       }
     }
@@ -278,10 +275,7 @@ export class AssignmentsService {
         where: { id: { in: staged.map(({ assignment }) => assignment.id) } }
       });
     } catch (err) {
-      this.loggingService.error({
-        error: err,
-        message: 'ERROR: Failed to roll back staged bulk assignments'
-      });
+      this.loggingService.error(new Error('Failed to roll back staged bulk assignments', { cause: err }));
     }
   }
 

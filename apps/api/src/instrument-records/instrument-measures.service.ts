@@ -1,4 +1,3 @@
-import { LoggingService } from '@douglasneuroinformatics/libnest';
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import type {
   FormInstrument,
@@ -12,8 +11,6 @@ import { match } from 'ts-pattern';
 
 @Injectable()
 export class InstrumentMeasuresService {
-  constructor(private readonly loggingService: LoggingService) {}
-
   computeMeasures(measures: InstrumentMeasures, data: FormInstrument.Data | Json | Prisma.JsonValue) {
     const computedMeasures: { [key: string]: InstrumentMeasureValue } = {};
     for (const key in measures) {
@@ -29,7 +26,6 @@ export class InstrumentMeasuresService {
       })
       .with({ kind: 'const' }, (measure) => {
         if (!(data && typeof data === 'object')) {
-          this.loggingService.error({ data, message: 'Invalid Data' });
           const label = typeof measure.label === 'string' ? measure.label : (measure.label?.en ?? measure.label?.fr)!;
           throw new InternalServerErrorException(`Failed to compute measure '${label}': data must be object'`);
         }

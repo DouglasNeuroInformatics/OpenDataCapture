@@ -1,3 +1,4 @@
+import { RuntimeException } from '@douglasneuroinformatics/libjs';
 import { InjectModel, InjectPrismaClient, LoggingService } from '@douglasneuroinformatics/libnest';
 import type { Model } from '@douglasneuroinformatics/libnest';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
@@ -219,11 +220,12 @@ export class SubjectsService {
     try {
       await this.storageService.deleteObjects(storageFiles);
     } catch (error) {
-      this.loggingService.error({
-        error,
-        files: storageFiles,
-        message: `Failed to delete storage objects after deleting subject '${id}'; orphaned objects require cleanup`
-      });
+      this.loggingService.error(
+        new RuntimeException(
+          `Failed to delete storage objects after deleting subject '${id}'; orphaned objects require cleanup`,
+          { cause: error, details: { files: storageFiles } }
+        )
+      );
     }
     return { deletedRecordCount: deletedRecords.count };
   }
