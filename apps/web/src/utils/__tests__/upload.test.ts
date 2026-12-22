@@ -1621,19 +1621,31 @@ describe('processInstrumentCSV', () => {
   it.each([
     ['Zod 3', z3.object({ due: z3.date() })],
     ['Zod 4', z4.object({ due: z4.date() })]
+  ])("should accept a future date in a %s form's own field, such as when something is due", async (_, schema) => {
+    vi.useFakeTimers({ now: new Date('2026-06-22T12:00:00Z'), toFake: ['Date'] });
+    const file = csvFile([
+      ['subjectID', 'date', 'due'],
+      ['subject1', '2026-06-22', '2027-06-22']
+    ]);
+    await expect(processInstrumentCSV(file, instrumentWith(schema))).resolves.toMatchObject([
+      { date: new Date('2026-06-22'), due: new Date('2027-06-22') }
+    ]);
+  });
+
+  it.each([
+    ['Zod 3', z3.object({})],
+    ['Zod 4', z4.object({})]
   ])(
-    'should quote a collection date in the future as a %s form is given it, but not limit its own date fields',
+    'should quote a collection date in the future as written, with the row it is in, for a %s form',
     async (_, schema) => {
       vi.useFakeTimers({ now: new Date('2026-06-22T12:00:00Z'), toFake: ['Date'] });
-      const header = ['subjectID', 'date', 'due'];
-      const row = ['subject1', '2026-06-22', '2027-06-22'];
-      const instrument = instrumentWith(schema);
-      await expect(processInstrumentCSV(csvFile([header, row]), instrument)).resolves.toMatchObject([
-        { date: new Date('2026-06-22'), due: new Date('2027-06-22') }
+      const file = csvFile([
+        ['subjectID', 'date'],
+        ['string', 'yyyy-mm-dd'],
+        ['subject1', '2026-06-22'],
+        ['subject2', '6/22/27']
       ]);
-      const sampleRow = ['string', 'yyyy-mm-dd', 'yyyy-mm-dd'];
-      const file = csvFile([header, sampleRow, row, ['subject2', '6/22/27', '2027-06-22']]);
-      await expect(processInstrumentCSV(file, instrument)).rejects.toMatchObject({
+      await expect(processInstrumentCSV(file, instrumentWith(schema))).rejects.toMatchObject({
         description: {
           en: "Date is in the future: '6/22/27' at column name: 'date' and row number '2'",
           es: "La fecha está en el futuro: '6/22/27' en la columna: 'date' y el número de fila '2'",
