@@ -306,17 +306,16 @@ function cellToString(value: unknown): string {
 
 type ZipArchive = { FileIndex: { content: Uint8Array; size: number }[] };
 
-/** `xlsx` with the parts used here that its own types declare as `any`. */
-type SpreadsheetModule = Omit<typeof import('xlsx'), 'CFB' | 'SSF'> & {
+/** `xlsx` with its archive reader typed, since its own types declare that as `any`. */
+type SpreadsheetModule = Omit<typeof import('xlsx'), 'CFB'> & {
   CFB: {
     read: (bytes: Uint8Array, options: { type: 'array' }) => ZipArchive;
     write: (archive: ZipArchive, options: { fileType: 'zip'; type: 'array' }) => Uint8Array;
   };
-  SSF: { format: (pattern: string, value: number, options: { date1904?: boolean }) => string };
 };
 
 /** The start of a cell that stores a date as ISO text, such as `<c r="C2" t="d">`. */
-const ISO_DATE_CELL = /(<(?:\w+:)?c\b[^>]*\bt=)"d"/g;
+const ISO_DATE_CELL = /(<(?:\w+:)?c\b[^>]*\bt\s*=\s*)(["'])d\2/g;
 
 /**
  * Mark each date an .xlsx file stores as ISO text as plain text. SheetJS would convert it through the
@@ -330,7 +329,7 @@ function markIsoDatesAsText(bytes: Uint8Array, CFB: SpreadsheetModule['CFB']): U
   let hasIsoDates = false;
   for (const file of archive.FileIndex) {
     const xml = new TextDecoder().decode(file.content);
-    const markedXml = xml.replaceAll(ISO_DATE_CELL, '$1"str"');
+    const markedXml = xml.replaceAll(ISO_DATE_CELL, '$1$2str$2');
     if (markedXml !== xml) {
       file.content = new TextEncoder().encode(markedXml);
       file.size = file.content.length;
@@ -367,9 +366,13 @@ async function readWorkbook(file: File): Promise<SourceTable> {
   }
   const date1904 = workbook.Workbook?.WBProps?.date1904;
   const dateToString = (value: unknown) => {
-    return typeof value === 'number'
-      ? xlsx.SSF.format('yyyy-mm-dd', value, { date1904 })
-      : cellToString(value).slice(0, 'yyyy-mm-dd'.length);
+    if (typeof value !== 'number') {
+      return cellToString(value).slice(0, 'yyyy-mm-dd'.length);
+    }
+    const dayCount = Math.floor(value);
+    const date = new Date(date1904 ? Date.UTC(1904, 0, 1 + dayCount) : Date.UTC(1899, 11, 30 + dayCount));
+    // A number formatted as a date can be too large to be one, such as an identifier.
+    return Number.isNaN(date.getTime()) ? cellToString(value) : toBasicISOString(date);
   };
   // `raw: true` keeps a number as it is stored, rather than as its cell displays it, like "1,001".
   const toRows = ({ Sheets }: WorkBook) => {

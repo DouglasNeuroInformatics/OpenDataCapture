@@ -26,7 +26,7 @@ vi.hoisted(() => {
   process.env.TZ = 'Europe/Paris';
 });
 
-// The build a browser loads. Node would pick the CommonJS one, whose named exports leave out `CFB` and `SSF`.
+// The build a browser loads. Node would pick the CommonJS one, whose named exports leave out `CFB`.
 vi.mock('xlsx', async () => {
   const actual = await vi.importActual<typeof import('xlsx')>('xlsx/xlsx.mjs');
   return { ...actual, read: vi.fn(actual.read) };
@@ -527,6 +527,15 @@ describe('parseWorkbook', () => {
     return new File([bytes], 'subjects.xlsx');
   };
 
+  /** The same file with the XML of one of its parts changed, for what SheetJS itself never writes. */
+  const editPart = async (file: File, path: string, edit: (xml: string) => string) => {
+    const archive = CFB.read(new Uint8Array(await file.arrayBuffer()), { type: 'array' });
+    const part = CFB.find(archive, path);
+    part.content = Buffer.from(edit(Buffer.from(part.content).toString()));
+    const bytes: ArrayBuffer = CFB.write(archive, { fileType: 'zip', type: 'array' });
+    return new File([bytes], file.name);
+  };
+
   const subjectBornOn = (dateOfBirth: unknown) => [
     ['firstName', 'lastName', 'dateOfBirth', 'sex'],
     ['Jean', 'Tremblay', dateOfBirth, 'M']
@@ -555,8 +564,8 @@ describe('parseWorkbook', () => {
     expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
   });
 
-  it('should keep the day of an end-of-day timestamp, rather than round it to the next one', async () => {
-    const file = workbookFile(subjectBornOn({ t: 'n', v: 30024 + 86_399 / 86_400, z: 'm/d/yyyy h:mm' }));
+  it('should keep the day of a time just before midnight, rather than round it to the next one', async () => {
+    const file = workbookFile(subjectBornOn({ t: 'n', v: 30025 - 1e-10, z: 'm/d/yyyy h:mm' }));
     const result = await parseWorkbook(file);
     expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
   });
@@ -567,14 +576,25 @@ describe('parseWorkbook', () => {
     expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
   });
 
+  it.each([" t='d'", ' t = "d"'])('should read a date stored as ISO text whose type is written as%s', async (type) => {
+    const file = workbookFile(subjectBornOn(new Date(1982, 2, 14)), { cellDates: true, date1904: true });
+    const result = await parseWorkbook(
+      await editPart(file, '/xl/worksheets/sheet1.xml', (xml) => xml.replace(' t="d"', type))
+    );
+    expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
+  });
+
   it('should recognize a date in a format Excel leaves out of the file, as it does for East Asian ones', async () => {
     const file = workbookFile(subjectBornOn({ t: 'n', v: 30024, z: 'm/d/yy' }));
-    const archive = CFB.read(new Uint8Array(await file.arrayBuffer()), { type: 'array' });
-    const styles = CFB.find(archive, '/xl/styles.xml');
-    styles.content = Buffer.from(Buffer.from(styles.content).toString().replace('numFmtId="14"', 'numFmtId="31"'));
-    const bytes: ArrayBuffer = CFB.write(archive, { fileType: 'zip', type: 'array' });
-    const result = await parseWorkbook(new File([bytes], 'subjects.xlsx'));
+    const result = await parseWorkbook(
+      await editPart(file, '/xl/styles.xml', (xml) => xml.replace('numFmtId="14"', 'numFmtId="31"'))
+    );
     expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
+  });
+
+  it('should keep a number no date can hold as the number, so an identifier formatted as a date still works', async () => {
+    const result = await parseWorkbook(workbookFile([['subjectId'], [{ t: 'n', v: 987_654_321, z: 'm/d/yyyy' }]]));
+    expect(result.rows).toEqual([{ subjectId: '987654321' }]);
   });
 
   it('should stringify number and boolean cells', async () => {
