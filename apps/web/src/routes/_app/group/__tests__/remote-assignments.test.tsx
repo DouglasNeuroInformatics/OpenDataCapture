@@ -164,6 +164,15 @@ describe('Route', () => {
       expect(screen.getByTestId('bulk-wizard')).toBe(beforeTutorial);
     });
 
+    it('should mount a fresh deletion view when the group changes, so nothing selected in one is deleted from another', () => {
+      mocks.search = { mode: 'delete' };
+      const { rerender } = render(<RemoteAssignmentsPage />);
+      const firstGroupView = screen.getByTestId('delete-assignments');
+      mocks.store.currentGroup = { ...createGroup(), id: 'group-2' };
+      rerender(<RemoteAssignmentsPage />);
+      expect(screen.getByTestId('delete-assignments')).not.toBe(firstGroupView);
+    });
+
     it('should follow a later change of the url mode, so navigating from the sidebar resets the view', () => {
       mocks.search = { mode: 'create' };
       const { rerender } = render(<RemoteAssignmentsPage />);
