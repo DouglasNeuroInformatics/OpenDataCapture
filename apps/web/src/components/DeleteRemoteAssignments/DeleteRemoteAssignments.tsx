@@ -103,10 +103,12 @@ export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLengt
     deleteMutation.mutate(
       { ids: [...selectedIds] },
       {
-        onSuccess() {
-          setSelectedIds(new Set());
+        onSuccess({ deletedCount, failedIds }, { ids }) {
+          setSelectedIds(new Set(failedIds));
           setIsConfirmOpen(false);
-          onBack?.();
+          if (deletedCount === ids.length) {
+            onBack?.();
+          }
         }
       }
     );

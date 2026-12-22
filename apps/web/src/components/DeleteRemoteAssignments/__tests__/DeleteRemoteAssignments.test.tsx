@@ -1,6 +1,6 @@
 import React from 'react';
 
-import type { Assignment } from '@opendatacapture/schemas/assignment';
+import type { Assignment, DeleteBulkAssignmentsResult } from '@opendatacapture/schemas/assignment';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,11 +10,15 @@ import { DeleteRemoteAssignments } from '@/components/DeleteRemoteAssignments/De
 
 import '@/services/i18n';
 
-type DeleteMutationOptions = { onSuccess: () => void };
+type DeleteMutationVariables = { ids: string[] };
+
+type DeleteMutationOptions = {
+  onSuccess: (result: DeleteBulkAssignmentsResult, variables: DeleteMutationVariables) => void;
+};
 
 type MockState = {
   assignments?: Assignment[];
-  deleteMutate: Mock<(variables: { ids: string[] }, options: DeleteMutationOptions) => void>;
+  deleteMutate: Mock<(variables: DeleteMutationVariables, options: DeleteMutationOptions) => void>;
   instrumentInfo?: { details: { title: string }; id: string }[];
   isPending: boolean;
 };
@@ -82,6 +86,10 @@ const renderedRowIds = () => {
   return screen
     .getAllByTestId(/^delete-select-assignment-/)
     .map((element) => element.getAttribute('data-testid')!.replace('delete-select-assignment-', ''));
+};
+
+const mockDeleteResult = (result: DeleteBulkAssignmentsResult) => {
+  mocks.deleteMutate.mockImplementation((variables, options) => options.onSuccess(result, variables));
 };
 
 const openConfirmation = (...ids: string[]) => {
@@ -263,7 +271,7 @@ describe('DeleteRemoteAssignments', () => {
   });
 
   it('should clear the selection, close the dialog and go back once the deletion succeeds', () => {
-    mocks.deleteMutate.mockImplementation((_, options) => options.onSuccess());
+    mockDeleteResult({ deletedCount: 1, failedIds: [] });
     mocks.assignments = [makeAssignment({ id: 'a-1' })];
     const { onBack } = renderComponent();
     openConfirmation('a-1');
@@ -273,8 +281,30 @@ describe('DeleteRemoteAssignments', () => {
     expect(onBack).toHaveBeenCalledOnce();
   });
 
+  it('should keep only the failed assignments selected and stay on the page, so Delete Selected retries them', () => {
+    mockDeleteResult({ deletedCount: 1, failedIds: ['a-2'] });
+    mocks.assignments = [makeAssignment({ id: 'a-1' }), makeAssignment({ id: 'a-2' })];
+    const { onBack } = renderComponent();
+    openConfirmation('a-1', 'a-2');
+    fireEvent.click(confirmButton());
+    expect(screen.queryByTestId('confirm-delete-assignments')).toBeNull();
+    expect(isChecked(rowCheckbox('a-1'))).toBe(false);
+    expect(isChecked(rowCheckbox('a-2'))).toBe(true);
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it('should stay on the page when the server skipped an assignment, which nothing can retry', () => {
+    mockDeleteResult({ deletedCount: 0, failedIds: [] });
+    mocks.assignments = [makeAssignment({ id: 'a-1' })];
+    const { onBack } = renderComponent();
+    openConfirmation('a-1');
+    fireEvent.click(confirmButton());
+    expect(deleteSelectedButton().disabled).toBe(true);
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
   it('should stay on the page after a successful deletion when there is nowhere to go back to', () => {
-    mocks.deleteMutate.mockImplementation((_, options) => options.onSuccess());
+    mockDeleteResult({ deletedCount: 1, failedIds: [] });
     mocks.assignments = [makeAssignment({ id: 'a-1' })];
     renderComponent({ onBack: undefined });
     openConfirmation('a-1');
