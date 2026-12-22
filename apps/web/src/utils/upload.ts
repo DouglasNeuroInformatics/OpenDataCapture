@@ -325,6 +325,130 @@ function formatOptionalEntry(s: string, isOptional: boolean) {
   return isOptional ? `${s} (optional)` : s;
 }
 
+function detectEncoding([first, second]: Uint8Array) {
+  if (first === 0xff && second === 0xfe) {
+    return 'utf-16le';
+  } else if (first === 0xfe && second === 0xff) {
+    return 'utf-16be';
+  }
+  return 'utf-8';
+}
+
+/** Spreadsheets may save UTF-16, which `File.text()` would decode as UTF-8. */
+async function readText(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  return new TextDecoder(detectEncoding(bytes)).decode(bytes);
+}
+
+/** Reads each row of a CSV against an instrument's fields, which each zod major interprets in its own way. */
+async function processRows<TField>(
+  input: File,
+  {
+    interpretCell,
+    schema,
+    shape
+  }: {
+    interpretCell: (field: TField, entry: string) => unknown;
+    schema: z3.AnyZodObject | z4.ZodObject;
+    shape: { [column: string]: TField };
+  }
+): Promise<FormTypes.Data[]> {
+  const parseResultCsv = parse<string[]>(await readText(input), {
+    header: false,
+    skipEmptyLines: true
+  });
+
+  const [headers, ...dataLines] = parseResultCsv.data satisfies string[][] as [string[], ...string[][]];
+
+  if (!dataLines?.[0]) {
+    throw new UploadError({
+      en: 'CSV does not contain any rows of data',
+      fr: 'Le fichier CSV ne contient aucune ligne de données'
+    });
+  }
+
+  let rowNumber = 1;
+
+  const regexResultSubject = nonVisibleCharChecker(dataLines[0][0]);
+  const regexResultDate = nonVisibleCharChecker(dataLines[0][1]);
+
+  if (regexResultSubject !== null) {
+    const charCode = regexResultSubject[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
+    throw new UploadError({
+      en: `Subject ID at row ${rowNumber} contains non-visible characters (U+${charCode})`,
+      fr: `L'ID du sujet à la ligne ${rowNumber} contient des caractères non visibles (U+${charCode})`
+    });
+  }
+  if (regexResultDate !== null) {
+    const charCode = regexResultDate[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
+    throw new UploadError({
+      en: `Date at row ${rowNumber} contains non-visible characters (U+${charCode})`,
+      fr: `La date à la ligne ${rowNumber} contient des caractères non visibles (U+${charCode})`
+    });
+  }
+
+  //remove sample data if included remove any mongolian vowel separators
+  if (
+    dataLines[0][0]?.trim() === INTERNAL_HEADERS_SAMPLE_DATA[0] &&
+    dataLines[0][1]?.trim() === INTERNAL_HEADERS_SAMPLE_DATA[1]
+  ) {
+    dataLines.shift();
+  }
+
+  const result: FormTypes.Data[] = [];
+
+  for (const elements of dataLines) {
+    const jsonLine: { [key: string]: unknown } = {};
+    for (let i = 0; i < headers.length; i++) {
+      const key = headers[i]!.trim();
+      const cell = elements[i];
+      const rawValue = cell === undefined ? '' : cell.trim();
+
+      //Check for non visible char in every row, return error if present
+      const nonVisibleChars = nonVisibleCharChecker(rawValue);
+      if (nonVisibleChars !== null) {
+        const charCode = nonVisibleChars[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
+        throw new UploadError({
+          en: `Value at row ${rowNumber} and column '${key}' contains non-visible characters (U+${charCode})`,
+          fr: `La valeur à la ligne ${rowNumber} et colonne '${key}' contient des caractères non visibles (U+${charCode})`
+        });
+      }
+
+      const field = shape[key];
+      if (field === undefined) {
+        throw new UploadError({
+          en: `Schema value at column ${i} is not defined. Check whether the column was edited or deleted from the original template.`,
+          fr: `La valeur du schéma à la colonne ${i} n'est pas définie. Vérifiez si la colonne a été modifiée ou supprimée du modèle d'origine.`
+        });
+      }
+      try {
+        jsonLine[headers[i]!] = interpretCell(field, rawValue);
+      } catch (error: unknown) {
+        if (error instanceof UploadError) {
+          throw locateUploadError(error, { column: key, row: rowNumber });
+        }
+        console.error(error);
+        throw new UploadError({
+          en: `Could not parse the CSV file`,
+          fr: `Erreur d'analyse du fichier CSV`
+        });
+      }
+    }
+    const zodCheck = schema.safeParse(jsonLine);
+    if (!zodCheck.success) {
+      console.error(zodCheck.error.issues);
+      console.error(`Failed to parse data: ${JSON.stringify(jsonLine)}`);
+      throw new UploadError({
+        en: 'Schema parsing failed: refer to the browser console for further details',
+        fr: `Échec de l'analyse du schéma : reportez-vous à la console du navigateur pour plus de détails`
+      });
+    }
+    result.push(zodCheck.data as FormTypes.Data);
+    rowNumber++;
+  }
+  return result;
+}
+
 function getTemplateFilename(instrumentInternal: AnyUnilingualFormInstrument['internal']) {
   return `${instrumentInternal.name}_${instrumentInternal.edition}_template.csv`;
 }
@@ -699,7 +823,7 @@ export namespace Zod3 {
     instrument: AnyUnilingualFormInstrument
   ): Promise<FormTypes.Data[]> {
     const instrumentSchema = instrument.validationSchema as z3.AnyZodObject;
-    let shape: { [key: string]: z3.ZodTypeAny } = {};
+    let shape: { [key: string]: z3.ZodTypeAny };
 
     let instrumentSchemaWithInternal: z3.AnyZodObject;
     const instrumentSchemaDef: unknown = instrumentSchema._def;
@@ -723,127 +847,10 @@ export namespace Zod3 {
       shape = instrumentSchemaWithInternal.shape as { [key: string]: z3.ZodTypeAny };
     }
 
-    return new Promise<FormTypes.Data[]>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const text = reader.result as string;
-        const parseResultCsv = parse<string[]>(text, {
-          header: false,
-          skipEmptyLines: true
-        });
-
-        const [headers, ...dataLines] = parseResultCsv.data satisfies string[][] as [string[], ...string[][]];
-
-        if (!dataLines?.[0]) {
-          reject(
-            new UploadError({
-              en: 'CSV does not contain any rows of data',
-              fr: 'Le fichier CSV ne contient aucune ligne de données'
-            })
-          );
-          return;
-        }
-
-        let rowNumber = 1;
-
-        const regexResultSubject = nonVisibleCharChecker(dataLines[0][0]);
-        const regexResultDate = nonVisibleCharChecker(dataLines[0][1]);
-
-        if (regexResultSubject !== null) {
-          const charCode = regexResultSubject[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
-          reject(
-            new UploadError({
-              en: `Subject ID at row ${rowNumber} contains non-visible characters (U+${charCode})`,
-              fr: `L'ID du sujet à la ligne ${rowNumber} contient des caractères non visibles (U+${charCode})`
-            })
-          );
-          return;
-        }
-        if (regexResultDate !== null) {
-          const charCode = regexResultDate[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
-          reject(
-            new UploadError({
-              en: `Date at row ${rowNumber} contains non-visible characters (U+${charCode})`,
-              fr: `La date à la ligne ${rowNumber} contient des caractères non visibles (U+${charCode})`
-            })
-          );
-          return;
-        }
-
-        //remove sample data if included remove any mongolian vowel separators
-        if (
-          dataLines[0][0]?.trim() === INTERNAL_HEADERS_SAMPLE_DATA[0] &&
-          dataLines[0][1]?.trim() === INTERNAL_HEADERS_SAMPLE_DATA[1]
-        ) {
-          dataLines.shift();
-        }
-
-        const result: FormTypes.Data[] = [];
-
-        for (const elements of dataLines) {
-          const jsonLine: { [key: string]: unknown } = {};
-          for (let i = 0; i < headers.length; i++) {
-            const key = headers[i]!.trim();
-            const rawValue = elements[i]!.trim();
-
-            //Check for non visible char in every row, return error if present
-            const nonVisibleChars = nonVisibleCharChecker(rawValue);
-            if (nonVisibleChars !== null) {
-              const charCode = nonVisibleChars[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
-              reject(
-                new UploadError({
-                  en: `Value at row ${rowNumber} and column '${key}' contains non-visible characters (U+${charCode})`,
-                  fr: `La valeur à la ligne ${rowNumber} et colonne '${key}' contient des caractères non visibles (U+${charCode})`
-                })
-              );
-              return;
-            }
-
-            if (shape[key] === undefined) {
-              reject(
-                new UploadError({
-                  en: `Schema value at column ${i} is not defined. Check whether the column was edited or deleted from the original template.`,
-                  fr: `La valeur du schéma à la colonne ${i} n'est pas définie. Vérifiez si la colonne a été modifiée ou supprimée du modèle d'origine.`
-                })
-              );
-              return;
-            }
-            try {
-              const result = interpretZodConvertResult(getZodTypeName(shape[key]), rawValue);
-              jsonLine[headers[i]!] = result;
-            } catch (error: unknown) {
-              if (error instanceof UploadError) {
-                reject(locateUploadError(error, { column: key, row: rowNumber }));
-                return;
-              }
-              console.error(error);
-              reject(
-                new UploadError({
-                  en: `Could not parse the CSV file`,
-                  fr: `Erreur d'analyse du fichier CSV`
-                })
-              );
-              return;
-            }
-          }
-          const zodCheck = instrumentSchemaWithInternal.safeParse(jsonLine);
-          if (!zodCheck.success) {
-            console.error(zodCheck.error.issues);
-            console.error(`Failed to parse data: ${JSON.stringify(jsonLine)}`);
-            reject(
-              new UploadError({
-                en: 'Schema parsing failed: refer to the browser console for further details',
-                fr: `Échec de l'analyse du schéma : reportez-vous à la console du navigateur pour plus de détails`
-              })
-            );
-            return;
-          }
-          result.push(zodCheck.data);
-          rowNumber++;
-        }
-        resolve(result);
-      };
-      reader.readAsText(input);
+    return processRows(input, {
+      interpretCell: (field, entry) => interpretZodConvertResult(getZodTypeName(field), entry),
+      schema: instrumentSchemaWithInternal,
+      shape
     });
   }
 }
@@ -1150,129 +1157,10 @@ export namespace Zod4 {
       subjectID: z4.string().regex(SUBJECT_ID_REGEX)
     });
 
-    const shape = instrumentSchema.shape as { [key: string]: z4.ZodType };
-
-    return new Promise<FormTypes.Data[]>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const text = reader.result as string;
-        const parseResultCsv = parse<string[]>(text, {
-          header: false,
-          skipEmptyLines: true
-        });
-        const [headers, ...dataLines] = parseResultCsv.data satisfies string[][] as [string[], ...string[][]];
-
-        if (!dataLines?.[0]) {
-          reject(
-            new UploadError({
-              en: 'CSV does not contain any rows of data',
-              fr: 'Le fichier CSV ne contient aucune ligne de données'
-            })
-          );
-          return;
-        }
-
-        //remove sample data if included (account for old mongolian vowel separator templates)
-        // Return an error if non-visible characters are found
-
-        let rowNumber = 1;
-
-        const regexResultSubject = nonVisibleCharChecker(dataLines[0][0]);
-        const regexResultDate = nonVisibleCharChecker(dataLines[0][1]);
-
-        if (regexResultSubject !== null) {
-          const charCode = regexResultSubject[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
-          reject(
-            new UploadError({
-              en: `Subject ID at row ${rowNumber} contains non-visible characters (U+${charCode})`,
-              fr: `L'ID du sujet à la ligne ${rowNumber} contient des caractères non visibles (U+${charCode})`
-            })
-          );
-          return;
-        }
-        if (regexResultDate !== null) {
-          const charCode = regexResultDate[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
-          reject(
-            new UploadError({
-              en: `Date at row ${rowNumber} contains non-visible characters (U+${charCode})`,
-              fr: `La date à la ligne ${rowNumber} contient des caractères non visibles (U+${charCode})`
-            })
-          );
-          return;
-        }
-
-        if (
-          dataLines[0][0]?.trim() === INTERNAL_HEADERS_SAMPLE_DATA[0] &&
-          dataLines[0][1]?.trim() === INTERNAL_HEADERS_SAMPLE_DATA[1]
-        ) {
-          dataLines.shift();
-        }
-
-        const result: FormTypes.Data[] = [];
-
-        for (const elements of dataLines) {
-          const jsonLine: { [key: string]: unknown } = {};
-          for (let i = 0; i < headers.length; i++) {
-            const key = headers[i]!.trim();
-            const cell = elements[i];
-            const rawValue = cell === undefined ? '' : cell.trim();
-            // Return error if any non‑visible character is present
-            const nonVisibleChars = nonVisibleCharChecker(rawValue);
-            if (nonVisibleChars !== null) {
-              const charCode = nonVisibleChars[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
-              reject(
-                new UploadError({
-                  en: `Value at row ${rowNumber} and column '${key}' contains non-visible characters (U+${charCode})`,
-                  fr: `La valeur à la ligne ${rowNumber} et colonne '${key}' contient des caractères non visibles (U+${charCode})`
-                })
-              );
-              return;
-            }
-            if (shape[key] === undefined) {
-              reject(
-                new UploadError({
-                  en: `Schema value at column ${i} is not defined. Check whether the column was edited or deleted from the original template.`,
-                  fr: `La valeur du schéma à la colonne ${i} n'est pas définie. Vérifiez si la colonne a été modifiée ou supprimée du modèle d'origine.`
-                })
-              );
-              return;
-            }
-            try {
-              const result = interpretZodConvertResult(parseZodSchema(shape[key]), rawValue);
-              jsonLine[headers[i]!] = result;
-            } catch (error: unknown) {
-              if (error instanceof UploadError) {
-                reject(locateUploadError(error, { column: key, row: rowNumber }));
-                return;
-              }
-              console.error(error);
-              reject(
-                new UploadError({
-                  en: `Could not parse the CSV file`,
-                  fr: `Erreur d'analyse du fichier CSV`
-                })
-              );
-              return;
-            }
-          }
-          const zodCheck = instrumentSchema.safeParse(jsonLine);
-          if (!zodCheck.success) {
-            console.error(zodCheck.error.issues);
-            console.error(`Failed to parse data: ${JSON.stringify(jsonLine)}`);
-            reject(
-              new UploadError({
-                en: 'Schema parsing failed: refer to the browser console for further details',
-                fr: `Échec de l'analyse du schéma : reportez-vous à la console du navigateur pour plus de détails`
-              })
-            );
-            return;
-          }
-          result.push(zodCheck.data as FormTypes.Data);
-          rowNumber++;
-        }
-        resolve(result);
-      };
-      reader.readAsText(input);
+    return processRows(input, {
+      interpretCell: (field, entry) => interpretZodConvertResult(parseZodSchema(field), entry),
+      schema: instrumentSchema,
+      shape: instrumentSchema.shape
     });
   }
 }

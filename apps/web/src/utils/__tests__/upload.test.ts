@@ -458,6 +458,42 @@ describe('Zod3', () => {
       });
     });
 
+    it('should read a missing trailing cell as blank, so a short row is not an error', async () => {
+      const instrument = instrumentWith(z3.object({ note: z3.string().optional() }));
+      const file = new File(['subjectID,date,note\nsubject1,2024-01-01'], 'data.csv', { type: 'text/csv' });
+      await expect(processInstrumentCSV(file, instrument)).resolves.toMatchObject([{ note: undefined }]);
+    });
+
+    it('should name the column and row of a required cell missing from a short row', async () => {
+      const instrument = instrumentWith(z3.object({ score: z3.number() }));
+      const file = new File(['subjectID,date,score\nsubject1,2024-01-01'], 'data.csv', { type: 'text/csv' });
+      await expectRejection(
+        processInstrumentCSV(file, instrument),
+        "Invalid number type: '' at column name: 'score' and row number '1'"
+      );
+    });
+
+    it('should reject rather than hang when a refinement throws', async () => {
+      const failure = new Error('refinement failed');
+      const refined = z3.string().refine(() => {
+        throw failure;
+      });
+      const file = csvFile([
+        ['subjectID', 'date', 'tags'],
+        ['subject1', '2024-01-01', 'SET(a)']
+      ]);
+      await expect(processInstrumentCSV(file, instrumentWith(z3.object({ tags: z3.set(refined) })))).rejects.toBe(
+        failure
+      );
+    });
+
+    it('should reject rather than hang when the file cannot be read', async () => {
+      const file = csvFile([['subjectID', 'date', 'score', 'notes']]);
+      const failure = new DOMException('The file changed on disk', 'NotReadableError');
+      vi.spyOn(file, 'arrayBuffer').mockRejectedValue(failure);
+      await expect(processInstrumentCSV(file, mockInstrument)).rejects.toBe(failure);
+    });
+
     it('should process set values', async () => {
       const instrumentWithSet = instrumentWith(
         z3.object({
@@ -1241,6 +1277,25 @@ describe('Zod4', () => {
       await expect(processInstrumentCSV(file, instrument)).resolves.toMatchObject([{ note: undefined }]);
     });
 
+    it('should reject rather than hang when a refinement throws', async () => {
+      const failure = new Error('refinement failed');
+      const refined = z4.number().refine(() => {
+        throw failure;
+      });
+      const file = csvFile([
+        ['subjectID', 'date', 'score'],
+        ['subject1', '2024-01-01', '1']
+      ]);
+      await expect(processInstrumentCSV(file, instrumentWith(z4.object({ score: refined })))).rejects.toBe(failure);
+    });
+
+    it('should reject rather than hang when the file cannot be read', async () => {
+      const file = csvFile([['subjectID', 'date', 'score', 'feedback']]);
+      const failure = new DOMException('The file changed on disk', 'NotReadableError');
+      vi.spyOn(file, 'arrayBuffer').mockRejectedValue(failure);
+      await expect(processInstrumentCSV(file, mockInstrument)).rejects.toBe(failure);
+    });
+
     it('should reject a schema that is not an object', async () => {
       const file = csvFile([['subjectID'], ['subject1']]);
       await expectRejection(
@@ -1465,6 +1520,16 @@ describe('createUploadTemplateCSV', () => {
 });
 
 describe('processInstrumentCSV', () => {
+  it.each([
+    ['little', (text: string) => Buffer.from(`\ufeff${text}`, 'utf16le')],
+    ['big', (text: string) => Buffer.from(`\ufeff${text}`, 'utf16le').swap16()]
+  ])('should read a file saved as %s-endian UTF-16', async (_, encode) => {
+    const file = new File([encode('subjectID\tdate\tname\nsubject1\t2024-01-01\tZoë\n')], 'data.csv');
+    await expect(processInstrumentCSV(file, instrumentWith(z4.object({ name: z4.string() })))).resolves.toMatchObject([
+      { name: 'Zoë', subjectID: 'subject1' }
+    ]);
+  });
+
   it("should import a row written for the instrument guide's comprehensive form example", async () => {
     const file = csvFile([
       guideComprehensiveFormColumns,
