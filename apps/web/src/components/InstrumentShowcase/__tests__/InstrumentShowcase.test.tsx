@@ -242,6 +242,38 @@ describe('InstrumentShowcase', () => {
     await expectCardIds(['alpha']);
   });
 
+  describe('when the language changes the tags', () => {
+    const french = instruments.map((instrument) => ({
+      ...instrument,
+      tags: instrument.tags.map((tag) => (tag === 'Mood' ? 'Humeur' : tag))
+    }));
+
+    it('should stop filtering by a tag the menu no longer offers, rather than match nothing', async () => {
+      const { rerender } = render(<InstrumentShowcase data={instruments} onSelect={vi.fn()} />);
+      toggleFilterOption('instrument-tag-filter', 'Mood');
+      await expectCardIds(['beta', 'gamma']);
+      rerender(<InstrumentShowcase data={french} onSelect={vi.fn()} />);
+      await expectCardIds(['alpha', 'beta', 'gamma']);
+    });
+
+    it('should keep filtering by a tag that reads the same in both languages', async () => {
+      const { rerender } = render(<InstrumentShowcase data={instruments} onSelect={vi.fn()} />);
+      toggleFilterOption('instrument-tag-filter', 'Memory');
+      await expectCardIds(['alpha']);
+      rerender(<InstrumentShowcase data={french} onSelect={vi.fn()} />);
+      await expectCardIds(['alpha']);
+      expect(screen.getByRole('menuitemcheckbox', { name: 'Memory' }).getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('should not count a tag the menu no longer offers as a filter, since clearing it would change nothing', async () => {
+      const { rerender } = render(<InstrumentShowcase data={instruments} onSelect={vi.fn()} />);
+      toggleFilterOption('instrument-tag-filter', 'Mood');
+      rerender(<InstrumentShowcase data={[]} onSelect={vi.fn()} />);
+      const emptyState = await screen.findByTestId('instrument-showcase-empty');
+      expect(emptyState.textContent).toBe('No instruments are available.');
+    });
+  });
+
   it('should offer each tag once, sorted, as a tag filter option', () => {
     renderShowcase();
     openFilter('instrument-tag-filter');
