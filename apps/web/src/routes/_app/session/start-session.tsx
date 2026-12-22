@@ -5,7 +5,7 @@ import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { FormTypes } from '@opendatacapture/runtime-core';
 import type { $CreateSessionData, $StartSessionData } from '@opendatacapture/schemas/session';
 import { removeSubjectIdScope } from '@opendatacapture/subject-utils';
-import { createFileRoute, useLocation } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { AnimatePresence, motion } from 'motion/react';
 
 import { PageHeader } from '@/components/PageHeader';
@@ -14,6 +14,7 @@ import { StartSessionForm } from '@/components/StartSessionForm';
 import type { StartSessionFormData } from '@/components/StartSessionForm';
 import { useCreateSessionMutation } from '@/hooks/useCreateSessionMutation';
 import { groupQueryOptions, useGroupQuery } from '@/hooks/useGroupQuery';
+import { useShownWalkthrough } from '@/hooks/useShownWalkthrough';
 import { subjectCustomIdsQueryOptions, useSubjectCustomIdsQuery } from '@/hooks/useSubjectCustomIdsQuery';
 import { useSubjectIdentificationMethodOptions } from '@/hooks/useSubjectIdentificationMethodOptions';
 import {
@@ -22,6 +23,7 @@ import {
 } from '@/hooks/useSubjectIdentificationSettingsQuery';
 import { useAppStore } from '@/store';
 import { requireGroupAccess } from '@/utils/group-access';
+import { DEMO_START_SESSION_DATA } from '@/utils/walkthrough';
 
 type PendingSession = {
   details: $CreateSessionData;
@@ -35,16 +37,16 @@ const RouteComponent = () => {
   const currentSession = useAppStore((store) => store.currentSession);
   const startSession = useAppStore((store) => store.startSession);
   const currentUser = useAppStore((store) => store.currentUser);
-  const location = useLocation();
   const subjectIdentificationSettingsQuery = useSubjectIdentificationSettingsQuery();
   const { preferMethod } = useSubjectIdentificationMethodOptions(subjectIdentificationSettingsQuery.data);
-  const defaultInitialValues = {
-    sessionType: 'IN_PERSON',
-    subjectIdentificationMethod: preferMethod(currentGroup?.settings.defaultIdentificationMethod ?? 'CUSTOM_ID')
-  } as const;
-  const [initialValues, setInitialValues] = useState<FormTypes.PartialNullableData<StartSessionFormData>>(
-    location.state?.initialValues ?? defaultInitialValues
-  );
+  // The only tutorial that points at the form's fields.
+  const isWelcomeTutorialShown = useShownWalkthrough() === 'WELCOME';
+  const initialValues: FormTypes.PartialNullableData<StartSessionFormData> = isWelcomeTutorialShown
+    ? DEMO_START_SESSION_DATA
+    : {
+        sessionType: 'IN_PERSON',
+        subjectIdentificationMethod: preferMethod(currentGroup?.settings.defaultIdentificationMethod ?? 'CUSTOM_ID')
+      };
   const [pendingSession, setPendingSession] = useState<null | PendingSession>(null);
 
   const { t } = useTranslation('session');
@@ -56,12 +58,6 @@ const RouteComponent = () => {
   const groupQuery = useGroupQuery(currentGroup?.id, { throwOnError: (_, query) => query.state.data === undefined });
 
   const customSubjectIds = subjectCustomIdsQuery.data.map(removeSubjectIdScope);
-
-  useEffect(() => {
-    if (currentSession === null) {
-      setInitialValues(defaultInitialValues);
-    }
-  }, [currentSession]);
 
   // The details name the group they were entered in, so they must not start a session after a switch.
   useEffect(() => {
@@ -96,6 +92,10 @@ const RouteComponent = () => {
             currentGroup={currentGroup}
             customSubjectIds={customSubjectIds}
             initialValues={initialValues}
+            // The form reads its initial values only as it mounts, so entering or leaving the tutorial
+            // mounts a fresh one, and the example subject is never left behind for a real session. It
+            // opens on the dashboard, so it never takes away details a user has begun to enter.
+            key={isWelcomeTutorialShown ? 'tutorial' : 'user'}
             readOnly={currentSession !== null || createSessionMutation.isPending}
             subjectIdentificationSettings={subjectIdentificationSettingsQuery.data}
             username={currentUser?.username}
