@@ -455,10 +455,12 @@ describe('AssignmentsService', () => {
         }),
         permissiveUser()
       );
-      expect(assignmentModel.create.mock.calls.map(([args]) => args.data.expiryTimeZone)).toEqual([
-        'Asia/Tokyo',
-        undefined
-      ]);
+      // Assignments are staged concurrently, so the order in which they are created varies.
+      expect(
+        Object.fromEntries(
+          assignmentModel.create.mock.calls.map(([{ data }]) => [data.instrument.connect.id, data.expiryTimeZone])
+        )
+      ).toStrictEqual({ 'instrument-1': 'Asia/Tokyo', 'instrument-2': undefined });
     });
 
     it('should send the whole batch to the gateway in a single call, so one bundle is fetched per instrument', async () => {
