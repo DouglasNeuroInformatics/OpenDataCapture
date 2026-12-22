@@ -15,6 +15,28 @@ describe('render', () => {
     expect(html).toContain('Bienvenue');
   });
 
+  it('should tell a patient who reopens a completed assignment that their answers were received', () => {
+    const { html } = render({
+      activeLanguages: ['en', 'fr'],
+      kind: 'unavailable',
+      language: 'en',
+      reason: 'completed'
+    });
+    expect(html).toContain('data-testid="gateway-unavailable"');
+    expect(html).toContain('You have already completed this questionnaire. Your answers were received.');
+  });
+
+  it('should tell a patient whose link is not active what to do, in the language it is given', () => {
+    const { html } = render({
+      activeLanguages: ['en', 'fr'],
+      kind: 'unavailable',
+      language: 'fr',
+      reason: 'not-found'
+    });
+    expect(html).toContain('Lien inactif');
+    expect(html).toContain('communiquez avec la personne qui vous a envoyé ce lien');
+  });
+
   it('should not show the landing page to a patient who opened an assignment link', () => {
     const { html } = render({
       activeLanguages: ['en', 'fr'],

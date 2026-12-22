@@ -4,7 +4,7 @@ The patient-facing app that serves one remote assignment per page. Express 5 + R
 rendered. `apps/api` is its only programmatic client — `apps/api/src/gateway/gateway.service.ts`
 creates, fetches and deletes assignments here over HTTP, and the patient is given a link to
 `/assignments/:id`. `/` renders a landing page telling anyone who arrives without that link to open
-it; `RootProps` is a union on `kind` so both pages share `Root`'s shell.
+it; `RootProps` is a union on `kind` so every page shares `Root`'s shell.
 
 **Traffic only ever flows API → gateway.** This app holds no address or credential for the API, so
 it cannot ask for anything: whatever it needs to know about the instance it serves has to be pushed.
@@ -51,7 +51,8 @@ both extend `BaseServer`, which owns the middleware order:
 
 Reordering those lines is a security change. Wrap every async handler in `ah()`
 (`src/utils/async-handler.ts`); an unwrapped rejection never reaches `errorHandlerMiddleware`.
-Throw `HttpException(status, message)`. An unknown path gets Express's built-in 404.
+Throw `HttpException(status, message)`. An unknown path gets Express's built-in 404, except
+`/assignments/:id`, which renders the `unavailable` page.
 
 Auth is not the web app's JWT. Two credentials, both sent as `Authorization: Bearer …`:
 `config.apiKey` (`GATEWAY_API_KEY`, used by `apps/api`), and a per-assignment token

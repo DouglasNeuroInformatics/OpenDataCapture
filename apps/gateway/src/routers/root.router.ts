@@ -1,5 +1,6 @@
 import { $InstrumentBundleContainer } from '@opendatacapture/schemas/instrument';
 import { Router } from 'express';
+import type { Request, Response } from 'express';
 
 import { prisma } from '@/lib/prisma';
 import { getActiveLanguages, resolveLanguage } from '@/lib/setup-state';
@@ -10,21 +11,28 @@ import { generateToken } from '@/utils/auth';
 
 const router = Router();
 
+const getBaseRootProps = (req: Request) => ({
+  activeLanguages: getActiveLanguages(),
+  language: resolveLanguage(req.query.lang, req.headers['accept-language'])
+});
+
+const sendPage = (res: Response, status: number, props: RootProps) => {
+  const html = res.locals.loadRoot(props);
+  res.status(status).set({ 'Content-Type': 'text/html', Vary: 'Accept-Language' }).end(html);
+};
+
 router.get(
   '/assignments/:id',
-  ah(async (req, res, next) => {
+  ah(async (req, res) => {
     const id = req.params.id! as string;
     const assignment = await prisma.remoteAssignmentModel.findFirst({
       where: { id }
     });
     if (!assignment) {
-      next();
+      sendPage(res, 404, { ...getBaseRootProps(req), kind: 'unavailable', reason: 'not-found' });
       return;
     } else if (assignment.completedAt) {
-      res
-        .status(409)
-        .set({ 'Content-Type': 'application/json' })
-        .json({ error: 'Conflict', message: 'Assignment already completed', statusCode: 409 });
+      sendPage(res, 409, { ...getBaseRootProps(req), kind: 'unavailable', reason: 'completed' });
       return;
     }
 
@@ -44,28 +52,20 @@ router.get(
       initialSeriesIndex = assignment.encryptedData.slice(1).split('$').length;
     }
 
-    const token = generateToken(assignment.id);
-    const html = res.locals.loadRoot({
-      activeLanguages: getActiveLanguages(),
+    sendPage(res, 200, {
+      ...getBaseRootProps(req),
       id,
       initialSeriesIndex,
       kind: 'assignment',
-      language: resolveLanguage(req.query.lang, req.headers['accept-language']),
       redirectUrl: assignment.redirectUrl ?? undefined,
       target: targetParseResult.data,
-      token
-    } satisfies RootProps);
-    res.status(200).set({ 'Content-Type': 'text/html', Vary: 'Accept-Language' }).end(html);
+      token: generateToken(assignment.id)
+    });
   })
 );
 
 router.get('/', (req, res) => {
-  const html = res.locals.loadRoot({
-    activeLanguages: getActiveLanguages(),
-    kind: 'landing',
-    language: resolveLanguage(req.query.lang, req.headers['accept-language'])
-  } satisfies RootProps);
-  res.status(200).set({ 'Content-Type': 'text/html', Vary: 'Accept-Language' }).end(html);
+  sendPage(res, 200, { ...getBaseRootProps(req), kind: 'landing' });
 });
 
 export { router as rootRouter };

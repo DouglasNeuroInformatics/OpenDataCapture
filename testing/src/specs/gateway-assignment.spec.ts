@@ -147,7 +147,7 @@ test.describe('gateway assignment records', () => {
 });
 
 test.describe('gateway subject deletion', () => {
-  test("should stop serving a subject's assignment link once the subject is force-deleted", async ({
+  test("should explain that a subject's assignment link is not active once the subject is force-deleted", async ({
     adminToken,
     api,
     apiRequestContext
@@ -164,8 +164,12 @@ test.describe('gateway subject deletion', () => {
     expect(deletion.status()).toBe(200);
 
     // The link dies only once the synchronizer's next pass sweeps the gateway's copy.
+    const openInFrench = async () => {
+      const response = await apiRequestContext.get(`${assignment.url}?lang=fr`);
+      return { body: await response.text(), status: response.status() };
+    };
     await expect
-      .poll(async () => (await apiRequestContext.get(assignment.url)).status(), { timeout: SYNC_TIMEOUT })
-      .toBe(404);
+      .poll(openInFrench, { timeout: SYNC_TIMEOUT })
+      .toEqual({ body: expect.stringContaining('Lien inactif'), status: 404 });
   });
 });

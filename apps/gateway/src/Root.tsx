@@ -13,6 +13,9 @@ import axios from 'axios';
 import CapWidget from './components/Cap';
 import CompletionRedirect from './components/CompletionRedirect';
 import Landing from './components/Landing';
+import Unavailable from './components/Unavailable';
+
+import type { UnavailableReason } from './components/Unavailable';
 
 import './services/axios';
 import './services/i18n';
@@ -34,7 +37,9 @@ type AssignmentRootProps = AssignmentProps & BaseRootProps & { kind: 'assignment
 
 type LandingRootProps = BaseRootProps & { kind: 'landing' };
 
-type RootProps = AssignmentRootProps | LandingRootProps;
+type UnavailableRootProps = BaseRootProps & { kind: 'unavailable'; reason: UnavailableReason };
+
+type RootProps = AssignmentRootProps | LandingRootProps | UnavailableRootProps;
 
 const Assignment = ({ id, initialSeriesIndex, redirectUrl, target, token }: AssignmentProps) => {
   const { t } = useTranslation();
@@ -127,6 +132,17 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target, token }: Assi
   );
 };
 
+const RootContent = (props: RootProps) => {
+  switch (props.kind) {
+    case 'assignment':
+      return <Assignment {...props} />;
+    case 'landing':
+      return <Landing />;
+    case 'unavailable':
+      return <Unavailable reason={props.reason} />;
+  }
+};
+
 // `language` is not read here: the entry points apply it to the translator before render, so that
 // the server and the client start from the same resolved language.
 export const Root = (props: RootProps) => {
@@ -149,7 +165,7 @@ export const Root = (props: RootProps) => {
           </div>
         </header>
         <main className="container flex min-h-0 max-w-3xl grow flex-col pt-32 pb-16 xl:max-w-5xl">
-          {props.kind === 'assignment' ? <Assignment {...props} /> : <Landing />}
+          <RootContent {...props} />
         </main>
       </div>
     </CoreProvider>
