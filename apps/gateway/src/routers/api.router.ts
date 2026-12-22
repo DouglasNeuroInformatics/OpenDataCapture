@@ -14,7 +14,6 @@ import { $RemoteSetupState } from '@opendatacapture/schemas/gateway';
 import type { GatewayHealthcheckSuccessResult } from '@opendatacapture/schemas/gateway';
 import { Router } from 'express';
 
-import { clearAssignmentVerification, isAssignmentVerified } from '@/lib/assignment-verification';
 import { findOutstandingAssignment } from '@/lib/outstanding-assignment';
 import { prisma } from '@/lib/prisma';
 import { countSubmittedSeriesItems } from '@/lib/series-progress';
@@ -31,11 +30,6 @@ const router = Router();
  */
 async function storeSubmission(id: string, submission: UpdateRemoteAssignmentData): Promise<void> {
   const assignment = await findOutstandingAssignment(id);
-  // After the lookup, since completing the assignment cleared its verification: a patient who never
-  // heard back from their last submission sends it again and is told it was received.
-  if (!isAssignmentVerified(id)) {
-    throw new HttpException(403, 'Assignment has not passed human verification');
-  }
 
   const nextItemIndex = countSubmittedSeriesItems(assignment.encryptedData);
   if (submission.kind === 'SERIES' && submission.itemIndex !== nextItemIndex) {
@@ -162,9 +156,6 @@ router.patch(
       throw new HttpException(400, 'Bad Request');
     }
     await storeSubmission(id, result.data);
-    if (result.data.status === 'COMPLETE') {
-      clearAssignmentVerification(id);
-    }
     res.status(200).json({ success: true } satisfies MutateAssignmentResponseBody);
   })
 );

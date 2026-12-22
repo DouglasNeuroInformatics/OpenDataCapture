@@ -71,7 +71,6 @@ function renderAssignment(target: InstrumentBundleContainer = formTarget, redire
       language="en"
       redirectUrl={redirectUrl}
       target={target}
-      token="assignment-token"
     />
   );
 }
@@ -103,7 +102,7 @@ describe('Root', () => {
 
   beforeEach(() => {
     useNotificationsStore.setState({ notifications: [] });
-    post = vi.spyOn(axios, 'post').mockResolvedValue({});
+    post = vi.spyOn(axios, 'post').mockResolvedValue({ data: { token: 'assignment-token' } });
     patch = vi.spyOn(axios, 'patch').mockResolvedValue({});
   });
 
@@ -144,10 +143,10 @@ describe('Root', () => {
     expect(screen.getByTestId('instrument-renderer').getAttribute('data-disable-begin')).toBe('true');
   });
 
-  it('should exchange a solved challenge for server-side verification of the assignment', async () => {
+  it('should exchange a solved challenge for the token that authorizes submissions to the assignment', async () => {
     renderAssignment();
     await solveChallenge();
-    expect(post).toHaveBeenCalledWith('/api/auth/verify', { id: 'assignment-1', token: 'cap-token' });
+    expect(post.mock.lastCall?.slice(0, 2)).toEqual(['/api/auth/verify', { id: 'assignment-1', token: 'cap-token' }]);
   });
 
   it('should unlock the instrument once the server accepts the verification', async () => {
@@ -171,7 +170,7 @@ describe('Root', () => {
     expect(notifications()).toMatchObject([{ message: 'Complete the verification challenge first.', type: 'error' }]);
   });
 
-  it('should submit a scalar result as a complete assignment, authorized by the assignment token', async () => {
+  it('should submit a scalar result as a complete assignment, authorized by the token verification gave out', async () => {
     renderAssignment();
     await solveChallenge();
     await submit(formResult);
@@ -265,18 +264,32 @@ describe('Root', () => {
     expect(screen.queryByTestId('completion-redirect')).toBeNull();
   });
 
-  describe('when the gateway refuses a submission', () => {
+  describe('when the gateway refuses a request', () => {
     /** Answers beneath axios, so that its interceptors run on the refusal as they do in the browser. */
-    async function submitInVain(result: InstrumentSubmitHandler.AnyContext, refusal?: AssignmentRefusal) {
-      patch.mockRestore();
+    function failRequests(refusal?: AssignmentRefusal) {
       axios.defaults.adapter = (config) => {
         const response = refusal && { config, data: refusal, headers: {}, status: 409, statusText: 'Conflict' };
         return Promise.reject(new AxiosError('Request failed', undefined, config, null, response));
       };
+    }
+
+    async function submitInVain(result: InstrumentSubmitHandler.AnyContext, refusal?: AssignmentRefusal) {
+      patch.mockRestore();
+      failRequests(refusal);
       await act(async () => {
         await expect(renderer.props!.onSubmit(result)).rejects.toThrow('Request failed');
       });
     }
+
+    it('should load the page again when verification finds the link inactive, so the server says why', async () => {
+      const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => undefined);
+      post.mockRestore();
+      failRequests({ code: 'ASSIGNMENT_COMPLETED' });
+      renderAssignment();
+      await solveChallenge();
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+      expect(notifications()).toEqual([]);
+    });
 
     it('should resume a series at the item the gateway expects, without another verification', async () => {
       renderAssignment(seriesTarget);

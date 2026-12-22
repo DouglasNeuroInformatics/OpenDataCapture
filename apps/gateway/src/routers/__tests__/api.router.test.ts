@@ -6,7 +6,6 @@ import type { ReleaseInfo } from '@opendatacapture/schemas/setup';
 import express from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { isAssignmentVerified, markAssignmentVerified } from '@/lib/assignment-verification';
 import { getActiveLanguages } from '@/lib/setup-state';
 import { errorHandlerMiddleware } from '@/middleware/error-handler.middleware';
 
@@ -198,13 +197,6 @@ describe('apiRouter', () => {
   });
 
   describe('PATCH /assignments/:id', () => {
-    it('should refuse an assignment that has not passed human verification', async () => {
-      await createStoredAssignment('unverified', { encryptedData: null, symmetricKey: null });
-      const response = await request('PATCH', '/assignments/unverified', { kind: 'SCALAR' });
-      expect(response.status).toBe(403);
-      expect(prisma.remoteAssignmentModel.updateMany).not.toHaveBeenCalled();
-    });
-
     it('should tell a patient whose assignment was deleted apart from other failures, since it may be one they completed', async () => {
       prisma.remoteAssignmentModel.findFirst.mockResolvedValueOnce(null);
       const response = await request('PATCH', '/assignments/missing', { kind: 'SCALAR' });
@@ -219,34 +211,28 @@ describe('apiRouter', () => {
     });
 
     it('should replace the data of a scalar assignment with ciphertext only its owner can decrypt', async () => {
-      markAssignmentVerified('scalar');
       const { privateKey, row } = await createStoredAssignment('scalar', { encryptedData: 'old', symmetricKey: 'old' });
       const response = await request('PATCH', '/assignments/scalar', { data: { score: 1 }, kind: 'SCALAR' });
       expect(response.status).toBe(200);
       expect(await decrypt(privateKey, row.encryptedData!, row.symmetricKey!)).toBe(JSON.stringify({ score: 1 }));
     });
 
-    it('should keep an in-progress assignment verified and undated, so the patient can keep submitting', async () => {
-      markAssignmentVerified('in-progress');
+    it('should leave an in-progress assignment undated, so the patient can keep submitting', async () => {
       await createStoredAssignment('in-progress', { encryptedData: null, symmetricKey: null });
       await request('PATCH', '/assignments/in-progress', { data: 1, kind: 'SCALAR' });
       expect(prisma.remoteAssignmentModel.updateMany.mock.lastCall![0].data.completedAt).toBeUndefined();
-      expect(isAssignmentVerified('in-progress')).toBe(true);
     });
 
-    it('should date a completed assignment and forget its verification, so it cannot be submitted again', async () => {
-      markAssignmentVerified('complete');
+    it('should date a completed assignment, so it cannot be submitted again', async () => {
       await createStoredAssignment('complete', { encryptedData: null, symmetricKey: null });
       await request('PATCH', '/assignments/complete', { data: 1, kind: 'SCALAR', status: 'COMPLETE' });
       expect(prisma.remoteAssignmentModel.updateMany).toHaveBeenCalledWith({
         data: expect.objectContaining({ completedAt: expect.any(Date), status: 'COMPLETE' }),
         where: { encryptedData: null, id: 'complete' }
       });
-      expect(isAssignmentVerified('complete')).toBe(false);
     });
 
     it('should refuse a submission to a completed assignment, so the answers awaiting import are never replaced', async () => {
-      markAssignmentVerified('completed');
       await createStoredAssignment('completed', {
         completedAt: new Date(),
         encryptedData: 'data',
@@ -258,8 +244,7 @@ describe('apiRouter', () => {
       expect(prisma.remoteAssignmentModel.updateMany).not.toHaveBeenCalled();
     });
 
-    it('should tell a patient who sends their last submission again that it was received, not that they are unverified', async () => {
-      markAssignmentVerified('last-repeat');
+    it('should tell a patient who sends their last submission again that it was received', async () => {
       await createStoredAssignment('last-repeat', { encryptedData: null, symmetricKey: null });
       const submission = { data: 1, kind: 'SCALAR', status: 'COMPLETE' };
       await request('PATCH', '/assignments/last-repeat', submission);
@@ -268,7 +253,6 @@ describe('apiRouter', () => {
     });
 
     it('should start a series with a leading separator, so the first item is counted as submitted', async () => {
-      markAssignmentVerified('series-first');
       const { privateKey, row } = await createStoredAssignment('series-first', {
         encryptedData: null,
         symmetricKey: null
@@ -283,7 +267,6 @@ describe('apiRouter', () => {
     });
 
     it('should store a series item once when it is submitted again, as after a save that timed out in the browser', async () => {
-      markAssignmentVerified('series-repeat');
       const { row } = await createStoredAssignment('series-repeat', { encryptedData: null, symmetricKey: null });
       const submission = { data: { item: 1 }, itemIndex: 0, kind: 'SERIES' };
       await request('PATCH', '/assignments/series-repeat', submission);
@@ -295,7 +278,6 @@ describe('apiRouter', () => {
     });
 
     it('should append a series item to the items already stored rather than replacing them', async () => {
-      markAssignmentVerified('series-next');
       const { row } = await createStoredAssignment('series-next', {
         encryptedData: '$data-1',
         symmetricKey: '$key-1'
@@ -306,7 +288,6 @@ describe('apiRouter', () => {
     });
 
     it('should store one of two submissions of an item that arrive together, so neither overwrites the other', async () => {
-      markAssignmentVerified('series-race');
       const { row } = await createStoredAssignment('series-race', { encryptedData: null, symmetricKey: null });
       const submission = { data: { item: 1 }, itemIndex: 0, kind: 'SERIES' };
       // The first read is answered with the row as it was before the other submission was stored.

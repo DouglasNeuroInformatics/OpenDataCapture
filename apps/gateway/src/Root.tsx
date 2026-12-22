@@ -7,7 +7,7 @@ import { Branding, InstrumentRenderer, LanguageToggle } from '@opendatacapture/r
 import type { InstrumentSubmitHandler } from '@opendatacapture/react-core';
 import type { UpdateRemoteAssignmentData } from '@opendatacapture/schemas/assignment';
 import type { ActiveLanguages, Language } from '@opendatacapture/schemas/core';
-import type { AssignmentRefusal } from '@opendatacapture/schemas/gateway';
+import type { AssignmentRefusal, AssignmentVerificationResult } from '@opendatacapture/schemas/gateway';
 import type { InstrumentBundleContainer } from '@opendatacapture/schemas/instrument';
 import axios from 'axios';
 
@@ -33,7 +33,6 @@ type AssignmentProps = {
   initialSeriesIndex?: number;
   redirectUrl?: string;
   target: InstrumentBundleContainer;
-  token: string;
 };
 
 type AssignmentRootProps = AssignmentProps & BaseRootProps & { kind: 'assignment' };
@@ -44,22 +43,27 @@ type UnavailableRootProps = BaseRootProps & { kind: 'unavailable'; reason: Unava
 
 type RootProps = AssignmentRootProps | LandingRootProps | UnavailableRootProps;
 
-const Assignment = ({ id, initialSeriesIndex, redirectUrl, target, token }: AssignmentProps) => {
+const Assignment = ({ id, initialSeriesIndex, redirectUrl, target }: AssignmentProps) => {
   const { t } = useTranslation();
   const notifications = useNotificationsStore();
 
-  const [verified, setVerified] = useState(false);
+  const [token, setToken] = useState<string>();
   const [isComplete, setIsComplete] = useState(false);
   const [refusal, setRefusal] = useState<AssignmentRefusal['code']>();
   const [resumeIndex, setResumeIndex] = useState<number>();
 
-  // Solving the Cap challenge redeems a short-lived token; exchange it immediately for a
-  // server-side verification flag so the form is not bound by the token's 20-minute lifetime.
-  const handleSolve = async (token: string) => {
+  // Solving the Cap challenge redeems a token that lasts 20 minutes; exchange it immediately for the
+  // one that authorizes submissions, which does not expire, so the form is not bound by that lifetime.
+  const handleSolve = async (capToken: string) => {
     try {
-      await axios.post('/api/auth/verify', { id, token });
-      setVerified(true);
-    } catch {
+      const response = await axios.post<AssignmentVerificationResult>('/api/auth/verify', { id, token: capToken });
+      setToken(response.data.token);
+    } catch (error) {
+      if (getAssignmentRefusal(error)) {
+        // Nothing has been filled in yet, and the server has a page that says why the link is inactive.
+        window.location.reload();
+        return;
+      }
       notifications.addNotification({
         message: t({
           en: 'Verification failed. Try again.',
@@ -73,7 +77,7 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target, token }: Assi
 
   // The renderer goes on as though the answers were saved unless this throws.
   const handleSubmit: InstrumentSubmitHandler = async (result) => {
-    if (!verified) {
+    if (!token) {
       notifications.addNotification({
         message: t({
           en: 'Complete the verification challenge first.',
@@ -144,7 +148,7 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target, token }: Assi
         savesSubmissions
         beforeBegin={
           resumeIndex === undefined ? (
-            <CapWidget onSolve={(token) => void handleSolve(token)} />
+            <CapWidget onSolve={(capToken) => void handleSolve(capToken)} />
           ) : (
             <SeriesResumeNotice />
           )
@@ -154,7 +158,7 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target, token }: Assi
         // gateway alone, and the push carries no such setting, so a participant completing an
         // assignment here cannot be covered by the instance or group choice an administrator makes.
         completionAnimation="none"
-        disableBegin={!verified}
+        disableBegin={!token}
         initialSeriesIndex={resumeIndex ?? initialSeriesIndex}
         // Mounted again at each new position, since the renderer reads the initial one only once.
         key={resumeIndex}

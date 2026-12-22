@@ -8,7 +8,6 @@ import { getActiveLanguages, resolveLanguage } from '@/lib/setup-state';
 import { logger } from '@/logger';
 import type { RootProps } from '@/Root';
 import { ah } from '@/utils/async-handler';
-import { generateToken } from '@/utils/auth';
 
 const router = Router();
 
@@ -45,8 +44,7 @@ router.get(
       initialSeriesIndex: countSubmittedSeriesItems(assignment.encryptedData),
       kind: 'assignment',
       redirectUrl: assignment.redirectUrl ?? undefined,
-      target: targetParseResult.data,
-      token: generateToken(assignment.id)
+      target: targetParseResult.data
     });
   })
 );

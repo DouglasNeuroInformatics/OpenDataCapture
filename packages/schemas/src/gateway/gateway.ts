@@ -32,6 +32,11 @@ export const $AssignmentRefusal = z.discriminatedUnion('code', [
   z.object({ code: z.literal('SERIES_ITEM_MISMATCH'), nextItemIndex: z.number().int().nonnegative() })
 ]);
 
+/** Given to the assignment page once the patient is verified, to authorize their submissions. */
+export type AssignmentVerificationResult = {
+  token: string;
+};
+
 export type GatewayHealthcheckSuccessResult = z.infer<typeof $GatewayHealthcheckSuccessResult>;
 export const $GatewayHealthcheckSuccessResult = z.object({
   ok: z.literal(true),

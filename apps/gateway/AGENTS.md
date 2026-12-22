@@ -32,8 +32,7 @@ serializes it with `btoa(JSON.stringify(props))` into `{{ ROOT_PROPS_OUTLET }}`,
 
 - `btoa` throws on any code point above U+00FF. A curly quote anywhere in the instrument bundle
   becomes a 500 from `rootLoader`, not a render error.
-- The per-assignment bearer token is in there deliberately. Do not add anything a patient must not
-  see.
+- Do not add anything a patient must not see.
 
 `index.html` is patched by **string replacement**, not a template engine — the markers
 `{{ ROOT_PROPS_OUTLET }}` and `{{ ROOT_SSR_OUTLET }}` must survive verbatim.
@@ -58,9 +57,8 @@ refusal apart. An unknown path gets Express's built-in 404, except
 Auth is not the web app's JWT. Two credentials, both sent as `Authorization: Bearer …`:
 `config.apiKey` (`GATEWAY_API_KEY`, used by `apps/api`), and a per-assignment token
 `sha256(apiKey + assignmentId)` from `src/utils/auth.ts` that authorizes only
-`PATCH /api/assignments/:id`. That PATCH additionally requires the assignment id to be in the
-in-memory set in `src/lib/assignment-verification.ts`, which the Cap.js proof-of-work flow
-populates. The set is deliberately not persisted; a restart just makes the patient re-verify.
+`PATCH /api/assignments/:id`. `POST /api/auth/verify` issues that token only for a solved Cap.js
+challenge, so holding it is the proof of verification.
 
 `src/config.ts` parses `process.env` through a Zod schema once at import time. New gateway env vars
 go there — see `.agents/docs/playbooks/add-env-var.md`.
@@ -75,10 +73,8 @@ Its own SQLite database, entirely separate from the API's MongoDB: `prisma/schem
 back on read — `targetStringified`, validated with `$InstrumentBundleContainer` in
 `src/routers/root.router.ts`.
 
-Everything else this app knows is in memory, and deliberately: the assignment verification set
-(`src/lib/assignment-verification.ts`) and the instance's setup state (`src/lib/setup-state.ts`).
-Neither is a record of something that happened here — one is a short-lived gate, the other a copy of
-state `apps/api` owns — so persisting either would only add a second copy that can disagree.
+The instance's setup state (`src/lib/setup-state.ts`) is in memory, and deliberately. It is a copy
+of state `apps/api` owns, so persisting it would only add a second copy that can disagree.
 
 `GATEWAY_DATABASE_URL` is an absolute `file:` URL written by `pnpm generate:env`. Turbo runs
 `db:push` before `dev`, `dev:test` and `test:e2e` (`apps/gateway/turbo.json`). `build` and `pnpm lint`

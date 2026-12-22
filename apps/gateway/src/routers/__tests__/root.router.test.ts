@@ -5,7 +5,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { updateSetupState } from '@/lib/setup-state';
 import type { RootProps } from '@/Root';
-import { generateToken } from '@/utils/auth';
 
 import { rootRouter } from '../root.router';
 
@@ -15,7 +14,6 @@ const { loadRoot, logger, prisma } = vi.hoisted(() => ({
   prisma: { remoteAssignmentModel: { findFirst: vi.fn() } }
 }));
 
-vi.mock('@/config', () => ({ config: { apiKey: 'k'.repeat(32) } }));
 vi.mock('@/lib/prisma', () => ({ prisma }));
 vi.mock('@/logger', () => ({ logger }));
 
@@ -109,7 +107,7 @@ describe('rootRouter', () => {
       expect(loadRoot).not.toHaveBeenCalled();
     });
 
-    it('should render the assignment with a token scoped to it, so the page can submit only this assignment', async () => {
+    it('should render the assignment without the token that authorizes submissions, which only verification gives out', async () => {
       storeAssignment({});
       expect(await getRootProps('/assignments/assignment-1?lang=fr')).toEqual({
         activeLanguages: ['en', 'fr'],
@@ -117,8 +115,7 @@ describe('rootRouter', () => {
         initialSeriesIndex: 0,
         kind: 'assignment',
         language: 'fr',
-        target,
-        token: generateToken('assignment-1')
+        target
       });
     });
 

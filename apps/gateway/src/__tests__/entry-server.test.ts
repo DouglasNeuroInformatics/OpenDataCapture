@@ -43,8 +43,7 @@ describe('render', () => {
       id: 'assignment-1',
       kind: 'assignment',
       language: 'en',
-      target: { bundle: 'export default {}', id: 'instrument-1', kind: 'FORM' },
-      token: 'token'
+      target: { bundle: 'export default {}', id: 'instrument-1', kind: 'FORM' }
     });
     expect(html).not.toContain('data-testid="gateway-landing"');
   });
@@ -55,8 +54,7 @@ describe('render', () => {
       id: 'assignment-1',
       kind: 'assignment',
       language: 'fr',
-      target: { bundle: 'export default {}', id: 'instrument-1', kind: 'FORM' },
-      token: 'token'
+      target: { bundle: 'export default {}', id: 'instrument-1', kind: 'FORM' }
     });
     expect(html).toContain('Aperçu');
   });
