@@ -64,6 +64,8 @@ const $SubjectIdentificationSettings = z.object({
   customFields: $CustomFieldsDefinition.nullable(),
   /** Once a subject has an id derived from the fields, their number and order can never change. */
   isCustomFieldsLocked: z.boolean(),
+  /** Whether the first and last name of a new subject are saved. */
+  isNameSavingEnabled: z.boolean(),
   offeredMethods: $OfferedSubjectIdentificationMethods
 });
 
@@ -76,6 +78,11 @@ const $UpdateSubjectIdentificationSettingsData = z
      * has locked since: a draft composed unlocked may have reordered it.
      */
     expectedIsCustomFieldsLocked: z.boolean(),
+    /**
+     * Left out, the stored setting stays as it is. False deletes every saved name, so a client sends
+     * it only when an administrator turns the setting off, never to repeat what it read earlier.
+     */
+    isNameSavingEnabled: z.boolean().optional(),
     offeredMethods: $OfferedSubjectIdentificationMethods
   })
   .check((ctx) => {
@@ -96,6 +103,11 @@ const $SubjectIdentificationCounts = z.object({
   PERSONAL_INFO: z.number().int().nonnegative()
 } satisfies { [K in SubjectIdentificationMethod]: z.ZodType<number> });
 
+/** How many subjects have a first or last name saved, whichever method identifies them. */
+const $SavedSubjectNamesSummary = z.object({
+  subjectCount: z.number().int().nonnegative()
+});
+
 type CustomIdentificationField = z.infer<typeof $CustomIdentificationField>;
 
 type CustomFieldsDefinitionData = z.infer<typeof $CustomFieldsDefinitionData>;
@@ -106,11 +118,14 @@ type SubjectIdentificationSettings = z.infer<typeof $SubjectIdentificationSettin
 
 type SubjectIdentificationCounts = z.infer<typeof $SubjectIdentificationCounts>;
 
+type SavedSubjectNamesSummary = z.infer<typeof $SavedSubjectNamesSummary>;
+
 type $UpdateSubjectIdentificationSettingsData = z.infer<typeof $UpdateSubjectIdentificationSettingsData>;
 
 export {
   $CustomFieldsDefinitionData,
   $CustomIdentificationField,
+  $SavedSubjectNamesSummary,
   $SubjectIdentificationCounts,
   $SubjectIdentificationSettings,
   $UpdateSubjectIdentificationSettingsData,
@@ -124,6 +139,7 @@ export type {
   CustomFieldsDefinition,
   CustomFieldsDefinitionData,
   CustomIdentificationField,
+  SavedSubjectNamesSummary,
   SubjectIdentificationCounts,
   SubjectIdentificationSettings
 };

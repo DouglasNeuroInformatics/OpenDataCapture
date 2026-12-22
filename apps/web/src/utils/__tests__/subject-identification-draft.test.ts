@@ -10,7 +10,7 @@ import {
   toUpdateSubjectIdentificationSettingsData
 } from '../subject-identification-draft';
 
-import type { CustomFieldDraft } from '../subject-identification-draft';
+import type { CustomFieldDraft, SubjectIdentificationDraft } from '../subject-identification-draft';
 
 const settings: SubjectIdentificationSettings = {
   customFields: {
@@ -23,6 +23,7 @@ const settings: SubjectIdentificationSettings = {
     salt: 'ab'.repeat(32)
   },
   isCustomFieldsLocked: false,
+  isNameSavingEnabled: false,
   offeredMethods: ['CUSTOM_ID', 'CUSTOM_FIELDS']
 };
 
@@ -58,9 +59,22 @@ describe('toSubjectIdentificationDraft', () => {
 
   it('should hold no definition when none is stored', () => {
     expect(
-      toSubjectIdentificationDraft({ customFields: null, isCustomFieldsLocked: false, offeredMethods: ['CUSTOM_ID'] })
-    ).toStrictEqual({ customFields: null, expectedIsCustomFieldsLocked: false, offeredMethods: ['CUSTOM_ID'] });
+      toSubjectIdentificationDraft({
+        customFields: null,
+        isCustomFieldsLocked: false,
+        isNameSavingEnabled: false,
+        offeredMethods: ['CUSTOM_ID']
+      })
+    ).toMatchObject({ customFields: null });
   });
+
+  it.each([true, false])(
+    'should hold no choice about saving names (stored as %s) until the administrator makes one',
+    (isNameSavingEnabled) => {
+      const draft = toSubjectIdentificationDraft({ ...settings, isNameSavingEnabled });
+      expect(draft.isNameSavingEnabled).toBeUndefined();
+    }
+  );
 
   it('should hold whether the fields were locked when read, so a reorder made before a lock can be refused', () => {
     expect(toSubjectIdentificationDraft({ ...settings, isCustomFieldsLocked: true }).expectedIsCustomFieldsLocked).toBe(
@@ -74,12 +88,45 @@ describe('toSubjectIdentificationDraft', () => {
 });
 
 describe('toUpdateSubjectIdentificationSettingsData', () => {
+  const draft: SubjectIdentificationDraft = {
+    customFields: null,
+    expectedIsCustomFieldsLocked: false,
+    isNameSavingEnabled: undefined,
+    offeredMethods: ['CUSTOM_ID']
+  };
+
+  it.each([true, false])(
+    'should leave out whether names are saved (stored as %s) while the administrator has not chosen',
+    (isNameSavingEnabled) => {
+      const data = toUpdateSubjectIdentificationSettingsData(draft, { isNameSavingEnabled });
+      expect(data).not.toHaveProperty('isNameSavingEnabled');
+    }
+  );
+
+  it('should send whether names are saved once the administrator has chosen otherwise', () => {
+    const data = toUpdateSubjectIdentificationSettingsData(
+      { ...draft, isNameSavingEnabled: false },
+      { isNameSavingEnabled: true }
+    );
+    expect(data.isNameSavingEnabled).toBe(false);
+  });
+
+  it('should leave out a choice that is already stored, which would ask to confirm a deletion for nothing', () => {
+    const data = toUpdateSubjectIdentificationSettingsData(
+      { ...draft, isNameSavingEnabled: false },
+      { isNameSavingEnabled: false }
+    );
+    expect(data).not.toHaveProperty('isNameSavingEnabled');
+  });
+
   it('should send the fields without their keys and with blank languages left out', () => {
-    const data = toUpdateSubjectIdentificationSettingsData({
-      customFields: { fields: [field({ label: { en: 'Animal ID', fr: ' ' } })], label: { en: 'Animal', es: '' } },
-      expectedIsCustomFieldsLocked: false,
-      offeredMethods: ['CUSTOM_ID']
-    });
+    const data = toUpdateSubjectIdentificationSettingsData(
+      {
+        ...draft,
+        customFields: { fields: [field({ label: { en: 'Animal ID', fr: ' ' } })], label: { en: 'Animal', es: '' } }
+      },
+      settings
+    );
     expect(data).toStrictEqual({
       customFields: {
         fields: [{ description: null, label: { en: 'Animal ID' }, pattern: '[0-9]+', patternErrorMessage: null }],
@@ -91,14 +138,16 @@ describe('toUpdateSubjectIdentificationSettingsData', () => {
   });
 
   it('should send optional text written in any language', () => {
-    const data = toUpdateSubjectIdentificationSettingsData({
-      customFields: {
-        fields: [field({ description: { fr: 'Aide' }, patternErrorMessage: { es: 'Error' } })],
-        label: {}
+    const data = toUpdateSubjectIdentificationSettingsData(
+      {
+        ...draft,
+        customFields: {
+          fields: [field({ description: { fr: 'Aide' }, patternErrorMessage: { es: 'Error' } })],
+          label: {}
+        }
       },
-      expectedIsCustomFieldsLocked: false,
-      offeredMethods: ['CUSTOM_ID']
-    });
+      settings
+    );
     expect(data.customFields?.fields[0]).toMatchObject({
       description: { fr: 'Aide' },
       patternErrorMessage: { es: 'Error' }
@@ -106,13 +155,7 @@ describe('toUpdateSubjectIdentificationSettingsData', () => {
   });
 
   it('should send a removed definition as null', () => {
-    expect(
-      toUpdateSubjectIdentificationSettingsData({
-        customFields: null,
-        expectedIsCustomFieldsLocked: false,
-        offeredMethods: ['CUSTOM_ID']
-      })
-    ).toStrictEqual({
+    expect(toUpdateSubjectIdentificationSettingsData(draft, settings)).toStrictEqual({
       customFields: null,
       expectedIsCustomFieldsLocked: false,
       offeredMethods: ['CUSTOM_ID']

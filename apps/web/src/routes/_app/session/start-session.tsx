@@ -6,6 +6,7 @@ import type { FormTypes } from '@opendatacapture/runtime-core';
 import type { $CreateSessionData, $StartSessionData } from '@opendatacapture/schemas/session';
 import { removeSubjectIdScope } from '@opendatacapture/subject-utils';
 import { createFileRoute, useLocation } from '@tanstack/react-router';
+import { omit } from 'lodash-es';
 import { AnimatePresence, motion } from 'motion/react';
 
 import { PageHeader } from '@/components/PageHeader';
@@ -73,9 +74,24 @@ const RouteComponent = () => {
   const startingSessionRef = useRef<null | Promise<void>>(null);
   const createSession = (data: $StartSessionData) => {
     startingSessionRef.current ??= (async () => {
-      const session = await createSessionMutation.mutateAsync(data);
+      const { firstName, lastName } = data.subjectData;
+      const session = await createSessionMutation.mutateAsync(
+        subjectIdentificationSettingsQuery.data.isNameSavingEnabled
+          ? data
+          : { ...data, subjectData: omit(data.subjectData, ['firstName', 'lastName']) }
+      );
       setPendingSession(null);
-      startSession({ ...session, type: data.type });
+      startSession({
+        ...session,
+        // The name typed stands in for one that is not saved, so staff can check they have the right
+        // person. The store keeps the session in memory only.
+        subject: session.subject && {
+          ...session.subject,
+          firstName: session.subject.firstName ?? firstName,
+          lastName: session.subject.lastName ?? lastName
+        },
+        type: data.type
+      });
     })().finally(() => {
       startingSessionRef.current = null;
     });

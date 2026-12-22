@@ -55,6 +55,23 @@ describe('useAppStore', () => {
     });
   });
 
+  // The name typed to start a session is kept with it, whether or not the instance saves names.
+  it("should never write the name of the current session's subject to the browser's storage", () => {
+    useAppStore.getState().startSession({
+      ...session,
+      subject: {
+        createdAt: session.createdAt,
+        firstName: 'Jane',
+        groupIds: ['group-1'],
+        id: 'subject-1',
+        lastName: 'Doe',
+        updatedAt: session.updatedAt
+      }
+    });
+    expect(useAppStore.getState().currentSession?.subject?.firstName).toBe('Jane');
+    expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toMatch(/Jane|Doe/);
+  });
+
   it('should restore persisted preferences when the app loads', async () => {
     localStorage.setItem('app', JSON.stringify({ state: { isDisclaimerAccepted: true }, version: 2 }));
     const freshStore = await importFreshStore();

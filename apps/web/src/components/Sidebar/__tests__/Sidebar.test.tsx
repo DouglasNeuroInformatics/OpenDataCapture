@@ -207,6 +207,20 @@ describe('Sidebar', () => {
     expect(sessionInfo()).toBe('ID: abc');
   });
 
+  it('should show the date of birth and sex of a subject identified by name beside a shortened id when no name is known', () => {
+    mocks.store.currentSession = sessionFor(
+      subject({ dateOfBirth: new Date('1990-06-15'), id: 'a1'.repeat(32), sex: 'FEMALE' })
+    );
+    render(<Sidebar />);
+    expect(sessionInfo()).toBe('ID: a1a1a1a1aDate of Birth: 1990-06-15 Sex at Birth: Female');
+  });
+
+  it('should show the name typed for a subject whose date of birth and sex are not known', () => {
+    mocks.store.currentSession = sessionFor(subject({ firstName: 'Jane', id: 'a1'.repeat(32), lastName: 'Doe' }));
+    render(<Sidebar />);
+    expect(sessionInfo()).toBe('Full Name: Jane Doe');
+  });
+
   describe('with a subject identified by custom fields', () => {
     const customFieldsId = `cf_${'a1'.repeat(32)}`;
 

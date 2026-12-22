@@ -3,6 +3,7 @@ import type { FC } from 'react';
 import type { InstrumentSubmitHandler } from '@opendatacapture/react-core';
 import type { Group } from '@opendatacapture/schemas/group';
 import type { $CreateSessionData, Session } from '@opendatacapture/schemas/session';
+import type { Subject } from '@opendatacapture/schemas/subject';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -33,6 +34,7 @@ type Loader = (ctx: {
 
 type MockState = {
   fetchedGroup: Group | null;
+  isNameSavingEnabled: boolean;
   isPending: boolean;
   locationState: undefined | { initialValues?: { [key: string]: unknown } };
   offeredMethods: [string, ...string[]];
@@ -50,6 +52,7 @@ type MockState = {
 const mocks = vi.hoisted(() => {
   const state: MockState = {
     fetchedGroup: null,
+    isNameSavingEnabled: false,
     isPending: false,
     locationState: undefined,
     offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'],
@@ -84,7 +87,12 @@ vi.mock('@/hooks/useGroupQuery', async (importOriginal) => ({
 vi.mock('@/hooks/useSubjectIdentificationSettingsQuery', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useSubjectIdentificationSettingsQuery')>()),
   useSubjectIdentificationSettingsQuery: () => ({
-    data: { customFields: CUSTOM_FIELDS, isCustomFieldsLocked: false, offeredMethods: mocks.offeredMethods }
+    data: {
+      customFields: CUSTOM_FIELDS,
+      isCustomFieldsLocked: false,
+      isNameSavingEnabled: mocks.isNameSavingEnabled,
+      offeredMethods: mocks.offeredMethods
+    }
   })
 }));
 vi.mock('@/hooks/useSubjectCustomIdsQuery', async (importOriginal) => ({
@@ -139,6 +147,7 @@ const formProps = () => mocks.StartSessionForm.mock.lastCall![0];
 describe('Route', () => {
   beforeEach(() => {
     mocks.fetchedGroup = group;
+    mocks.isNameSavingEnabled = false;
     mocks.offeredMethods = ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'];
     mocks.isPending = false;
     mocks.locationState = undefined;
@@ -261,6 +270,46 @@ describe('Route', () => {
         sessionType: 'IN_PERSON',
         subjectIdentificationMethod: 'PERSONAL_INFO'
       });
+    });
+  });
+
+  describe('with a subject identified by name', () => {
+    const details = {
+      date: NOW,
+      groupId: 'group-1',
+      subjectData: { firstName: 'Jane', id: 'subject-1', lastName: 'Doe', sex: 'FEMALE' },
+      type: 'IN_PERSON'
+    } satisfies $CreateSessionData;
+
+    const storedSubject: Subject = { createdAt: NOW, groupIds: ['group-1'], id: 'subject-1', updatedAt: NOW };
+
+    const startWith = async (subject: Subject) => {
+      mocks.mutateAsync.mockResolvedValue({ ...session, subject });
+      render(<StartSessionPage />);
+      await act(() => formProps().onSubmit(details));
+    };
+
+    const startedSubject = () => vi.mocked(mocks.store.startSession).mock.lastCall![0].subject;
+
+    it('should not send the name while names are not saved, but everything else about the subject', async () => {
+      await startWith(storedSubject);
+      expect(mocks.mutateAsync).toHaveBeenCalledWith({ ...details, subjectData: { id: 'subject-1', sex: 'FEMALE' } });
+    });
+
+    it('should send the name while names are saved', async () => {
+      mocks.isNameSavingEnabled = true;
+      await startWith(storedSubject);
+      expect(mocks.mutateAsync).toHaveBeenCalledWith(details);
+    });
+
+    it('should keep the name typed for the session in progress, so staff can check who they are with', async () => {
+      await startWith({ ...storedSubject, firstName: null, lastName: null });
+      expect(startedSubject()).toMatchObject({ firstName: 'Jane', id: 'subject-1', lastName: 'Doe' });
+    });
+
+    it('should prefer the name saved over the name typed, which may be spelled without its accents', async () => {
+      await startWith({ ...storedSubject, firstName: 'Jané', lastName: 'Doé' });
+      expect(startedSubject()).toMatchObject({ firstName: 'Jané', lastName: 'Doé' });
     });
   });
 

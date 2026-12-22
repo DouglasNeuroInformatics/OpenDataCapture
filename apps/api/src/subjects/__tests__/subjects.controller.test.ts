@@ -4,12 +4,14 @@ import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { NotFoundException } from '@nestjs/common';
 import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import { Test } from '@nestjs/testing';
+import type { $UpdateSubjectIdentificationSettingsData } from '@opendatacapture/schemas/subject-identification';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { AuditLogger } from '@/audit/audit.logger';
 import { createAppAbility } from '@/auth/ability.utils';
 
 import { SubjectIdentificationService } from '../subject-identification.service';
+import { SubjectNamesService } from '../subject-names.service';
 import { SubjectsController } from '../subjects.controller';
 import { SubjectsService } from '../subjects.service';
 
@@ -28,6 +30,7 @@ function getDeleteIdPipe(): ParseSchemaPipe<string> {
 describe('SubjectsController', () => {
   let subjectsController: SubjectsController;
   let subjectIdentificationService: MockedInstance<SubjectIdentificationService>;
+  let subjectNamesService: MockedInstance<SubjectNamesService>;
   let subjectsService: MockedInstance<SubjectsService>;
   let auditLogger: MockedInstance<AuditLogger>;
 
@@ -36,12 +39,14 @@ describe('SubjectsController', () => {
       controllers: [SubjectsController],
       providers: [
         MockFactory.createForService(SubjectIdentificationService),
+        MockFactory.createForService(SubjectNamesService),
         MockFactory.createForService(SubjectsService),
         MockFactory.createForService(AuditLogger)
       ]
     }).compile();
     subjectsController = moduleRef.get(SubjectsController);
     subjectIdentificationService = moduleRef.get(SubjectIdentificationService);
+    subjectNamesService = moduleRef.get(SubjectNamesService);
     subjectsService = moduleRef.get(SubjectsService);
     auditLogger = moduleRef.get(AuditLogger);
     subjectsService.deleteById.mockResolvedValue({ deletedRecordCount: 0 });
@@ -54,26 +59,36 @@ describe('SubjectsController', () => {
   });
 
   it('should return the subject identification settings', async () => {
-    const settings = { customFields: null, isCustomFieldsLocked: false, offeredMethods: ['CUSTOM_ID' as const] };
+    const settings = {
+      customFields: null,
+      isCustomFieldsLocked: false,
+      isNameSavingEnabled: false,
+      offeredMethods: ['CUSTOM_ID' as const]
+    };
     subjectIdentificationService.getSettings.mockResolvedValueOnce(settings);
     await expect(subjectsController.getIdentificationSettings()).resolves.toBe(settings);
   });
 
-  it('should update the subject identification settings', async () => {
-    const settings = { customFields: null, isCustomFieldsLocked: false, offeredMethods: ['CUSTOM_ID' as const] };
+  it('should summarize how many subjects have a name saved', async () => {
+    subjectNamesService.countSubjectsWithName.mockResolvedValueOnce(12);
+    await expect(subjectsController.getSavedNamesSummary()).resolves.toStrictEqual({ subjectCount: 12 });
+  });
+
+  it('should update the subject identification settings on behalf of the caller, whom a deletion is recorded under', async () => {
+    const settings = {
+      customFields: null,
+      isCustomFieldsLocked: false,
+      isNameSavingEnabled: false,
+      offeredMethods: ['CUSTOM_ID' as const]
+    };
     subjectIdentificationService.updateSettings.mockResolvedValueOnce(settings);
-    await expect(
-      subjectsController.updateIdentificationSettings({
-        customFields: null,
-        expectedIsCustomFieldsLocked: false,
-        offeredMethods: ['CUSTOM_ID']
-      })
-    ).resolves.toBe(settings);
-    expect(subjectIdentificationService.updateSettings).toHaveBeenCalledWith({
+    const update = {
       customFields: null,
       expectedIsCustomFieldsLocked: false,
-      offeredMethods: ['CUSTOM_ID']
-    });
+      offeredMethods: ['CUSTOM_ID' as const]
+    } satisfies $UpdateSubjectIdentificationSettingsData;
+    await expect(subjectsController.updateIdentificationSettings(update, currentUser)).resolves.toBe(settings);
+    expect(subjectIdentificationService.updateSettings).toHaveBeenCalledWith(update, currentUser);
   });
 
   it('should delete a subject within what the caller may delete, forcing when asked', async () => {

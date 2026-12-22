@@ -13,11 +13,13 @@ import { accessibleQuery, createAppAbility } from '@/auth/ability.utils';
 import type { RuntimePrismaClient } from '@/core/prisma';
 import { StorageService } from '@/storage/storage.service';
 
+import { SubjectNamesService } from '../subject-names.service';
 import { SubjectsService } from '../subjects.service';
 
 describe('SubjectsService', () => {
   let storageService: MockedInstance<StorageService>;
   let loggingService: MockedInstance<LoggingService>;
+  let subjectNamesService: MockedInstance<SubjectNamesService>;
   let subjectsService: SubjectsService;
   let subjectModel: MockedInstance<Model<'Subject'>>;
   let prismaClient: MockedInstance<RuntimePrismaClient> & {
@@ -31,6 +33,7 @@ describe('SubjectsService', () => {
         SubjectsService,
         MockFactory.createForService(StorageService),
         MockFactory.createForService(LoggingService),
+        MockFactory.createForService(SubjectNamesService),
         MockFactory.createForModelToken(getModelToken('Subject')),
         {
           provide: PRISMA_CLIENT_TOKEN,
@@ -62,6 +65,8 @@ describe('SubjectsService', () => {
     storageService = moduleRef.get(StorageService);
     loggingService = moduleRef.get(LoggingService);
     subjectModel = moduleRef.get(getModelToken('Subject'));
+    subjectNamesService = moduleRef.get(SubjectNamesService);
+    subjectNamesService.isSavingEnabled.mockResolvedValue(true);
     subjectsService = moduleRef.get(SubjectsService);
     prismaClient = moduleRef.get(PRISMA_CLIENT_TOKEN);
   });
@@ -91,13 +96,7 @@ describe('SubjectsService', () => {
 
   describe('create', () => {
     it('should call the subject model', async () => {
-      const subject = {
-        dateOfBirth: new Date(2000),
-        firstName: 'Bob',
-        id: '123',
-        lastName: 'Smith',
-        sex: 'MALE'
-      } as const;
+      const subject = { dateOfBirth: new Date(2000), id: '123', sex: 'MALE' } as const;
       await subjectsService.create(subject);
       expect(subjectModel.create.mock.lastCall?.[0]).toMatchObject({ data: pick(subject, 'dateOfBirth', 'sex') });
     });
@@ -105,13 +104,7 @@ describe('SubjectsService', () => {
     it('should throw a ConflictException if a subject with the provided id already exists', async () => {
       subjectModel.exists.mockResolvedValueOnce(true);
       await expect(
-        subjectsService.create({
-          dateOfBirth: new Date(2000),
-          firstName: 'Bob',
-          id: '123',
-          lastName: 'Smith',
-          sex: 'MALE'
-        })
+        subjectsService.create({ dateOfBirth: new Date(2000), id: '123', sex: 'MALE' })
       ).rejects.toBeInstanceOf(ConflictException);
     });
   });
@@ -143,6 +136,37 @@ describe('SubjectsService', () => {
           sex: 'FEMALE'
         }
       ]);
+    });
+  });
+
+  describe('createMany (the saving of names)', () => {
+    const ada = { dateOfBirth: new Date(2000, 0, 1), firstName: 'Ada', id: 'subject-1', lastName: 'Lovelace' };
+
+    beforeEach(() => {
+      subjectModel.findMany.mockResolvedValueOnce([]);
+    });
+
+    it('should drop the names a client sends while they are not saved, keeping the rest', async () => {
+      subjectNamesService.isSavingEnabled.mockResolvedValueOnce(false);
+      await subjectsService.createMany([{ ...ada, sex: 'FEMALE' }]);
+      expect(subjectModel.createMany.mock.lastCall?.[0].data).toStrictEqual([
+        { dateOfBirth: ada.dateOfBirth, groupIds: [], id: 'subject-1', sex: 'FEMALE' }
+      ]);
+    });
+
+    // The names already saved are deleted as saving is turned off, which would miss this subject.
+    it('should delete the names it saved when saving was turned off meanwhile, so none is left behind', async () => {
+      subjectNamesService.isSavingEnabled.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      await subjectsService.createMany([ada]);
+      expect(subjectNamesService.deleteNames).toHaveBeenCalledExactlyOnceWith({ id: { in: ['subject-1'] } });
+      expect(subjectNamesService.deleteNames.mock.invocationCallOrder[0]).toBeGreaterThan(
+        subjectModel.createMany.mock.invocationCallOrder[0]!
+      );
+    });
+
+    it('should keep the names it saved while saving is still on', async () => {
+      await subjectsService.createMany([ada]);
+      expect(subjectNamesService.deleteNames).not.toHaveBeenCalled();
     });
   });
 
@@ -563,22 +587,10 @@ describe('SubjectsService', () => {
       expect(findManyArgs().where.AND).toContainEqual({ groupIds: { has: 'group-1' } });
     });
 
-    // A subject with every field set is identified by personal information, so no clause matches it.
-    it('should match a subject missing any one personal-info field, whether null or absent from the document', async () => {
-      subjectModel.findMany.mockResolvedValueOnce([]);
-      await subjectsService.findCustomIds('group-1');
-      expect(findManyArgs().where.AND).toContainEqual({
-        OR: [
-          { dateOfBirth: null },
-          { dateOfBirth: { isSet: false } },
-          { firstName: null },
-          { firstName: { isSet: false } },
-          { lastName: null },
-          { lastName: { isSet: false } },
-          { sex: null },
-          { sex: { isSet: false } }
-        ]
-      });
+    // The instance may save no names, so the fields a subject has do not tell how it is identified.
+    it('should leave out a subject identified by name, told by the shape of its id', async () => {
+      subjectModel.findMany.mockResolvedValueOnce([{ id: 'group$a' }, { id: 'a1'.repeat(32) }]);
+      await expect(subjectsService.findCustomIds('group-1')).resolves.toStrictEqual(['group$a']);
     });
 
     // A group named "cf lab" scopes its custom ids as `cf_lab$…`, which starts as a custom-fields id does.
@@ -658,15 +670,6 @@ describe('SubjectsService', () => {
       await subjectsService.findDefaultGroupCustomIds();
       expect(findManyArgs().where.AND).toContainEqual({ id: { gte: 'root$', lt: 'root%' } });
       expect(JSON.stringify(findManyArgs().where)).not.toContain('groupIds');
-    });
-
-    it('should match only subjects identified by a custom id, like the per-group lookup', async () => {
-      subjectModel.findMany.mockResolvedValueOnce([]);
-      await subjectsService.findCustomIds('group-1');
-      const [, , groupedCustomIdClause] = findManyArgs().where.AND;
-      subjectModel.findMany.mockResolvedValueOnce([]);
-      await subjectsService.findDefaultGroupCustomIds();
-      expect(findManyArgs().where.AND).toContainEqual(groupedCustomIdClause);
     });
   });
 

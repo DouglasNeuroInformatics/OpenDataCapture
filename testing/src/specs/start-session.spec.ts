@@ -13,15 +13,28 @@ test.describe('start session', () => {
     await expect(startSessionPage.sessionForm).toBeVisible();
   });
 
-  test('should start a session using personal information', async ({ getPageModel, uniqueId }) => {
+  // The suite sets the instance up afresh, so it saves no names; `apps/api/test/suites/12-subject-names.suite.ts`
+  // tests the setting. The name still identifies the subject on screen until the session ends.
+  test('should start a session using personal information, sending no name but showing the one typed', async ({
+    getPageModel,
+    page,
+    uniqueId
+  }) => {
     const startSessionPage = await getPageModel('/session/start-session');
     await startSessionPage.sessionForm.waitFor({ state: 'visible' });
 
     await startSessionPage.selectIdentificationMethod('PERSONAL_INFO');
     await startSessionPage.fillSessionForm(`First${uniqueId}`, `Last${uniqueId}`, 'Male');
+    const sessionCreated = page.waitForRequest(
+      (request) => request.url().endsWith('/v1/sessions') && request.method() === 'POST'
+    );
     await startSessionPage.submitForm();
 
+    const { subjectData } = (await sessionCreated).postDataJSON() as { subjectData: { [key: string]: unknown } };
+    expect(Object.keys(subjectData).toSorted()).toEqual(['dateOfBirth', 'id', 'sex']);
     await expect(startSessionPage.successMessage).toBeVisible();
+    await expect(startSessionPage.currentSessionCard).toContainText(`First${uniqueId} Last${uniqueId}`);
+    await expect(startSessionPage.currentSessionCard).toContainText('1990-01-01');
   });
 
   // The pattern is a group setting the form reads through the API, so it is seeded on the group

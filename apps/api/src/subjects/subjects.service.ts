@@ -18,7 +18,7 @@ import type { RuntimePrismaClient } from '@/core/prisma';
 import type { EntityOperationOptions } from '@/core/types';
 import { StorageService } from '@/storage/storage.service';
 
-const PERSONAL_INFO_FIELDS = ['dateOfBirth', 'firstName', 'lastName', 'sex'] as const;
+import { SubjectNamesService } from './subject-names.service';
 
 /**
  * Prisma's MongoDB connector turns `startsWith` into an unescaped regex, so the `$` ending a subject
@@ -29,18 +29,14 @@ function idsWithPrefix(prefix: string): Prisma.StringFilter {
   return { gte: prefix, lt: prefix.slice(0, -1) + String.fromCharCode(lastCharCode + 1) };
 }
 
-/** A subject identified by personal information has every one of these fields set. */
-const WITHOUT_PERSONAL_INFO: Prisma.SubjectWhereInput = {
-  OR: PERSONAL_INFO_FIELDS.flatMap((field) => [{ [field]: null }, { [field]: { isSet: false } }])
-};
-
 @Injectable()
 export class SubjectsService {
   constructor(
     @InjectPrismaClient() private readonly prismaClient: RuntimePrismaClient,
     @InjectModel('Subject') private readonly subjectModel: Model<'Subject'>,
     private readonly loggingService: LoggingService,
-    private readonly storageService: StorageService
+    private readonly storageService: StorageService,
+    private readonly subjectNamesService: SubjectNamesService
   ) {}
 
   /**
@@ -69,8 +65,8 @@ export class SubjectsService {
 
   /**
    * How many subjects in the instance, in any group, each method identifies, read from the shape of
-   * their ids: a custom-fields subject stores no name, and a custom-id one may store every field a
-   * name hash is made from, so nothing but the id tells the three apart. Unscoped, for the
+   * their ids: a subject identified by name may have none saved, and a custom-id one may store every
+   * field a name hash is made from, so nothing but the id tells the three apart. Unscoped, for the
    * administrator turning a method off for everyone.
    */
   async countByIdentificationMethod(): Promise<SubjectIdentificationCounts> {
@@ -101,10 +97,13 @@ export class SubjectsService {
     };
   }
 
+  /** Takes no name: only `createMany` saves one, where the instance's setting decides. */
   async create({
+    createdAt,
+    dateOfBirth,
     id,
-    ...data
-  }: $CreateSubjectData & {
+    sex
+  }: Omit<$CreateSubjectData, 'firstName' | 'lastName'> & {
     /** for demo purposes need to set createdAt manually */
     createdAt?: Date;
   }) {
@@ -113,9 +112,11 @@ export class SubjectsService {
     }
     return this.subjectModel.create({
       data: {
+        createdAt,
+        dateOfBirth,
         groupIds: [],
         id,
-        ...data
+        sex
       }
     });
   }
@@ -149,19 +150,25 @@ export class SubjectsService {
     if (subjectsToCreate.length < 1) {
       return subjectsToCreate;
     }
-    return this.subjectModel.createMany({
+    const isNameSavingEnabled = await this.subjectNamesService.isSavingEnabled();
+    const created = await this.subjectModel.createMany({
       // Named explicitly rather than spread: callers hand this whole Prisma rows, and a spread would
       // carry fields that are not the caller's to set.
       data: subjectsToCreate.map(({ dateOfBirth, firstName, id, lastName, sex }) => ({
         dateOfBirth,
-        firstName,
         groupIds: [],
         id,
-        lastName,
-        sex
+        sex,
+        ...(isNameSavingEnabled && { firstName, lastName })
       })),
       ...accessibleQuery(ability, 'create', 'Subject')
     });
+    // Saving may have been turned off since it was read above, and the names saved by then deleted,
+    // which would leave these behind.
+    if (isNameSavingEnabled && !(await this.subjectNamesService.isSavingEnabled())) {
+      await this.subjectNamesService.deleteNames({ id: { in: subjectsToCreate.map((subject) => subject.id) } });
+    }
+    return created;
   }
 
   async deleteById(
@@ -262,27 +269,23 @@ export class SubjectsService {
   }
 
   /**
-   * The ids of a group's subjects that are identified by a custom id: those missing at least one of
-   * the fields a personal-info id is hashed from, whose id has a custom id's shape.
-   *
-   * On MongoDB a Prisma `null` filter does not match a document where the field is absent, so each
-   * field is matched on both `null` and `isSet: false`.
+   * The ids of a group's subjects that are identified by a custom id, told by the shape of the id: a
+   * subject identified by name or by custom fields may have no name saved either.
    */
   async findCustomIds(groupId: string, { ability }: EntityOperationOptions = {}): Promise<string[]> {
     const subjects = await this.subjectModel.findMany({
       select: { id: true },
       where: {
-        AND: [accessibleQuery(ability, 'read', 'Subject'), { groupIds: { has: groupId } }, WITHOUT_PERSONAL_INFO]
+        AND: [accessibleQuery(ability, 'read', 'Subject'), { groupIds: { has: groupId } }]
       }
     });
-    // A custom-fields subject stores no name either, so only the shape of its id tells it apart.
     return subjects.map((subject) => subject.id).filter((id) => inferSubjectIdentificationMethod(id) === 'CUSTOM_ID');
   }
 
   /**
    * The custom ids a session without a group produces. Matched on the id's scope rather than on
    * `groupIds`, because a later session, upload or assignment in a group adds that group to the
-   * subject without changing its id.
+   * subject without changing its id. Only a custom id carries a scope.
    */
   async findDefaultGroupCustomIds({ ability }: EntityOperationOptions = {}): Promise<string[]> {
     const subjects = await this.subjectModel.findMany({
@@ -290,8 +293,7 @@ export class SubjectsService {
       where: {
         AND: [
           accessibleQuery(ability, 'read', 'Subject'),
-          { id: idsWithPrefix(encodeScopedSubjectId('', { groupName: DEFAULT_GROUP_NAME })) },
-          WITHOUT_PERSONAL_INFO
+          { id: idsWithPrefix(encodeScopedSubjectId('', { groupName: DEFAULT_GROUP_NAME })) }
         ]
       }
     });

@@ -144,10 +144,11 @@ describe('DemoService', () => {
   });
 
   it('should identify a dummy subject in a personal-info group by the hash of their personal information', async () => {
+    vi.spyOn(faker.person, 'firstName').mockReturnValue('Jane');
+    vi.spyOn(faker.person, 'lastName').mockReturnValue('Doe');
     await demoService.init({ dummySubjectCount: 1, recordsPerSubject: 0 });
-    const [subject] = subjectsService.create.mock.lastCall ?? [];
-    const { dateOfBirth, firstName, lastName, sex } = subject;
-    expect(subject.id).toBe(await generateSubjectHash({ dateOfBirth, firstName, lastName, sex }));
+    const [{ dateOfBirth, id, sex }] = subjectsService.create.mock.lastCall ?? [];
+    expect(id).toBe(await generateSubjectHash({ dateOfBirth, firstName: 'Jane', lastName: 'Doe', sex }));
   });
 
   it('should draw dummy subjects from every sex the subject schema accepts and no other', async () => {

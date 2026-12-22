@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
-import { InjectModel } from '@douglasneuroinformatics/libnest';
-import type { Model } from '@douglasneuroinformatics/libnest';
+import { InjectModel, InjectPrismaClient } from '@douglasneuroinformatics/libnest';
+import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import { ConflictException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { $SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
 import { DEFAULT_OFFERED_SUBJECT_IDENTIFICATION_METHODS } from '@opendatacapture/schemas/subject-identification';
@@ -10,6 +10,10 @@ import type {
   SubjectIdentificationSettings
 } from '@opendatacapture/schemas/subject-identification';
 
+import { AuditLogger } from '@/audit/audit.logger';
+import type { RuntimePrismaClient } from '@/core/prisma';
+
+import { SubjectNamesService } from './subject-names.service';
 import { SubjectsService } from './subjects.service';
 
 /**
@@ -23,7 +27,10 @@ const CUSTOM_FIELDS_SALT_BYTES = 32;
 @Injectable()
 export class SubjectIdentificationService {
   constructor(
+    @InjectPrismaClient() private readonly prismaClient: RuntimePrismaClient,
     @InjectModel('SetupState') private readonly setupStateModel: Model<'SetupState'>,
+    private readonly auditLogger: AuditLogger,
+    private readonly subjectNamesService: SubjectNamesService,
     private readonly subjectsService: SubjectsService
   ) {}
 
@@ -35,17 +42,22 @@ export class SubjectIdentificationService {
     return {
       customFields,
       isCustomFieldsLocked: customFields !== null && (await this.subjectsService.hasCustomFieldsSubjects()),
+      isNameSavingEnabled: await this.subjectNamesService.isSavingEnabled(),
       offeredMethods: firstOfferedMethod
         ? [firstOfferedMethod, ...otherOfferedMethods]
         : DEFAULT_OFFERED_SUBJECT_IDENTIFICATION_METHODS
     };
   }
 
-  async updateSettings({
-    customFields,
-    expectedIsCustomFieldsLocked,
-    offeredMethods
-  }: $UpdateSubjectIdentificationSettingsData): Promise<SubjectIdentificationSettings> {
+  async updateSettings(
+    {
+      customFields,
+      expectedIsCustomFieldsLocked,
+      isNameSavingEnabled,
+      offeredMethods
+    }: $UpdateSubjectIdentificationSettingsData,
+    currentUser: RequestUser
+  ): Promise<SubjectIdentificationSettings> {
     const setupState = await this.setupStateModel.findFirst();
     if (!setupState?.isSetup) {
       throw new ServiceUnavailableException('Cannot update subject identification settings before setup');
@@ -69,22 +81,44 @@ export class SubjectIdentificationService {
         );
       }
     }
-    await this.setupStateModel.update({
-      data: {
-        subjectIdentificationSettings: {
-          set: {
-            customFields: customFields && {
-              ...customFields,
-              iterations: stored?.iterations ?? CUSTOM_FIELDS_ITERATIONS,
-              salt: stored?.salt ?? randomBytes(CUSTOM_FIELDS_SALT_BYTES).toString('hex')
-            },
-            // Stored in one fixed order, so the first offered method a form falls back to is predictable.
-            offeredMethods: $SubjectIdentificationMethod.options.filter((method) => offeredMethods.includes(method))
-          }
-        }
+    const settings = {
+      customFields: customFields && {
+        ...customFields,
+        iterations: stored?.iterations ?? CUSTOM_FIELDS_ITERATIONS,
+        salt: stored?.salt ?? randomBytes(CUSTOM_FIELDS_SALT_BYTES).toString('hex')
       },
+      isNameSavingEnabled,
+      // Stored in one fixed order, so the first offered method a form falls back to is predictable.
+      offeredMethods: $SubjectIdentificationMethod.options.filter((method) => offeredMethods.includes(method))
+    };
+    // An update leaves a field that is undefined as it is stored, which a set would remove.
+    const settingsUpdate = this.setupStateModel.update({
+      data: { subjectIdentificationSettings: { upsert: { set: settings, update: settings } } },
       where: { id: setupState.id }
     });
+    if (isNameSavingEnabled === false) {
+      const [, deletedNames] = await this.prismaClient.$transaction([
+        settingsUpdate,
+        this.subjectNamesService.deleteNames()
+      ]);
+      let subjectCount = deletedNames.count;
+      try {
+        // A subject saved while the transaction ran is not in what it read. One saved after this
+        // finds the setting off, and `SubjectsService.createMany` deletes its name.
+        subjectCount += (await this.subjectNamesService.deleteNames()).count;
+      } finally {
+        // The names the transaction deleted are gone, so they are recorded whatever happened since.
+        if (subjectCount > 0) {
+          await this.auditLogger.logUpdate('SUBJECT', ['firstName', 'lastName'], {
+            groupId: null,
+            metadata: { subjectCount: String(subjectCount) },
+            userId: currentUser.id
+          });
+        }
+      }
+    } else {
+      await settingsUpdate;
+    }
     return this.getSettings();
   }
 }
