@@ -16,7 +16,7 @@ const mockAxios = vi.hoisted(() => ({
   get: vi.fn<(url: string) => Promise<{ data: Group }>>(),
   patch: vi.fn<(url: string, data: $UpdateGroupData) => Promise<{ data: unknown }>>()
 }));
-const store = vi.hoisted(() => ({ currentGroup: null as null | { id: string } }));
+const store = vi.hoisted(() => ({ currentGroup: null as null | { id: string }, refreshGroup: vi.fn() }));
 
 vi.mock('axios', async (importOriginal) => ({
   ...(await importOriginal<typeof import('axios')>()),

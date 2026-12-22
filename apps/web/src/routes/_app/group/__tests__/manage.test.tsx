@@ -33,7 +33,7 @@ const mocks = vi.hoisted(() => ({
   instruments: undefined as TranslatedInstrumentInfo[] | undefined,
   isDemo: false,
   offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'] as [SubjectIdentificationMethod, ...SubjectIdentificationMethod[]],
-  refreshCurrentGroup: vi.fn(),
+  refreshGroup: vi.fn(),
   save: vi.fn<(revision: { data: RevisionPinnedUpdate; groupId: string }) => Promise<SaveGroupRevisionResult>>(),
   store: {
     currentGroup: null as Group | null,
@@ -78,13 +78,8 @@ vi.mock('@/hooks/useSubjectIdentificationSettingsQuery', async (importOriginal) 
 }));
 vi.mock('@/store', () => ({
   useAppStore: Object.assign(
-    (
-      selector: (store: {
-        currentGroup: Group | null;
-        refreshCurrentGroup: typeof mocks.refreshCurrentGroup;
-      }) => unknown
-    ) => {
-      return selector({ currentGroup: mocks.store.currentGroup, refreshCurrentGroup: mocks.refreshCurrentGroup });
+    (selector: (store: { currentGroup: Group | null; refreshGroup: typeof mocks.refreshGroup }) => unknown) => {
+      return selector({ currentGroup: mocks.store.currentGroup, refreshGroup: mocks.refreshGroup });
     },
     { getState: () => mocks.store }
   )
@@ -330,7 +325,7 @@ describe('Route', () => {
 
     it('should put the group it read into the store, so the dashboard and the start-session list do not wait for the next token renewal', () => {
       renderPage();
-      expect(mocks.refreshCurrentGroup).toHaveBeenCalledWith(mocks.group);
+      expect(mocks.refreshGroup).toHaveBeenCalledWith(mocks.group);
     });
 
     it('should tell the user when a section has no instruments', () => {

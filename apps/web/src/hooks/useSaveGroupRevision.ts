@@ -4,7 +4,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 
 import { groupQueryOptions } from '@/hooks/useGroupQuery';
+import { GROUPS_QUERY_KEY, groupsQueryOptions } from '@/hooks/useGroupsQuery';
 import { useUpdateGroupMutation } from '@/hooks/useUpdateGroupMutation';
+import { useAppStore } from '@/store';
 
 /** `conflict` is a group that moved on since the edit was composed against it. */
 type SaveGroupRevisionResult = { outcome: 'conflict' | 'failed' | 'saved' };
@@ -31,6 +33,7 @@ type RevisionPinnedUpdate = $UpdateGroupData & { expectedUpdatedAt: Date };
 export function useSaveGroupRevision({ conflictMessage }: { conflictMessage: string }) {
   const { t } = useTranslation();
   const addNotification = useNotificationsStore((store) => store.addNotification);
+  const refreshGroup = useAppStore((store) => store.refreshGroup);
   const queryClient = useQueryClient();
   const updateGroupMutation = useUpdateGroupMutation();
 
@@ -43,7 +46,26 @@ export function useSaveGroupRevision({ conflictMessage }: { conflictMessage: str
   }): Promise<SaveGroupRevisionResult> => {
     try {
       const group = await updateGroupMutation.mutateAsync({ data, groupId });
-      queryClient.setQueryData(groupQueryOptions(group.id).queryKey, group);
+      // A read already on its way may carry the group as it was before the save, so it is dropped rather
+      // than left to replace what the save returned.
+      const { queryKey } = groupQueryOptions(group.id);
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, group);
+      // The group switcher hands out its own copies: an administrator's from the groups query, everyone
+      // else's from the store. Left as they were, switching away and back would restore the old settings.
+      refreshGroup(group);
+      const replaceInGroups = () => {
+        queryClient.setQueryData(groupsQueryOptions().queryKey, (groups) => {
+          return groups?.map((other) => (other.id === group.id ? group : other));
+        });
+      };
+      // Not refetched, since the save changed no other group and a refetch that failed would replace the
+      // page, and any edit still on it, with an error.
+      replaceInGroups();
+      // A read of the list already on its way is left to finish, since it may be the first one or bring a
+      // change to another group, and the saved group is put back in what it returns.
+      const groupsRead = queryClient.getQueryCache().find({ queryKey: [GROUPS_QUERY_KEY] })?.promise;
+      void groupsRead?.then(replaceInGroups, () => undefined);
       return { outcome: 'saved' };
     } catch (err) {
       const isConflict = isAxiosError(err) && err.response?.status === 409;
