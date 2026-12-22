@@ -96,9 +96,9 @@ test.describe('upload', () => {
 
   // Instruments reach the page built against either zod major, each through its own path, so one
   // instrument per major carries every field kind that once failed the template or the import: a
-  // union of literals, a native enum, and a record keyed by an enum (the instrument guide's
-  // number-record field). The unit tests run the same zod, but only here does a bundle evaluated
-  // from the runtime reach them.
+  // transformed field, a union of literals, a native enum, and a record keyed by an enum (the
+  // instrument guide's number-record field). The unit tests run the same zod, but only here does a
+  // bundle evaluated from the runtime reach them, and only here is the transform seen to apply once.
   for (const zodEntry of ['index.js', 'v4.js'] as const) {
     test(`should describe and import the fixed-choice and record fields of a form written against zod@3.x/${zodEntry}`, async ({
       adminToken,
@@ -125,7 +125,7 @@ test.describe('upload', () => {
           name: `FIXED_CHOICE_UPLOAD_${uniqueId}`,
           title,
           validationSchema: `z.object({
-            putbacks: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
+            putbacks: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).transform((value) => value + 10),
             severity: z.nativeEnum({ 0: 'Mild', 1: 'Severe', Mild: 0, Severe: 1 }),
             ratings: z.record(z.enum(['monday', 'friday']), z.union([z.literal(1), z.literal(2), z.literal(3)]))
           })`,
@@ -159,7 +159,7 @@ test.describe('upload', () => {
         headers: { Authorization: `Bearer ${adminToken}` }
       });
       expect(await records.json()).toMatchObject([
-        { data: { putbacks: 2, ratings: { friday: 1, monday: 3 }, severity: 1 } }
+        { data: { putbacks: 12, ratings: { friday: 1, monday: 3 }, severity: 1 } }
       ]);
     });
   }

@@ -79,6 +79,13 @@ describe('Zod3', () => {
       });
     });
 
+    it.each([
+      ['before', z3.string().optional().refine(Boolean)],
+      ['after', z3.string().refine(Boolean).optional()]
+    ])('should keep a refined field optional when it is made optional %s the refinement', (_, schema) => {
+      expect(Zod3.getZodTypeName(schema)).toStrictEqual({ isOptional: true, typeName: 'ZodString' });
+    });
+
     it('should parse enum type', () => {
       const result = Zod3.getZodTypeName(z3.enum(['foo', 'bar', 'baz']));
       expect(result).toMatchObject({
@@ -336,11 +343,17 @@ describe('Zod3', () => {
       });
     });
 
-    it('should currently reject a refined field, since getZodTypeName does not unwrap ZodEffects', () => {
-      const result = Zod3.getZodTypeName(z3.string().refine(Boolean));
-      expect(uploadErrorOf(() => Zod3.generateSampleData(result))).toMatchObject({
-        en: "Invalid zod schema: unexpected type name 'ZodEffects'"
-      });
+    it.each([
+      ['refined', z3.number().refine(Boolean)],
+      ['transformed', z3.number().transform(String)],
+      ['preprocessed', z3.preprocess(Number, z3.number())]
+    ])('should describe a %s field by the type a cell is read as', (_, schema) => {
+      expect(Zod3.generateSampleData(Zod3.getZodTypeName(schema))).toBe('number');
+    });
+
+    it('should describe a refined field of a record array', () => {
+      const result = Zod3.getZodTypeName(z3.array(z3.object({ age: z3.number().refine(Boolean) })));
+      expect(Zod3.generateSampleData(result)).toBe('RECORD_ARRAY( age:number;)');
     });
   });
 
@@ -657,14 +670,44 @@ describe('Zod3', () => {
       }
     );
 
-    it('should currently reject a refined number column, since getZodTypeName does not unwrap ZodEffects', async () => {
+    it('should import a refined field', async () => {
+      const instrument = instrumentWith(
+        z3.object({
+          items: z3.array(z3.object({ name: z3.string().refine(Boolean) })),
+          score: z3.number().refine(Boolean)
+        })
+      );
+      const file = csvFile([
+        ['subjectID', 'date', 'items', 'score'],
+        ['subject1', '2024-01-01', 'RECORD_ARRAY(name:item1;)', '1']
+      ]);
+      await expect(processInstrumentCSV(file, instrument)).resolves.toMatchObject([
+        { items: [{ name: 'item1' }], score: 1 }
+      ]);
+    });
+
+    it('should leave converting a transformed or preprocessed field to the API, so it is not converted twice', async () => {
+      const instrument = instrumentWith(
+        z3.object({
+          doubled: z3.preprocess((value) => Number(value) * 2, z3.number()),
+          height: z3.number().transform((inches) => inches * 2.54)
+        })
+      );
+      const file = csvFile([
+        ['subjectID', 'date', 'doubled', 'height'],
+        ['subject1', '2024-01-01', '3', '10']
+      ]);
+      await expect(processInstrumentCSV(file, instrument)).resolves.toMatchObject([{ doubled: 3, height: 10 }]);
+    });
+
+    it('should reject a value that fails the refinement of its field', async () => {
       const file = csvFile([
         ['subjectID', 'date', 'score'],
-        ['subject1', '2024-01-01', '1']
+        ['subject1', '2024-01-01', '-1']
       ]);
       await expectRejection(
-        processInstrumentCSV(file, instrumentWith(z3.object({ score: z3.number().refine(Boolean) }))),
-        "Unsupported Zod type 'ZodEffects' at column name: 'score' and row number '1'"
+        processInstrumentCSV(file, instrumentWith(z3.object({ score: z3.number().refine((n) => n >= 0) }))),
+        'Schema parsing failed: refer to the browser console for further details'
       );
     });
 
@@ -1047,6 +1090,20 @@ describe('Zod4', () => {
       );
     });
 
+    it('should describe a refined, transformed or preprocessed field by the type a cell is read as', () => {
+      const schema = z4.object({
+        preprocessed: z4.preprocess(Number, z4.number()),
+        refined: z4.number().refine(Boolean),
+        transformed: z4.number().optional().transform(String)
+      });
+      expect(createUploadTemplateCSV(instrumentWith(schema)).content).toBe(
+        unparse([
+          ['subjectID', 'date', 'preprocessed', 'refined', 'transformed'],
+          ['string', 'yyyy-mm-dd', 'number', 'number', 'number (optional)']
+        ])
+      );
+    });
+
     it('should reject a record whose keys are neither an enum nor strings', () => {
       const schema = z4.object({ byIndex: z4.record(z4.number(), z4.number()) });
       expect(uploadErrorOf(() => createUploadTemplateCSV(instrumentWith(schema)))).toMatchObject({
@@ -1177,6 +1234,23 @@ describe('Zod4', () => {
       ]);
       await expect(processInstrumentCSV(file, instrument)).resolves.toStrictEqual([
         { arena: 3, date: new Date('2024-01-01'), retries: undefined, severity: 1, side: 'left', subjectID: 'subject1' }
+      ]);
+    });
+
+    it('should leave converting a transformed or preprocessed field to the API, so it is not converted twice', async () => {
+      const instrument = instrumentWith(
+        z4.object({
+          doubled: z4.preprocess((value) => Number(value) * 2, z4.number()),
+          height: z4.number().transform((inches) => inches * 2.54),
+          note: z4.string().transform(Number).optional()
+        })
+      );
+      const file = csvFile([
+        ['subjectID', 'date', 'doubled', 'height', 'note'],
+        ['subject1', '2024-01-01', '3', '10', '']
+      ]);
+      await expect(processInstrumentCSV(file, instrument)).resolves.toMatchObject([
+        { doubled: 3, height: 10, note: undefined }
       ]);
     });
 

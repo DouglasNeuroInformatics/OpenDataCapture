@@ -443,7 +443,8 @@ async function processRows<TField>(
         fr: `Échec de l'analyse du schéma : reportez-vous à la console du navigateur pour plus de détails`
       });
     }
-    result.push(zodCheck.data as FormTypes.Data);
+    // The API parses the row again, so sending `zodCheck.data` would apply each transform twice.
+    result.push(jsonLine as FormTypes.Data);
     rowNumber++;
   }
   return result;
@@ -612,6 +613,8 @@ export namespace Zod3 {
       throw UnexpectedZodTypeError.forTypeName(hasTypeName(def) ? def.typeName : undefined);
     } else if (isZodOptionalDef(def)) {
       return getZodTypeName(def.innerType, true);
+    } else if (isZodEffectsDef(def)) {
+      return getZodTypeName(def.schema, isOptional);
     } else if (isZodEnumDef(def)) {
       return {
         enumValues: def.values,
@@ -729,11 +732,6 @@ export namespace Zod3 {
             }`
           });
         }
-      default:
-        throw new UploadError({
-          en: `Invalid zod schema: unexpected type name '${typeName satisfies never}'`,
-          fr: `Schéma zod invalide : nom de type inattendu '${typeName satisfies never}'`
-        });
     }
   }
 
@@ -784,8 +782,6 @@ export namespace Zod3 {
         return parseSetEntry(entry);
       case 'ZodString':
         return entry;
-      default:
-        throw UnexpectedZodTypeError.forTypeName(typeName);
     }
   }
 
@@ -1026,6 +1022,9 @@ export namespace Zod4 {
         };
       case schema instanceof z4.ZodOptional:
         return parseZodSchema(schema.def.innerType, true);
+      // `.transform()` pipes a schema into a function, and `z.preprocess()` a function into a schema.
+      case schema instanceof z4.ZodPipe:
+        return parseZodSchema(schema.def.in instanceof z4.ZodTransform ? schema.def.out : schema.def.in, isOptional);
       default:
         throw UnexpectedZodTypeError.forTypeName((schema as z4.ZodType)?.def?.type);
     }
