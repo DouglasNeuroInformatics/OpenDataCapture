@@ -5,6 +5,8 @@ export {
   DEFAULT_PLAYGROUND_URL,
   encodeShareURL,
   generatePlaygroundURL,
-  isFullscreenShareURL
+  InvalidShareURLError,
+  isFullscreenShareURL,
+  isShareURL
 } from './share-url.js';
 export type { EncodeShareURLOptions, ShareURL } from './share-url.js';

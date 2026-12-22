@@ -8,6 +8,8 @@ import { createJSONStorage, devtools, persist, subscribeWithSelector } from 'zus
 import type { StateStorage } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 
+import { createUniqueLabel } from '@/utils/instrument';
+
 import { createAuthSlice } from './slices/auth.slice';
 import { createDiagnosticsSlice } from './slices/diagnostics.slice';
 import { createEditorSlice } from './slices/editor.slice';
@@ -56,12 +58,14 @@ const useAppStore = create(
           const persistedState = _persistedState as
             | (Partial<Pick<AppStore, 'instruments' | 'selectedInstrument' | 'settings'>> & { _accessToken?: string })
             | undefined;
-          const instruments = [
-            ...currentState.instruments,
-            ...(persistedState?.instruments ?? []).filter((instrument) => {
-              return instrument.category === 'Saved';
-            })
-          ];
+          const savedInstruments = (persistedState?.instruments ?? []).filter((instrument) => {
+            return instrument.category === 'Saved';
+          });
+          const instruments = [...currentState.instruments, ...savedInstruments];
+          for (const instrument of savedInstruments) {
+            // A share link with an unreadable label used to be saved with a null one, which crashes the page
+            instrument.label ||= createUniqueLabel('', instruments);
+          }
           const settings = persistedState?.settings ?? currentState.settings;
           const state: AppStore = { ...currentState, instruments, settings };
           const selectedInstrument = instruments.find(({ id }) => id === persistedState?.selectedInstrument?.id);

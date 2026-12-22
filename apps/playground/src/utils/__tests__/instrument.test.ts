@@ -1,0 +1,17 @@
+import { describe, expect, it } from 'vitest';
+
+import { createUniqueLabel } from '../instrument';
+
+describe('createUniqueLabel', () => {
+  it('should keep a label that no other instrument has', () => {
+    expect(createUniqueLabel('Mine', [{ label: 'Other' }])).toBe('Mine');
+  });
+
+  it('should use the first free suffix, so two instruments never share a label', () => {
+    expect(createUniqueLabel('Mine', [{ label: 'Mine' }, { label: 'Mine (1)' }])).toBe('Mine (2)');
+  });
+
+  it('should name an instrument whose label is empty, so it does not appear as a blank row in the selector', () => {
+    expect(createUniqueLabel('', [{ label: 'Unlabeled' }])).toBe('Unlabeled (1)');
+  });
+});
