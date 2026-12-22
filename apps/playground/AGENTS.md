@@ -99,7 +99,7 @@ therefore not persisted, and a stale IndexedDB entry can mask an instrument you 
 site data before concluding a change did not work.
 
 `Viewer.tsx` polls `hashFiles(...)` on `settings.refreshInterval` (2000 ms) and rebuilds only when the
-hash moves. There is no explicit save-and-compile path.
+hash moves. The preview has no explicit compile path; `UploadBundleDialog` compiles the editor's files itself.
 
 ## The preview runs on a second origin
 
