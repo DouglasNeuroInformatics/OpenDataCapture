@@ -7,6 +7,12 @@ export const createSessionSlice: SliceCreator<SessionSlice> = (set) => ({
       state.currentSession = null;
     });
   },
+  hasSessionDraft: false,
+  setHasSessionDraft(hasSessionDraft) {
+    set((state) => {
+      state.hasSessionDraft = hasSessionDraft;
+    });
+  },
   startSession(session) {
     set((state) => {
       state.currentSession = session;

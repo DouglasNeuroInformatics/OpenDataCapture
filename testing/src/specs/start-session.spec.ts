@@ -131,55 +131,53 @@ test.describe('session instrument', () => {
     expect(records).toMatchObject([{ instrumentId, sessionId: session.id }]);
   });
 
-  // The answers belong to the subject whose details came before them, so whatever a tutorial does to the
-  // page, the two have to stay together. Its first step leaves for the dashboard: the instrument asks
-  // first, and a standard user, who has no dashboard, is sent back to this page.
-  for (const { answerPrompt, basePermissionLevel } of [
-    { answerPrompt: 'declineLeave', basePermissionLevel: 'GROUP_MANAGER' },
-    { answerPrompt: 'confirmLeave', basePermissionLevel: 'STANDARD' }
-  ] as const) {
-    test(`should keep a subject's details with their answers when a ${basePermissionLevel} opens and closes the welcome tutorial`, async ({
-      api,
-      authenticateAs,
-      page,
-      uniqueId
-    }) => {
-      const group = await api.createGroup({ settings: { defaultIdentificationMethod: 'CUSTOM_ID' } });
-      const instrumentId = await api.findInstrumentIdByName('DNP_HAPPINESS_QUESTIONNAIRE');
-      await api.updateGroup(group.id, { settings: { sessionInstrumentId: instrumentId } });
-      const { credentials } = await api.createUser({ basePermissionLevel, groupIds: [group.id] });
-      await authenticateAs(credentials);
+  // A tutorial would take the user away from both, and a tablet that is rotated crosses the width below
+  // which the app is laid out for a phone.
+  test("should keep the subject's details and the answers given for them while the session is being started", async ({
+    api,
+    authenticateAs,
+    page,
+    uniqueId
+  }) => {
+    const group = await api.createGroup({ settings: { defaultIdentificationMethod: 'CUSTOM_ID' } });
+    const instrumentId = await api.findInstrumentIdByName('DNP_HAPPINESS_QUESTIONNAIRE');
+    await api.updateGroup(group.id, { settings: { sessionInstrumentId: instrumentId } });
+    const { credentials } = await api.createUser({ groupIds: [group.id] });
+    await authenticateAs(credentials);
 
-      const startSessionPage = new StartSessionPage(page);
-      const instrumentPage = new RenderInstrumentPage(page);
-      await startSessionPage.goto('/session/start-session');
-      await startSessionPage.typeSubjectId(`tutorial-${uniqueId}`);
-      await startSessionPage.dismissSubjectIdOptions();
-      await startSessionPage.submitForm();
-      await instrumentPage.begin();
-      await instrumentPage.completeHappinessQuestionnaire();
-      await startSessionPage.sessionInstrumentBackButton.click();
+    const startSessionPage = new StartSessionPage(page);
+    const instrumentPage = new RenderInstrumentPage(page);
+    const tutorialItem = page.getByTestId('user-dropup-tutorial');
+    await startSessionPage.goto('/session/start-session');
+    await startSessionPage.sidebar.getByTestId('user-dropup-trigger').click();
+    await expect(tutorialItem).toBeEnabled();
+    await page.keyboard.press('Escape');
 
-      await startSessionPage.sidebar.getByTestId('user-dropup-trigger').click();
-      await page.getByTestId('user-dropup-tutorial').click();
-      await page.getByTestId('walkthrough-option-WELCOME').click();
-      await instrumentPage[answerPrompt]();
-      await expect(instrumentPage.leaveDialog).toBeHidden();
-      await page.getByTestId('walkthrough-close').click();
+    await startSessionPage.typeSubjectId(`rotated-${uniqueId}`);
+    await startSessionPage.dismissSubjectIdOptions();
+    await startSessionPage.sidebar.getByTestId('user-dropup-trigger').click();
+    await expect(tutorialItem).toBeDisabled();
+    await page.keyboard.press('Escape');
 
-      await expect(startSessionPage.subjectIdField).toHaveValue(`tutorial-${uniqueId}`);
-      await startSessionPage.submitForm();
-      await expect(instrumentPage.happinessSatisfiedRadio).toBeChecked();
-      const sessionCreated = page.waitForRequest(
-        (request) => request.url().endsWith('/v1/sessions') && request.method() === 'POST'
-      );
-      await instrumentPage.submit();
-      expect((await sessionCreated).postDataJSON()).toMatchObject({
-        subjectData: { id: expect.stringContaining(`tutorial-${uniqueId}`) as unknown }
-      });
-      await expect(startSessionPage.successMessage).toBeVisible();
+    await startSessionPage.submitForm();
+    await instrumentPage.begin();
+    await instrumentPage.completeHappinessQuestionnaire();
+    const { height, width } = page.viewportSize()!;
+    await page.setViewportSize({ height, width: 700 });
+    await expect(startSessionPage.sidebar).toBeHidden();
+    await page.setViewportSize({ height, width });
+    await expect(startSessionPage.sidebar).toBeVisible();
+
+    await expect(instrumentPage.happinessSatisfiedRadio).toBeChecked();
+    const sessionRequested = page.waitForRequest(
+      (request) => request.url().endsWith('/v1/sessions') && request.method() === 'POST'
+    );
+    await instrumentPage.submit();
+    expect((await sessionRequested).postDataJSON()).toMatchObject({
+      subjectData: { id: expect.stringContaining(`rotated-${uniqueId}`) as unknown }
     });
-  }
+    await expect(startSessionPage.successMessage).toBeVisible();
+  });
 });
 
 // The date picker opens on the browser's current month, so the clock is fixed to a known day; the

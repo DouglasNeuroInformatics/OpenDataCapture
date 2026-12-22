@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-import { useAppStore } from '@/store';
+import { useShownWalkthrough } from './useShownWalkthrough';
 
 /**
  * Focuses the instrument search bar as a showcase page mounts, so the user can type straight away.
@@ -9,12 +9,12 @@ import { useAppStore } from '@/store';
  * controls unreachable until the user clicks one.
  */
 export function useInstrumentSearchFocus(): void {
-  const activeWalkthrough = useAppStore((store) => store.activeWalkthrough);
+  const shownWalkthrough = useShownWalkthrough();
 
   useEffect(() => {
-    if (activeWalkthrough) {
+    if (shownWalkthrough) {
       return;
     }
     document.querySelector<HTMLInputElement>('[data-testid="instrument-search-bar"] input')?.focus();
-  }, [activeWalkthrough]);
+  }, [shownWalkthrough]);
 }

@@ -21,7 +21,7 @@ import {
 } from '@/hooks/useSubjectIdentificationSettingsQuery';
 import { useAppStore } from '@/store';
 import { requireGroupAccess } from '@/utils/group-access';
-import { DEMO_SESSION, DEMO_START_SESSION_DATA } from '@/utils/walkthrough';
+import { DEMO_START_SESSION_DATA } from '@/utils/walkthrough';
 
 type PendingSession = {
   details: $CreateSessionData;
@@ -33,16 +33,19 @@ type PendingSession = {
 const RouteComponent = () => {
   const currentGroup = useAppStore((store) => store.currentGroup);
   const currentSession = useAppStore((store) => store.currentSession);
+  const setHasSessionDraft = useAppStore((store) => store.setHasSessionDraft);
   const startSession = useAppStore((store) => store.startSession);
   const currentUser = useAppStore((store) => store.currentUser);
   const subjectIdentificationSettingsQuery = useSubjectIdentificationSettingsQuery();
   const { preferMethod } = useSubjectIdentificationMethodOptions(subjectIdentificationSettingsQuery.data);
+  // Never shown once details have been entered, so a tutorial finds nothing here to take away.
+  const shownWalkthrough = useShownWalkthrough();
   // The only tutorial that points at the form's fields.
-  const isWelcomeTutorialShown = useShownWalkthrough() === 'WELCOME';
-  // A tutorial's session is an example too. What the user has entered waits behind both examples, along
-  // with the prompt that asks before a tutorial leaves the page and loses it.
-  const isExampleSession = currentSession === DEMO_SESSION;
-  const isBehindExample = isWelcomeTutorialShown || isExampleSession;
+  const isExampleShown = shownWalkthrough === 'WELCOME';
+  const defaultInitialValues = {
+    sessionType: 'IN_PERSON',
+    subjectIdentificationMethod: preferMethod(currentGroup?.settings.defaultIdentificationMethod ?? 'CUSTOM_ID')
+  } as const;
   const [pendingSession, setPendingSession] = useState<null | PendingSession>(null);
 
   const { t } = useTranslation('session');
@@ -81,39 +84,26 @@ const RouteComponent = () => {
           {t('startSession')}
         </Heading>
       </PageHeader>
-      {currentSession === null && isWelcomeTutorialShown && (
-        // Ahead of the user's own form in the document, since the tutorial points at the first field of
-        // each kind. It is offered no subjects, so it never looks up a real one who has the example's id.
-        <div>
+      {currentSession === null && (
+        // Kept mounted behind the session instrument, so going back finds the details as they were entered.
+        <div
+          className={pendingSession && !pendingSession.isEditingDetails ? 'hidden' : undefined}
+          // A tutorial only points at the form, whose real lookups and submission are not for its example.
+          inert={shownWalkthrough !== null}
+        >
           <StartSessionForm
             currentGroup={currentGroup}
-            customSubjectIds={[]}
-            initialValues={DEMO_START_SESSION_DATA}
-            readOnly={false}
-            subjectIdentificationSettings={subjectIdentificationSettingsQuery.data}
-            onSubmit={() => Promise.resolve()}
-          />
-        </div>
-      )}
-      {(currentSession === null || isExampleSession) && (
-        // Kept mounted behind the session instrument and a tutorial's examples, so the details are found
-        // again as they were entered.
-        <div className={isBehindExample || (pendingSession && !pendingSession.isEditingDetails) ? 'hidden' : undefined}>
-          <StartSessionForm
-            currentGroup={currentGroup}
-            customSubjectIds={customSubjectIds}
-            initialValues={{
-              sessionType: 'IN_PERSON',
-              subjectIdentificationMethod: preferMethod(
-                currentGroup?.settings.defaultIdentificationMethod ?? 'CUSTOM_ID'
-              )
-            }}
-            // Details belong to the group they were entered in, where they may have been filled in from an
-            // existing subject. The same custom ID in another group is another person.
-            key={currentGroup?.id}
+            // The example is offered none, or it would fill in the details of a real subject with its id.
+            customSubjectIds={isExampleShown ? [] : customSubjectIds}
+            initialValues={isExampleShown ? DEMO_START_SESSION_DATA : defaultInitialValues}
+            // The form reads its initial values only as it mounts. Details also belong to the group they
+            // were entered in, where they may have been filled in from an existing subject: the same custom
+            // ID in another group is another person.
+            key={isExampleShown ? 'example' : currentGroup?.id}
             readOnly={currentSession !== null || createSessionMutation.isPending}
             subjectIdentificationSettings={subjectIdentificationSettingsQuery.data}
             username={currentUser?.username}
+            onDraftChange={setHasSessionDraft}
             onSubmit={async (details) => {
               const sessionInstrumentId = groupQuery.data?.settings.sessionInstrumentId;
               if (sessionInstrumentId) {
@@ -125,9 +115,9 @@ const RouteComponent = () => {
           />
         </div>
       )}
-      {(currentSession === null || isExampleSession) && pendingSession && (
+      {currentSession === null && pendingSession && (
         // Kept mounted while the details are edited again, so going back loses none of the answers.
-        <div className={isBehindExample || pendingSession.isEditingDetails ? 'hidden' : undefined}>
+        <div className={pendingSession.isEditingDetails ? 'hidden' : undefined}>
           <SessionInstrumentStep
             instrumentId={pendingSession.sessionInstrumentId}
             key={pendingSession.sessionInstrumentId}

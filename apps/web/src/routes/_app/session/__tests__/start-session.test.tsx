@@ -17,6 +17,7 @@ type StartSessionFormProps = {
   currentGroup: Group | null;
   customSubjectIds: string[];
   initialValues: { [key: string]: unknown };
+  onDraftChange: (hasDraft: boolean) => void;
   onSubmit: (data: $CreateSessionData) => Promise<void>;
   readOnly: boolean;
   subjectIdentificationSettings: unknown;
@@ -46,6 +47,7 @@ type MockState = {
       ability?: { rulesFor: (action: string, subject: string) => { conditions?: object }[] };
       username: string;
     };
+    setHasSessionDraft: (hasSessionDraft: boolean) => void;
     startSession: (session: Session) => void;
   };
 };
@@ -61,6 +63,7 @@ const mocks = vi.hoisted(() => {
       currentGroup: null,
       currentSession: null,
       currentUser: null,
+      setHasSessionDraft: vi.fn(),
       startSession: vi.fn()
     }
   };
@@ -90,6 +93,7 @@ vi.mock('@/hooks/useGroupQuery', async (importOriginal) => ({
   }
 }));
 vi.mock('@/hooks/useIsDesktop', () => ({ useIsDesktop: () => mocks.isDesktop }));
+vi.mock('@/hooks/useIsStartingSession', () => ({ useIsStartingSession: () => false }));
 vi.mock('@/hooks/useSubjectIdentificationSettingsQuery', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useSubjectIdentificationSettingsQuery')>()),
   useSubjectIdentificationSettingsQuery: () => ({
@@ -141,28 +145,11 @@ const session: Session = {
   updatedAt: NOW
 };
 
-/** What the store holds as each tutorial is chosen, opened, taken past its example session and closed. */
-const TUTORIAL_STATES: [activeWalkthrough: ActiveWalkthrough, currentSession: null | Session][] = [
-  ['PICKER', null],
-  ['REMOTE_ASSIGNMENT', null],
-  ['REMOTE_ASSIGNMENT', DEMO_SESSION],
-  ['WELCOME', null],
-  ['WELCOME', DEMO_SESSION],
-  [null, null]
-];
-
 const StartSessionPage = Route.options.component!;
 
 const loader = Route.options.loader as Loader;
 
 const formProps = () => mocks.StartSessionForm.mock.lastCall![0];
-
-const exampleProps = () => {
-  return mocks.StartSessionForm.mock.calls.find(([props]) => props.initialValues === DEMO_START_SESSION_DATA)?.[0];
-};
-
-/** In document order: the tutorial's example, while there is one, and then the user's own form. */
-const forms = () => screen.getAllByTestId('start-session-form');
 
 const isHidden = (element: HTMLElement) => element.parentElement!.className === 'hidden';
 
@@ -245,63 +232,62 @@ describe('Route', () => {
       expect(formProps().initialValues).toEqual({ sessionType: 'IN_PERSON', subjectIdentificationMethod: 'CUSTOM_ID' });
     });
 
-    describe('while the welcome tutorial is shown', () => {
-      beforeEach(() => {
-        mocks.store.activeWalkthrough = 'WELCOME';
-      });
-
-      it('should show its example, so the fields its steps point at are there whatever method the group prefers', () => {
-        render(<StartSessionPage />);
-        expect(exampleProps()?.initialValues).toEqual(DEMO_START_SESSION_DATA);
-        // The tutorial points at the first field it finds, so the example has to come first.
-        expect(forms().map(isHidden)).toEqual([false, true]);
-      });
-
-      it('should offer the example no subjects, so it never shows the details of a real one with the same id', () => {
-        render(<StartSessionPage />);
-        expect(exampleProps()?.customSubjectIds).toEqual([]);
-      });
-
-      it('should start nothing when the example is submitted', async () => {
-        render(<StartSessionPage />);
-        const details: $CreateSessionData = {
-          date: NOW,
-          groupId: 'group-1',
-          subjectData: { id: '123' },
-          type: 'IN_PERSON'
-        };
-        await act(() => exampleProps()!.onSubmit(details));
-        expect(mocks.mutateAsync).not.toHaveBeenCalled();
-      });
-
-      it('should show the example again when the tutorial goes back from the session it started', () => {
-        mocks.store.currentSession = DEMO_SESSION;
-        const { rerender } = render(<StartSessionPage />);
-        mocks.store.currentSession = null;
-        rerender(<StartSessionPage />);
-        expect(exampleProps()).toBeDefined();
-        expect(forms().map(isHidden)).toEqual([false, true]);
-      });
+    it('should report what the user enters, so no tutorial is opened over it', () => {
+      render(<StartSessionPage />);
+      expect(formProps().onDraftChange).toBe(mocks.store.setHasSessionDraft);
     });
 
-    it('should show no example on a phone, where a first sign-in makes the welcome tutorial active but shows none', () => {
+    it('should open on the example of the welcome tutorial, so the fields its steps point at are there whatever method the group prefers', () => {
+      mocks.store.activeWalkthrough = 'WELCOME';
+      render(<StartSessionPage />);
+      expect(formProps().initialValues).toEqual(DEMO_START_SESSION_DATA);
+    });
+
+    it('should offer the example no subjects, so it never shows the details of a real one with the same id', () => {
+      mocks.store.activeWalkthrough = 'WELCOME';
+      render(<StartSessionPage />);
+      expect(formProps().customSubjectIds).toEqual([]);
+    });
+
+    it('should open on the example again when the welcome tutorial goes back from the session it started', () => {
+      mocks.store.activeWalkthrough = 'WELCOME';
+      mocks.store.currentSession = DEMO_SESSION;
+      const { rerender } = render(<StartSessionPage />);
+      mocks.store.currentSession = null;
+      rerender(<StartSessionPage />);
+      expect(mocks.StartSessionForm.mock.calls[0]![0].initialValues).toEqual(DEMO_START_SESSION_DATA);
+    });
+
+    it('should open on the defaults on a phone, where a first sign-in makes the welcome tutorial active but shows none', () => {
       mocks.isDesktop = false;
       mocks.store.activeWalkthrough = 'WELCOME';
       render(<StartSessionPage />);
-      expect(forms().map(isHidden)).toEqual([false]);
       expect(formProps().initialValues).toEqual(PERSONAL_INFO_DEFAULTS);
     });
 
-    it('should keep the details entered so far behind any tutorial, the example session it starts included', () => {
+    it('should mount a fresh form on the defaults when the welcome tutorial ends, so its example subject is not left in a real one', () => {
+      mocks.store.activeWalkthrough = 'WELCOME';
       const { rerender } = render(<StartSessionPage />);
-      const beforeTutorial = forms().at(-1)!;
-      for (const [activeWalkthrough, currentSession] of TUTORIAL_STATES) {
-        Object.assign(mocks.store, { activeWalkthrough, currentSession });
-        rerender(<StartSessionPage />);
-        expect(forms().at(-1)).toBe(beforeTutorial);
-        expect(isHidden(beforeTutorial)).toBe(activeWalkthrough === 'WELCOME' || currentSession !== null);
-      }
+      const duringTutorial = screen.getByTestId('start-session-form');
+      mocks.store.activeWalkthrough = null;
+      rerender(<StartSessionPage />);
+      expect(screen.getByTestId('start-session-form')).not.toBe(duringTutorial);
+      expect(formProps().initialValues).toEqual(PERSONAL_INFO_DEFAULTS);
     });
+
+    it.each([
+      [null, false],
+      ['PICKER', false],
+      ['REMOTE_ASSIGNMENT', true],
+      ['WELCOME', true]
+    ] as const)(
+      'should take no input only while a tutorial is shown over the form (%s)',
+      (activeWalkthrough, inert) => {
+        mocks.store.activeWalkthrough = activeWalkthrough;
+        render(<StartSessionPage />);
+        expect(screen.getByTestId('start-session-form').parentElement!.hasAttribute('inert')).toBe(inert);
+      }
+    );
 
     it('should start the created session with the type chosen in the form', async () => {
       render(<StartSessionPage />);
@@ -469,33 +455,6 @@ describe('Route', () => {
       rerender(<StartSessionPage />);
       expect(screen.queryByTestId('session-instrument-step')).toBeNull();
       expect(isDetailsFormHidden()).toBe(false);
-    });
-
-    it('should keep the details together with the answers given for them behind any tutorial', async () => {
-      const { rerender } = render(<StartSessionPage />);
-      const detailsForm = screen.getByTestId('start-session-form');
-      await submitDetails();
-      const step = screen.getByTestId('session-instrument-step');
-      act(() => stepProps().onBack());
-      for (const [activeWalkthrough, currentSession] of TUTORIAL_STATES) {
-        Object.assign(mocks.store, { activeWalkthrough, currentSession });
-        rerender(<StartSessionPage />);
-        expect(forms().at(-1)).toBe(detailsForm);
-        expect(screen.getByTestId('session-instrument-step')).toBe(step);
-        expect(isStepHidden()).toBe(true);
-      }
-      expect(isDetailsFormHidden()).toBe(false);
-    });
-
-    it('should hide a session instrument being answered behind the example, then show it again', async () => {
-      const { rerender } = render(<StartSessionPage />);
-      await submitDetails();
-      mocks.store.activeWalkthrough = 'WELCOME';
-      rerender(<StartSessionPage />);
-      expect([...forms().map(isHidden), isStepHidden()]).toEqual([false, true, true]);
-      mocks.store.activeWalkthrough = null;
-      rerender(<StartSessionPage />);
-      expect([isDetailsFormHidden(), isStepHidden()]).toEqual([true, false]);
     });
 
     // The store holds the group from the sign-in token, which predates a session instrument chosen since.
