@@ -58,6 +58,7 @@ export type AuthSlice = {
     payload: JwtPayload;
   };
   login: (accessToken: string) => void;
+  logout: () => void;
   revalidateToken: () => void;
 };
 
