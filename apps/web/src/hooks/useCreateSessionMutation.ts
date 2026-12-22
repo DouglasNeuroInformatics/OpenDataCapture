@@ -2,7 +2,7 @@ import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
 import { $Session } from '@opendatacapture/schemas/session';
 import type { $StartSessionData } from '@opendatacapture/schemas/session';
 import { useMutation } from '@tanstack/react-query';
-import axios from 'axios';
+import axios, { isAxiosError } from 'axios';
 
 export function useCreateSessionMutation() {
   const addNotification = useNotificationsStore((store) => store.addNotification);
@@ -13,6 +13,9 @@ export function useCreateSessionMutation() {
     },
     onSuccess() {
       addNotification({ type: 'success' });
-    }
+    },
+    // The error boundary would throw away the details and answers entered, and `services/axios.ts` has already
+    // notified the user of a failed request. Nothing else reports a response that does not parse.
+    throwOnError: (error) => !isAxiosError(error)
   });
 }
