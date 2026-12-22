@@ -1,11 +1,11 @@
 import { LoggingService } from '@douglasneuroinformatics/libnest';
+import type { RequestUser } from '@douglasneuroinformatics/libnest';
 import { ForbiddenException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import type { $StartSessionData } from '@opendatacapture/schemas/session';
 import { inferSubjectIdentificationMethod } from '@opendatacapture/subject-utils';
 import type { Session } from '@prisma/client';
 
 import { forcedAppSubject } from '@/auth/ability.utils';
-import type { AppAbility } from '@/auth/auth.types';
 import { GroupsService } from '@/groups/groups.service';
 import { InstrumentRecordsService } from '@/instrument-records/instrument-records.service';
 import { InstrumentsService } from '@/instruments/instruments.service';
@@ -32,11 +32,12 @@ export class StartSessionService {
 
   async start(
     { customFieldsRevision, sessionInstrumentAnswers, ...data }: $StartSessionData,
-    ability: AppAbility
+    currentUser: RequestUser
   ): Promise<Session> {
     if (inferSubjectIdentificationMethod(data.subjectData.id) === 'CUSTOM_FIELDS') {
       await this.subjectIdentificationService.assertCurrentCustomFieldsRevision(customFieldsRevision);
     }
+    const { ability } = currentUser;
     const group = data.groupId ? await this.groupsService.findById(data.groupId, { ability }) : null;
     const sessionInstrumentId = group?.settings.sessionInstrumentId;
     if (!group || !sessionInstrumentId) {
@@ -45,7 +46,7 @@ export class StartSessionService {
           "Answers to a session instrument were sent, but the session's group requires no session instrument"
         );
       }
-      return this.sessionsService.create(data, { ability });
+      return this.sessionsService.create(data, { currentUser });
     }
     if (sessionInstrumentAnswers?.instrumentId !== sessionInstrumentId) {
       throw new UnprocessableEntityException(
@@ -66,7 +67,7 @@ export class StartSessionService {
 
     // Unscoped, as the rollback is: a scoped lookup would miss a subject in another group.
     const groupIdsBefore = await this.subjectsService.findGroupIds(data.subjectData.id);
-    const session = await this.sessionsService.create(data, { ability });
+    const session = await this.sessionsService.create(data, { currentUser });
     try {
       await this.instrumentRecordsService.create(
         {

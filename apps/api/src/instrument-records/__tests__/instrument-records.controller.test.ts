@@ -58,10 +58,10 @@ describe('InstrumentRecordsController', () => {
     expect(instrumentRecordsService.create).toHaveBeenCalledWith(data, { ability });
   });
 
-  it('should upload the records scoped to the caller ability', async () => {
+  it('should upload the records for the caller, so the group, user and subjects are checked against what they may reach', async () => {
     const data = { groupId: 'group-1', instrumentId: 'instrument-1', records: [] };
-    await instrumentRecordsController.upload(data, ability);
-    expect(instrumentRecordsService.upload).toHaveBeenCalledWith(data, { ability });
+    await instrumentRecordsController.upload(data, currentUser);
+    expect(instrumentRecordsService.upload).toHaveBeenCalledWith(data, currentUser);
   });
 
   it('should find the duplicate rows of an upload scoped to the caller ability', async () => {

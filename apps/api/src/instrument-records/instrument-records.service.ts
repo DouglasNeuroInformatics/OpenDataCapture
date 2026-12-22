@@ -589,16 +589,17 @@ export class InstrumentRecordsService {
 
   async upload(
     { groupId, instrumentId, records, username }: UploadInstrumentRecordsData,
-    options?: EntityOperationOptions
+    currentUser: RequestUser
   ): Promise<InstrumentRecord[]> {
+    const { ability } = currentUser;
     if (groupId) {
-      await this.groupsService.findById(groupId, options);
+      await this.groupsService.findById(groupId, { ability });
     }
 
-    const instrument = await this.findUploadableInstrument(instrumentId, options);
+    const instrument = await this.findUploadableInstrument(instrumentId, { ability });
 
     if (username) {
-      const user = await this.usersService.findByUsername(username, options);
+      const user = await this.usersService.findByUsername(username, { ability });
       if (groupId && !user.groups.some((g) => g.id === groupId)) {
         throw new ForbiddenException(`User '${username}' is not a member of group '${groupId}'`);
       }
@@ -633,7 +634,7 @@ export class InstrumentRecordsService {
         type: 'RETROSPECTIVE',
         username: username ?? undefined
       },
-      options
+      { currentUser }
     );
 
     // Only the insert is rolled back on failure. Deleting the sessions after it has succeeded would

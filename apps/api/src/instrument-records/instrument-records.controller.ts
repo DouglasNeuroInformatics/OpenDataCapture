@@ -170,7 +170,7 @@ export class InstrumentRecordsController {
   @ApiOperation({ summary: 'Upload Multiple Instrument Records' })
   @Post('upload')
   @RouteAccess({ action: 'create', subject: 'InstrumentRecord' })
-  upload(@Body() data: $UploadInstrumentRecordsData, @CurrentUser('ability') ability: AppAbility) {
-    return this.instrumentRecordsService.upload(data, { ability });
+  upload(@Body() data: $UploadInstrumentRecordsData, @CurrentUser() currentUser: RequestUser) {
+    return this.instrumentRecordsService.upload(data, currentUser);
   }
 }

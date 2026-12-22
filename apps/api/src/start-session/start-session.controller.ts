@@ -1,9 +1,9 @@
 import { ApiOperation, CurrentUser } from '@douglasneuroinformatics/libnest';
+import type { RequestUser } from '@douglasneuroinformatics/libnest';
 import { Body, Controller, Post } from '@nestjs/common';
 import { $StartSessionData } from '@opendatacapture/schemas/session';
 import type { Session } from '@prisma/client';
 
-import type { AppAbility } from '@/auth/auth.types';
 import { RouteAccess } from '@/core/decorators/route-access.decorator';
 
 import { StartSessionService } from './start-session.service';
@@ -19,7 +19,7 @@ export class StartSessionController {
   })
   @Post()
   @RouteAccess({ action: 'create', subject: 'Session' })
-  create(@Body() data: $StartSessionData, @CurrentUser('ability') ability: AppAbility): Promise<Session> {
-    return this.startSessionService.start(data, ability);
+  create(@Body() data: $StartSessionData, @CurrentUser() currentUser: RequestUser): Promise<Session> {
+    return this.startSessionService.start(data, currentUser);
   }
 }

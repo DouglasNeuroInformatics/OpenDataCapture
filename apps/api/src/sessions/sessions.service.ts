@@ -1,5 +1,5 @@
 import { InjectModel, LoggingService } from '@douglasneuroinformatics/libnest';
-import type { Model } from '@douglasneuroinformatics/libnest';
+import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import { Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import type { Group } from '@opendatacapture/schemas/group';
 import type { $CreateSessionData } from '@opendatacapture/schemas/session';
@@ -19,7 +19,9 @@ type SessionOperationOptions = EntityOperationOptions & {
 };
 
 /** The batched form of `$CreateSessionData`: what varies per session, and what the batch shares. */
-type CreateSessionOptions = SessionOperationOptions & {
+type CreateSessionOptions = Pick<SessionOperationOptions, 'transaction'> & {
+  /** Whom the sessions are created for. A caller inside the API leaves it out, and is not restricted. */
+  currentUser?: RequestUser;
   /**
    * Refuse to create a subject. A subject missing from the database is reported as not found rather
    * than created, for a caller that already knows the subject exists and must not bring back one
@@ -72,21 +74,27 @@ export class SessionsService {
    */
   async createMany(
     { entries, groupId, type, username }: CreateManySessionsData,
-    { ability, requireExistingSubjects = false, transaction }: CreateSessionOptions = {}
+    { currentUser, requireExistingSubjects = false, transaction }: CreateSessionOptions = {}
   ): Promise<Session[]> {
     if (entries.length === 0) {
       return [];
     }
     this.loggingService.debug({ message: `Attempting to create ${entries.length} session(s)` });
 
+    const ability = currentUser?.ability;
     const user = username ? await this.usersService.findByUsername(username, { ability }) : null;
     const group: Group | null = groupId ? await this.groupsService.findById(groupId, { ability }) : null;
 
     // The subject writes are left unscoped. A caller's `read Subject` rule covers only its own
     // groups, so a scoped existence check would miss a subject from another group and try to create
-    // it again, and a STANDARD caller holds no `update Subject` rule for the group association.
+    // it again, and a STANDARD caller holds no `update Subject` rule for the group association. A
+    // caller who can identify a person may therefore link them to a group from outside theirs, which
+    // is wanted of a derived id but not of a custom one, so the custom ids are checked first.
+    const subjectIds = Array.from(new Set(entries.map((entry) => entry.subjectData.id)));
+    if (currentUser) {
+      await this.subjectsService.assertCustomIdsUsable(subjectIds, { currentUser, group });
+    }
     if (requireExistingSubjects) {
-      const subjectIds = Array.from(new Set(entries.map((entry) => entry.subjectData.id)));
       const existingCount = await this.subjectsService.count({ id: { in: subjectIds } });
       if (existingCount !== subjectIds.length) {
         throw new NotFoundException('Failed to find every subject to create a session for');
@@ -95,10 +103,7 @@ export class SessionsService {
       await this.subjectsService.createMany(entries.map((entry) => entry.subjectData));
     }
     if (group) {
-      await this.subjectsService.addGroupForSubjects(
-        Array.from(new Set(entries.map((entry) => entry.subjectData.id))),
-        group.id
-      );
+      await this.subjectsService.addGroupForSubjects(subjectIds, group.id);
     }
 
     // Generated up front so the sessions can be read back in the order they were requested;

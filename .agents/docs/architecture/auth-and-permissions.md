@@ -60,9 +60,25 @@ compiles and reads every group's instruments.
 it deletes the session it just created and, if `SubjectsService.findGroupIds` (unscoped because
 a scoped lookup would miss a subject in another group; only group ids leave it) found no subject
 beforehand, the subject too, or else takes back the group the session added to it
-(`SubjectsService.removeAddedGroup`). `SessionsService.createMany` rolls back the same way. `SubjectsService.hasCustomFieldsSubjects`
-(whether any id has the custom-fields shape, which locks the instance-wide definition; only a boolean
-leaves it) and `SubjectsService.countByIdentificationMethod` (every group's subjects, behind `ADMIN_ONLY`)
+(`SubjectsService.removeAddedGroup`). `SessionsService.createMany` rolls back the same way.
+
+`SessionsService.createMany` also writes the subjects of a new session unscoped, for
+`POST /v1/sessions` and `POST /v1/instrument-records/upload` alike: an id derived from personal
+information or from custom fields names the same person in every group, so whoever can identify a
+person may link them to their own group. A custom id identifies a subject only within one group, so
+`SubjectsService.assertCustomIdsUsable` runs first and refuses the whole request, with one error that
+does not say why, when an id:
+
+- belongs to a subject the caller cannot read. A subject in no group is still accepted for a session
+  without a group from a caller who belongs to none, or for a session in the group its id is scoped to;
+- belongs to no subject yet and is scoped to a group other than the session's, whose own users could
+  then not use it.
+
+A caller inside the API that passes no `currentUser` (the gateway synchronizer, the demo seeder) skips
+the check.
+
+`SubjectsService.hasCustomFieldsSubjects` (whether any id has the custom-fields shape, which locks the
+instance-wide definition; only a boolean leaves it) and `SubjectsService.countByIdentificationMethod` (every group's subjects, behind `ADMIN_ONLY`)
 read across groups on purpose. So does `SubjectNamesService`, which counts and deletes the names saved in
 every group: the setting it serves covers the whole instance, and only an `ADMIN_ONLY` route changes it.
 

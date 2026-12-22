@@ -1,9 +1,10 @@
 import { CryptoService, getModelToken, LoggingService, PRISMA_CLIENT_TOKEN } from '@douglasneuroinformatics/libnest';
-import type { Model } from '@douglasneuroinformatics/libnest';
+import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import { Prisma } from '@prisma/client';
 import type { Subject } from '@prisma/client';
 import { pick } from 'lodash-es';
@@ -52,6 +53,9 @@ describe('SubjectsService', () => {
             assignment: {
               deleteMany: vi.fn(),
               findMany: vi.fn().mockResolvedValue([])
+            },
+            group: {
+              findMany: vi.fn()
             },
             instrumentRecord: {
               deleteMany: vi.fn(),
@@ -103,6 +107,166 @@ describe('SubjectsService', () => {
 
       expect(subjectModel.updateMany).toHaveBeenCalledOnce();
       expect(subjectModel.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('assertCustomIdsUsable', () => {
+    /** A member of group-1, which is named "Group One". */
+    const member = {
+      ability: createAppAbility([
+        { action: 'read', conditions: { groupIds: { hasSome: ['group-1'] } }, subject: 'Subject' }
+      ]),
+      groups: [{ id: 'group-1' }]
+    } as RequestUser;
+    const userInNoGroup = {
+      ability: createAppAbility([{ action: 'read', conditions: { groupIds: { hasSome: [] } }, subject: 'Subject' }]),
+      groups: [] as RequestUser['groups']
+    } as RequestUser;
+    const administrator = {
+      ability: createAppAbility([{ action: 'manage', subject: 'all' }]),
+      groups: [] as RequestUser['groups']
+    } as RequestUser;
+    const group = { name: 'Group One' };
+
+    it('should refuse a custom id whose subject the caller cannot read, without naming the id or its group', async () => {
+      subjectModel.findMany.mockResolvedValueOnce([
+        { groupIds: ['group-1'], id: 'Group_One$1' },
+        { groupIds: ['group-2'], id: 'Two$1' }
+      ]);
+      await expect(
+        subjectsService.assertCustomIdsUsable(['Group_One$1', 'Two$1'], { currentUser: member, group })
+      ).rejects.toThrowError(new ConflictException('A custom ID in this request is not available'));
+    });
+
+    it('should accept the custom id of a subject in any group the caller can read', async () => {
+      subjectModel.findMany.mockResolvedValueOnce([{ groupIds: ['group-2', 'group-1'], id: 'Two$1' }]);
+      await expect(
+        subjectsService.assertCustomIdsUsable(['Two$1'], { currentUser: member, group })
+      ).resolves.toBeUndefined();
+    });
+
+    // `accessibleQuery` throws for such a caller, which would answer the request with a 500.
+    it('should refuse as usual a caller who holds no rule to read subjects', async () => {
+      subjectModel.findMany.mockResolvedValueOnce([{ groupIds: ['group-2'], id: 'Two$1' }]);
+      await expect(
+        subjectsService.assertCustomIdsUsable(['Two$1'], {
+          currentUser: { ...member, ability: createAppAbility([]) },
+          group
+        })
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('should look up only custom ids, since a derived id names the same person in every group', async () => {
+      subjectModel.findMany.mockResolvedValueOnce([]);
+      await subjectsService.assertCustomIdsUsable(['Group_One$1', 'a'.repeat(64), `cf_${'a'.repeat(64)}`], {
+        currentUser: member,
+        group
+      });
+      expect(subjectModel.findMany).toHaveBeenCalledExactlyOnceWith({
+        select: { groupIds: true, id: true },
+        where: { id: { in: ['Group_One$1'] } }
+      });
+    });
+
+    describe('the id of a subject in no group', () => {
+      it('should be accepted for a session without a group from a user who belongs to none', async () => {
+        subjectModel.findMany.mockResolvedValueOnce([{ groupIds: [], id: 'root$1' }]);
+        await expect(
+          subjectsService.assertCustomIdsUsable(['root$1'], { currentUser: userInNoGroup, group: null })
+        ).resolves.toBeUndefined();
+      });
+
+      it('should be refused to a member of a group who leaves the group out, since the answer returns the subject', async () => {
+        subjectModel.findMany.mockResolvedValueOnce([{ groupIds: [], id: 'root$1' }]);
+        await expect(
+          subjectsService.assertCustomIdsUsable(['root$1'], { currentUser: member, group: null })
+        ).rejects.toBeInstanceOf(ConflictException);
+      });
+
+      it('should be refused for a session in a group, whose users could then read the subject', async () => {
+        subjectModel.findMany.mockResolvedValueOnce([{ groupIds: [], id: 'root$1' }]);
+        await expect(
+          subjectsService.assertCustomIdsUsable(['root$1'], { currentUser: member, group })
+        ).rejects.toBeInstanceOf(ConflictException);
+      });
+
+      // A request that fails after creating the subject leaves it in no group, and must work when sent again.
+      it('should be accepted when it is scoped to the group of the session', async () => {
+        subjectModel.findMany.mockResolvedValueOnce([{ groupIds: [], id: 'Group_One$1' }]);
+        await expect(
+          subjectsService.assertCustomIdsUsable(['Group_One$1'], { currentUser: member, group })
+        ).resolves.toBeUndefined();
+      });
+
+      // A group manager can rename their group, and would otherwise reach every subject in no group.
+      it('should be refused to a group that is named as the default group is', async () => {
+        subjectModel.findMany.mockResolvedValueOnce([{ groupIds: [], id: 'root$1' }]);
+        await expect(
+          subjectsService.assertCustomIdsUsable(['root$1'], {
+            currentUser: member,
+            group: { name: DEFAULT_GROUP_NAME }
+          })
+        ).rejects.toBeInstanceOf(ConflictException);
+      });
+
+      it('should be accepted from a caller who can read every subject, whatever the session', async () => {
+        subjectModel.findMany.mockResolvedValueOnce([{ groupIds: [], id: 'root$1' }]);
+        await expect(
+          subjectsService.assertCustomIdsUsable(['root$1'], { currentUser: administrator, group })
+        ).resolves.toBeUndefined();
+      });
+    });
+
+    describe('an id no subject has yet', () => {
+      beforeEach(() => {
+        subjectModel.findMany.mockResolvedValueOnce([]);
+        prismaClient.group.findMany.mockResolvedValue([
+          { name: 'Group One' },
+          { name: 'Group_One' },
+          { name: 'Group Two' },
+          { name: DEFAULT_GROUP_NAME }
+        ]);
+      });
+
+      // Whoever creates it, the other group's own users could then not use the id.
+      it.each([
+        { caller: 'a member', currentUser: member },
+        { caller: 'an administrator', currentUser: administrator }
+      ])(
+        'should be refused to $caller when it is scoped to another group, exactly as one in use is',
+        async ({ currentUser }) => {
+          await expect(
+            subjectsService.assertCustomIdsUsable(['Group_One$1', 'Group_Two$1'], { currentUser, group })
+          ).rejects.toThrowError(new ConflictException('A custom ID in this request is not available'));
+        }
+      );
+
+      it("should be accepted with the session's own scope, even when another group's name gives the same one", async () => {
+        await expect(
+          subjectsService.assertCustomIdsUsable(['Group_One$1'], { currentUser: member, group })
+        ).resolves.toBeUndefined();
+      });
+
+      it('should be accepted with the default scope without a group, even when a group has that name', async () => {
+        await expect(
+          subjectsService.assertCustomIdsUsable(['root$1'], { currentUser: administrator, group: null })
+        ).resolves.toBeUndefined();
+      });
+
+      it('should be accepted with no scope or one that matches no group, as a renamed group leaves behind', async () => {
+        await expect(
+          subjectsService.assertCustomIdsUsable(['1001', 'Old_Name$1'], { currentUser: member, group })
+        ).resolves.toBeUndefined();
+      });
+
+      it('should read the groups once for a whole batch, and not at all when every id has the scope of the session', async () => {
+        await subjectsService.assertCustomIdsUsable(['1001', '1002', 'Old_Name$1'], { currentUser: member, group });
+        expect(prismaClient.group.findMany).toHaveBeenCalledExactlyOnceWith({ select: { name: true } });
+
+        subjectModel.findMany.mockResolvedValueOnce([]);
+        await subjectsService.assertCustomIdsUsable(['Group_One$1', 'Group_One$2'], { currentUser: member, group });
+        expect(prismaClient.group.findMany).toHaveBeenCalledOnce();
+      });
     });
   });
 

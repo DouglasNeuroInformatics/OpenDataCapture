@@ -1,10 +1,12 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import { PRISMA_CLIENT_TOKEN } from '@douglasneuroinformatics/libnest';
+import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import type { Group } from '@opendatacapture/schemas/group';
 import type { InstrumentRecord } from '@opendatacapture/schemas/instrument-records';
 import type { Session } from '@opendatacapture/schemas/session';
 import type { User } from '@opendatacapture/schemas/user';
+import { encodeScopedSubjectId } from '@opendatacapture/subject-utils';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { RuntimePrismaClient } from '@/core/prisma';
@@ -614,6 +616,169 @@ export default defineSuite('authorization', function () {
       const response = await findDuplicates(standardHeaders, ownGroup.id, row);
 
       expect(response.statusCode).toBe(403);
+    });
+  });
+
+  // Both routes enrol the subject they name in the session's group, and find it among every group's
+  // subjects. An id derived from what identifies a person is meant to do that from any group, while a
+  // custom id belongs to one group, so it must not hand that group's subject to another.
+  describe('the subject id of a new session', () => {
+    let clientCount = 0;
+    /** Each request comes from a client of its own, since the throttler allows one client only so many a second. */
+    const requestAsNewClient = (headers: AuthHeaders, options: RequestOptions) => {
+      clientCount += 1;
+      return this.app.inject({ headers, remoteAddress: `198.51.100.${clientCount}`, ...options });
+    };
+
+    const startSession = (headers: AuthHeaders, groupId: null | string, subjectId: string) => {
+      return requestAsNewClient(headers, {
+        method: 'POST',
+        payload: { date: new Date(), groupId, subjectData: { id: subjectId }, type: 'IN_PERSON' },
+        url: '/v1/sessions'
+      });
+    };
+
+    const uploadRows = (headers: AuthHeaders, groupId: null | string, ...subjectIds: string[]) => {
+      return requestAsNewClient(headers, {
+        method: 'POST',
+        payload: {
+          groupId: groupId ?? undefined,
+          instrumentId,
+          records: subjectIds.map((subjectId) => ({ data: { score: 1 }, date: new Date(), subjectId }))
+        },
+        url: '/v1/instrument-records/upload'
+      });
+    };
+
+    /** A new custom id, scoped to the group the way the web app scopes one. */
+    const customId = (group: Pick<Group, 'name'>) => {
+      return encodeScopedSubjectId(randomUUID(), { groupName: group.name });
+    };
+
+    const storeSubject = async (groupId: null | string, id: string) => {
+      const response = await startSession(adminHeaders, groupId, id);
+      expect(response.statusCode).toBe(201);
+      return id;
+    };
+
+    const findGroupIds = async (id: string) => {
+      return (await prisma.subject.findUnique({ select: { groupIds: true }, where: { id } }))?.groupIds;
+    };
+
+    describe.each([
+      { route: 'POST /v1/sessions', submit: startSession },
+      { route: 'POST /v1/instrument-records/upload', submit: uploadRows }
+    ])('$route', ({ submit }) => {
+      it.each(['their own group', 'no group'])(
+        "should refuse another group's custom id for a session in %s, writing nothing and naming nothing",
+        async (destination) => {
+          const subjectId = await storeSubject(foreignGroup.id, customId(foreignGroup));
+
+          const response = await submit(standardHeaders, destination === 'no group' ? null : ownGroup.id, subjectId);
+
+          expect(response.json()).toStrictEqual({
+            error: 'Conflict',
+            message: 'A custom ID in this request is not available',
+            statusCode: 409
+          });
+          await expect(findGroupIds(subjectId)).resolves.toStrictEqual([foreignGroup.id]);
+          await expect(prisma.session.count({ where: { subjectId } })).resolves.toBe(1);
+        }
+      );
+
+      it("should link another group's subject to the caller's group by an id derived from their identity", async () => {
+        const subjectId = await storeSubject(foreignGroup.id, randomBytes(32).toString('hex'));
+
+        const response = await submit(standardHeaders, ownGroup.id, subjectId);
+
+        expect(response.statusCode).toBe(201);
+        await expect(findGroupIds(subjectId)).resolves.toStrictEqual([foreignGroup.id, ownGroup.id]);
+      });
+
+      it("should accept a new custom id, and then the same one again from the group's own users", async () => {
+        const subjectId = customId(ownGroup);
+
+        expect((await submit(standardHeaders, ownGroup.id, subjectId)).statusCode).toBe(201);
+        expect((await submit(managerHeaders, ownGroup.id, subjectId)).statusCode).toBe(201);
+
+        await expect(findGroupIds(subjectId)).resolves.toStrictEqual([ownGroup.id]);
+      });
+
+      it('should accept the custom id of a subject in no group from a user in no group', async () => {
+        const headers = await login((await createUser('STANDARD', [])).username);
+        const subjectId = await storeSubject(null, customId({ name: DEFAULT_GROUP_NAME }));
+
+        const response = await submit(headers, null, subjectId);
+
+        expect(response.statusCode).toBe(201);
+        await expect(findGroupIds(subjectId)).resolves.toStrictEqual([]);
+      });
+
+      // Leaving the group out would otherwise answer with the stored subject, which they cannot read.
+      it('should refuse a group user the custom id of a subject in no group, whether or not they name their group', async () => {
+        const subjectId = await storeSubject(null, customId({ name: DEFAULT_GROUP_NAME }));
+
+        for (const groupId of [ownGroup.id, null]) {
+          expect((await submit(standardHeaders, groupId, subjectId)).statusCode).toBe(409);
+        }
+        await expect(findGroupIds(subjectId)).resolves.toStrictEqual([]);
+        await expect(prisma.session.count({ where: { subjectId } })).resolves.toBe(1);
+      });
+
+      // Once stored in this group, the id would be refused to the group whose scope it carries.
+      it("should refuse everyone a new custom id scoped to another group, and leave it to that group's users", async () => {
+        const subjectId = customId(foreignGroup);
+        const member = await createUser('STANDARD', [ownGroup.id, foreignGroup.id]);
+        for (const headers of [standardHeaders, adminHeaders, await login(member.username)]) {
+          expect((await submit(headers, ownGroup.id, subjectId)).statusCode).toBe(409);
+        }
+        await expect(findGroupIds(subjectId)).resolves.toBeUndefined();
+
+        const response = await submit(await login(outsider.username), foreignGroup.id, subjectId);
+
+        expect(response.statusCode).toBe(201);
+        await expect(findGroupIds(subjectId)).resolves.toStrictEqual([foreignGroup.id]);
+      });
+
+      it('should accept a new custom id with no scope, or one that matches no group', async () => {
+        for (const subjectId of [randomUUID(), customId({ name: 'No Such Group' })]) {
+          expect((await submit(standardHeaders, ownGroup.id, subjectId)).statusCode).toBe(201);
+          await expect(findGroupIds(subjectId)).resolves.toStrictEqual([ownGroup.id]);
+        }
+      });
+
+      it("should accept the group's own custom id left in no group by a request that failed halfway", async () => {
+        const subjectId = customId(ownGroup);
+        await prisma.subject.create({ data: { groupIds: [], id: subjectId } });
+
+        const response = await submit(standardHeaders, ownGroup.id, subjectId);
+
+        expect(response.statusCode).toBe(201);
+        await expect(findGroupIds(subjectId)).resolves.toStrictEqual([ownGroup.id]);
+      });
+
+      it('should let a user who can read both groups link a custom id from one to the other', async () => {
+        const member = await createUser('STANDARD', [ownGroup.id, foreignGroup.id]);
+        for (const headers of [adminHeaders, await login(member.username)]) {
+          const subjectId = await storeSubject(foreignGroup.id, customId(foreignGroup));
+
+          const response = await submit(headers, ownGroup.id, subjectId);
+
+          expect(response.statusCode).toBe(201);
+          await expect(findGroupIds(subjectId)).resolves.toStrictEqual([foreignGroup.id, ownGroup.id]);
+        }
+      });
+    });
+
+    it("should write none of an upload that has another group's custom id in one row", async () => {
+      const foreignId = await storeSubject(foreignGroup.id, customId(foreignGroup));
+      const newId = customId(ownGroup);
+
+      const response = await uploadRows(standardHeaders, ownGroup.id, newId, foreignId);
+
+      expect(response.statusCode).toBe(409);
+      await expect(findGroupIds(newId)).resolves.toBeUndefined();
+      await expect(prisma.instrumentRecord.count({ where: { subjectId: foreignId } })).resolves.toBe(0);
     });
   });
 
