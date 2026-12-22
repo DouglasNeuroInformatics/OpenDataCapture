@@ -4,8 +4,7 @@ import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
 import { AssignmentPreview } from '@/components/AssignmentPreview';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
-import { useAppStore } from '@/store';
-import { DEMO_SESSION, DEMO_START_SESSION_DATA, DEMO_SUBJECT_ID } from '@/utils/walkthrough';
+import { DEMO_START_SESSION_DATA, DEMO_SUBJECT_ID } from '@/utils/walkthrough';
 import type { WalkthroughStep } from '@/utils/walkthrough';
 
 /** The showcase numbers its list items, so the walkthrough can point at one without naming an instrument. */
@@ -16,7 +15,6 @@ const ASSIGNMENT_PREVIEW = '[data-testid="assignment-preview"]';
 
 /** Creating one remote assignment, from the session it belongs to through to the link it produces. */
 export function useRemoteAssignmentWalkthroughSteps(): WalkthroughStep[] {
-  const startSession = useAppStore((store) => store.startSession);
   const { resolvedLanguage, t } = useTranslation();
   const { data: setupState } = useSetupStateQuery();
 
@@ -51,10 +49,8 @@ export function useRemoteAssignmentWalkthroughSteps(): WalkthroughStep[] {
         navigateOptions: {
           to: '/session/remote-assignment'
         },
-        onBeforeNavigate() {
-          startSession(DEMO_SESSION);
-        },
         position: 'bottom-left',
+        startsDemoSession: true,
         target: 'button[data-nav-url="/session/remote-assignment"]',
         title: t({
           en: 'Remote Assignment',
