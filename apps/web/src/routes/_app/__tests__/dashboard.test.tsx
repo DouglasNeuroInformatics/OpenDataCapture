@@ -61,7 +61,7 @@ type DashboardMocks = {
   group: QueryResult<{ accessibleInstrumentIds: string[] }>;
   instruments: QueryResult<typeof INSTRUMENTS>;
   navigate: Mock<(options: unknown) => void>;
-  records: QueryResult<{ instrumentId: string }[]>;
+  recordSummaries: { instrumentId: string; recordCount: number }[];
   store: {
     currentGroup: CurrentGroup | null;
     currentUser: null | {
@@ -73,7 +73,7 @@ type DashboardMocks = {
   };
   summary: QueryResult<Summary>;
   tooltipProps: TooltipProps;
-  useInstrumentRecords: Mock<(options: unknown) => void>;
+  useInstrumentRecordSummaryQuery: Mock<(options: unknown) => void>;
   users: QueryResult<{ username: string }[]>;
   useSummaryQuery: Mock<(options: unknown) => void>;
   useUsersQuery: Mock<(options: unknown) => void>;
@@ -85,11 +85,11 @@ const mocks = vi.hoisted((): DashboardMocks => ({
   group: {},
   instruments: {},
   navigate: vi.fn(),
-  records: {},
+  recordSummaries: [],
   store: { currentGroup: null, currentUser: null },
   summary: {},
   tooltipProps: { active: false },
-  useInstrumentRecords: vi.fn(),
+  useInstrumentRecordSummaryQuery: vi.fn(),
   users: {},
   useSummaryQuery: vi.fn(),
   useUsersQuery: vi.fn()
@@ -117,10 +117,10 @@ vi.mock('@/hooks/useInstrumentInfoQuery', () => ({
     return options?.params?.allEditions ? mocks.allEditions : mocks.instruments;
   }
 }));
-vi.mock('@/hooks/useInstrumentRecords', () => ({
-  useInstrumentRecords: (options: unknown) => {
-    mocks.useInstrumentRecords(options);
-    return mocks.records;
+vi.mock('@/hooks/useInstrumentRecordSummaryQuery', () => ({
+  useInstrumentRecordSummaryQuery: (options: unknown) => {
+    mocks.useInstrumentRecordSummaryQuery(options);
+    return { data: mocks.recordSummaries };
   }
 }));
 vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { tableColorMode: 'tags' } }) }));
@@ -231,7 +231,10 @@ describe('Route', () => {
       mocks.summary = { data: SUMMARY };
       mocks.instruments = { data: INSTRUMENTS };
       mocks.allEditions = { data: ALL_EDITIONS };
-      mocks.records = { data: [{ instrumentId: 'alpha' }, { instrumentId: 'alpha' }, { instrumentId: 'beta' }] };
+      mocks.recordSummaries = [
+        { instrumentId: 'alpha', recordCount: 2 },
+        { instrumentId: 'beta', recordCount: 1 }
+      ];
       mocks.users = { data: [{ username: 'alice' }, { username: 'bob' }] };
       mocks.tooltipProps = { active: false };
     });
@@ -254,7 +257,13 @@ describe('Route', () => {
         params: { groupId: 'group-1', recordTrendWindow: 'default', subjectTrendWindow: 'default' }
       });
       expect(mocks.useUsersQuery).toHaveBeenCalledWith({ params: { groupId: 'group-1' } });
-      expect(mocks.useInstrumentRecords).toHaveBeenCalledWith({ enabled: true, params: { groupId: 'group-1' } });
+      openDialog('statistic-records', 'dashboard-record-Modal-dialog');
+      expect(mocks.useInstrumentRecordSummaryQuery).toHaveBeenCalledWith({ params: { groupId: 'group-1' } });
+    });
+
+    it('should not request the record counts before the records dialog is opened, since only the dialog shows them', () => {
+      renderPage();
+      expect(mocks.useInstrumentRecordSummaryQuery).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -385,14 +394,20 @@ describe('Route', () => {
     });
 
     it('should list the instrument with the most records first, so the busiest are seen without sorting', () => {
-      mocks.records = { data: [{ instrumentId: 'beta' }, { instrumentId: 'beta' }, { instrumentId: 'alpha' }] };
+      mocks.recordSummaries = [
+        { instrumentId: 'alpha', recordCount: 1 },
+        { instrumentId: 'beta', recordCount: 2 }
+      ];
       renderPage();
       const dialog = openDialog('statistic-records', 'dashboard-record-Modal-dialog');
       expect(tableRows(dialog).map(([title]) => title)).toEqual(['Beta Task', 'Alpha Scale']);
     });
 
     it('should sort the records dialog by title when its header is clicked', () => {
-      mocks.records = { data: [{ instrumentId: 'beta' }, { instrumentId: 'beta' }, { instrumentId: 'alpha' }] };
+      mocks.recordSummaries = [
+        { instrumentId: 'alpha', recordCount: 1 },
+        { instrumentId: 'beta', recordCount: 2 }
+      ];
       renderPage();
       const dialog = openDialog('statistic-records', 'dashboard-record-Modal-dialog');
       fireEvent.click(tableHeader(dialog, 'Title'));
@@ -414,7 +429,10 @@ describe('Route', () => {
     });
 
     it('should count the records of every edition, so older editions are not dropped from the dialog', () => {
-      mocks.records = { data: [{ instrumentId: 'alpha-1' }, { instrumentId: 'alpha-1' }, { instrumentId: 'alpha' }] };
+      mocks.recordSummaries = [
+        { instrumentId: 'alpha-1', recordCount: 2 },
+        { instrumentId: 'alpha', recordCount: 1 }
+      ];
       renderPage();
       const dialog = openDialog('statistic-records', 'dashboard-record-Modal-dialog');
       expect(tableRows(dialog)).toEqual([
@@ -430,16 +448,6 @@ describe('Route', () => {
       expect(tableRows(dialog)).toEqual([
         ['Alpha Scale', '2'],
         ['Beta Task', '1']
-      ]);
-    });
-
-    it('should count zero records for each instrument while records are unavailable', () => {
-      mocks.records = { data: undefined };
-      renderPage();
-      const dialog = openDialog('statistic-records', 'dashboard-record-Modal-dialog');
-      expect(tableRows(dialog)).toEqual([
-        ['Alpha Scale', '0'],
-        ['Beta Task', '0']
       ]);
     });
 

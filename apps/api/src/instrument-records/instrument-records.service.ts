@@ -351,9 +351,8 @@ export class InstrumentRecordsService {
     });
 
     // The per-subject, per-instrument and per-series views render the collection method and username
-    // columns; /dashboard fetches every record in the group and reads `instrumentId` alone, so
-    // labelling there would buy a second query with an `$in` as long as the group's record list for
-    // fields it throws away. Any of these filters bounds the set enough to be worth joining.
+    // columns, and each of their filters bounds the set enough to be worth joining. Without one, as when
+    // odc-cli lists every record it can read, the join would need an `$in` as long as that whole list.
     if (!subjectId && !instrumentId && !seriesInstrumentId) {
       return records;
     }
