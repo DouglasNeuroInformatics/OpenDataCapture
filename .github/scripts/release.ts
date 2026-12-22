@@ -1,3 +1,5 @@
+import { readJson } from './json-reader.ts';
+
 // What each field makes the workflow do: .agents/docs/architecture/release-channels.md.
 type ReleasePlan = {
   edge: boolean;
@@ -26,12 +28,42 @@ type ReleaseOutputs = {
   notice: null | string;
 };
 
+type ReleaseCandidate = {
+  baseVersion?: string;
+  readBlockersJson: () => string;
+  version: string;
+};
+
+type ReleaseBlockerCheck = {
+  passed: boolean;
+  report: string;
+};
+
 const RELEASE_BRANCH_PATTERN = /^refs\/heads\/release\/(\d+)$/;
 const VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)$/;
+
+// `gh issue list` answers an unknown label with an empty list, so renaming the label would let every release
+// through. Here an unknown label is null, which fails the check.
+const RELEASE_BLOCKERS_QUERY = `
+query ($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    label(name: "Release Blocker") {
+      issues(states: OPEN, first: 100) { nodes { number title } }
+    }
+  }
+}`;
 
 function parseVersion(version: string): null | ParsedVersion {
   const match = VERSION_PATTERN.exec(version);
   return match && [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+function parseRootVersion(version: string): ParsedVersion {
+  const parsedVersion = parseVersion(version);
+  if (!parsedVersion) {
+    throw new Error(`The root package.json version '${version}' is not <major>.<minor>.<patch>`);
+  }
+  return parsedVersion;
 }
 
 function parseTag(tag: string): null | ParsedVersion {
@@ -59,10 +91,7 @@ function compareVersions(left: ParsedVersion, right: ParsedVersion): number {
 // deleted image or package must not be able to wedge the next release. It is only as fresh as the
 // tag snapshot, which is why `release.yaml` runs one Release at a time across every ref.
 function planRelease({ ref, tags, version }: ReleaseState): ReleasePlan {
-  const parsedVersion = parseVersion(version);
-  if (!parsedVersion) {
-    throw new Error(`The root package.json version '${version}' is not <major>.<minor>.<patch>`);
-  }
+  const parsedVersion = parseRootVersion(version);
   const major = String(parsedVersion[0]);
   const isMain = ref === 'refs/heads/main';
   const releaseBranch = RELEASE_BRANCH_PATTERN.exec(ref);
@@ -110,4 +139,49 @@ function planReleaseOutputs({ ref, tagList, version }: ReleaseRun): ReleaseOutpu
   };
 }
 
-export { isSupersededMajor, parseVersion, planRelease, planReleaseOutputs };
+function readBlockers(blockersJson: string): string[] {
+  const label = readJson(JSON.parse(blockersJson), 'response')
+    .field('data')
+    .field('repository')
+    .field('label')
+    .nullable();
+  if (!label) {
+    throw new Error('The repository has no label named Release Blocker, so no issue could stop a release');
+  }
+  return label
+    .field('issues')
+    .field('nodes')
+    .list()
+    .map((issue) => `#${issue.field('number').number()} ${issue.field('title').string()}`);
+}
+
+// A pull request is checked only when it raises its base's version. Asking `planRelease` instead would, while
+// `main` holds an unreleased bump, fail every pull request, the blocker's own fix included. The Release
+// workflow gives no base, because its plan has already decided to release.
+function checkReleaseBlockers({ baseVersion, readBlockersJson, version }: ReleaseCandidate): ReleaseBlockerCheck {
+  if (baseVersion !== undefined && compareVersions(parseRootVersion(version), parseRootVersion(baseVersion)) <= 0) {
+    return { passed: true, report: `No version bump: ${version} is not above ${baseVersion}\n` };
+  }
+  const blockers = readBlockers(readBlockersJson());
+  if (blockers.length === 0) {
+    return { passed: true, report: `No open issue blocks the release of ${version}\n` };
+  }
+  return {
+    passed: false,
+    report: [
+      ...blockers.map((blocker) => `::error::${version} is blocked by ${blocker}`),
+      'If the release can ship without a fix, remove the Release Blocker label and re-run this workflow run.',
+      'If it needs a fix, redo the version bump once the fix is on main, or the changelog leaves the fix out.',
+      'See .agents/docs/playbooks/cut-a-release.md.\n'
+    ].join('\n')
+  };
+}
+
+export {
+  checkReleaseBlockers,
+  isSupersededMajor,
+  parseVersion,
+  planRelease,
+  planReleaseOutputs,
+  RELEASE_BLOCKERS_QUERY
+};

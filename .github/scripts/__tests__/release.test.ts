@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { planRelease, planReleaseOutputs } from '../release.ts';
+import { checkReleaseBlockers, planRelease, planReleaseOutputs } from '../release.ts';
 
 const MAIN = 'refs/heads/main';
 const RELEASE_2 = 'refs/heads/release/2';
@@ -100,6 +100,73 @@ describe('planReleaseOutputs', () => {
   it('should say that a release of a superseded major skips npm, so the missing publish is not a surprise', () => {
     expect(planReleaseOutputs({ ref: RELEASE_2, tagList: 'v2.6.0\nv3.0.0\n', version: '2.6.1' }).notice).toBe(
       'Skipping npm: 2.6.1 releases the superseded 2 line, and npm publishes from main only'
+    );
+  });
+});
+
+describe('checkReleaseBlockers', () => {
+  const respondWith = (label: null | { issues: { nodes: { number: number; title: string }[] } }) => {
+    return () => JSON.stringify({ data: { repository: { label } } });
+  };
+  const readBlockersJson = respondWith({
+    issues: {
+      nodes: [
+        { number: 12, title: 'Lost record' },
+        { number: 34, title: 'Wrong total' }
+      ]
+    }
+  });
+
+  it('should name every blocker of a planned release, and re-run it only when no fix is needed', () => {
+    expect(checkReleaseBlockers({ readBlockersJson, version: '2.6.0' })).toEqual({
+      passed: false,
+      report: [
+        '::error::2.6.0 is blocked by #12 Lost record',
+        '::error::2.6.0 is blocked by #34 Wrong total',
+        'If the release can ship without a fix, remove the Release Blocker label and re-run this workflow run.',
+        'If it needs a fix, redo the version bump once the fix is on main, or the changelog leaves the fix out.',
+        'See .agents/docs/playbooks/cut-a-release.md.\n'
+      ].join('\n')
+    });
+  });
+
+  it('should pass a release that no open issue blocks', () => {
+    expect(
+      checkReleaseBlockers({ readBlockersJson: respondWith({ issues: { nodes: [] } }), version: '2.6.0' })
+    ).toEqual({ passed: true, report: 'No open issue blocks the release of 2.6.0\n' });
+  });
+
+  it('should refuse a release when the label does not exist, so renaming it does not turn the check off', () => {
+    expect(() => checkReleaseBlockers({ readBlockersJson: respondWith(null), version: '2.6.0' })).toThrow(
+      'The repository has no label named Release Blocker, so no issue could stop a release'
+    );
+  });
+
+  it('should refuse a release when the response is not the list of issues', () => {
+    expect(() => checkReleaseBlockers({ readBlockersJson: () => '{"message":"Not Found"}', version: '2.6.0' })).toThrow(
+      'Expected response.data to be an object'
+    );
+  });
+
+  it('should fail a pull request that raises the version, so a blocked bump cannot merge', () => {
+    expect(checkReleaseBlockers({ baseVersion: '2.9.0', readBlockersJson, version: '2.10.0' }).passed).toBe(false);
+  });
+
+  it('should pass a pull request without a bump unread, so neither a blocker nor an outage can stop its fix', () => {
+    const readUnneededJson = vi.fn(readBlockersJson);
+    expect(
+      checkReleaseBlockers({ baseVersion: '2.6.0', readBlockersJson: readUnneededJson, version: '2.6.0' })
+    ).toEqual({ passed: true, report: 'No version bump: 2.6.0 is not above 2.6.0\n' });
+    expect(readUnneededJson).not.toHaveBeenCalled();
+  });
+
+  it('should pass a pull request that lowers the version, so a blocked bump can be reverted', () => {
+    expect(checkReleaseBlockers({ baseVersion: '2.6.0', readBlockersJson, version: '2.5.2' }).passed).toBe(true);
+  });
+
+  it('should refuse a base version it cannot compare, so a failed read of the base does not pass', () => {
+    expect(() => checkReleaseBlockers({ baseVersion: '', readBlockersJson, version: '2.6.0' })).toThrow(
+      "The root package.json version '' is not <major>.<minor>.<patch>"
     );
   });
 });
