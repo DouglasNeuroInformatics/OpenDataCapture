@@ -86,6 +86,28 @@ test.describe('subject detail', () => {
     await expect(page.getByText('Satisfaction With Personal Life')).toBeVisible();
   });
 
+  test('should open the record of a subject whose id contains URL syntax from the data hub', async ({
+    api,
+    isolatedGroupManager,
+    page,
+    uniqueId
+  }) => {
+    const group = await isolatedGroupManager();
+    const instrumentId = await api.findInstrumentIdByName('DNP_HAPPINESS_QUESTIONNAIRE');
+    await api.uploadRecords(group.id, instrumentId, [
+      { data: HAPPINESS_RECORD, date: new Date(), subjectId: `2024/001#a?b%41-${uniqueId}` }
+    ]);
+
+    const datahubPage = new DatahubPage(page);
+    await datahubPage.goto('/datahub/subjects');
+    await datahubPage.rows.dblclick();
+    await page.getByTestId('select-instrument-dropdown-trigger').click();
+    await page.getByRole('option', { name: INSTRUMENT_TITLE }).click();
+    await page.getByTestId('subject-table').getByTestId('data-table-row').dblclick();
+
+    await expect(new SubjectRecordDetailPage(page).resultsGroupHeading).toBeVisible();
+  });
+
   test('should include fields absent from the first record in the subject table and wide CSV export', async ({
     api,
     isolatedGroupManager,

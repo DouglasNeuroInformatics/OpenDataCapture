@@ -20,13 +20,14 @@ const mocks = vi.hoisted(() => {
     isGroupSwitcherVisible: false,
     navigate: vi.fn(),
     navItems,
+    pathname: '/',
     search: {},
     store
   };
 });
 
 vi.mock('@tanstack/react-router', () => ({
-  useLocation: () => ({ pathname: window.location.pathname, search: mocks.search }),
+  useLocation: () => ({ pathname: mocks.pathname, search: mocks.search }),
   useNavigate: () => mocks.navigate
 }));
 
@@ -71,7 +72,7 @@ describe('Navbar', () => {
     mocks.store.currentSession = null;
     mocks.navigate.mockReset().mockResolvedValue(undefined);
     mocks.store.endSession.mockReset();
-    window.history.replaceState(null, '', '/');
+    mocks.pathname = '/';
   });
 
   afterEach(cleanup);
@@ -106,11 +107,14 @@ describe('Navbar', () => {
     expect(isMenuOpen()).toBe(false);
   });
 
-  it('should highlight the link for the current page', () => {
-    window.history.replaceState(null, '', '/datahub');
+  // The browser encodes an accent that the router's pathname, and so the url of the link, holds as it is.
+  it('should highlight the link for the page the router reports', () => {
+    const url = '/datahub/subjects/Équipe%24001/table';
+    mocks.navItems = [[{ icon: DatabaseIcon, label: 'View Current Subject', url }]];
+    mocks.pathname = url;
     render(<Navbar />);
     openMenu();
-    expect([...navButton('/datahub').classList]).toContain('bg-slate-200');
+    expect([...navButton(url).classList]).toContain('bg-slate-200');
   });
 
   it('should disable a disabled link that is not the current page', () => {
@@ -120,7 +124,7 @@ describe('Navbar', () => {
   });
 
   it('should keep a disabled link enabled while it is the current page, so the user is not stranded', () => {
-    window.history.replaceState(null, '', '/instruments/accessible-instruments');
+    mocks.pathname = '/instruments/accessible-instruments';
     render(<Navbar />);
     openMenu();
     expect(navButton('/instruments/accessible-instruments').hasAttribute('disabled')).toBe(false);

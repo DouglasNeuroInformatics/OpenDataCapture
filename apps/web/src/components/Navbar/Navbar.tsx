@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Button, Separator, Sheet, ThemeToggle } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { Branding, LanguageToggle } from '@opendatacapture/react-core';
-import { useNavigate } from '@tanstack/react-router';
+import { useLocation, useNavigate } from '@tanstack/react-router';
 import { MenuIcon } from 'lucide-react';
 
 import { useIsDesktop } from '@/hooks/useIsDesktop';
@@ -21,6 +21,7 @@ export const Navbar = () => {
   const isGroupSwitcherVisible = useIsGroupSwitcherVisible();
   const [isOpen, setIsOpen] = useState(false);
   const navItems = useNavItems();
+  const location = useLocation();
   const { activeLanguages } = useSetupStateQuery().data;
   const { t } = useTranslation('layout');
   const navigate = useNavigate();
