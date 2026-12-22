@@ -3,13 +3,11 @@ import { useMemo } from 'react';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
 import { config } from '@/config';
-import { useAppStore } from '@/store';
-import { DEMO_SESSION, DEMO_START_SESSION_DATA, DEMO_SUBJECT_ID } from '@/utils/walkthrough';
+import { DEMO_START_SESSION_DATA, DEMO_SUBJECT_ID } from '@/utils/walkthrough';
 import type { WalkthroughStep } from '@/utils/walkthrough';
 
 /** A tour of the platform, shown once at a user's first sign-in and from the tutorial menu after that. */
 export function useWelcomeWalkthroughSteps(): WalkthroughStep[] {
-  const startSession = useAppStore((store) => store.startSession);
   const { resolvedLanguage, t } = useTranslation();
 
   return useMemo<WalkthroughStep[]>(() => {
@@ -216,10 +214,8 @@ export function useWelcomeWalkthroughSteps(): WalkthroughStep[] {
         navigateOptions: {
           to: '/session/start-session'
         },
-        onBeforeNavigate() {
-          startSession(DEMO_SESSION);
-        },
         position: 'top-left',
+        startsDemoSession: true,
         target: '#current-session-card',
         title: t({
           en: 'Session in Progress',

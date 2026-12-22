@@ -19,7 +19,7 @@ import { useWelcomeWalkthroughSteps } from '@/hooks/useWelcomeWalkthroughSteps';
 import { useAppStore } from '@/store';
 import type { WalkthroughName } from '@/store/types';
 import { canReadCurrentGroup } from '@/utils/group-access';
-import { availableWalkthroughs, waitForTarget } from '@/utils/walkthrough';
+import { availableWalkthroughs, DEMO_SESSION, waitForTarget } from '@/utils/walkthrough';
 import type { WalkthroughStep } from '@/utils/walkthrough';
 
 /** The least room left between the tutorial card and the edge of the viewport */
@@ -82,6 +82,7 @@ type WalkthroughProps = {
 const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
   const setIsWalkthroughComplete = useAppStore((store) => store.setIsWalkthroughComplete);
   const endSession = useAppStore((store) => store.endSession);
+  const startSession = useAppStore((store) => store.startSession);
   const { t } = useTranslation();
   const setActiveWalkthrough = useAppStore((store) => store.setActiveWalkthrough);
   const [index, setIndex] = useState(0);
@@ -182,7 +183,9 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
     stepRef.current = controller;
     // Focus immediately, including while navigation or a missing target is still pending.
     forwardButtonRef.current?.focus({ preventScroll: true });
-    currentStep.onBeforeNavigate?.();
+    if (currentStep.startsDemoSession) {
+      startSession(DEMO_SESSION);
+    }
     if (!isAtStepLocation(currentStep.navigateOptions)) {
       void navigate({
         search: currentStep.navigateOptions.search,
@@ -342,7 +345,12 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
                 data-testid="walkthrough-back"
                 type="button"
                 variant="outline"
-                onClick={() => setIndex(index - 1)}
+                onClick={() => {
+                  if (currentStep.startsDemoSession) {
+                    endSession();
+                  }
+                  setIndex(index - 1);
+                }}
               >
                 {t({
                   en: 'Back',

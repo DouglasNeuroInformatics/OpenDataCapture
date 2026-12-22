@@ -535,6 +535,24 @@ describe('WalkthroughProvider', () => {
       expect(screen.getByText('Welcome to Open Data Capture 👋')).toBeTruthy();
     });
 
+    it('should end the example session on the way back from the step that starts it, since the steps before it point at the form a session hides', () => {
+      renderProvider();
+      clickNext(10);
+      expect(screen.getByText('Session in Progress')).toBeTruthy();
+      expect(mocks.store.endSession).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      expect(screen.getByText('Type of Assessment')).toBeTruthy();
+      expect(mocks.store.endSession).toHaveBeenCalledOnce();
+    });
+
+    it('should keep the example session on the way back from a later step, since the step arrived at is still in it', () => {
+      renderProvider();
+      clickNext(11);
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      expect(screen.getByText('Session in Progress')).toBeTruthy();
+      expect(mocks.store.endSession).not.toHaveBeenCalled();
+    });
+
     it('should end the example session and close when the user dismisses the walkthrough', () => {
       renderProvider();
       fireEvent.click(closeButton());
