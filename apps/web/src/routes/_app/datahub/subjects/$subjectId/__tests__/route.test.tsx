@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { PropsWithChildren, ReactNode } from 'react';
 
 import { createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
@@ -136,6 +137,16 @@ describe('Route', () => {
   it('should render the selected tab page below the tabs', () => {
     renderLayout();
     expect(screen.getByText('Outlet Content')).toBeTruthy();
+  });
+
+  it('should start the page over for another subject, so nothing chosen or loaded for one is shown for the next', () => {
+    const Page = () => <p>{useState(Route.useParams().subjectId)[0]}</p>;
+    mocks.outlet = () => <Page />;
+    const Component = Route.options.component!;
+    const { rerender } = render(<Component />);
+    vi.spyOn(Route, 'useParams').mockReturnValue({ subjectId: 'root$another' });
+    rerender(<Component />);
+    expect(screen.getByText('root$another')).toBeTruthy();
   });
 
   it('should show a loading fallback instead of the page while the page suspends', () => {

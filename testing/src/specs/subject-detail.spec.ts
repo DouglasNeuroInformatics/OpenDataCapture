@@ -7,6 +7,7 @@ import { $SetupState } from '@opendatacapture/schemas/setup';
 import { SubjectGraphPage } from '../pages/_app/datahub/subjects/$subjectId/graph.page';
 import { SubjectRecordDetailPage } from '../pages/_app/datahub/subjects/$subjectId/table/$recordId.page';
 import { DatahubPage } from '../pages/_app/datahub/subjects/index.page';
+import { StartSessionPage } from '../pages/_app/session/start-session.page';
 import { HAPPINESS_RECORD } from '../support/constants';
 import { expect, test } from '../support/fixtures';
 
@@ -106,6 +107,45 @@ test.describe('subject detail', () => {
     await page.getByTestId('subject-table').getByTestId('data-table-row').dblclick();
 
     await expect(new SubjectRecordDetailPage(page).resultsGroupHeading).toBeVisible();
+  });
+
+  test('should not list the records of one subject under the next while those of the next are on their way', async ({
+    api,
+    isolatedGroupManager,
+    page,
+    uniqueId
+  }) => {
+    const group = await isolatedGroupManager();
+    const instrumentId = await api.findInstrumentIdByName('DNP_HAPPINESS_QUESTIONNAIRE');
+    const reasonNotSatisfied = `Reason of the first subject ${uniqueId}`;
+    await api.uploadRecords(group.id, instrumentId, [
+      {
+        data: { ...HAPPINESS_RECORD, isSatisfiedOverall: false, reasonNotSatisfied },
+        date: new Date(),
+        subjectId: `first-${uniqueId}`
+      }
+    ]);
+
+    const startSessionPage = new StartSessionPage(page);
+    await startSessionPage.goto('/session/start-session');
+    await startSessionPage.selectIdentificationMethod('CUSTOM_ID');
+    await startSessionPage.fillCustomIdentifier(`second-${uniqueId}`, 'Female');
+    await startSessionPage.submitForm();
+    await expect(startSessionPage.successMessage).toBeVisible();
+
+    // The session is lost on a reload, so the first subject is reached through the sidebar.
+    await startSessionPage.expandNavGroup('Data Hub');
+    await page.getByTestId('nav-button-/datahub/subjects').click();
+    await new DatahubPage(page).rows.filter({ hasText: 'first' }).dblclick();
+    await page.getByTestId('select-instrument-dropdown-trigger').click();
+    await page.getByRole('option', { name: INSTRUMENT_TITLE }).click();
+    await expect(page.getByText(reasonNotSatisfied)).toBeVisible();
+
+    // Left unanswered, so that anything listed for the second subject is left over from the first.
+    await page.route('**/v1/instrument-records?*', () => undefined);
+    await page.locator('[data-testid^="nav-button-/datahub/subjects/"]').click();
+    await expect(page.getByTestId('page-header')).toContainText('second');
+    await expect(page.getByText(reasonNotSatisfied)).toHaveCount(0);
   });
 
   test('should include fields absent from the first record in the subject table and wide CSV export', async ({

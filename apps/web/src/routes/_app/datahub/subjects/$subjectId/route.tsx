@@ -63,7 +63,9 @@ const RouteComponent = () => {
         )}
       </div>
       <React.Suspense fallback={<LoadingFallback />}>
-        <Outlet />
+        {/* Keyed so that every subject starts over: what was chosen or loaded for one must never be shown,
+            or downloaded, under the heading of another. */}
+        <Outlet key={subjectId} />
       </React.Suspense>
     </React.Fragment>
   );
