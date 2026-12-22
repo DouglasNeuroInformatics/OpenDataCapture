@@ -50,7 +50,9 @@ step compiles, then fails at runtime or serves the wrong cached data.
     (`apps/web/src/services/react-query.ts`): `throwOnError: false` on the mutation _and_
     `meta: { disableDefaultErrorNotification: true }` on the request, then notify in `onError` with
     `getApiErrorMessage(err, t({ en: …, es: …, fr: … }))` from `@/utils/error`. Without the meta flag
-    the user gets two toasts. See `useDeleteSeriesInstrumentMutation.ts`.
+    the user gets two toasts. See `useDeleteSeriesInstrumentMutation.ts`. A query whose failure one caller
+    shows in place takes the same pair as an option (`useInstrumentBundle.ts`), and keys on it: a failure
+    stays cached, and the next caller that does not opt out throws it without a request.
 
 11. **Write the unit test** in `apps/web/src/hooks/__tests__/<hookName>.test.ts`, either rendering the
     hook against a fresh `QueryClient` with `retry: false` (`useInstrumentBundle.test.ts`) or running
