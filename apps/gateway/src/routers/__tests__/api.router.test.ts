@@ -148,6 +148,18 @@ describe('apiRouter', () => {
       });
     });
 
+    it('should store whether the expiry came with a time zone, so a link that ends with the day picked can be told from an older one', async () => {
+      const { instrumentId: _instrumentId, ...remoteAssignment } = assignment;
+      await request('POST', '/assignments', {
+        ...remoteAssignment,
+        expiryTimeZone: 'America/Toronto',
+        instrumentContainer
+      });
+      expect(prisma.remoteAssignmentModel.create.mock.lastCall![0].data.expiryTimeZone).toBe('America/Toronto');
+      await request('POST', '/assignments', { ...remoteAssignment, expiryTimeZone: null, instrumentContainer });
+      expect(prisma.remoteAssignmentModel.create.mock.lastCall![0].data.expiryTimeZone).toBeNull();
+    });
+
     it('should refuse a redirect URL that is not https, whatever sent it', async () => {
       const { instrumentId: _instrumentId, ...remoteAssignment } = assignment;
       const response = await request('POST', '/assignments', {
@@ -182,13 +194,17 @@ describe('apiRouter', () => {
     it('should write every assignment in one transaction, so a failure leaves none behind', async () => {
       prisma.remoteAssignmentModel.create.mockReturnValueOnce('assignment-1').mockReturnValueOnce('assignment-2');
       const response = await request('POST', '/assignments/bulk', {
-        assignments: [assignment, { ...assignment, id: 'assignment-2' }],
+        assignments: [assignment, { ...assignment, expiryTimeZone: 'Asia/Tokyo', id: 'assignment-2' }],
         instruments: [{ instrumentContainer, instrumentId: 'instrument-1' }]
       });
       expect(response.status).toBe(201);
       expect(prisma.$transaction).toHaveBeenCalledWith(['assignment-1', 'assignment-2']);
       const { data } = prisma.remoteAssignmentModel.create.mock.lastCall![0];
-      expect(data).toMatchObject({ id: 'assignment-2', rawPublicKey: Buffer.from([1, 2, 3]) });
+      expect(data).toMatchObject({
+        expiryTimeZone: 'Asia/Tokyo',
+        id: 'assignment-2',
+        rawPublicKey: Buffer.from([1, 2, 3])
+      });
       expect(JSON.parse(data.targetStringified)).toEqual(instrumentContainer);
     });
   });

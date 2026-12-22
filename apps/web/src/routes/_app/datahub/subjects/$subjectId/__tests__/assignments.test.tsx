@@ -117,6 +117,7 @@ describe('Route', () => {
     cleanup();
     vi.clearAllMocks();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   describe('subject assignments route guard', () => {
@@ -158,6 +159,18 @@ describe('Route', () => {
       renderAssignments([assignment]);
       expect(cellTexts().slice(1, 3)).toEqual(['2026-01-14', '2026-07-01']);
     });
+
+    it.each(['UTC', 'local'])(
+      'should show the expiry day picked in Tokyo to a reader in Toronto when dates are displayed in %s time',
+      (displayTimeZone) => {
+        vi.stubEnv('TZ', 'America/Toronto');
+        mocks.displayTimeZone = displayTimeZone;
+        // Tokyo is ahead of both clocks, on which this instant is still the day before.
+        const expiry = { expiresAt: new Date('2030-01-14T15:30:00.000Z'), expiryTimeZone: 'Asia/Tokyo' };
+        renderAssignments([createAssignment(expiry)]);
+        expect(cellTexts()[2]).toBe('2030-01-15');
+      }
+    );
 
     it('should fall back to the instrument id when the instrument is not among the known instruments', () => {
       mocks.instrumentInfo = undefined;

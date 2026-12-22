@@ -4,6 +4,8 @@ import { $Sex } from '@opendatacapture/schemas/subject';
 import { generateSubjectHash, removeSubjectIdScope, toStoredSubjectId } from '@opendatacapture/subject-utils';
 import Papa from 'papaparse';
 
+import { getExpiryDay } from './assignment-expiry';
+
 /**
  * Parsing, subject-id resolution and export for the bulk remote assignment wizard.
  *
@@ -199,6 +201,7 @@ function resultCsvFilename(now: Date): string {
 /** The fields of a created assignment that the results export and clipboard table are built from. */
 type ResultAssignment = {
   expiresAt: Date | string;
+  expiryTimeZone?: null | string;
   instrumentId: string;
   subjectId: string;
   url: string;
@@ -231,7 +234,7 @@ function buildResultRows({
     // sorted groups, so this stays first.
     subject: removeSubjectIdScope(assignment.subjectId),
     ...sourceRowBySubjectId?.[assignment.subjectId],
-    expiresAt: toBasicISOString(new Date(assignment.expiresAt)),
+    expiresAt: getExpiryDay({ ...assignment, expiresAt: new Date(assignment.expiresAt) }),
     instrument: instrumentTitleById[assignment.instrumentId] ?? assignment.instrumentId,
     url: assignment.url
   }));

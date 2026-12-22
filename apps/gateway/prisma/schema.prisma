@@ -17,6 +17,7 @@ model RemoteAssignmentModel {
   createdAt         DateTime  @default(now())
   completedAt       DateTime?
   expiresAt         DateTime
+  expiryTimeZone    String?
   groupId           String?
   rawPublicKey      Bytes
   symmetricKey      String?

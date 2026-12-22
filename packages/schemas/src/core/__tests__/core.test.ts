@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod/v4';
 
 import {
   $DateLike,
@@ -7,6 +8,7 @@ import {
   $LicenseIdentifier,
   $ObjectId,
   $RegexString,
+  $TimeZone,
   $UserPermission,
   isGrantablePermission,
   resolveActiveLanguage,
@@ -41,6 +43,22 @@ describe('$DateLike', () => {
     ['an invalid Date', new Date(Number.NaN)]
   ])('should reject %s, rather than read it as some other moment', (_, value) => {
     expect($DateLike.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('$TimeZone', () => {
+  it.each(['America/Toronto', 'Asia/Kolkata', 'Asia/Calcutta', 'UTC'])('should accept the IANA name %s', (name) => {
+    expect($TimeZone.parse(name)).toBe(name);
+  });
+
+  it('should describe itself in the API reference with a pattern that a real name matches', () => {
+    // JSON Schema has no place for the flags of a regular expression.
+    const { pattern } = z.toJSONSchema($TimeZone, { io: 'input' });
+    expect('America/Toronto').toMatch(new RegExp(String(pattern)));
+  });
+
+  it.each(['', 'Mars/Olympus', 'Etc/Unknown', '-05:00', '+0530'])('should reject %j, which names no zone', (name) => {
+    expect($TimeZone.safeParse(name).success).toBe(false);
   });
 });
 

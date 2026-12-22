@@ -93,6 +93,7 @@ describe('DeleteRemoteAssignments', () => {
   beforeEach(() => {
     cleanup();
     vi.resetAllMocks();
+    vi.unstubAllEnvs();
     mocks.assignments = [];
     mocks.instrumentInfo = [];
     mocks.isPending = false;
@@ -124,6 +125,15 @@ describe('DeleteRemoteAssignments', () => {
     renderComponent();
     expect(screen.getByText('2027-09-02')).toBeTruthy();
     expect(screen.getByText('2027-09-10')).toBeTruthy();
+  });
+
+  it('should show the day picked in Toronto to a reader in Tokyo, where the link stops a day later', () => {
+    vi.stubEnv('TZ', 'Asia/Tokyo');
+    mocks.assignments = [
+      makeAssignment({ expiresAt: new Date('2030-01-16T04:59:59.999Z'), expiryTimeZone: 'America/Toronto', id: 'a-1' })
+    ];
+    renderComponent();
+    expect(screen.getByText('2030-01-15')).toBeTruthy();
   });
 
   it('should list outstanding and expired assignments', () => {

@@ -8,6 +8,9 @@ import type { Promisable } from 'type-fest';
 import type { StartSessionFormData } from '@/components/StartSessionForm';
 import type { WalkthroughName } from '@/store/types';
 
+import { toAssignmentExpiry } from './assignment-expiry';
+import { localDayFromToday } from './date-time';
+
 const POLL_INTERVAL = 25;
 
 const CURRENT_DATE = new Date();
@@ -117,7 +120,7 @@ export const demoAssignments = (instruments: readonly { id: string }[]): Assignm
       {
         completedAt: status === 'COMPLETE' ? new Date(CURRENT_DATE.getTime() - DAY) : null,
         createdAt: assignedAt,
-        expiresAt: new Date(CURRENT_DATE.getTime() + (status === 'EXPIRED' ? -DAY : 30 * DAY)),
+        ...toAssignmentExpiry(localDayFromToday(status === 'EXPIRED' ? -1 : 30)),
         id: `demo-assignment-${status}`,
         instrumentId: instrument.id,
         status,
@@ -131,7 +134,7 @@ export const demoAssignments = (instruments: readonly { id: string }[]): Assignm
 
 /** A month from today, as an expiry field holds it: a drawn screen never shows a date gone by. */
 export const exampleExpiryDate = (): string => {
-  return new Date(Date.now() + 30 * DAY).toISOString().slice(0, 10);
+  return localDayFromToday(30);
 };
 
 /**

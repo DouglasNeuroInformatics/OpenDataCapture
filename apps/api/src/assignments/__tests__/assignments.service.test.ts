@@ -344,6 +344,22 @@ describe('AssignmentsService', () => {
       expect(assignmentModel.create.mock.lastCall?.[0].data.redirectUrl).toBe('https://example.com/done');
     });
 
+    it('should store the time zone the expiry was picked in and send it to the gateway with the assignment', async () => {
+      await assignmentsService.create({ ...data(), expiryTimeZone: 'America/Toronto' }, permissiveUser());
+      expect(assignmentModel.create.mock.lastCall?.[0].data.expiryTimeZone).toBe('America/Toronto');
+      expect(gatewayService.createRemoteAssignment.mock.lastCall?.[0]).toMatchObject({
+        expiryTimeZone: 'America/Toronto'
+      });
+    });
+
+    it('should store the instant as sent and no time zone when a client gives none', async () => {
+      const expiresAt = new Date(Date.now() + 86_400_000);
+      await assignmentsService.create({ ...data(), expiresAt }, permissiveUser());
+      const stored = assignmentModel.create.mock.lastCall?.[0].data;
+      expect(stored?.expiresAt).toBe(expiresAt);
+      expect(stored?.expiryTimeZone).toBeUndefined();
+    });
+
     it('should store no redirect URL when none is given, leaving the subject on the completion screen', async () => {
       await assignmentsService.create(data(), permissiveUser());
       expect(assignmentModel.create.mock.lastCall?.[0].data.redirectUrl).toBeUndefined();
@@ -425,6 +441,23 @@ describe('AssignmentsService', () => {
       expect(assignmentModel.create.mock.calls.map(([args]) => args.data.redirectUrl)).toEqual([
         'https://example.com/done',
         'https://example.com/done'
+      ]);
+    });
+
+    it('should store the time zone of each timepoint on the assignments created for it', async () => {
+      await assignmentsService.createBulk(
+        request({
+          subjectIds: ['subject-1'],
+          timepoints: [
+            { expiresAt: futureDate(), expiryTimeZone: 'Asia/Tokyo', instrumentId: 'instrument-1' },
+            { expiresAt: futureDate(), instrumentId: 'instrument-2' }
+          ]
+        }),
+        permissiveUser()
+      );
+      expect(assignmentModel.create.mock.calls.map(([args]) => args.data.expiryTimeZone)).toEqual([
+        'Asia/Tokyo',
+        undefined
       ]);
     });
 

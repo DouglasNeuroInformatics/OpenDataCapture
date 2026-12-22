@@ -377,6 +377,12 @@ describe('buildResultRows', () => {
     expect(row?.expiresAt).toBe('2027-09-10');
   });
 
+  it('should export the day picked where the batch was created, not the UTC day it ends on', () => {
+    const expiry = { expiresAt: '2027-09-11T03:59:59.999Z', expiryTimeZone: 'America/Toronto' };
+    const [row] = buildResultRows({ assignments: [{ ...assignment, ...expiry }], instrumentTitleById: {} });
+    expect(row?.expiresAt).toBe('2027-09-10');
+  });
+
   it('should name the instrument rather than exporting its id, which reads as noise', () => {
     const [row] = buildResultRows({
       assignments: [assignment],
