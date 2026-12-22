@@ -3,7 +3,14 @@ import type { Model } from '@douglasneuroinformatics/libnest';
 import { Injectable } from '@nestjs/common';
 import type { AuditedAction, AuditedEntity } from '@opendatacapture/schemas/audit';
 
+import type { RuntimePrismaClient } from '@/core/prisma';
+
 type AuditLogParams = { groupId: null | string; metadata?: { [key: string]: string }; userId: string };
+
+type AuditLogOptions = {
+  /** The transaction to write the entry in, for one that must not be missing when the change is made. */
+  transaction?: Pick<RuntimePrismaClient, 'auditLog'>;
+};
 
 /**
  * Inferred contravariantly, so the actions of a union of entities are the ones every member declares,
@@ -26,9 +33,10 @@ export class AuditLogger {
   async log<TEntity extends AuditedEntity>(
     action: SharedAuditedAction<TEntity>,
     entity: TEntity,
-    params: AuditLogParams
+    params: AuditLogParams,
+    { transaction }: AuditLogOptions = {}
   ): Promise<void> {
-    await this.auditLogModel.create({
+    await (transaction?.auditLog ?? this.auditLogModel).create({
       data: {
         action,
         entity,
@@ -48,13 +56,20 @@ export class AuditLogger {
    * Record an update by the names of the fields it changed, never their values: every admin reads
    * the log, and a record's values are clinical data. An update that changed nothing is not recorded.
    */
-  async logUpdate(entity: UpdateAuditedEntity, fields: string[], params: AuditLogParams): Promise<void> {
+  async logUpdate(
+    entity: UpdateAuditedEntity,
+    fields: string[],
+    params: AuditLogParams,
+    options?: AuditLogOptions
+  ): Promise<void> {
     if (fields.length === 0) {
       return;
     }
-    await this.log('UPDATE', entity, {
-      ...params,
-      metadata: { ...params.metadata, fields: fields.toSorted().join(',') }
-    });
+    await this.log(
+      'UPDATE',
+      entity,
+      { ...params, metadata: { ...params.metadata, fields: fields.toSorted().join(',') } },
+      options
+    );
   }
 }

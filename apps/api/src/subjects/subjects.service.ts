@@ -15,10 +15,13 @@ import { z } from 'zod/v4';
 import { accessibleQuery, forcedAppSubject } from '@/auth/ability.utils';
 import type { AppAbility } from '@/auth/auth.types';
 import type { RuntimePrismaClient } from '@/core/prisma';
+import { retryOnWriteConflict } from '@/core/transactions';
 import type { EntityOperationOptions } from '@/core/types';
 import { StorageService } from '@/storage/storage.service';
 
 import { SubjectNamesService } from './subject-names.service';
+
+const PERSONAL_INFO_FIELDS = ['dateOfBirth', 'firstName', 'lastName', 'sex'] as const;
 
 /**
  * Prisma's MongoDB connector turns `startsWith` into an unescaped regex, so the `$` ending a subject
@@ -28,6 +31,11 @@ function idsWithPrefix(prefix: string): Prisma.StringFilter {
   const lastCharCode = prefix.charCodeAt(prefix.length - 1);
   return { gte: prefix, lt: prefix.slice(0, -1) + String.fromCharCode(lastCharCode + 1) };
 }
+
+/** Leaves out a subject with every one of these fields set, as one identified by name has if it is saved. */
+const WITHOUT_PERSONAL_INFO: Prisma.SubjectWhereInput = {
+  OR: PERSONAL_INFO_FIELDS.flatMap((field) => [{ [field]: null }, { [field]: { isSet: false } }])
+};
 
 @Injectable()
 export class SubjectsService {
@@ -150,8 +158,7 @@ export class SubjectsService {
     if (subjectsToCreate.length < 1) {
       return subjectsToCreate;
     }
-    const isNameSavingEnabled = await this.subjectNamesService.isSavingEnabled();
-    const created = await this.subjectModel.createMany({
+    const createManyArgs = ({ isNameSavingEnabled }: { isNameSavingEnabled: boolean }) => ({
       // Named explicitly rather than spread: callers hand this whole Prisma rows, and a spread would
       // carry fields that are not the caller's to set.
       data: subjectsToCreate.map(({ dateOfBirth, firstName, id, lastName, sex }) => ({
@@ -163,12 +170,19 @@ export class SubjectsService {
       })),
       ...accessibleQuery(ability, 'create', 'Subject')
     });
-    // Saving may have been turned off since it was read above, and the names saved by then deleted,
-    // which would leave these behind.
-    if (isNameSavingEnabled && !(await this.subjectNamesService.isSavingEnabled())) {
-      await this.subjectNamesService.deleteNames({ id: { in: subjectsToCreate.map((subject) => subject.id) } });
+
+    const isNameSent = subjectsToCreate.some(({ firstName, lastName }) => firstName ?? lastName);
+    if (!isNameSent || !(await this.subjectNamesService.isSavingEnabled())) {
+      return this.subjectModel.createMany(createManyArgs({ isNameSavingEnabled: false }));
     }
-    return created;
+    // Read again where it cannot change before the names are saved: turning saving off deletes them,
+    // and would miss one saved just after.
+    return retryOnWriteConflict(() => {
+      return this.prismaClient.$transaction(async (transaction) => {
+        const isNameSavingEnabled = await this.subjectNamesService.isSavingEnabledForWrite(transaction);
+        return transaction.subject.createMany(createManyArgs({ isNameSavingEnabled }));
+      });
+    });
   }
 
   async deleteById(
@@ -269,23 +283,28 @@ export class SubjectsService {
   }
 
   /**
-   * The ids of a group's subjects that are identified by a custom id, told by the shape of the id: a
-   * subject identified by name or by custom fields may have no name saved either.
+   * The ids of a group's subjects that are identified by a custom id: those missing at least one of
+   * the fields a personal-info id is hashed from, whose id has a custom id's shape.
+   *
+   * On MongoDB a Prisma `null` filter does not match a document where the field is absent, so each
+   * field is matched on both `null` and `isSet: false`.
    */
   async findCustomIds(groupId: string, { ability }: EntityOperationOptions = {}): Promise<string[]> {
     const subjects = await this.subjectModel.findMany({
       select: { id: true },
       where: {
-        AND: [accessibleQuery(ability, 'read', 'Subject'), { groupIds: { has: groupId } }]
+        AND: [accessibleQuery(ability, 'read', 'Subject'), { groupIds: { has: groupId } }, WITHOUT_PERSONAL_INFO]
       }
     });
+    // A subject identified by name or by custom fields may have no name saved either, so only the
+    // shape of its id tells it apart.
     return subjects.map((subject) => subject.id).filter((id) => inferSubjectIdentificationMethod(id) === 'CUSTOM_ID');
   }
 
   /**
    * The custom ids a session without a group produces. Matched on the id's scope rather than on
    * `groupIds`, because a later session, upload or assignment in a group adds that group to the
-   * subject without changing its id. Only a custom id carries a scope.
+   * subject without changing its id.
    */
   async findDefaultGroupCustomIds({ ability }: EntityOperationOptions = {}): Promise<string[]> {
     const subjects = await this.subjectModel.findMany({
@@ -293,7 +312,8 @@ export class SubjectsService {
       where: {
         AND: [
           accessibleQuery(ability, 'read', 'Subject'),
-          { id: idsWithPrefix(encodeScopedSubjectId('', { groupName: DEFAULT_GROUP_NAME })) }
+          { id: idsWithPrefix(encodeScopedSubjectId('', { groupName: DEFAULT_GROUP_NAME })) },
+          WITHOUT_PERSONAL_INFO
         ]
       }
     });

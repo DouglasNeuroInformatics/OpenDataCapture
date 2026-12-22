@@ -5,6 +5,7 @@ import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { CustomFieldsDefinitionData } from '@opendatacapture/schemas/subject-identification';
+import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditLogger } from '@/audit/audit.logger';
@@ -33,7 +34,9 @@ const setupState = (customFields: null | typeof storedDefinition = null) => ({
 const currentUser = { id: 'user-1' } as RequestUser;
 
 describe('SubjectIdentificationService', () => {
-  const $transaction = vi.fn();
+  const transaction = { setupState: { update: vi.fn() } };
+
+  const $transaction = (run: (client: typeof transaction) => Promise<unknown>) => run(transaction);
 
   let auditLogger: MockedInstance<AuditLogger>;
   let service: SubjectIdentificationService;
@@ -63,7 +66,7 @@ describe('SubjectIdentificationService', () => {
     auditLogger = moduleRef.get(AuditLogger);
     subjectNamesService = moduleRef.get(SubjectNamesService);
     subjectNamesService.isSavingEnabled.mockResolvedValue(false);
-    $transaction.mockReset();
+    transaction.setupState.update.mockReset();
   });
 
   describe('getSettings', () => {
@@ -326,52 +329,39 @@ describe('SubjectIdentificationService', () => {
 
       beforeEach(() => {
         setupStateModel.findFirst.mockResolvedValue(setupState());
-        $transaction.mockResolvedValue([{}, { count: 0 }]);
-        subjectNamesService.deleteNames.mockReturnValue({ count: 0 });
+        subjectNamesService.deleteAllNames.mockResolvedValue({ subjectCount: 0 });
       });
 
       it('should leave the stored choice and every name alone when it is not sent', async () => {
         await updateNameSaving();
         const { data } = setupStateModel.update.mock.lastCall![0];
         expect(data.subjectIdentificationSettings.upsert.update.isNameSavingEnabled).toBeUndefined();
-        expect(subjectNamesService.deleteNames).not.toHaveBeenCalled();
+        expect(subjectNamesService.deleteAllNames).not.toHaveBeenCalled();
       });
 
       it('should delete nothing when it is turned on', async () => {
         await updateNameSaving(true);
         expect(savedSettings().isNameSavingEnabled).toBe(true);
-        expect(subjectNamesService.deleteNames).not.toHaveBeenCalled();
+        expect(subjectNamesService.deleteAllNames).not.toHaveBeenCalled();
       });
 
       it('should delete every name in the transaction that turns it off, so neither happens alone', async () => {
-        const settingsUpdate = Symbol('settings update');
-        const deletion = Symbol('deletion');
-        setupStateModel.update.mockReturnValueOnce(settingsUpdate);
-        subjectNamesService.deleteNames.mockReturnValueOnce(deletion);
         await updateNameSaving(false);
-        expect(savedSettings().isNameSavingEnabled).toBe(false);
-        expect($transaction).toHaveBeenCalledExactlyOnceWith([settingsUpdate, deletion]);
-        expect(subjectNamesService.deleteNames.mock.calls[0]).toStrictEqual([]);
+        const [{ data }] = transaction.setupState.update.mock.lastCall!;
+        expect(data.subjectIdentificationSettings.upsert.update.isNameSavingEnabled).toBe(false);
+        expect(subjectNamesService.deleteAllNames).toHaveBeenCalledExactlyOnceWith(transaction);
+        expect(setupStateModel.update).not.toHaveBeenCalled();
       });
 
-      it('should record the deletion once, counting a name saved while the transaction ran, by who made it', async () => {
-        $transaction.mockResolvedValueOnce([{}, { count: 4 }]);
-        subjectNamesService.deleteNames.mockReturnValueOnce({ count: 4 }).mockReturnValueOnce({ count: 1 });
+      it('should record the deletion in that transaction too, by who made it and how many subjects it changed', async () => {
+        subjectNamesService.deleteAllNames.mockResolvedValueOnce({ subjectCount: 5 });
         await updateNameSaving(false);
-        expect(auditLogger.logUpdate).toHaveBeenCalledExactlyOnceWith('SUBJECT', ['firstName', 'lastName'], {
-          groupId: null,
-          metadata: { subjectCount: '5' },
-          userId: 'user-1'
-        });
-      });
-
-      it('should still record the names the transaction deleted when looking for later ones fails', async () => {
-        $transaction.mockResolvedValueOnce([{}, { count: 4 }]);
-        subjectNamesService.deleteNames
-          .mockReturnValueOnce({ count: 4 })
-          .mockRejectedValueOnce(new Error('Connection lost'));
-        await expect(updateNameSaving(false)).rejects.toThrow('Connection lost');
-        expect(auditLogger.logUpdate.mock.lastCall?.[2].metadata).toStrictEqual({ subjectCount: '4' });
+        expect(auditLogger.logUpdate).toHaveBeenCalledExactlyOnceWith(
+          'SUBJECT',
+          ['firstName', 'lastName'],
+          { groupId: null, metadata: { subjectCount: '5' }, userId: 'user-1' },
+          { transaction }
+        );
       });
 
       it('should record no deletion when no subject had a name', async () => {
@@ -379,10 +369,13 @@ describe('SubjectIdentificationService', () => {
         expect(auditLogger.logUpdate).not.toHaveBeenCalled();
       });
 
-      it('should record no deletion when the transaction fails, since it deleted nothing', async () => {
-        $transaction.mockRejectedValueOnce(new Error('Transaction failed'));
-        await expect(updateNameSaving(false)).rejects.toThrow('Transaction failed');
-        expect(auditLogger.logUpdate).not.toHaveBeenCalled();
+      it('should run the whole transaction again when a session saving a name conflicts with it', async () => {
+        transaction.setupState.update.mockRejectedValueOnce(
+          new Prisma.PrismaClientKnownRequestError('Write conflict', { clientVersion: '6', code: 'P2034' })
+        );
+        await updateNameSaving(false);
+        expect(transaction.setupState.update).toHaveBeenCalledTimes(2);
+        expect(subjectNamesService.deleteAllNames).toHaveBeenCalledOnce();
       });
     });
 

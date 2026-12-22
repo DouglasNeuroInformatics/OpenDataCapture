@@ -4,6 +4,7 @@ import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { Prisma } from '@prisma/client';
 import type { Subject } from '@prisma/client';
 import { pick } from 'lodash-es';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,6 +18,8 @@ import { SubjectNamesService } from '../subject-names.service';
 import { SubjectsService } from '../subjects.service';
 
 describe('SubjectsService', () => {
+  const transaction = { subject: { createMany: vi.fn() } };
+
   let storageService: MockedInstance<StorageService>;
   let loggingService: MockedInstance<LoggingService>;
   let subjectNamesService: MockedInstance<SubjectNamesService>;
@@ -38,7 +41,14 @@ describe('SubjectsService', () => {
         {
           provide: PRISMA_CLIENT_TOKEN,
           useValue: {
-            $transaction: vi.fn().mockResolvedValue([{ count: 0 }, { count: 0 }, { count: 0 }, { count: 0 }, {}]),
+            // Given a list of queries by the deletions, and a function by whatever saves a name.
+            $transaction: vi.fn((queries: ((client: typeof transaction) => unknown) | unknown[]) => {
+              return Promise.resolve(
+                typeof queries === 'function'
+                  ? queries(transaction)
+                  : [{ count: 0 }, { count: 0 }, { count: 0 }, { count: 0 }, {}]
+              );
+            }),
             assignment: {
               deleteMany: vi.fn(),
               findMany: vi.fn().mockResolvedValue([])
@@ -67,6 +77,8 @@ describe('SubjectsService', () => {
     subjectModel = moduleRef.get(getModelToken('Subject'));
     subjectNamesService = moduleRef.get(SubjectNamesService);
     subjectNamesService.isSavingEnabled.mockResolvedValue(true);
+    subjectNamesService.isSavingEnabledForWrite.mockResolvedValue(true);
+    transaction.subject.createMany.mockReset();
     subjectsService = moduleRef.get(SubjectsService);
     prismaClient = moduleRef.get(PRISMA_CLIENT_TOKEN);
   });
@@ -126,7 +138,7 @@ describe('SubjectsService', () => {
 
       await subjectsService.createMany([row]);
 
-      expect(subjectModel.createMany.mock.lastCall?.[0].data).toStrictEqual([
+      expect(transaction.subject.createMany.mock.lastCall?.[0].data).toStrictEqual([
         {
           dateOfBirth: row.dateOfBirth,
           firstName: 'Ada',
@@ -141,6 +153,7 @@ describe('SubjectsService', () => {
 
   describe('createMany (the saving of names)', () => {
     const ada = { dateOfBirth: new Date(2000, 0, 1), firstName: 'Ada', id: 'subject-1', lastName: 'Lovelace' };
+    const withoutName = { dateOfBirth: ada.dateOfBirth, groupIds: [], id: 'subject-1', sex: undefined };
 
     beforeEach(() => {
       subjectModel.findMany.mockResolvedValueOnce([]);
@@ -148,25 +161,33 @@ describe('SubjectsService', () => {
 
     it('should drop the names a client sends while they are not saved, keeping the rest', async () => {
       subjectNamesService.isSavingEnabled.mockResolvedValueOnce(false);
-      await subjectsService.createMany([{ ...ada, sex: 'FEMALE' }]);
-      expect(subjectModel.createMany.mock.lastCall?.[0].data).toStrictEqual([
-        { dateOfBirth: ada.dateOfBirth, groupIds: [], id: 'subject-1', sex: 'FEMALE' }
-      ]);
+      await subjectsService.createMany([ada]);
+      expect(subjectModel.createMany.mock.lastCall?.[0].data).toStrictEqual([withoutName]);
+      expect(prismaClient.$transaction).not.toHaveBeenCalled();
     });
 
-    // The names already saved are deleted as saving is turned off, which would miss this subject.
-    it('should delete the names it saved when saving was turned off meanwhile, so none is left behind', async () => {
-      subjectNamesService.isSavingEnabled.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-      await subjectsService.createMany([ada]);
-      expect(subjectNamesService.deleteNames).toHaveBeenCalledExactlyOnceWith({ id: { in: ['subject-1'] } });
-      expect(subjectNamesService.deleteNames.mock.invocationCallOrder[0]).toBeGreaterThan(
-        subjectModel.createMany.mock.invocationCallOrder[0]!
-      );
+    it('should neither read the setting nor open a transaction for a subject sent without a name', async () => {
+      await subjectsService.createMany([{ id: 'subject-1' }]);
+      expect(subjectNamesService.isSavingEnabled).not.toHaveBeenCalled();
+      expect(prismaClient.$transaction).not.toHaveBeenCalled();
     });
 
-    it('should keep the names it saved while saving is still on', async () => {
+    it('should save a name in the transaction that reads the setting for it, which turning it off conflicts with', async () => {
       await subjectsService.createMany([ada]);
-      expect(subjectNamesService.deleteNames).not.toHaveBeenCalled();
+      expect(subjectNamesService.isSavingEnabledForWrite).toHaveBeenCalledExactlyOnceWith(transaction);
+      expect(transaction.subject.createMany.mock.lastCall?.[0].data).toMatchObject([ada]);
+      expect(subjectModel.createMany).not.toHaveBeenCalled();
+    });
+
+    it('should save no name after a conflict with saving being turned off, by reading the setting again', async () => {
+      subjectNamesService.isSavingEnabledForWrite
+        .mockRejectedValueOnce(
+          new Prisma.PrismaClientKnownRequestError('Write conflict', { clientVersion: '6', code: 'P2034' })
+        )
+        .mockResolvedValueOnce(false);
+      await subjectsService.createMany([ada]);
+      expect(transaction.subject.createMany).toHaveBeenCalledOnce();
+      expect(transaction.subject.createMany.mock.lastCall?.[0].data).toStrictEqual([withoutName]);
     });
   });
 
@@ -179,8 +200,8 @@ describe('SubjectsService', () => {
         { firstName: 'Second', id: 'subject-1' }
       ]);
 
-      expect(subjectModel.createMany.mock.lastCall?.[0].data).toMatchObject([{ firstName: 'First', id: 'subject-1' }]);
-      expect(subjectModel.createMany.mock.lastCall?.[0].data).toHaveLength(1);
+      const { data } = transaction.subject.createMany.mock.lastCall![0];
+      expect(data).toMatchObject([{ firstName: 'First', id: 'subject-1' }]);
     });
 
     it('should create only the subjects that do not exist yet', async () => {
@@ -587,7 +608,24 @@ describe('SubjectsService', () => {
       expect(findManyArgs().where.AND).toContainEqual({ groupIds: { has: 'group-1' } });
     });
 
-    // The instance may save no names, so the fields a subject has do not tell how it is identified.
+    it('should match a subject missing any one personal-info field, whether null or absent from the document', async () => {
+      subjectModel.findMany.mockResolvedValueOnce([]);
+      await subjectsService.findCustomIds('group-1');
+      expect(findManyArgs().where.AND).toContainEqual({
+        OR: [
+          { dateOfBirth: null },
+          { dateOfBirth: { isSet: false } },
+          { firstName: null },
+          { firstName: { isSet: false } },
+          { lastName: null },
+          { lastName: { isSet: false } },
+          { sex: null },
+          { sex: { isSet: false } }
+        ]
+      });
+    });
+
+    // The instance may save no names, so such a subject passes the condition above.
     it('should leave out a subject identified by name, told by the shape of its id', async () => {
       subjectModel.findMany.mockResolvedValueOnce([{ id: 'group$a' }, { id: 'a1'.repeat(32) }]);
       await expect(subjectsService.findCustomIds('group-1')).resolves.toStrictEqual(['group$a']);
@@ -670,6 +708,15 @@ describe('SubjectsService', () => {
       await subjectsService.findDefaultGroupCustomIds();
       expect(findManyArgs().where.AND).toContainEqual({ id: { gte: 'root$', lt: 'root%' } });
       expect(JSON.stringify(findManyArgs().where)).not.toContain('groupIds');
+    });
+
+    it('should match only subjects identified by a custom id, like the per-group lookup', async () => {
+      subjectModel.findMany.mockResolvedValueOnce([]);
+      await subjectsService.findCustomIds('group-1');
+      const [, , groupedCustomIdClause] = findManyArgs().where.AND;
+      subjectModel.findMany.mockResolvedValueOnce([]);
+      await subjectsService.findDefaultGroupCustomIds();
+      expect(findManyArgs().where.AND).toContainEqual(groupedCustomIdClause);
     });
   });
 

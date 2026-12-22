@@ -52,8 +52,15 @@ export const SubjectIdentificationSettingsForm = ({
   // The checked body awaiting confirmation, so what is confirmed is exactly what is sent.
   const [confirmingUpdate, setConfirmingUpdate] = useState<$UpdateSubjectIdentificationSettingsData | null>(null);
 
+  // A choice that matches the stored value, because it was undone or saved, or another administrator
+  // made the same one, is no longer a change. Kept, it would undo whatever anyone stores next. While a
+  // save is in flight the stored value is about to change, so what matches it may be a new choice.
+  if (!updateMutation.isPending && draft.isNameSavingEnabled === settings.isNameSavingEnabled) {
+    setDraft({ ...draft, isNameSavingEnabled: undefined });
+  }
+
   const parsedUpdateData = $UpdateSubjectIdentificationSettingsData.safeParse(
-    toUpdateSubjectIdentificationSettingsData(draft, settings)
+    toUpdateSubjectIdentificationSettingsData(draft)
   );
   const isValid = parsedUpdateData.success;
 
@@ -79,15 +86,11 @@ export const SubjectIdentificationSettingsForm = ({
       // The list sent is now the stored one, so the lock it came back with is the draft's from now on:
       // a first definition saved beside a `cf_` subject comes back locked already. A list reordered or
       // resized since keeps the lock it was read under, so its next save is refused and reloads.
-      setDraft((current) => ({
-        ...current,
-        expectedIsCustomFieldsLocked: isEqual(fieldKeys(current), sentFieldKeys)
-          ? saved.isCustomFieldsLocked
-          : current.expectedIsCustomFieldsLocked,
-        // A choice that is now stored is no longer a change, so the checkbox follows the settings again.
-        isNameSavingEnabled:
-          current.isNameSavingEnabled === saved.isNameSavingEnabled ? undefined : current.isNameSavingEnabled
-      }));
+      setDraft((current) => {
+        return isEqual(fieldKeys(current), sentFieldKeys)
+          ? { ...current, expectedIsCustomFieldsLocked: saved.isCustomFieldsLocked }
+          : current;
+      });
       setShowErrors(false);
       addNotification({ type: 'success' });
     } catch (error) {

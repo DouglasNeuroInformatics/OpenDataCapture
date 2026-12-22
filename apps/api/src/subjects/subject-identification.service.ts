@@ -9,9 +9,11 @@ import type {
   $UpdateSubjectIdentificationSettingsData,
   SubjectIdentificationSettings
 } from '@opendatacapture/schemas/subject-identification';
+import type { Prisma } from '@prisma/client';
 
 import { AuditLogger } from '@/audit/audit.logger';
 import type { RuntimePrismaClient } from '@/core/prisma';
+import { retryOnWriteConflict } from '@/core/transactions';
 
 import { SubjectNamesService } from './subject-names.service';
 import { SubjectsService } from './subjects.service';
@@ -23,6 +25,9 @@ import { SubjectsService } from './subjects.service';
 const CUSTOM_FIELDS_ITERATIONS = 600_000;
 
 const CUSTOM_FIELDS_SALT_BYTES = 32;
+
+/** As long as MongoDB lets a transaction run; Prisma's own limit is five seconds. */
+const NAME_DELETION_TIMEOUT_MILLISECONDS = 60_000;
 
 @Injectable()
 export class SubjectIdentificationService {
@@ -91,34 +96,42 @@ export class SubjectIdentificationService {
       // Stored in one fixed order, so the first offered method a form falls back to is predictable.
       offeredMethods: $SubjectIdentificationMethod.options.filter((method) => offeredMethods.includes(method))
     };
-    // An update leaves a field that is undefined as it is stored, which a set would remove.
-    const settingsUpdate = this.setupStateModel.update({
+    const settingsUpdate = {
+      // An update leaves a field that is undefined as it is stored, which a set would remove.
       data: { subjectIdentificationSettings: { upsert: { set: settings, update: settings } } },
       where: { id: setupState.id }
-    });
+    } satisfies Prisma.SetupStateUpdateArgs;
     if (isNameSavingEnabled === false) {
-      const [, deletedNames] = await this.prismaClient.$transaction([
-        settingsUpdate,
-        this.subjectNamesService.deleteNames()
-      ]);
-      let subjectCount = deletedNames.count;
-      try {
-        // A subject saved while the transaction ran is not in what it read. One saved after this
-        // finds the setting off, and `SubjectsService.createMany` deletes its name.
-        subjectCount += (await this.subjectNamesService.deleteNames()).count;
-      } finally {
-        // The names the transaction deleted are gone, so they are recorded whatever happened since.
-        if (subjectCount > 0) {
-          await this.auditLogger.logUpdate('SUBJECT', ['firstName', 'lastName'], {
-            groupId: null,
-            metadata: { subjectCount: String(subjectCount) },
-            userId: currentUser.id
-          });
-        }
-      }
+      await this.turnNameSavingOff(settingsUpdate, currentUser);
     } else {
-      await settingsUpdate;
+      await this.setupStateModel.update(settingsUpdate);
     }
     return this.getSettings();
+  }
+
+  /**
+   * Stores the settings, deletes every saved name and records the deletion, or does none of them. A
+   * session that is saving a name meanwhile conflicts with this, see
+   * `SubjectNamesService.isSavingEnabledForWrite`.
+   */
+  private async turnNameSavingOff(settingsUpdate: Prisma.SetupStateUpdateArgs, currentUser: RequestUser) {
+    await retryOnWriteConflict(() => {
+      return this.prismaClient.$transaction(
+        async (transaction) => {
+          // First, so that a conflict shows before the deletion and not after it.
+          await transaction.setupState.update(settingsUpdate);
+          const { subjectCount } = await this.subjectNamesService.deleteAllNames(transaction);
+          if (subjectCount > 0) {
+            await this.auditLogger.logUpdate(
+              'SUBJECT',
+              ['firstName', 'lastName'],
+              { groupId: null, metadata: { subjectCount: String(subjectCount) }, userId: currentUser.id },
+              { transaction }
+            );
+          }
+        },
+        { timeout: NAME_DELETION_TIMEOUT_MILLISECONDS }
+      );
+    });
   }
 }

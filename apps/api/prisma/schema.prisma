@@ -587,6 +587,9 @@ model SetupState {
   isDemo                        Boolean
   isExperimentalFeaturesEnabled Boolean?
   isSetup                       Boolean
+  // Rewritten by every transaction that saves the name of a subject, so that it conflicts with one
+  // turning the saving of names off, which writes this document too.
+  latestSubjectNameWriteId      String?
   mailConfig                    MailConfig?
   newUserEmailTemplate          MailTemplate?
   seriesCompletionAnimation     SeriesCompletionAnimation?
