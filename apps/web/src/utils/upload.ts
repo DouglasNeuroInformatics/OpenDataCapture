@@ -422,7 +422,7 @@ async function processRows<TField>(
         });
       }
       try {
-        jsonLine[headers[i]!] = interpretCell(field, rawValue);
+        jsonLine[key] = interpretCell(field, rawValue);
       } catch (error: unknown) {
         if (error instanceof UploadError) {
           throw locateUploadError(error, { column: key, row: rowNumber });

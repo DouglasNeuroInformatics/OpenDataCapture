@@ -1530,6 +1530,16 @@ describe('processInstrumentCSV', () => {
     ]);
   });
 
+  it('should keep the values of an optional column whose header has spaces around it', async () => {
+    const file = csvFile([
+      ['subjectID', 'date', ' note '],
+      ['subject1', '2024-01-01', 'tired']
+    ]);
+    await expect(
+      processInstrumentCSV(file, instrumentWith(z4.object({ note: z4.string().optional() })))
+    ).resolves.toMatchObject([{ note: 'tired' }]);
+  });
+
   it("should import a row written for the instrument guide's comprehensive form example", async () => {
     const file = csvFile([
       guideComprehensiveFormColumns,
