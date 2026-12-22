@@ -108,6 +108,9 @@ const RouteComponent = () => {
                 currentGroup?.settings.defaultIdentificationMethod ?? 'CUSTOM_ID'
               )
             }}
+            // Details belong to the group they were entered in, where they may have been filled in from an
+            // existing subject. The same custom ID in another group is another person.
+            key={currentGroup?.id}
             readOnly={currentSession !== null || createSessionMutation.isPending}
             subjectIdentificationSettings={subjectIdentificationSettingsQuery.data}
             username={currentUser?.username}
