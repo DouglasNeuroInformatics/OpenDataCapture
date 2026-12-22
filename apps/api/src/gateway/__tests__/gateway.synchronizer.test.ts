@@ -302,23 +302,22 @@ describe('GatewaySynchronizer', () => {
       );
     });
 
-    it('should create no session for a submission without a completion date', async () => {
-      gatewayService.fetchRemoteAssignments.mockResolvedValue([
-        { ...createRemoteAssignment('assignment-1'), completedAt: null }
-      ]);
-      await gatewaySynchronizer.sync();
-      expect(sessionsService.create).not.toHaveBeenCalled();
-      expect(loggingService.error).toHaveBeenCalledWith("Field 'completedAt' is null for assignment 'assignment-1'");
-    });
-
-    it('should create no session for a submission without a symmetric key', async () => {
-      gatewayService.fetchRemoteAssignments.mockResolvedValue([
-        { ...createRemoteAssignment('assignment-1'), symmetricKey: null }
-      ]);
-      await gatewaySynchronizer.sync();
-      expect(sessionsService.create).not.toHaveBeenCalled();
-      expect(loggingService.error).toHaveBeenCalledWith("Field 'symmetricKey' is null for assignment 'assignment-1'");
-    });
+    it.each(['completedAt', 'symmetricKey'] as const)(
+      'should not mark a completed assignment without its %s as complete, so it is retried and the log names the field',
+      async (field) => {
+        gatewayService.fetchRemoteAssignments.mockResolvedValue([
+          { ...createRemoteAssignment('assignment-1'), [field]: null }
+        ]);
+        await gatewaySynchronizer.sync();
+        expect(sessionsService.create).not.toHaveBeenCalled();
+        expect(gatewayService.deleteRemoteAssignment).not.toHaveBeenCalled();
+        expect(assignmentsService.updateStatusById).not.toHaveBeenCalled();
+        expect(loggingService.error).toHaveBeenCalledWith({
+          cause: new Error(`Field '${field}' is null for completed remote assignment with id 'assignment-1'`),
+          error: 'Failed to synchronize remote assignment with ID: assignment-1'
+        });
+      }
+    );
   });
 
   describe('decryption failure', () => {

@@ -136,17 +136,13 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
   private async handleAssignmentComplete(remoteAssignment: RemoteAssignment) {
     if (!remoteAssignment.encryptedData) {
       throw new Error(`Data is undefined for completed remote assignment with id '${remoteAssignment.id}'`);
-    }
-    const assignment = await this.assignmentsService.findById(remoteAssignment.id);
-
-    if (!remoteAssignment.completedAt) {
-      this.loggingService.error(`Field 'completedAt' is null for assignment '${assignment.id}'`);
-      return;
+    } else if (!remoteAssignment.completedAt) {
+      throw new Error(`Field 'completedAt' is null for completed remote assignment with id '${remoteAssignment.id}'`);
     } else if (!remoteAssignment.symmetricKey) {
-      this.loggingService.error(`Field 'symmetricKey' is null for assignment '${assignment.id}'`);
-      return;
+      throw new Error(`Field 'symmetricKey' is null for completed remote assignment with id '${remoteAssignment.id}'`);
     }
 
+    const assignment = await this.assignmentsService.findById(remoteAssignment.id);
     const instrument = await this.instrumentsService.findById(assignment.instrumentId);
 
     // Checked before anything is written: only the catch below deletes the session, so a throw
