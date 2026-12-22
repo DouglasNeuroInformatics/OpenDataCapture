@@ -2,11 +2,12 @@ import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import { del, get, set } from 'idb-keyval';
 import { jwtDecode } from 'jwt-decode';
-import { pick } from 'lodash-es';
 import { create } from 'zustand';
 import { createJSONStorage, devtools, persist, subscribeWithSelector } from 'zustand/middleware';
 import type { StateStorage } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
+
+import type { InstrumentRepository } from '@/models/instrument-repository.model';
 
 import { createAuthSlice } from './slices/auth.slice';
 import { createDiagnosticsSlice } from './slices/diagnostics.slice';
@@ -54,7 +55,10 @@ const useAppStore = create(
       {
         merge: (_persistedState, currentState) => {
           const persistedState = _persistedState as
-            | (Partial<Pick<AppStore, 'instruments' | 'selectedInstrument' | 'settings'>> & { _accessToken?: string })
+            | (Partial<Pick<AppStore, 'instruments' | 'settings'>> & {
+                _accessToken?: string;
+                selectedInstrument?: Pick<InstrumentRepository, 'id'>;
+              })
             | undefined;
           const instruments = [
             ...currentState.instruments,
@@ -99,8 +103,10 @@ const useAppStore = create(
         },
         partialize: (state) => {
           return {
-            ...pick(state, ['instruments', 'selectedInstrument', 'settings']),
-            _accessToken: state.auth?.accessToken
+            _accessToken: state.auth?.accessToken,
+            instruments: state.instruments.filter(({ category }) => category === 'Saved'),
+            selectedInstrument: { id: state.selectedInstrument.id },
+            settings: state.settings
           };
         },
         skipHydration: true,

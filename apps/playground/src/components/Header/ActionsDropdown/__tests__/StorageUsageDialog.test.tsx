@@ -69,8 +69,8 @@ describe('StorageUsageDialog', () => {
     updateSettings({ refreshInterval: 500 });
     const { state } = JSON.parse(database.get('app')!) as { state: object };
     expect(state).toEqual({
-      instruments: [expect.objectContaining({ id: 'default' })],
-      selectedInstrument: expect.objectContaining({ id: 'default' }),
+      instruments: [],
+      selectedInstrument: { id: 'default' },
       settings: { refreshInterval: 500 }
     });
   });

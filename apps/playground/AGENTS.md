@@ -93,7 +93,8 @@ One Zustand store, slice pattern, `SliceCreator` from `src/store/types.ts` — s
 but persisted to **IndexedDB** via `idb-keyval` under the key `app`, not to `localStorage`.
 
 The custom `merge` in `src/store/index.ts` keeps only instruments whose `category === 'Saved'` from
-persisted state; examples and templates always come from the current bundle. Editing an example is
+persisted state, and `partialize` writes only those, plus the selected instrument's id, the settings and
+the token; examples and templates always come from the current bundle. Editing an example is
 therefore not persisted, and a stale IndexedDB entry can mask an instrument you just added — clear
 site data before concluding a change did not work.
 
