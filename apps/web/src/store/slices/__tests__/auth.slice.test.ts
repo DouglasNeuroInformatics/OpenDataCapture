@@ -105,6 +105,11 @@ describe('createAuthSlice', () => {
     expect(store.getState().currentGroup?.id).toBe('a');
   });
 
+  it('should select no group for someone who belongs to none, which the pages that read the group tell apart by `null`', () => {
+    store.getState().login(createAccessToken(createPayload([])));
+    expect(store.getState().currentGroup).toBeNull();
+  });
+
   it("should list the user's groups by name, so every group picker shows them alphabetically", () => {
     store.getState().login(createAccessToken(createPayload([createGroup('b', 'Beta'), createGroup('a', 'Alpha')])));
     expect(store.getState().currentUser?.groups.map((group) => group.id)).toEqual(['a', 'b']);
