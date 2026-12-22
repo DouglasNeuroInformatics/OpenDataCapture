@@ -385,7 +385,7 @@ describe('WalkthroughProvider', () => {
     it("should navigate to the step's page when the user is elsewhere", async () => {
       renderProvider();
       await waitFor(() => {
-        expect(mocks.navigate).toHaveBeenCalledWith({ search: undefined, state: undefined, to: '/dashboard' });
+        expect(mocks.navigate).toHaveBeenCalledWith({ search: undefined, to: '/dashboard' });
       });
     });
 
@@ -394,21 +394,6 @@ describe('WalkthroughProvider', () => {
       renderProvider();
       await flushStep();
       expect(mocks.navigate).not.toHaveBeenCalled();
-    });
-
-    it('should pass the example session values to the start session page, so the form shows a filled-in example', async () => {
-      renderProvider();
-      clickNext(6);
-      expect(screen.getByText('Start Session')).toBeTruthy();
-      await waitFor(() => {
-        expect(mocks.navigate).toHaveBeenLastCalledWith({
-          search: undefined,
-          state: {
-            initialValues: { sessionType: 'IN_PERSON', subjectId: '123', subjectIdentificationMethod: 'CUSTOM_ID' }
-          },
-          to: '/session/start-session'
-        });
-      });
     });
 
     it('should spotlight the element the step describes', async () => {
@@ -699,7 +684,6 @@ describe('WalkthroughProvider', () => {
       await waitFor(() => {
         expect(mocks.navigate).toHaveBeenLastCalledWith({
           search: undefined,
-          state: undefined,
           to: '/session/remote-assignment'
         });
       });
@@ -776,7 +760,6 @@ describe('WalkthroughProvider', () => {
       await waitFor(() => {
         expect(mocks.navigate).toHaveBeenCalledWith({
           search: {},
-          state: undefined,
           to: '/group/remote-assignments'
         });
       });
@@ -795,7 +778,6 @@ describe('WalkthroughProvider', () => {
       await waitFor(() => {
         expect(mocks.navigate).toHaveBeenLastCalledWith({
           search: { mode: 'create' },
-          state: undefined,
           to: '/group/remote-assignments'
         });
       });
@@ -843,7 +825,6 @@ describe('WalkthroughProvider', () => {
       await waitFor(() => expect(isSpotlit('[data-testid="bulk-links-preview-email"]')).toBe(true));
       expect(mocks.navigate).toHaveBeenLastCalledWith({
         search: {},
-        state: undefined,
         to: '/group/remote-assignments'
       });
       clickNext();
@@ -968,7 +949,6 @@ describe('WalkthroughProvider', () => {
       await waitFor(() => {
         expect(mocks.navigate).toHaveBeenLastCalledWith({
           search: {},
-          state: undefined,
           to: '/group/remote-assignments'
         });
       });
@@ -1028,7 +1008,6 @@ describe('WalkthroughProvider', () => {
       await waitFor(() => {
         expect(mocks.navigate).toHaveBeenLastCalledWith({
           search: {},
-          state: undefined,
           to: '/group/remote-assignments'
         });
       });

@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
 import { config } from '@/config';
-import { DEMO_START_SESSION_DATA, DEMO_SUBJECT_ID } from '@/utils/walkthrough';
+import { DEMO_SUBJECT_ID } from '@/utils/walkthrough';
 import type { WalkthroughStep } from '@/utils/walkthrough';
 
 /** A tour of the platform, shown once at a user's first sign-in and from the tutorial menu after that. */
@@ -141,9 +141,6 @@ export function useWelcomeWalkthroughSteps(): WalkthroughStep[] {
           fr: 'Pour consigner une évaluation, choisissez Démarrer une session dans la barre latérale. Une session associe les instruments que vous administrez à un seul sujet. Identifiez d’abord le sujet, puis choisissez le type d’évaluation.'
         }),
         navigateOptions: {
-          state: {
-            initialValues: DEMO_START_SESSION_DATA
-          },
           to: '/session/start-session'
         },
         position: 'bottom-left',
@@ -230,9 +227,6 @@ export function useWelcomeWalkthroughSteps(): WalkthroughStep[] {
           fr: 'Choisissez Administrer un instrument dans la barre latérale pour voir les instruments accessibles à votre groupe. Faites une recherche par titre ou par étiquette, puis sélectionnez la fiche de l’instrument pour l’ouvrir dans la session en cours.'
         }),
         navigateOptions: {
-          state: {
-            initialValues: DEMO_START_SESSION_DATA
-          },
           to: '/instruments/accessible-instruments'
         },
         position: 'bottom-left',

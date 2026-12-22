@@ -4,7 +4,7 @@ import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
 import { AssignmentPreview } from '@/components/AssignmentPreview';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
-import { DEMO_START_SESSION_DATA, DEMO_SUBJECT_ID } from '@/utils/walkthrough';
+import { DEMO_SUBJECT_ID } from '@/utils/walkthrough';
 import type { WalkthroughStep } from '@/utils/walkthrough';
 
 /** The showcase numbers its list items, so the walkthrough can point at one without naming an instrument. */
@@ -27,9 +27,6 @@ export function useRemoteAssignmentWalkthroughSteps(): WalkthroughStep[] {
           fr: 'Pour créer une tâche à distance pour un sujet, choisissez d’abord Démarrer une session dans la barre latérale. Identifiez le sujet et démarrez sa session. La tâche lui permettra de compléter un instrument à la maison.'
         }),
         navigateOptions: {
-          state: {
-            initialValues: DEMO_START_SESSION_DATA
-          },
           to: '/session/start-session'
         },
         position: 'bottom-left',

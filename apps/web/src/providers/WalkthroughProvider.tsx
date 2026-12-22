@@ -15,6 +15,7 @@ import { useBulkRemoteAssignmentsWalkthroughSteps } from '@/hooks/useBulkRemoteA
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useRemoteAssignmentWalkthroughSteps } from '@/hooks/useRemoteAssignmentWalkthroughSteps';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
+import { useShownWalkthrough } from '@/hooks/useShownWalkthrough';
 import { useWelcomeWalkthroughSteps } from '@/hooks/useWelcomeWalkthroughSteps';
 import { useAppStore } from '@/store';
 import type { WalkthroughName } from '@/store/types';
@@ -189,7 +190,6 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
     if (!isAtStepLocation(currentStep.navigateOptions)) {
       void navigate({
         search: currentStep.navigateOptions.search,
-        state: currentStep.navigateOptions.state,
         to: currentStep.navigateOptions.to
       });
     }
@@ -404,6 +404,7 @@ export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = (
   const isWalkthroughComplete = useAppStore((store) => store.isWalkthroughComplete);
   const setActiveWalkthrough = useAppStore((store) => store.setActiveWalkthrough);
   const setupStateQuery = useSetupStateQuery();
+  const shownWalkthrough = useShownWalkthrough();
   const isDesktop = useIsDesktop();
   const bulkRemoteAssignmentsSteps = useBulkRemoteAssignmentsWalkthroughSteps();
   const remoteAssignmentSteps = useRemoteAssignmentWalkthroughSteps();
@@ -420,7 +421,6 @@ export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = (
   }
 
   const ability = currentUser?.ability;
-  const walkthroughName = activeWalkthrough === 'PICKER' ? null : activeWalkthrough;
   const walkthroughs = availableWalkthroughs({
     canCreateRemoteAssignment:
       config.setup.isGatewayEnabled &&
@@ -450,7 +450,9 @@ export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = (
       <AnimatePresence>
         {/* Keyed, so a tutorial started after another is a new card that begins at its own first step,
             rather than the previous one's fiber reused with the step it was left on. */}
-        {walkthroughName && <Walkthrough key={walkthroughName} name={walkthroughName} steps={steps[walkthroughName]} />}
+        {shownWalkthrough && (
+          <Walkthrough key={shownWalkthrough} name={shownWalkthrough} steps={steps[shownWalkthrough]} />
+        )}
       </AnimatePresence>
     </React.Fragment>
   );

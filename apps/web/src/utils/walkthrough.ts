@@ -33,9 +33,6 @@ export type WalkthroughStep = {
   /** The page the step describes. The walkthrough goes there unless the user is already on it. */
   navigateOptions: {
     search?: { [key: string]: string };
-    state?: {
-      [key: string]: any;
-    };
     to: string;
   };
   /**
