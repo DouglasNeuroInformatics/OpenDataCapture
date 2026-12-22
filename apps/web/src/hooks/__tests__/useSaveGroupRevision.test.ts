@@ -23,18 +23,16 @@ vi.mock('@douglasneuroinformatics/libui/hooks', () => ({
     t: (value: string | { en: string }) => (typeof value === 'string' ? value : value.en)
   })
 }));
-vi.mock('@/store', () => ({
-  useAppStore: (selector: (store: { currentGroup: { id: string } }) => unknown) => {
-    return selector({ currentGroup: { id: 'group-1' } });
-  }
-}));
 vi.mock('@/hooks/useUpdateGroupMutation', () => ({
   useUpdateGroupMutation: mocks.useUpdateGroupMutation
 }));
 
 const GROUP = { id: 'group-1', name: 'Group One', updatedAt: new Date('2026-02-01') } as Group;
 
-const UPDATE = { accessibleInstrumentIds: ['form-1'], expectedUpdatedAt: new Date('2026-01-01') };
+const UPDATE = {
+  data: { accessibleInstrumentIds: ['form-1'], expectedUpdatedAt: new Date('2026-01-01') },
+  groupId: 'group-1'
+};
 
 const rejectWithStatus = (status: number) => {
   mocks.mutateAsync.mockRejectedValueOnce(

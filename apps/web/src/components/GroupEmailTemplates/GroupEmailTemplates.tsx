@@ -6,6 +6,7 @@ import type { GroupEmailTemplate } from '@opendatacapture/schemas/group';
 import type { MailTemplate } from '@opendatacapture/schemas/mail';
 import { EyeIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 
+import { EmptyState } from '@/components/EmptyState';
 import { useGroupQuery } from '@/hooks/useGroupQuery';
 import { useSaveGroupRevision } from '@/hooks/useSaveGroupRevision';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
@@ -18,14 +19,6 @@ import { DeleteTemplateDialog } from './DeleteTemplateDialog';
 import { EditTemplateDialog } from './EditTemplateDialog';
 import { TemplateRow } from './TemplateRow';
 import { ViewDefaultTemplateDialog } from './ViewDefaultTemplateDialog';
-
-type EmptyStateProps = {
-  children: React.ReactNode;
-};
-
-const EmptyState = ({ children }: EmptyStateProps) => (
-  <div className="text-muted-foreground border-border rounded-md border border-dashed p-3 text-sm">{children}</div>
-);
 
 export const GroupEmailTemplates = () => {
   const { t } = useTranslation();
@@ -125,13 +118,16 @@ export const GroupEmailTemplates = () => {
       return false;
     }
     const result = await saveGroup({
-      activeAssignmentEmailTemplateId: nextActiveId,
-      emailTemplates: next.map((template) => ({
-        ...template,
-        body: omitBlankLanguages(template.body),
-        subject: omitBlankLanguages(template.subject)
-      })),
-      expectedUpdatedAt: group.updatedAt
+      data: {
+        activeAssignmentEmailTemplateId: nextActiveId,
+        emailTemplates: next.map((template) => ({
+          ...template,
+          body: omitBlankLanguages(template.body),
+          subject: omitBlankLanguages(template.subject)
+        })),
+        expectedUpdatedAt: group.updatedAt
+      },
+      groupId: group.id
     });
     return result.outcome === 'saved';
   };

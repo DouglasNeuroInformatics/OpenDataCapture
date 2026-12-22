@@ -34,7 +34,7 @@ const mocks = vi.hoisted(() => ({
   isDemo: false,
   offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'] as [SubjectIdentificationMethod, ...SubjectIdentificationMethod[]],
   refreshCurrentGroup: vi.fn(),
-  save: vi.fn<(data: RevisionPinnedUpdate) => Promise<SaveGroupRevisionResult>>(),
+  save: vi.fn<(revision: { data: RevisionPinnedUpdate; groupId: string }) => Promise<SaveGroupRevisionResult>>(),
   store: {
     currentGroup: null as Group | null,
     currentUser: { ability: { rulesFor: (_action: string, _subject: string): { conditions?: object }[] => [{}] } }
@@ -201,7 +201,8 @@ const rerenderPage = (rerender: (ui: ReactNode) => void) => rerender(withClient(
 const checkbox = (title: string) => screen.getByTestId(`instrument-checkbox-${title}`);
 const isChecked = (title: string) => checkbox(title).getAttribute('aria-checked') === 'true';
 const submitSettings = () => fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
-const savedIds = () => mocks.save.mock.lastCall?.[0].accessibleInstrumentIds;
+const savedUpdate = () => mocks.save.mock.lastCall?.[0].data;
+const savedIds = () => savedUpdate()?.accessibleInstrumentIds;
 
 const openCreateDialog = () => {
   fireEvent.click(screen.getByRole('button', { name: 'Create Series' }));
@@ -259,12 +260,12 @@ describe('Route', () => {
       expect(screen.queryByText('Accessible Instruments')).toBeNull();
     });
 
-    it('should show a loading fallback when no group is selected, since there is nothing to manage', () => {
+    it('should ask for a group when none is selected, rather than loading forever', () => {
       mocks.group = null;
       mocks.store.currentGroup = null;
       renderPage();
-      expect(screen.getByTestId('loading-fallback')).toBeTruthy();
-      expect(screen.queryByText('Accessible Instruments')).toBeNull();
+      expect(screen.getByText('Select a group to manage it.')).toBeTruthy();
+      expect(screen.queryByTestId('loading-fallback')).toBeNull();
     });
 
     it('should list manual and assigned-repo instruments, and selected ones from unassigned repos', () => {
@@ -453,7 +454,7 @@ describe('Route', () => {
       rerenderPage(rerender);
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ expectedUpdatedAt: new Date('2026-03-01') }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ expectedUpdatedAt: new Date('2026-03-01') }));
       expect(savedIds()).not.toContain('series-own');
     });
 
@@ -721,7 +722,14 @@ describe('Route', () => {
       renderPage();
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ expectedUpdatedAt: new Date('2026-01-01') }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ expectedUpdatedAt: new Date('2026-01-01') }));
+    });
+
+    it('should save to the group the page is showing', async () => {
+      renderPage();
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ groupId: 'group-1' }));
     });
 
     it('should compose the saved list from the revision it names, so a grant another manager made is not discarded', async () => {
@@ -735,7 +743,7 @@ describe('Route', () => {
       rerenderPage(rerender);
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ expectedUpdatedAt: new Date('2026-03-01') }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ expectedUpdatedAt: new Date('2026-03-01') }));
       expect(savedIds()).toContain('interactive-1');
       expect(savedIds()).toContain('form-2');
     });
@@ -825,7 +833,7 @@ describe('Route', () => {
       renderPage();
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: undefined }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ settings: undefined }));
     });
 
     it('should save a setting the user changed, and only that one', async () => {
@@ -836,7 +844,7 @@ describe('Route', () => {
       fireEvent.change(screen.getByLabelText('Preferred Subject ID Display Length'), { target: { value: '4' } });
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { subjectIdDisplayLength: 4 } }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ settings: { subjectIdDisplayLength: 4 } }));
     });
 
     it('should ask for a cleared setting to be stored as cleared, which an omitted key would not', async () => {
@@ -847,7 +855,7 @@ describe('Route', () => {
       fireEvent.change(screen.getByLabelText('Preferred Subject ID Display Length'), { target: { value: '' } });
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { subjectIdDisplayLength: null } }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ settings: { subjectIdDisplayLength: null } }));
     });
 
     it('should stop re-sending a setting its own save stored, so a later save leaves another manager’s change to it alone', async () => {
@@ -860,7 +868,7 @@ describe('Route', () => {
       await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
-      expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({ settings: undefined }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ settings: undefined }));
     });
 
     it('should clear a minimum age the user stopped applying', async () => {
@@ -869,7 +877,7 @@ describe('Route', () => {
       fireEvent.click(within(screen.getByRole('radiogroup')).getByRole('radio', { name: 'False' }));
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { minimumAge: null } }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ settings: { minimumAge: null } }));
     });
 
     it('should require an age once the minimum age is applied', async () => {
@@ -929,7 +937,7 @@ describe('Route', () => {
       submitSettings();
       await waitFor(() => {
         // One payload carries both halves of the page, which is what the single Save means.
-        expect(mocks.save.mock.lastCall?.[0]).toMatchObject({
+        expect(savedUpdate()).toMatchObject({
           accessibleInstrumentIds: expect.any(Array),
           settings: expect.objectContaining({ seriesCompletionAnimation: 'none' })
         });
@@ -945,7 +953,7 @@ describe('Route', () => {
       fireEvent.click(screen.getByTestId('group-series-completion-animation-select-option-inherit'));
       submitSettings();
       await waitFor(() => {
-        expect(mocks.save.mock.lastCall?.[0].settings).toMatchObject({
+        expect(savedUpdate()?.settings).toMatchObject({
           seriesCompletionAnimation: null
         });
       });
@@ -1014,7 +1022,7 @@ describe('Route', () => {
       chooseDefaultMethod('CUSTOM_FIELDS');
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save.mock.lastCall?.[0].settings).toEqual({ defaultIdentificationMethod: 'CUSTOM_FIELDS' });
+      expect(savedUpdate()?.settings).toEqual({ defaultIdentificationMethod: 'CUSTOM_FIELDS' });
     });
   });
 
@@ -1032,7 +1040,7 @@ describe('Route', () => {
       renderPage();
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save.mock.lastCall?.[0].settings?.defaultIdentificationMethod).toBeUndefined();
+      expect(savedUpdate()?.settings?.defaultIdentificationMethod).toBeUndefined();
     });
   });
 
@@ -1058,7 +1066,7 @@ describe('Route', () => {
       chooseSessionInstrument('form-1');
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { sessionInstrumentId: 'form-1' } }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ settings: { sessionInstrumentId: 'form-1' } }));
     });
 
     it('should save a withdrawn session instrument as cleared, so the group stops requiring it', async () => {
@@ -1067,7 +1075,7 @@ describe('Route', () => {
       chooseSessionInstrument('NONE');
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { sessionInstrumentId: null } }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ settings: { sessionInstrumentId: null } }));
     });
 
     it('should leave the session instrument the group requires alone when the manager did not change it', async () => {
@@ -1075,7 +1083,7 @@ describe('Route', () => {
       renderPage();
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: undefined }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ settings: undefined }));
     });
 
     it('should offer only the forms the group has selected, since only those can be required', () => {

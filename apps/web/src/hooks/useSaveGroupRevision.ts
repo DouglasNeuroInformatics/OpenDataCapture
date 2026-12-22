@@ -5,7 +5,6 @@ import { isAxiosError } from 'axios';
 
 import { groupQueryOptions } from '@/hooks/useGroupQuery';
 import { useUpdateGroupMutation } from '@/hooks/useUpdateGroupMutation';
-import { useAppStore } from '@/store';
 
 /** `conflict` is a group that moved on since the edit was composed against it. */
 type SaveGroupRevisionResult = { outcome: 'conflict' | 'failed' | 'saved' };
@@ -32,20 +31,24 @@ type RevisionPinnedUpdate = $UpdateGroupData & { expectedUpdatedAt: Date };
 export function useSaveGroupRevision({ conflictMessage }: { conflictMessage: string }) {
   const { t } = useTranslation();
   const addNotification = useNotificationsStore((store) => store.addNotification);
-  // The group the update is sent to, which is the one a conflict says has moved on.
-  const currentGroupId = useAppStore((store) => store.currentGroup?.id);
   const queryClient = useQueryClient();
   const updateGroupMutation = useUpdateGroupMutation();
 
-  const save = async (update: RevisionPinnedUpdate): Promise<SaveGroupRevisionResult> => {
+  const save = async ({
+    data,
+    groupId
+  }: {
+    data: RevisionPinnedUpdate;
+    groupId: string;
+  }): Promise<SaveGroupRevisionResult> => {
     try {
-      const group = await updateGroupMutation.mutateAsync(update);
+      const group = await updateGroupMutation.mutateAsync({ data, groupId });
       queryClient.setQueryData(groupQueryOptions(group.id).queryKey, group);
       return { outcome: 'saved' };
     } catch (err) {
       const isConflict = isAxiosError(err) && err.response?.status === 409;
       if (isConflict) {
-        await queryClient.invalidateQueries({ queryKey: groupQueryOptions(currentGroupId).queryKey });
+        await queryClient.invalidateQueries({ queryKey: groupQueryOptions(groupId).queryKey });
       }
       addNotification({
         message: isConflict
