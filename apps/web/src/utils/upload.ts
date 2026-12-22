@@ -505,6 +505,17 @@ async function processRows<TField>(
   return result;
 }
 
+function assertNoReservedField(schema: { shape: object }) {
+  const reservedName = INTERNAL_HEADERS.find((name) => name in schema.shape);
+  if (reservedName !== undefined) {
+    throw new UploadError({
+      en: `This instrument cannot be uploaded to, because its field '${reservedName}' has the same name as a column that every upload has`,
+      es: `No se pueden cargar datos para este instrumento, porque su campo '${reservedName}' tiene el mismo nombre que una columna que toda carga incluye`,
+      fr: `Il est impossible de téléverser des données pour cet instrument, car son champ '${reservedName}' porte le même nom qu'une colonne présente dans tout téléversement`
+    });
+  }
+}
+
 function getTemplateFilename(instrumentInternal: AnyUnilingualFormInstrument['internal']) {
   return `${instrumentInternal.name}_${instrumentInternal.edition}_template.csv`;
 }
@@ -855,6 +866,7 @@ export namespace Zod3 {
       [key: string]: z3.ZodTypeAny;
     };
 
+    assertNoReservedField({ shape });
     const columnNames = Object.keys(shape);
     const csvColumns = INTERNAL_HEADERS.concat(columnNames);
     const sampleData = [...INTERNAL_HEADERS_SAMPLE_DATA];
@@ -885,12 +897,14 @@ export namespace Zod3 {
           fr: "Schéma d'instrument invalide"
         });
       }
+      assertNoReservedField(instrumentSchemaDef.schema);
       instrumentSchemaWithInternal = instrumentSchemaDef.schema.extend({
         date: z3.date(),
         subjectID: z3.string().regex(SUBJECT_ID_REGEX)
       });
       shape = (instrumentSchemaWithInternal._def as z3.ZodObjectDef).shape();
     } else {
+      assertNoReservedField(instrumentSchema);
       instrumentSchemaWithInternal = instrumentSchema.extend({
         date: z3.date(),
         subjectID: z3.string().regex(SUBJECT_ID_REGEX)
@@ -1181,6 +1195,7 @@ export namespace Zod4 {
       });
     }
 
+    assertNoReservedField(instrumentSchema);
     const csvColumns = [...INTERNAL_HEADERS];
     const sampleData = [...INTERNAL_HEADERS_SAMPLE_DATA];
 
@@ -1206,6 +1221,7 @@ export namespace Zod4 {
       });
     }
 
+    assertNoReservedField(instrument.validationSchema);
     const instrumentSchema = instrument.validationSchema.extend({
       date: z4.date(),
       subjectID: z4.string().regex(SUBJECT_ID_REGEX)

@@ -1653,6 +1653,28 @@ describe('processInstrumentCSV', () => {
     ]);
   });
 
+  it.each([
+    ['Zod 3', z3.object({ date: z3.date().optional() })],
+    ['refined Zod 3', z3.object({ date: z3.date().optional() }).refine(Boolean)],
+    ['Zod 4', z4.object({ date: z4.date().optional() })]
+  ])(
+    'should refuse a %s form with a date field of its own, whose answers no file could tell from the collection date',
+    async (_, schema) => {
+      const instrument = instrumentWith(schema);
+      const description = {
+        en: "This instrument cannot be uploaded to, because its field 'date' has the same name as a column that every upload has",
+        es: "No se pueden cargar datos para este instrumento, porque su campo 'date' tiene el mismo nombre que una columna que toda carga incluye",
+        fr: "Il est impossible de téléverser des données pour cet instrument, car son champ 'date' porte le même nom qu'une colonne présente dans tout téléversement"
+      };
+      expect(uploadErrorOf(() => createUploadTemplateCSV(instrument))).toStrictEqual(description);
+      const file = csvFile([
+        ['subjectID', 'date'],
+        ['subject1', '2024-01-01']
+      ]);
+      await expect(processInstrumentCSV(file, instrument)).rejects.toMatchObject({ description });
+    }
+  );
+
   describe.each([
     ['Zod 3', z3.object({ note: z3.string().optional(), score: z3.number().optional() })],
     ['Zod 4', z4.object({ note: z4.string().optional(), score: z4.number().optional() })]
