@@ -434,7 +434,6 @@ export class InstrumentRecordsService {
     }
 
     const records = await this.instrumentRecordModel.findMany({
-      include: { instrument: true },
       where: { AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), { groupId }, { instrumentId }] }
     });
 

@@ -1341,7 +1341,6 @@ describe('InstrumentRecordsService', () => {
       await instrumentRecordsService.linearModel({ groupId: 'group-1', instrumentId: 'instrument-1' }, { ability });
 
       expect(instrumentRecordModel.findMany).toHaveBeenCalledWith({
-        include: { instrument: true },
         where: {
           AND: [
             accessibleQuery(ability, 'read', 'InstrumentRecord'),
