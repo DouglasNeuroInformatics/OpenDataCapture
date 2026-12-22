@@ -265,6 +265,34 @@ test.describe('playground', () => {
       .toBeGreaterThan(0);
   });
 
+  // A browser stops a service worker that has been idle for about 30 s, and starts it again for the next request.
+  test('should still serve a static asset after the browser stops the idle service worker', async ({ uniqueId }) => {
+    const title = `Stopped Worker ${uniqueId}`;
+    await playground.goto(
+      generatePlaygroundURL({
+        baseURL: playgroundURL,
+        files: [
+          { content: staticSvgInstrumentSource(title), name: 'index.ts' },
+          { content: ICON_SVG, name: 'icon.svg' }
+        ],
+        label: title
+      })
+    );
+
+    await expect(playground.preview.getByRole('heading', { name: title })).toBeVisible({ timeout: PREVIEW_TIMEOUT });
+    await playground.begin();
+    const task = playground.preview.frameLocator('iframe[name="interactive-instrument"]');
+    await expect(task.getByRole('img', { name: 'Icon' })).toBeVisible({ timeout: PREVIEW_TIMEOUT });
+
+    await playground.stopServiceWorkers();
+    // The image is already loaded, so request it again. The server answers a path it does not have with HTML.
+    const contentType = await task.locator('body').evaluate(async () => {
+      const response = await fetch('icon.svg');
+      return response.headers.get('Content-Type');
+    });
+    expect(contentType).toBe('image/svg+xml');
+  });
+
   // The task ends with the preview's own document still open, as a session in `apps/web` does. Only a real
   // browser collects the frame, and what releases it is a `pagehide` that browsers dispatch when an iframe
   // is removed although the HTML specification does not ask them to.

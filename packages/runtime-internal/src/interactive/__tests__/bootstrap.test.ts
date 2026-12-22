@@ -54,24 +54,43 @@ function flushMicrotasks() {
   });
 }
 
+type FakeWorker = {
+  postMessage: (message: unknown, transfer: FakeMessagePort[]) => void;
+};
+
+/** A container with a worker in control, or with the one just registered still installing when `controlled` is false */
 function createServiceWorker({ acknowledge = true, controlled = true, messages = [] }: ServiceWorkerOptions = {}) {
   const replies = acknowledge ? [...messages, { type: 'STATIC_ASSETS_READY' }] : messages;
-  const postMessage = vi.fn((_message: unknown, [port]: FakeMessagePort[]) => {
-    replies.forEach((reply) => port?.postMessage(reply));
+  const createWorker = () => ({
+    postMessage: vi.fn<FakeWorker['postMessage']>((_message, [port]) => {
+      replies.forEach((reply) => port?.postMessage(reply));
+    })
   });
   vi.stubGlobal('MessageChannel', SynchronousMessageChannel);
-  const controllerChangeListeners: (() => void)[] = [];
-  const serviceWorker = {
-    addEventListener: vi.fn((_type: string, listener: () => void) => controllerChangeListeners.push(listener)),
-    controller: controlled ? {} : null,
-    ready: Promise.resolve({ active: { postMessage } }),
-    register: vi.fn(() => Promise.resolve())
+  const worker = createWorker();
+  const registration = {
+    active: controlled ? worker : null,
+    installing: controlled ? null : worker,
+    update: vi.fn(() => Promise.resolve()),
+    waiting: null
   };
+  const serviceWorker = Object.assign(new EventTarget(), {
+    controller: registration.active,
+    register: vi.fn(() => Promise.resolve(registration))
+  });
+  const addEventListener = vi.spyOn(serviceWorker, 'addEventListener');
   vi.stubGlobal('navigator', { serviceWorker });
   return {
-    changeController: () => controllerChangeListeners.forEach((listener) => listener()),
-    postMessage,
-    serviceWorker
+    addEventListener,
+    createWorker,
+    postMessage: worker.postMessage,
+    registration,
+    serviceWorker,
+    takeControl: (newWorker: FakeWorker = worker) => {
+      Object.assign(registration, { active: newWorker, installing: null });
+      Object.assign(serviceWorker, { controller: newWorker });
+      serviceWorker.dispatchEvent(new Event('controllerchange'));
+    }
   };
 }
 
@@ -97,9 +116,14 @@ describe('bootstrap', () => {
     document.documentElement.removeAttribute(THEME_ATTRIBUTE);
     parentDocument = createParentDocument('light');
     vi.stubGlobal('parent', { document: parentDocument });
+    vi.spyOn(window, 'addEventListener');
   });
 
   afterEach(() => {
+    // The tests share one window, so an instrument left listening on it would answer the next test's events.
+    vi.mocked(window.addEventListener).mock.calls.forEach(([type, listener]) => {
+      window.removeEventListener(type, listener);
+    });
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -243,12 +267,64 @@ describe('bootstrap', () => {
       expect(render).not.toHaveBeenCalled();
     });
 
-    it('should wait for the worker to take control before posting assets, so the first fetch is intercepted', async () => {
-      const { changeController, postMessage, serviceWorker } = createServiceWorker({ controlled: false });
+    it('should fail and tell the host, instead of waiting, when the worker reports that the assets could not be stored', async () => {
+      const onStaticAssetsError = vi.fn();
+      parentDocument.addEventListener('staticAssetsError', onStaticAssetsError);
+      const onUnhandledRejection = vi.fn();
+      process.once('unhandledRejection', onUnhandledRejection);
+      createServiceWorker({
+        acknowledge: false,
+        messages: [{ message: 'Error: Quota exceeded', type: 'STATIC_ASSETS_ERROR' }]
+      });
       const render = await bootstrap({ staticAssets });
-      await vi.waitFor(() => expect(serviceWorker.addEventListener).toHaveBeenCalled());
+      await vi.waitFor(() => expect(onUnhandledRejection).toHaveBeenCalled());
+      expect(onUnhandledRejection.mock.lastCall?.[0]).toMatchObject({
+        message: 'Failed to store static assets: Error: Quota exceeded'
+      });
+      expect(onStaticAssetsError).toHaveBeenCalledOnce();
+      expect(render).not.toHaveBeenCalled();
+    });
+
+    it('should post the static assets to the new version of the worker after an upgrade, not to the one it replaces', async () => {
+      const { addEventListener, createWorker, postMessage, registration, takeControl } = createServiceWorker();
+      const newWorker = createWorker();
+      registration.update.mockImplementationOnce(() => {
+        Object.assign(registration, { installing: newWorker });
+        return Promise.resolve();
+      });
+      const render = await bootstrap({ staticAssets });
+      await vi.waitFor(() => expect(addEventListener).toHaveBeenCalled());
+      takeControl(newWorker);
+      await vi.waitFor(() => expect(render).toHaveBeenCalled());
+      expect(newWorker.postMessage).toHaveBeenCalledOnce();
       expect(postMessage).not.toHaveBeenCalled();
-      changeController();
+    });
+
+    it('should render with the current worker when the browser cannot check for a new version of it', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const { postMessage, registration } = createServiceWorker();
+      const error = new TypeError('Failed to update a ServiceWorker');
+      registration.update.mockRejectedValueOnce(error);
+      await bootstrapAndRender({ staticAssets });
+      expect(postMessage).toHaveBeenCalledOnce();
+      expect(consoleError).toHaveBeenCalledExactlyOnceWith(error);
+    });
+
+    it('should post the static assets again when the browser restores the page, since they may be gone by then', async () => {
+      const { postMessage } = createServiceWorker();
+      await bootstrapAndRender({ staticAssets });
+      window.dispatchEvent(new Event('pageshow'));
+      expect(postMessage).toHaveBeenCalledTimes(1);
+      window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+      expect(postMessage).toHaveBeenCalledTimes(2);
+    });
+
+    it('should wait for the worker to take control before posting assets, so the first fetch is intercepted', async () => {
+      const { addEventListener, postMessage, takeControl } = createServiceWorker({ controlled: false });
+      const render = await bootstrap({ staticAssets });
+      await vi.waitFor(() => expect(addEventListener).toHaveBeenCalled());
+      expect(postMessage).not.toHaveBeenCalled();
+      takeControl();
       await vi.waitFor(() => expect(render).toHaveBeenCalled());
     });
   });

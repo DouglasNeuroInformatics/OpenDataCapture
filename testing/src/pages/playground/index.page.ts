@@ -87,4 +87,20 @@ export class PlaygroundPage {
     await dialog.getByRole('button', { name: 'Save Changes' }).click();
     await expect(dialog).toBeHidden();
   }
+
+  /** Stops the preview's service workers, as the browser does with idle ones, and waits until they have. */
+  async stopServiceWorkers(): Promise<void> {
+    const session = await this.openPreviewSession();
+    const stopped = new Promise<void>((resolve) => {
+      session.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
+        if (versions.some((version) => version.runningStatus === 'stopped')) {
+          resolve();
+        }
+      });
+    });
+    await session.send('ServiceWorker.enable');
+    await session.send('ServiceWorker.stopAllWorkers');
+    await stopped;
+    await session.detach();
+  }
 }

@@ -127,6 +127,21 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
     [addNotification, onSubmit, t]
   );
 
+  const handleStaticAssetsErrorEvent = useCallback(() => {
+    // The notification cannot be seen while the iframe fills the screen.
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(console.error);
+    }
+    addNotification({
+      message: t({
+        en: 'The files this instrument needs could not be stored on this device, so it cannot run correctly. Contact the platform administrator.',
+        es: 'Los archivos que necesita este instrumento no se pudieron guardar en este dispositivo, por lo que no puede funcionar correctamente. Comuníquese con el administrador de la plataforma.',
+        fr: "Les fichiers dont cet instrument a besoin n'ont pas pu être enregistrés sur cet appareil, donc il ne peut pas fonctionner correctement. Contactez l'administrateur de la plateforme."
+      }),
+      type: 'error'
+    });
+  }, [addNotification, t]);
+
   const handleToggleFullScreen = async () => {
     if (!document.fullscreenElement) {
       await iFrameRef.current?.requestFullscreen();
@@ -175,6 +190,11 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
     document.addEventListener('done', handleDoneEvent, false);
     return () => document.removeEventListener('done', handleDoneEvent, false);
   }, [handleDoneEvent]);
+
+  useEffect(() => {
+    document.addEventListener('staticAssetsError', handleStaticAssetsErrorEvent, false);
+    return () => document.removeEventListener('staticAssetsError', handleStaticAssetsErrorEvent, false);
+  }, [handleStaticAssetsErrorEvent]);
 
   useEffect(() => {
     const handler = (event: CustomEvent<RuntimeNotification>) => addNotification(event.detail);

@@ -25,6 +25,7 @@ declare global {
     changeLanguage: CustomEvent<Language>;
     changeTheme: CustomEvent<Theme>;
     done: CustomEvent<unknown>;
+    staticAssetsError: CustomEvent<null>;
   }
 }
 

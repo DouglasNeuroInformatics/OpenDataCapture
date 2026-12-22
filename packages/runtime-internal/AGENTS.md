@@ -27,17 +27,21 @@ The served path `/runtime/v1/@opendatacapture/runtime-internal/interactive` is h
 iframe `src` in `packages/react-core/src/components/InteractiveContent/InteractiveContent.tsx`, and as
 the prefix `worker.js` strips off incoming request pathnames. Moving the package renames that URL.
 
-**`worker.js` serves any `data:` URL.** It hands the stored string to `fetch` and answers with
+**`worker.js` serves any `data:` URL.** It hands the string to `fetch` and stores
 `new Response(blob)`, so the MIME type comes from the data URL itself and decoding follows the Fetch
 spec (lenient percent-decoding, `;base64`). Adding an asset extension to `instrument-bundler` needs no
-change here. A value that is not a `data:` URL rejects the `respondWith` promise, so that one request
-fails as a network error instead of falling through to the server.
+change here. A value that is not a `data:` URL is stored as a 500 response, so that one request
+fails instead of falling through to the server.
+
+**The browser can stop `worker.js` at any time, even mid-task, so it keeps no state in module scope.** It
+starts again, with that scope empty, for the next request. The assets live in Cache Storage, in one cache
+per iframe.
 
 ## Tests
 
 `pnpm exec vitest --project runtime-internal`, in `src/__tests__/index.test.ts` — covers
 `evaluateInstrument`, `encodeUnicodeToBase64`, `decodeBase64ToUnicode` and `removeSubjectIdScope`.
 `src/interactive/__tests__/` covers `bootstrap.js` and `worker.js` against stubbed browser globals
-(`navigator.serviceWorker`, `self`), since they only ever run inside a real iframe or
+(`navigator.serviceWorker`, `self`, `caches`), since they only ever run inside a real iframe or
 service worker. Their copy-verbatim guarantee is covered upstream, by the `classic-script` fixture in
 `packages/runtime-bundler/test/e2e.test.ts`.

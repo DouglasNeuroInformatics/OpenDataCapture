@@ -2,15 +2,69 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Listener = (event: unknown) => void;
 
+type MessageEventOptions = {
+  data?: unknown;
+  iframeId?: string;
+};
+
+type FetchEventOptions = {
+  clientId?: string;
+  method?: string;
+};
+
 const ASSET_PATH_PREFIX = '/runtime/v1/@opendatacapture/runtime-internal/interactive';
 
 const listeners = new Map<string, Listener>();
 
+const openClients = new Map<string, { id: string; url: string }>();
+
 const worker = {
   addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
-  clients: { claim: vi.fn(() => Promise.resolve()) },
+  clients: {
+    claim: vi.fn(() => Promise.resolve()),
+    get: (id: string) => Promise.resolve(openClients.get(id)),
+    matchAll: () => Promise.resolve([...openClients.values()])
+  },
   skipWaiting: vi.fn()
 };
+
+/** The parts of the browser's `CacheStorage` that the worker uses, which Node does not provide */
+class FakeCacheStorage {
+  put = vi.fn((_pathname: string, _response: Response) => Promise.resolve());
+
+  readonly #caches = new Map<string, Map<string, Response>>();
+
+  delete(cacheName: string) {
+    return Promise.resolve(this.#caches.delete(cacheName));
+  }
+
+  keys() {
+    return Promise.resolve([...this.#caches.keys()]);
+  }
+
+  match(pathname: string, { cacheName }: { cacheName?: string }) {
+    const searched = cacheName === undefined ? [...this.#caches.values()] : [this.#caches.get(cacheName)];
+    return Promise.resolve(
+      searched
+        .find((cache) => cache?.has(pathname))
+        ?.get(pathname)
+        ?.clone()
+    );
+  }
+
+  open(cacheName: string) {
+    const cache = this.#caches.get(cacheName) ?? new Map<string, Response>();
+    this.#caches.set(cacheName, cache);
+    return Promise.resolve({
+      put: async (pathname: string, response: Response) => {
+        await this.put(pathname, response);
+        cache.set(pathname, response);
+      }
+    });
+  }
+}
+
+let cacheStorage: FakeCacheStorage;
 
 function dispatch(type: string, event: unknown) {
   const listener = listeners.get(type);
@@ -20,28 +74,58 @@ function dispatch(type: string, event: unknown) {
   listener(event);
 }
 
-function loadStaticAssets(staticAssets: { [key: string]: string }) {
-  dispatch('message', { data: { staticAssets, type: 'STATIC_ASSETS' }, ports: [] });
+function openIframe(id: string) {
+  openClients.set(id, { id, url: `http://localhost${ASSET_PATH_PREFIX}/iframe.html` });
 }
 
-function fetchAsset(pathname: string) {
+/** Dispatches a message event and returns what it posts back on the port, along with when its work ends. */
+function sendMessage({ data, iframeId = 'iframe' }: MessageEventOptions) {
+  const postMessage = vi.fn();
+  const waitUntil = vi.fn<(work: Promise<unknown>) => void>();
+  dispatch('message', { data, ports: [{ postMessage }], source: { id: iframeId }, waitUntil });
+  return { finished: waitUntil.mock.lastCall?.[0], postMessage };
+}
+
+async function loadStaticAssets(staticAssets: { [key: string]: string }, iframeId?: string) {
+  const { finished, postMessage } = sendMessage({ data: { staticAssets, type: 'STATIC_ASSETS' }, iframeId });
+  await finished;
+  return postMessage;
+}
+
+function dispatchFetch(pathname: string, { clientId = 'iframe', method = 'GET' }: FetchEventOptions = {}) {
   const respondWith = vi.fn<(response: Promise<Response>) => void>();
-  dispatch('fetch', { request: { url: `http://localhost${pathname}` }, respondWith });
+  dispatch('fetch', { clientId, request: { method, url: `http://localhost${pathname}` }, respondWith });
   return respondWith;
+}
+
+function fetchAsset(pathname: string, options?: FetchEventOptions) {
+  return dispatchFetch(pathname, options).mock.lastCall?.[0];
+}
+
+/** Stands in for the server, which the worker reaches with the request itself; a data URL is still decoded. */
+function stubServer() {
+  const decodeDataUrl = globalThis.fetch;
+  const server = vi.fn((_request: { url: string }) => Promise.resolve(new Response('from the server')));
+  vi.stubGlobal('fetch', (input: string | { url: string }) => {
+    return typeof input === 'string' ? decodeDataUrl(input) : server(input);
+  });
+  return server;
 }
 
 describe('worker', () => {
   beforeEach(async () => {
     listeners.clear();
+    openClients.clear();
+    openIframe('iframe');
+    cacheStorage = new FakeCacheStorage();
     vi.resetModules();
     vi.stubGlobal('self', worker);
-    vi.stubGlobal('addEventListener', worker.addEventListener);
+    vi.stubGlobal('caches', cacheStorage);
     await import('../worker.js');
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    vi.clearAllMocks();
   });
 
   describe('lifecycle', () => {
@@ -59,31 +143,61 @@ describe('worker', () => {
   });
 
   describe('message', () => {
-    it('should acknowledge received static assets on the transferred port', () => {
-      const postMessage = vi.fn();
-      dispatch('message', { data: { staticAssets: {}, type: 'STATIC_ASSETS' }, ports: [{ postMessage }] });
-      expect(postMessage).toHaveBeenCalledWith({ type: 'STATIC_ASSETS_READY' });
+    it('should acknowledge received static assets on the transferred port', async () => {
+      const postMessage = await loadStaticAssets({});
+      expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'STATIC_ASSETS_READY' });
     });
 
-    it('should ignore messages of another type, so unrelated messages register no assets', () => {
-      const postMessage = vi.fn();
-      dispatch('message', { data: { staticAssets: { '/a.txt': 'data:text/plain,a' } }, ports: [{ postMessage }] });
+    it('should acknowledge only after every asset is stored, so the instrument never renders ahead of them', async () => {
+      const write = Promise.withResolvers<void>();
+      cacheStorage.put.mockReturnValueOnce(write.promise);
+      const { finished, postMessage } = sendMessage({
+        data: { staticAssets: { '/a.txt': 'data:text/plain,a' }, type: 'STATIC_ASSETS' }
+      });
+      await vi.waitFor(() => expect(cacheStorage.put).toHaveBeenCalled());
       expect(postMessage).not.toHaveBeenCalled();
-      expect(fetchAsset('/a.txt')).not.toHaveBeenCalled();
+      write.resolve();
+      await finished;
+      expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'STATIC_ASSETS_READY' });
+    });
+
+    it('should report on the port when the assets cannot be stored, so the iframe does not wait forever', async () => {
+      cacheStorage.put.mockRejectedValueOnce(new Error('Quota exceeded'));
+      const postMessage = await loadStaticAssets({ '/a.txt': 'data:text/plain,a' });
+      expect(postMessage).toHaveBeenCalledExactlyOnceWith({
+        message: 'Error: Quota exceeded',
+        type: 'STATIC_ASSETS_ERROR'
+      });
+    });
+
+    it('should delete the assets of iframes that are gone, so they do not accumulate on the device', async () => {
+      await caches.open('unrelated');
+      await loadStaticAssets({ '/a.txt': 'data:text/plain,a' });
+      openClients.delete('iframe');
+      openIframe('other-iframe');
+      await loadStaticAssets({ '/b.txt': 'data:text/plain,b' }, 'other-iframe');
+      expect(await caches.keys()).toEqual(['unrelated', 'static-assets:other-iframe']);
+    });
+
+    it('should ignore messages of another type, so unrelated messages register no assets', async () => {
+      const { finished, postMessage } = sendMessage({ data: { staticAssets: { '/a.txt': 'data:text/plain,a' } } });
+      expect(finished).toBeUndefined();
+      expect(postMessage).not.toHaveBeenCalled();
+      expect(await caches.keys()).toEqual([]);
     });
   });
 
   describe('fetch', () => {
     it('should respond to a registered base64 image with its decoded bytes', async () => {
-      loadStaticAssets({ '/images/foo.png': `data:image/png;base64,${btoa('PNG')}` });
-      const response = await fetchAsset('/images/foo.png').mock.lastCall?.[0];
+      await loadStaticAssets({ '/images/foo.png': `data:image/png;base64,${btoa('PNG')}` });
+      const response = await fetchAsset('/images/foo.png');
       expect(response?.headers.get('Content-Type')).toBe('image/png');
       expect(await response?.text()).toBe('PNG');
     });
 
     it('should respond to a registered plain text asset with its URI-decoded content', async () => {
-      loadStaticAssets({ '/hello.txt': 'data:text/plain,Hello%20World' });
-      const response = await fetchAsset('/hello.txt').mock.lastCall?.[0];
+      await loadStaticAssets({ '/hello.txt': 'data:text/plain,Hello%20World' });
+      const response = await fetchAsset('/hello.txt');
       expect(response?.headers.get('Content-Type')).toBe('text/plain');
       expect(await response?.text()).toBe('Hello World');
     });
@@ -95,7 +209,7 @@ describe('worker', () => {
       const svgDataUrl = `data:image/svg+xml,${svg.replace('#', '%23')}`;
       const mp3 = String.fromCharCode(0xff, 0xfb, 0x90, 0x44, 0x00);
       const mp4 = `${String.fromCharCode(0x00, 0x00, 0x00, 0x18)}ftypisom`;
-      loadStaticAssets({
+      await loadStaticAssets({
         '/clip.mp4': `data:application/octet-stream;base64,${btoa(mp4)}`,
         '/icon.svg': svgDataUrl,
         '/tone.mp3': `data:audio/mpeg;base64,${btoa(mp3)}`,
@@ -103,39 +217,95 @@ describe('worker', () => {
       });
       const bytesOf = (s: string) => Array.from(s, (c) => c.charCodeAt(0));
 
-      const svgResponse = await fetchAsset('/icon.svg').mock.lastCall?.[0];
+      const svgResponse = await fetchAsset('/icon.svg');
       expect(svgResponse?.headers.get('Content-Type')).toBe('image/svg+xml');
       expect(await svgResponse?.text()).toBe(svg);
 
-      const mp3Response = await fetchAsset('/tone.mp3').mock.lastCall?.[0];
+      const mp3Response = await fetchAsset('/tone.mp3');
       expect(mp3Response?.headers.get('Content-Type')).toBe('audio/mpeg');
       expect(Array.from(new Uint8Array(await mp3Response!.arrayBuffer()))).toEqual(bytesOf(mp3));
 
-      const mp4Response = await fetchAsset('/video.mp4').mock.lastCall?.[0];
+      const mp4Response = await fetchAsset('/video.mp4');
       expect(mp4Response?.headers.get('Content-Type')).toBe('video/mp4');
       expect(Array.from(new Uint8Array(await mp4Response!.arrayBuffer()))).toEqual(bytesOf(mp4));
 
-      const octetResponse = await fetchAsset('/clip.mp4').mock.lastCall?.[0];
+      const octetResponse = await fetchAsset('/clip.mp4');
       expect(octetResponse?.headers.get('Content-Type')).toBe('application/octet-stream');
       expect(Array.from(new Uint8Array(await octetResponse!.arrayBuffer()))).toEqual(bytesOf(mp4));
     });
 
     it('should strip the served runtime prefix, so assets resolve relative to the iframe', async () => {
-      loadStaticAssets({ '/hello.txt': 'data:text/plain,hi' });
-      const response = await fetchAsset(`${ASSET_PATH_PREFIX}/hello.txt`).mock.lastCall?.[0];
+      await loadStaticAssets({ '/hello.txt': 'data:text/plain,hi' });
+      const response = await fetchAsset(`${ASSET_PATH_PREFIX}/hello.txt`);
       expect(await response?.text()).toBe('hi');
     });
 
-    it('should leave unregistered paths to the network', () => {
-      loadStaticAssets({ '/hello.txt': 'data:text/plain,hi' });
-      expect(fetchAsset('/other.txt')).not.toHaveBeenCalled();
+    it('should still serve registered assets after the browser stops the idle worker and starts a new one', async () => {
+      await loadStaticAssets({ '/hello.txt': 'data:text/plain,hi' });
+      vi.resetModules();
+      listeners.clear();
+      await import('../worker.js');
+      const response = await fetchAsset('/hello.txt');
+      expect(await response?.text()).toBe('hi');
     });
 
-    it('should reject a static asset that is not a data URL, so that request fails instead of reaching the server', async () => {
-      loadStaticAssets({ '/foo.png': 'https://example.com/foo.png' });
-      const respondWith = fetchAsset('/foo.png');
-      expect(respondWith).toHaveBeenCalledOnce();
-      await expect(respondWith.mock.lastCall?.[0]).rejects.toThrow('Static asset is not a data URL');
+    it('should pass requests for unregistered paths on to the server', async () => {
+      const server = stubServer();
+      await loadStaticAssets({ '/hello.txt': 'data:text/plain,hi' });
+      const response = await fetchAsset('/other.txt');
+      expect(await response?.text()).toBe('from the server');
+      expect(server).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: 'http://localhost/other.txt' }));
+    });
+
+    it('should serve each iframe only the assets it registered, so a second tab cannot replace them', async () => {
+      stubServer();
+      openIframe('other-iframe');
+      await loadStaticAssets({ '/a.txt': 'data:text/plain,first' });
+      await loadStaticAssets({ '/a.txt': 'data:text/plain,second', '/b.txt': 'data:text/plain,b' }, 'other-iframe');
+      expect(await (await fetchAsset('/a.txt'))?.text()).toBe('first');
+      expect(await (await fetchAsset('/a.txt', { clientId: 'other-iframe' }))?.text()).toBe('second');
+      expect(await (await fetchAsset('/b.txt'))?.text()).toBe('from the server');
+    });
+
+    it.each([
+      ['a worker the instrument created', { clientId: 'blob-worker' }],
+      ['a page the instrument opens', { clientId: '' }]
+    ])('should serve %s, although its requests do not carry the id of the iframe', async (_, options) => {
+      openClients.set('blob-worker', { id: 'blob-worker', url: 'blob:http://localhost/5a1f' });
+      await loadStaticAssets({ '/hello.txt': 'data:text/plain,hi' });
+      const response = await fetchAsset('/hello.txt', options);
+      expect(await response?.text()).toBe('hi');
+    });
+
+    it('should serve a page an instrument opens from the instrument opened last, when two have the same path', async () => {
+      openIframe('other-iframe');
+      await loadStaticAssets({ '/a.txt': 'data:text/plain,first' });
+      await loadStaticAssets({ '/a.txt': 'data:text/plain,last' }, 'other-iframe');
+      const response = await fetchAsset('/a.txt', { clientId: '' });
+      expect(await response?.text()).toBe('last');
+    });
+
+    it('should respond to a HEAD request, which a script can use to check that an asset exists', async () => {
+      await loadStaticAssets({ '/hello.txt': 'data:text/plain,hi' });
+      const response = await fetchAsset('/hello.txt', { method: 'HEAD' });
+      expect(response?.headers.get('Content-Type')).toBe('text/plain');
+    });
+
+    it('should leave the iframe document and requests that send data to the browser', () => {
+      expect(dispatchFetch(`${ASSET_PATH_PREFIX}/iframe.html`, { clientId: '' })).not.toHaveBeenCalled();
+      expect(dispatchFetch('/hello.txt', { method: 'POST' })).not.toHaveBeenCalled();
+    });
+
+    it('should fail only the request for an asset that is not a data URL, so the instrument still runs', async () => {
+      const postMessage = await loadStaticAssets({
+        '/foo.png': 'https://example.com/foo.png',
+        '/hello.txt': 'data:text/plain,hi'
+      });
+      expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'STATIC_ASSETS_READY' });
+      const response = await fetchAsset('/foo.png');
+      expect(response?.status).toBe(500);
+      expect(await response?.text()).toContain('Static asset is not a data URL');
+      expect(await (await fetchAsset('/hello.txt'))?.text()).toBe('hi');
     });
   });
 });

@@ -254,6 +254,23 @@ describe('InteractiveContent', () => {
     expect(errorSpy).toHaveBeenCalled();
   });
 
+  it('should show an error when the static assets cannot be stored, since the instrument then renders nothing', () => {
+    renderInteractiveContent();
+    act(() => {
+      dispatch('staticAssetsError', null);
+    });
+    expect(addNotification).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'error' }));
+  });
+
+  it('should leave fullscreen when the static assets cannot be stored, since the error cannot be seen behind the iframe', () => {
+    renderInteractiveContent();
+    installFullscreen(document.querySelector('iframe'));
+    act(() => {
+      dispatch('staticAssetsError', null);
+    });
+    expect(exitFullscreen).toHaveBeenCalledOnce();
+  });
+
   it("should forward an 'addNotification' event's detail to the notifications store", () => {
     renderInteractiveContent();
     act(() => {

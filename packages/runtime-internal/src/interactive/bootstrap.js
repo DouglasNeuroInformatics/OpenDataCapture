@@ -45,31 +45,42 @@ if (!bundle) {
 
   /** @type {import('../../../runtime-core/src/types/instrument.interactive.js').InteractiveInstrument} */
   const instrument = await evaluateInstrument(bundle);
-  if (instrument.content.staticAssets) {
-    await navigator.serviceWorker.register('./worker.js', {
+  const { staticAssets } = instrument.content;
+  if (staticAssets) {
+    const registration = await navigator.serviceWorker.register('./worker.js', {
       scope: './'
     });
-    const registration = await navigator.serviceWorker.ready;
-    if (!navigator.serviceWorker.controller) {
+    // The browser looks for a new version of the worker by itself, but only once the instrument is running.
+    // Up to version 2.7.2 the worker being replaced takes the assets with it.
+    if (registration.active) {
+      await registration.update().catch(console.error);
+    }
+    if (registration.installing || registration.waiting || !navigator.serviceWorker.controller) {
       await new Promise((resolve) => {
         navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true });
       });
     }
-    const { port1, port2 } = new MessageChannel();
-    await new Promise((resolve) => {
-      port1.onmessage = (event) => {
-        if (event.data?.type === 'STATIC_ASSETS_READY') {
-          resolve(undefined);
-        }
-      };
-      registration.active?.postMessage(
-        {
-          staticAssets: instrument.content.staticAssets,
-          type: 'STATIC_ASSETS'
-        },
-        [port2]
-      );
+    const storeStaticAssets = () => {
+      const { port1, port2 } = new MessageChannel();
+      return new Promise((resolve, reject) => {
+        port1.onmessage = (event) => {
+          if (event.data?.type === 'STATIC_ASSETS_READY') {
+            resolve(undefined);
+          } else if (event.data?.type === 'STATIC_ASSETS_ERROR') {
+            window.parent.document.dispatchEvent(new CustomEvent('staticAssetsError'));
+            reject(new Error(`Failed to store static assets: ${event.data.message}`));
+          }
+        };
+        registration.active?.postMessage({ staticAssets, type: 'STATIC_ASSETS' }, [port2]);
+      });
+    };
+    // While the page is in the back/forward cache, the worker takes this iframe for one that is gone.
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) {
+        void storeStaticAssets();
+      }
     });
+    await storeStaticAssets();
   }
 
   if (instrument.content.meta) {
