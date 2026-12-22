@@ -169,6 +169,47 @@ describe('DNP_BREAKOUT_TASK', () => {
       start();
       expect(document.querySelector('canvas')!.style.width).toBe(expected);
     });
+
+    it.each([
+      { height: 323, width: 341 },
+      { height: 571, width: 378 },
+      { height: 150, width: 702 }
+    ])(
+      'should shrink the canvas to fit a $width x $height window while preserving aspect ratio',
+      ({ height, width }) => {
+        setViewport(width, height);
+        start();
+        const canvas = document.querySelector('canvas')!;
+        const canvasWidth = Number.parseFloat(canvas.style.width);
+        const canvasHeight = Number.parseFloat(canvas.style.height);
+        expect(canvasWidth).toBeLessThanOrEqual(width);
+        expect(canvasHeight).toBeLessThanOrEqual(height);
+        expect(canvasWidth / canvasHeight).toBeCloseTo(480 / 320, 5);
+      }
+    );
+
+    it('should scale ball starting position, paddle speed, and HUD text on a small landscape screen', () => {
+      setViewport(702, 150);
+      start();
+      const expectedScale = 150 / 320;
+      const expectedCanvasWidth = 480 * expectedScale;
+      const expectedCanvasHeight = 320 * expectedScale;
+      const expectedPaddleY = expectedCanvasHeight - 10 * expectedScale;
+      const initialPaddleX = (expectedCanvasWidth - 75 * expectedScale) / 2;
+
+      expect(lastBall().y).toBeCloseTo(expectedCanvasHeight - 30 * expectedScale, 5);
+      expect(context.fillText).toHaveBeenCalledWith('Score: 0', 8 * expectedScale, 20 * expectedScale);
+      expect(context.fillText).toHaveBeenCalledWith(
+        'Lives: 3',
+        expectedCanvasWidth - 65 * expectedScale,
+        20 * expectedScale
+      );
+
+      pressKey('keydown', 'ArrowRight');
+      step(2);
+      const movedPaddleX = context.rect.mock.calls.findLast(([, y]) => y === expectedPaddleY)![0];
+      expect(movedPaddleX).toBeCloseTo(initialPaddleX + 7 * expectedScale, 5);
+    });
   });
 
   describe('paddle', () => {
