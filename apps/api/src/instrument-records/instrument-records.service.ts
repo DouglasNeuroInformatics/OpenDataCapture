@@ -597,15 +597,25 @@ export class InstrumentRecordsService {
       }
     }
 
-    // Every record is validated before anything is written, so a malformed record in the middle of a
-    // batch rejects the request without first creating sessions that then have to be rolled back.
-    const validatedRecords = this.parseUploadedRecords(instrument, records);
+    // Every record is validated and its measures computed before anything is written, so a malformed
+    // record or a measure that throws rejects the request without leaving subjects or sessions behind.
+    const recordsToCreate = this.parseUploadedRecords(instrument, records).map((record) => ({
+      computedMeasures: instrument.measures
+        ? this.instrumentMeasuresService.computeMeasures(instrument.measures, record.data)
+        : null,
+      data: this.serializeData(record.data),
+      date: record.date,
+      groupId,
+      instrumentId,
+      pending: false,
+      subjectId: record.subjectId
+    }));
 
     // One batched call rather than one session creation per record, which cost several queries each.
     // Returned in input order, so each record can be paired with its session by index.
     const sessions = await this.sessionsService.createMany(
       {
-        entries: validatedRecords.map((record) => ({
+        entries: recordsToCreate.map((record) => ({
           date: record.date,
           subjectData: { id: record.subjectId }
         })),
@@ -620,18 +630,7 @@ export class InstrumentRecordsService {
     // strand the records that now reference them, so the read-back below sits outside the catch.
     try {
       await this.instrumentRecordModel.createMany({
-        data: validatedRecords.map((record, index) => ({
-          computedMeasures: instrument.measures
-            ? this.instrumentMeasuresService.computeMeasures(instrument.measures, record.data)
-            : null,
-          data: this.serializeData(record.data),
-          date: record.date,
-          groupId,
-          instrumentId,
-          pending: false,
-          sessionId: sessions[index]!.id,
-          subjectId: record.subjectId
-        }))
+        data: recordsToCreate.map((record, index) => ({ ...record, sessionId: sessions[index]!.id }))
       });
     } catch (err) {
       await this.sessionsService.deleteByIds(sessions.map((session) => session.id));

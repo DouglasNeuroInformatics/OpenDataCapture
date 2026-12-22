@@ -559,6 +559,26 @@ describe('InstrumentRecordsService', () => {
       expect(instrumentRecordModel.createMany).not.toHaveBeenCalled();
     });
 
+    it('should create no session when a measure of any record throws, so no subject is left without records', async () => {
+      const measures = { score: { kind: 'computed', label: 'Score', value: () => 1 } };
+      instrumentsService.findById.mockResolvedValue({ ...mockInstrument, measures });
+      instrumentMeasuresService.computeMeasures.mockReturnValueOnce({ score: 1 }).mockImplementationOnce(() => {
+        throw new Error('measure failed');
+      });
+
+      await expect(
+        instrumentRecordsService.upload({
+          ...baseUploadData,
+          records: [
+            { data: { answer: 1 }, date: new Date(), subjectId: 'subject-1' },
+            { data: { answer: 2 }, date: new Date(), subjectId: 'subject-2' }
+          ]
+        })
+      ).rejects.toThrow('measure failed');
+
+      expect(sessionsService.createMany).not.toHaveBeenCalled();
+    });
+
     it('should report which record failed and why, so a rejected batch can be corrected', async () => {
       const issues = [{ message: 'Required', path: ['answer'] }];
       instrumentsService.findById.mockResolvedValue({
