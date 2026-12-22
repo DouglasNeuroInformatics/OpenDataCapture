@@ -62,7 +62,7 @@ export default defineInstrument({
 `;
 }
 
-/** A form with two instructions, the second of which spans two lines. */
+/** A form with too many instructions to fit the preview, the second of which spans two lines. */
 function instructionsInstrumentSource(title: string): string {
   return `
 import { defineInstrument } from '/runtime/v1/@opendatacapture/runtime-core';
@@ -73,9 +73,16 @@ export default defineInstrument({
   language: 'en',
   tags: ['Instructions'],
   internal: { edition: 1, name: 'INSTRUCTIONS' },
-  clientDetails: { estimatedDuration: 1, instructions: ['Read each question.', 'Answer\\nhonestly.'] },
+  clientDetails: {
+    estimatedDuration: 1,
+    instructions: [
+      'Read each question.',
+      'Answer\\nhonestly.',
+      ...Array.from({ length: 50 }, (_, index) => \`Rest after question \${index + 1}.\`)
+    ]
+  },
   content: {},
-  details: { description: 'Two instructions', license: 'Apache-2.0', title: '${title}' },
+  details: { description: 'Many instructions', license: 'Apache-2.0', title: '${title}' },
   measures: {},
   validationSchema: z.object({})
 });
@@ -300,8 +307,9 @@ test.describe('playground', () => {
     });
   });
 
-  // happy-dom lays nothing out, so only a browser shows whether the line break within an entry is kept.
-  test('should show each instruction on its own, keeping its line breaks, before and after the form begins', async ({
+  // happy-dom lays nothing out, so only a browser shows whether the line break within an entry is kept, and
+  // whether a dialog of long instructions fits the screen.
+  test('should show each instruction on its own, keeping its line breaks, and let long ones be scrolled in their dialog', async ({
     uniqueId
   }) => {
     const title = `Instructions ${uniqueId}`;
@@ -326,7 +334,15 @@ test.describe('playground', () => {
 
     await playground.begin();
     await playground.preview.getByRole('button', { name: 'Instructions' }).click();
-    await expectInstructions(playground.preview.getByRole('dialog'));
+    const dialog = playground.preview.getByRole('dialog');
+    await expectInstructions(dialog);
+
+    const lastInstruction = dialog.getByText('Rest after question 50.', { exact: true });
+    await expect(lastInstruction).not.toBeInViewport();
+    await playground.$ref.keyboard.press('End');
+    await expect(lastInstruction).toBeInViewport();
+    await expect(dialog.getByRole('heading', { name: 'Instructions' })).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole('button')).toBeInViewport({ ratio: 1 });
   });
 
   for (const [label, title] of Object.entries(EXAMPLE_TITLES)) {

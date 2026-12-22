@@ -72,6 +72,15 @@ describe('FormContent', () => {
       expect(screen.getByText('Answer honestly')).toBeTruthy();
     });
     expect(screen.getByText('Be brief')).toBeTruthy();
+    expect(screen.queryByText('Please complete all questions')).toBeNull();
+  });
+
+  it('should focus the instructions when their dialog opens, so long ones can be scrolled from the keyboard', async () => {
+    renderFormContent();
+    fireEvent.click(getInfoButton());
+    await waitFor(() => {
+      expect(document.activeElement?.textContent).toBe('Please complete all questions');
+    });
   });
 
   it('should disable the info button when there are no instructions to show', () => {

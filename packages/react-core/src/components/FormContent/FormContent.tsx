@@ -35,11 +35,12 @@ export const FormContent = ({ instrument, onSubmit, submitButtonLabel }: FormCon
               <InfoIcon />
             </Button>
           </Dialog.Trigger>
-          <Dialog.Content className="sm:max-w-106.25">
+          <Dialog.Content className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)] sm:max-w-106.25">
             <Dialog.Header>
               <Dialog.Title>{t(INSTRUCTIONS_LABEL)}</Dialog.Title>
             </Dialog.Header>
-            <Dialog.Body className="py-2">
+            {/* The dialog keeps Tab on its focusable elements, so only focusable text can be scrolled from the keyboard. */}
+            <Dialog.Body className="overflow-y-auto py-2" tabIndex={0}>
               <InstrumentInstructions instructions={instructions ?? []} />
             </Dialog.Body>
           </Dialog.Content>
