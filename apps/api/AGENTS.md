@@ -296,6 +296,6 @@ binary to `dist/` and set `ESBUILD_BINARY_PATH` via the JS banner, so the Docker
 binary staging. The binary is resolved from the application's dependency graph, not libnest's, so the
 JS/binary pair always matches even when the two resolve different esbuild versions.
 
-`#runtime/v1/*` is a Node subpath import declared in `apps/api/package.json` and mirrored in
-`apps/api/tsconfig.json` — two files that must agree. See
-`.agents/docs/architecture/runtime-and-vendor.md`.
+`#runtime/v1/*` is a Node subpath import declared in `apps/api/package.json`, and again in the
+`package.json` that `apps/api/Dockerfile` writes, whose target is the `dist/runtime/v1` copy because
+the image has no `node_modules`. See `.agents/docs/architecture/runtime-and-vendor.md`.

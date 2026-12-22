@@ -60,17 +60,16 @@ export function defineSuite(name: string, fn: (this: TestSuiteThis) => Promise<v
 }
 
 /**
- * A form with one number field, as the bundle the api stores. A bundle normally imports zod from
- * `/runtime/v1`, which does not resolve under vitest (#1653), so this one imports the api's own zod
- * by its file URL. The instrument id derives from `name` and `edition`, so each bundle needs a name of
- * its own. `measured` makes the score a measure, which is what an export writes a row for.
+ * A form with one number field, as the bundle the api stores. The instrument id derives from `name`
+ * and `edition`, so each bundle needs a name of its own. `measured` makes the score a measure, which is
+ * what an export writes a row for.
  */
 export function scoreFormBundle(
   name: string,
   { edition = 1, measured = false }: { edition?: number; measured?: boolean } = {}
 ) {
   return `(async () => {
-    const { z } = await import(${JSON.stringify(import.meta.resolve('zod/v4'))});
+    const { z } = await import(__resolveImport('/runtime/v1/zod@3.x/v4.js'));
     return {
       __runtimeVersion: 1,
       content: { score: { kind: 'number', label: 'Score', variant: 'input' } },
