@@ -109,6 +109,16 @@ describe('Sidebar', () => {
     expect(screen.getByTestId('language-toggle')).toBeTruthy();
   });
 
+  it('should ring its focused toggles in a colour seen on the dark sidebar, which the ring of libui is not in the dark theme', () => {
+    render(<Sidebar />);
+    const languageToggle = screen.getByTestId('language-toggle').querySelector('button')!;
+    const themeToggle = screen.getByTestId('language-toggle').nextElementSibling!;
+    for (const toggle of [languageToggle, themeToggle]) {
+      expect([...toggle.classList]).toContain('focus-visible:ring-slate-400');
+      expect([...toggle.classList]).not.toContain('focus-visible:ring-ring');
+    }
+  });
+
   it('should render a group of links as a collapsible group rather than a link', () => {
     render(<Sidebar />);
     expect(screen.getByRole('button', { name: 'Administration' })).toBeTruthy();

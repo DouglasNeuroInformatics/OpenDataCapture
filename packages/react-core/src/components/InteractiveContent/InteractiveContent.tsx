@@ -288,7 +288,7 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
                 const otherLanguage = supportedLanguages.find((supported) => supported !== language);
                 return (
                   <button
-                    className="group flex items-center justify-between rounded-lg border border-slate-200 px-5 py-4 text-left transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none dark:border-slate-700 dark:hover:bg-slate-900/50"
+                    className="group flex items-center justify-between rounded-lg border border-slate-200 px-5 py-4 text-left transition-colors hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-900/50"
                     key={language}
                     type="button"
                     onClick={() => {

@@ -1,6 +1,6 @@
 import type { Assignment, AssignmentStatus } from '@opendatacapture/schemas/assignment';
 import { isRedirect } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AssignmentEmailFormProps } from '@/components/AssignmentEmailForm';
@@ -74,7 +74,7 @@ const createAssignment = (overrides: Partial<Assignment> = {}): Assignment => ({
 const renderAssignments = (assignments: Assignment[] | undefined) => {
   mocks.assignments = assignments;
   const Component = Route.options.component!;
-  render(<Component />);
+  return render(<Component />);
 };
 
 const cellTexts = () => {
@@ -84,6 +84,9 @@ const cellTexts = () => {
 const openAssignment = (index = 0) => {
   fireEvent.click(screen.getAllByTestId('data-table-row')[index]!);
 };
+
+// By text, since libui hides a table it has not measured, as every table is under happy-dom, from queries by role.
+const titleButton = () => screen.getByText('Happiness Questionnaire', { selector: 'button' });
 
 const runGuard = () => {
   const beforeLoad = Route.options.beforeLoad as (opts: { params: { subjectId: string } }) => void;
@@ -182,6 +185,16 @@ describe('Route', () => {
       expect(selection.map((row) => row.getAttribute('data-row-selected'))).toEqual(['false', 'true']);
     });
 
+    it('should keep the focus on a title when the assignments are fetched again', () => {
+      const { rerender } = renderAssignments([createAssignment()]);
+      const Component = Route.options.component!;
+      titleButton().focus();
+      mocks.assignments = [createAssignment({ status: 'CANCELED' })];
+      rerender(<Component />);
+      expect(cellTexts()[3]).toBe('Canceled');
+      expect(document.activeElement).toBe(titleButton());
+    });
+
     it.each(['Title', 'Assigned', 'Expires', 'Status'])('should sort by %s when its header is clicked', (name) => {
       const header = () => within(screen.getByTestId('data-table-head')).getByText(name).closest('button')!;
       renderAssignments([createAssignment(), createAssignment({ id: 'assignment-2' })]);
@@ -273,6 +286,20 @@ describe('Route', () => {
       expect(within(screen.getByRole('dialog')).getByRole('heading').textContent).toBe('Loaded Instrument');
     });
 
+    it('should open from the button around the instrument title, which the keyboard can reach', () => {
+      renderAssignments([createAssignment()]);
+      fireEvent.click(titleButton());
+      expect(screen.getByRole('dialog')).toBeTruthy();
+    });
+
+    it('should return focus to the title it was opened from when it closes', async () => {
+      renderAssignments([createAssignment()]);
+      titleButton().focus();
+      fireEvent.click(titleButton());
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      await waitFor(() => expect(document.activeElement).toBe(titleButton()));
+    });
+
     it('should load the instrument of the selected assignment', () => {
       renderAssignments([createAssignment({ instrumentId: 'instrument-9' })]);
       openAssignment();
@@ -284,6 +311,15 @@ describe('Route', () => {
       renderAssignments([createAssignment()]);
       openAssignment();
       expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('should keep the focus on the title while the instrument loads, since nothing else can take it yet', () => {
+      mocks.isInstrumentLoaded = false;
+      renderAssignments([createAssignment()]);
+      titleButton().focus();
+      fireEvent.click(titleButton());
+      expect(screen.getByTestId('assignment-row-selection').getAttribute('data-row-selected')).toBe('true');
+      expect(document.activeElement).toBe(titleButton());
     });
 
     it('should link to the assignment url and encode it as a qr code', () => {

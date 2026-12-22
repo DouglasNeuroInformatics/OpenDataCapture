@@ -1,12 +1,13 @@
 // Assignment creation has been moved to the dedicated remote assignment page (/session/remote-assignment).
 // This page now only displays existing assignments and allows viewing/canceling them.
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 
 import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { Button, Heading, Input, Label, Sheet } from '@douglasneuroinformatics/libui/components';
+import type { TanstackTable } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import { CopyButton } from '@opendatacapture/react-core';
+import { CopyButton, useDialogFocus } from '@opendatacapture/react-core';
 import type { Assignment, AssignmentStatus } from '@opendatacapture/schemas/assignment';
 import { createFileRoute, redirect } from '@tanstack/react-router';
 
@@ -32,6 +33,7 @@ const AssignmentSlider: React.FC<{
   onCancel: (assignment: Assignment) => void;
   setIsOpen: (isOpen: boolean) => void;
 }> = ({ assignment, isOpen, onCancel, setIsOpen }) => {
+  const dialogFocus = useDialogFocus();
   const { t } = useTranslation();
   const instrument = useInstrument(assignment?.instrumentId ?? null);
   const instrumentInfoQuery = useInstrumentInfoQuery();
@@ -41,7 +43,7 @@ const AssignmentSlider: React.FC<{
 
   return (
     <Sheet open={Boolean(isOpen && assignment && instrument)} onOpenChange={setIsOpen}>
-      <Sheet.Content className="flex h-full flex-col">
+      <Sheet.Content className="flex h-full flex-col" {...dialogFocus}>
         <Sheet.Header>
           <Sheet.Title>{instrument?.details.title}</Sheet.Title>
           <Sheet.Description>{t('datahub.assignments.assignmentSliderDesc')}</Sheet.Description>
@@ -91,6 +93,8 @@ const AssignmentSlider: React.FC<{
   );
 };
 
+type AssignmentRow = Assignment & { instrumentTitle: string; isSelected: boolean; statusLabel: string };
+
 const AssignmentsTable: React.FC<{
   assignments: Assignment[];
   onSelection: (assignment: Assignment) => void;
@@ -120,42 +124,52 @@ const AssignmentsTable: React.FC<{
   const rows = assignments.map((assignment) => ({
     ...assignment,
     instrumentTitle: instruments.get(assignment.instrumentId)?.details.title ?? assignment.instrumentId,
+    isSelected: selectedId === assignment.id,
     statusLabel: formatStatus(assignment.status)
   }));
+
+  // The table remounts the cells of a column whose `cell` is a new function, and a remounted button loses
+  // the focus it has, so neither a refetch nor a selection may rebuild the columns.
+  const columns = useMemo<TanstackTable.ColumnDef<AssignmentRow>[]>(() => {
+    return [
+      {
+        accessorKey: 'instrumentTitle',
+        cell: (ctx) => (
+          <span className="flex items-center">
+            {/* The button has no handler of its own: its click, from the keyboard too, bubbles to the row. */}
+            <button className="cursor-pointer text-left" type="button">
+              {ctx.getValue<string>()}
+            </button>
+            <span
+              className="hidden"
+              data-row-selected={ctx.row.original.isSelected ? 'true' : 'false'}
+              data-testid="assignment-row-selection"
+            />
+          </span>
+        ),
+        header: ({ column }) => <SortableHeader column={column} label={t('assignments.title')} />
+      },
+      {
+        accessorKey: 'createdAt',
+        cell: (ctx) => formatISODate(ctx.getValue<Date>()),
+        header: ({ column }) => <SortableHeader column={column} label={t('assignments.assignedAt')} />
+      },
+      {
+        accessorKey: 'expiresAt',
+        cell: (ctx) => toBasicISOString(ctx.getValue<Date>()),
+        header: ({ column }) => <SortableHeader column={column} label={t('assignments.expiresAt')} />
+      },
+      {
+        accessorKey: 'statusLabel',
+        header: ({ column }) => <SortableHeader column={column} label={t('assignments.status')} />
+      }
+    ];
+  }, [formatISODate, t]);
 
   return (
     <DataTable
       disableSearch
-      columns={[
-        {
-          accessorKey: 'instrumentTitle',
-          cell: (ctx) => (
-            <span className="flex items-center">
-              {ctx.getValue<string>()}
-              <span
-                className="hidden"
-                data-row-selected={selectedId === ctx.row.original.id ? 'true' : 'false'}
-                data-testid="assignment-row-selection"
-              />
-            </span>
-          ),
-          header: ({ column }) => <SortableHeader column={column} label={t('assignments.title')} />
-        },
-        {
-          accessorKey: 'createdAt',
-          cell: (ctx) => formatISODate(ctx.getValue<Date>()),
-          header: ({ column }) => <SortableHeader column={column} label={t('assignments.assignedAt')} />
-        },
-        {
-          accessorKey: 'expiresAt',
-          cell: (ctx) => toBasicISOString(ctx.getValue<Date>()),
-          header: ({ column }) => <SortableHeader column={column} label={t('assignments.expiresAt')} />
-        },
-        {
-          accessorKey: 'statusLabel',
-          header: ({ column }) => <SortableHeader column={column} label={t('assignments.status')} />
-        }
-      ]}
+      columns={columns}
       data={rows}
       tableName={`subject-assignments-${subjectId}`}
       onRowClick={onSelection}
