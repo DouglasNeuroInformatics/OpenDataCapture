@@ -334,6 +334,14 @@ describe('Route', () => {
       expect(mocks.mutate).not.toHaveBeenCalled();
     });
 
+    it('should name what it cancels on both buttons, so neither reads as a way to close the sheet', () => {
+      renderAssignments([createAssignment()]);
+      openAssignment();
+      expect(screen.getByRole('button', { name: 'Cancel Assignment' })).toBe(cancelButton());
+      fireEvent.click(cancelButton());
+      expect(screen.getByRole('button', { name: 'Cancel Assignment' })).toBe(confirmButton());
+    });
+
     it('should return to the sheet without cancelling when the assignment is kept', () => {
       renderAssignments([createAssignment()]);
       openAssignment();
