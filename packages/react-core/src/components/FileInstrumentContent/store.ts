@@ -23,6 +23,16 @@ export function createFileInstrumentContentStore(props: FileInstrumentContentPro
             state.uploadMap[id] = files;
           });
         },
+        startReading(index) {
+          set((state) => {
+            state.readingGroups.push(index);
+          });
+          return () => {
+            set((state) => {
+              state.readingGroups = state.readingGroups.filter((group) => group !== index);
+            });
+          };
+        },
         submit: async () => {
           const { props, uploadMap } = get();
           const errors: FileInstrumentContentErrors = {};
@@ -109,6 +119,7 @@ export function createFileInstrumentContentStore(props: FileInstrumentContentPro
       },
       errors: {},
       props,
+      readingGroups: [],
       status: 'READY',
       uploadMap: Object.fromEntries(props.instrument.content.fileGroups.map((file) => [file.basename, []])),
       uploadState: null
@@ -119,4 +130,9 @@ export function createFileInstrumentContentStore(props: FileInstrumentContentPro
 export function useFileInstrumentContentStore<T>(selector: (state: FileInstrumentContentStore) => T) {
   const context = useContext(FileInstrumentContentStoreContext);
   return useStore(context.store, selector);
+}
+
+/** Whether the selected files are being or have been submitted, after which changing them would not change what is saved. */
+export function selectIsSubmitted({ status }: FileInstrumentContentStore) {
+  return status === 'PENDING' || status === 'SUBMITTED';
 }

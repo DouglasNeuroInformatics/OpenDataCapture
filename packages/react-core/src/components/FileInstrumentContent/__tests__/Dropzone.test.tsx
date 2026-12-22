@@ -164,6 +164,27 @@ describe('Dropzone', () => {
     expect(store.getState().uploadMap.document?.map((file) => file.name)).toEqual(['report.pdf']);
   });
 
+  it('should report a dropped folder that cannot be read, until files are read again', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const folder = {
+      createReader: () => ({
+        readEntries: (_onRead: unknown, onError: (error: Error) => void) => onError(new Error('drive disconnected'))
+      }),
+      isDirectory: true
+    };
+    renderDropzone({ count: { max: 1, min: 0 } });
+    fireEvent.drop(screen.getByTestId('dropzone'), {
+      dataTransfer: { items: [{ kind: 'file', webkitGetAsEntry: () => folder }], types: ['Files'] }
+    });
+    expect(await screen.findByText('Files Could Not Be Read')).toBeTruthy();
+    expect(errorSpy).toHaveBeenCalledWith(new Error('drive disconnected'));
+
+    await selectFiles([createFile('report.pdf')]);
+    expect(await screen.findByText('report.pdf')).toBeTruthy();
+    expect(screen.queryByText('Files Could Not Be Read')).toBeNull();
+    errorSpy.mockRestore();
+  });
+
   it.each([
     ['Remove File', ['a.pdf']],
     ['Remove Files', ['a.pdf', 'b.pdf']]
