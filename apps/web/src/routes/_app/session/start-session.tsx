@@ -7,7 +7,7 @@ import type { $CreateSessionData, $StartSessionData } from '@opendatacapture/sch
 import { encodeScopedSubjectId, formatSubjectFullName, removeSubjectIdScope } from '@opendatacapture/subject-utils';
 import { createFileRoute } from '@tanstack/react-router';
 import { omit } from 'lodash-es';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
 import { PageHeader } from '@/components/PageHeader';
 import { SessionInstrumentStep } from '@/components/SessionInstrumentStep';
@@ -52,6 +52,7 @@ const RouteComponent = () => {
     subjectIdentificationMethod: preferMethod(currentGroup?.settings.defaultIdentificationMethod ?? 'CUSTOM_ID')
   } as const;
   const [pendingSession, setPendingSession] = useState<null | PendingSession>(null);
+  const prefersReducedMotion = useReducedMotion();
 
   const { t } = useTranslation('session');
   const addNotification = useNotificationsStore((store) => store.addNotification);
@@ -187,7 +188,8 @@ const RouteComponent = () => {
           <motion.div
             animate={{ opacity: 1, scale: 1 }}
             className="flex grow"
-            exit={{ opacity: 0, scale: 0.5 }}
+            // Under reduced motion a change of size is instant, so the card would shrink before it had faded.
+            exit={{ opacity: 0, scale: prefersReducedMotion ? 1 : 0.5 }}
             initial={{ opacity: 0, scale: 0.5 }}
             key="modal"
             transition={{ duration: 0.3 }}

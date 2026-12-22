@@ -1,6 +1,9 @@
+import { useContext } from 'react';
+
 import { QueryClient } from '@tanstack/react-query';
 import { createMemoryHistory, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { MotionConfigContext } from 'motion/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Route } from '@/routes/__root';
@@ -27,9 +30,14 @@ vi.mock('@/services/zod', () => ({
   localizeValidationErrors: mocks.localizeValidationErrors
 }));
 
+const IndexPage = () => {
+  const { reducedMotion } = useContext(MotionConfigContext);
+  return <p data-reduced-motion={reducedMotion}>{PAGE_TEXT}</p>;
+};
+
 const renderRootRoute = () => {
   const indexRoute = createRoute({
-    component: () => <p>{PAGE_TEXT}</p>,
+    component: IndexPage,
     getParentRoute: () => Route,
     path: '/'
   });
@@ -61,6 +69,11 @@ describe('Route', () => {
   it('should render the matched child route', async () => {
     renderRootRoute();
     expect(await screen.findByText(PAGE_TEXT)).toBeTruthy();
+  });
+
+  it('should have every page follow the reduced-motion setting of the operating system', async () => {
+    renderRootRoute();
+    expect((await screen.findByText(PAGE_TEXT)).getAttribute('data-reduced-motion')).toBe('user');
   });
 
   it('should render the connectivity banner above every page', async () => {

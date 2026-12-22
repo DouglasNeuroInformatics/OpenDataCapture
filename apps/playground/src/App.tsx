@@ -1,8 +1,7 @@
 import React from 'react';
 
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import { CoreProvider } from '@douglasneuroinformatics/libui/providers';
-import { ErrorPage, LoadingPage } from '@opendatacapture/react-core';
+import { ErrorPage, LoadingPage, RootProvider } from '@opendatacapture/react-core';
 import { ErrorBoundary } from 'react-error-boundary';
 
 const IndexPage = React.lazy(() => import('./pages/IndexPage'));
@@ -21,11 +20,11 @@ export const App = () => {
         />
       }
     >
-      <CoreProvider>
+      <RootProvider>
         <ErrorBoundary FallbackComponent={ErrorPage}>
           <IndexPage />
         </ErrorBoundary>
-      </CoreProvider>
+      </RootProvider>
     </React.Suspense>
   );
 };
