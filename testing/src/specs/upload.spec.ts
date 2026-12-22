@@ -33,6 +33,14 @@ test.describe('upload', () => {
     await expect(uploadInstrumentPage.errorHeading).toBeVisible();
     await expect(page.getByText("Invalid number type: 'not-a-number'")).toBeVisible();
 
+    // The message quotes a cell, so it must stay out of the address, and Back must still leave the error.
+    // The unit tests mock the router, so only here is the history real.
+    await expect(page).toHaveURL(/\/upload\/[^/?#]+$/);
+    await page.goBack();
+    await expect(uploadInstrumentPage.submitButton).toBeVisible();
+    await page.goForward();
+    await expect(uploadInstrumentPage.errorHeading).toBeVisible();
+
     await uploadInstrumentPage.tryAgainButton.click();
     await expect(uploadInstrumentPage.errorHeading).toBeHidden();
     await uploadInstrumentPage.uploadFile({

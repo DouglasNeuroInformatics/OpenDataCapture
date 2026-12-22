@@ -8,11 +8,6 @@ import { UploadError } from '@/utils/upload';
 
 import '@/services/i18n';
 
-type SearchError = {
-  description?: { en?: string; es?: string; fr?: string };
-  title: { en: string; es: string; fr: string };
-};
-
 type StoreUser = {
   ability: { can: (action: string, subject: string) => boolean };
   groups: { id: string; name: string }[];
@@ -25,11 +20,11 @@ const mocks = vi.hoisted(() => ({
   findDuplicates: vi.fn(),
   findRepeatedRowIndexes: vi.fn<() => number[]>(),
   instrument: null as null | object,
+  locationState: {} as { [key: string]: unknown },
   mutateAsync: vi.fn(),
-  navigate: vi.fn<(options: { search?: { error: SearchError }; to: string }) => void>(),
+  navigate: vi.fn<(options: { state?: { [key: string]: unknown }; to: string }) => void>(),
   processInstrumentCSV: vi.fn(),
   reformatInstrumentData: vi.fn(),
-  search: {},
   store: {
     currentGroup: null as null | { id: string; name: string },
     currentUser: null as null | StoreUser
@@ -44,10 +39,10 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
     return (options: object) => ({
       options,
       useNavigate: () => mocks.navigate,
-      useParams: () => ({ instrumentId: 'instrument-1' }),
-      useSearch: () => mocks.search
+      useParams: () => ({ instrumentId: 'instrument-1' })
     });
-  }
+  },
+  useLocation: () => ({ state: mocks.locationState })
 }));
 vi.mock('@douglasneuroinformatics/libui/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@douglasneuroinformatics/libui/hooks')>()),
@@ -106,7 +101,10 @@ const choose = (select: 'group' | 'username', option: string) => {
   fireEvent.click(screen.getByRole('option', { name: option }));
 };
 
-const lastNavigatedError = () => mocks.navigate.mock.lastCall?.[0].search?.error;
+/** The page logs what it reports, which the test output does not need. */
+const muteConsole = () => vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+const errorHeading = (title: string) => screen.findByRole('heading', { name: title });
 
 const noop = () => undefined;
 
@@ -115,7 +113,10 @@ describe('Route', () => {
     vi.clearAllMocks();
     useNotificationsStore.setState({ notifications: [] });
     mocks.instrument = instrument;
-    mocks.search = {};
+    mocks.locationState = {};
+    mocks.navigate.mockImplementation(({ state }) => {
+      mocks.locationState = state ?? {};
+    });
     mocks.store.currentGroup = group;
     mocks.store.currentUser = {
       ability: { can: () => false },
@@ -134,40 +135,54 @@ describe('Route', () => {
     vi.restoreAllMocks();
   });
 
-  describe('when the search carries an error', () => {
-    beforeEach(() => {
-      mocks.search = {
-        error: {
-          description: { en: 'Column favoriteNumber is missing' },
-          title: { en: 'Upload Failed', es: 'Carga fallida', fr: 'Échec du téléversement' }
-        }
-      };
-    });
+  describe('when a file is refused', () => {
+    const failUpload = async () => {
+      mocks.processInstrumentCSV.mockRejectedValue(uploadError);
+      muteConsole();
+      const view = renderPage();
+      await chooseFile();
+      submit();
+      await errorHeading('Request Failed');
+      return view;
+    };
 
-    it('should show the error title and description instead of the upload form', () => {
-      renderPage();
-      expect(screen.getByText('Upload Failed')).toBeTruthy();
+    it('should show why instead of the upload form, and upload nothing', async () => {
+      await failUpload();
       expect(screen.getByText('Column favoriteNumber is missing')).toBeTruthy();
       expect(screen.queryByTestId('dropzone')).toBeNull();
+      expect(mocks.mutateAsync).not.toHaveBeenCalled();
     });
 
-    it('should omit the description paragraph when the error has none', () => {
-      mocks.search = { error: { title: { en: 'Upload Failed', es: 'Carga fallida', fr: 'Échec' } } };
-      const { container } = renderPage();
-      expect(container.querySelector('p')).toBeNull();
+    it('should keep the error out of the address and the browser history, since it can quote an answer', async () => {
+      await failUpload();
+      expect(mocks.navigate.mock.calls).toStrictEqual([[{ state: { isUploadErrorShown: true }, to: '.' }]]);
     });
 
-    it('should download the serialized error as a report', () => {
-      renderPage();
+    it('should download the serialized error as a report', async () => {
+      await failUpload();
       fireEvent.click(screen.getByRole('button', { name: 'Error Report' }));
-      expect(mocks.download).toHaveBeenCalledWith('error.json', expect.stringContaining('"Upload Failed"'));
+      expect(mocks.download).toHaveBeenCalledWith('error.json', expect.stringContaining('"Request Failed"'));
     });
 
-    it('should clear the error from the search when trying again', () => {
-      renderPage();
+    it('should leave the error when trying again', async () => {
+      await failUpload();
       fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
-      expect(mocks.navigate).toHaveBeenCalledWith({ to: '.' });
+      expect(mocks.navigate).toHaveBeenLastCalledWith({ to: '.' });
     });
+
+    it('should return to the form with the file still chosen when the user goes back', async () => {
+      const { rerender } = await failUpload();
+      mocks.locationState = {};
+      const Component = Route.options.component!;
+      rerender(<Component />);
+      expect(screen.getByText('records.csv')).toBeTruthy();
+    });
+  });
+
+  it('should show the form after a reload of the page that showed an error, which is not kept', () => {
+    mocks.locationState = { isUploadErrorShown: true };
+    renderPage();
+    expect(screen.getByTestId('dropzone')).toBeTruthy();
   });
 
   it('should load the instrument named by the route parameter', () => {
@@ -311,28 +326,14 @@ describe('Route', () => {
     });
   });
 
-  it('should report an upload error with its description in the search', async () => {
-    mocks.processInstrumentCSV.mockRejectedValue(uploadError);
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    renderPage();
-    await chooseFile();
-    submit();
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
-    expect(lastNavigatedError()).toMatchObject({
-      description: { en: 'Column favoriteNumber is missing' },
-      title: { en: 'Request Failed' }
-    });
-    expect(mocks.mutateAsync).not.toHaveBeenCalled();
-  });
-
   it('should report an unexpected upload failure without a description', async () => {
     mocks.mutateAsync.mockRejectedValue(new Error('Network Error'));
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    renderPage();
+    muteConsole();
+    const { container } = renderPage();
     await chooseFile();
     submit();
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
-    expect(lastNavigatedError()?.description).toBeUndefined();
+    await errorHeading('Request Failed');
+    expect(container.querySelector('p')).toBeNull();
   });
 
   it('should download a template CSV for the instrument', () => {
@@ -343,27 +344,26 @@ describe('Route', () => {
     expect(mocks.download).toHaveBeenCalledWith('template.csv', 'subjectID,date');
   });
 
-  it('should report a template that cannot be generated with its description in the search', () => {
+  it('should report why a template cannot be generated', () => {
     mocks.createUploadTemplateCSV.mockImplementation(() => {
       throw uploadError;
     });
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    muteConsole();
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Template' }));
-    expect(lastNavigatedError()).toMatchObject({
-      description: { en: 'Column favoriteNumber is missing' },
-      title: { en: 'Sample Template Download Failed' }
-    });
+    expect(screen.getByRole('heading', { name: 'Sample Template Download Failed' })).toBeTruthy();
+    expect(screen.getByText('Column favoriteNumber is missing')).toBeTruthy();
   });
 
   it('should report an unexpected template failure without a description', () => {
     mocks.createUploadTemplateCSV.mockImplementation(() => {
       throw new TypeError('Unsupported schema');
     });
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    renderPage();
+    muteConsole();
+    const { container } = renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Template' }));
-    expect(lastNavigatedError()?.description).toBeUndefined();
+    expect(screen.getByRole('heading', { name: 'Sample Template Download Failed' })).toBeTruthy();
+    expect(container.querySelector('p')).toBeNull();
   });
 
   it('should open the upload guide in a new window', () => {
@@ -518,19 +518,18 @@ describe('Route', () => {
     it('should report a failed comparison instead of uploading without it', async () => {
       allowReadingRecords();
       mocks.findDuplicates.mockRejectedValue(new Error('Network Error'));
-      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      muteConsole();
       await submitFile();
-      await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
-      expect(lastNavigatedError()?.title.en).toBe('Request Failed');
+      await errorHeading('Request Failed');
       expect(mocks.mutateAsync).not.toHaveBeenCalled();
     });
 
     it('should report a failed upload started from the dialog', async () => {
       mocks.mutateAsync.mockRejectedValue(new Error('Network Error'));
-      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      muteConsole();
       await openDialog({ existing: [0] });
       fireEvent.click(screen.getByRole('button', { name: 'Upload All Rows' }));
-      await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
+      expect(await errorHeading('Request Failed')).toBeTruthy();
     });
   });
 });
