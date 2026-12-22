@@ -65,7 +65,7 @@ const RouteComponent = () => {
   const graphContainerRef = useRef<HTMLDivElement>(null);
 
   const handleGraphDownload = async () => {
-    if (!graphContainerRef.current) {
+    if (!graphContainerRef.current || !instrument) {
       return;
     }
     const subjectId = params.subjectId.slice(0, 7);
@@ -82,7 +82,7 @@ const RouteComponent = () => {
     try {
       const blob = await renderChartPng(graphContainerRef.current, {
         footnotes,
-        headings: [t('datahub.downloadInfo.subjectText', { args: [instrument?.details.title ?? '', subjectId] })],
+        headings: [t('datahub.downloadInfo.subjectText', { args: [instrument.details.title, subjectId] })],
         // The trend lines carry `legendType: 'none'` on screen and are left out here for the same
         // reason: each one restates the measure it accompanies.
         legend: lines
@@ -135,7 +135,7 @@ const RouteComponent = () => {
                 widthFull
                 checkPosition="right"
                 contentClassName="min-w-72"
-                disabled={!instrumentId}
+                disabled={!instrument}
                 options={measureOptions}
                 selected={selectedMeasures}
                 setSelected={setSelectedMeasures}
@@ -161,7 +161,7 @@ const RouteComponent = () => {
             <div className="relative w-full whitespace-nowrap" data-testid="download-button-container">
               <ActionDropdown
                 widthFull
-                disabled={!instrumentId}
+                disabled={!instrument}
                 options={{
                   png: 'PNG'
                 }}
