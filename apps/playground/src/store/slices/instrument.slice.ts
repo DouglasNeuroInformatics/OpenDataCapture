@@ -1,3 +1,5 @@
+import { union } from 'lodash-es';
+
 import { defaultInstruments, defaultSelectedInstrument } from '@/instruments';
 import type { InstrumentRepository } from '@/models/instrument-repository.model';
 import { createUniqueLabel, hasSameFiles } from '@/utils/instrument';
@@ -25,9 +27,13 @@ export const createInstrumentSlice: SliceCreator<InstrumentSlice> = (set) => ({
       state.instruments.push(instrument);
     });
   },
-  importSharedInstrument: ({ files, label }) => {
+  importSharedInstrument: ({ files, isFullscreen, label, shareKey }) => {
     set((state) => {
-      let instrument = state.instruments.find((item) => item.label === label && hasSameFiles(item.files, files));
+      // A preview has no editor to reveal that the files were edited since, so it opens only the link's own
+      let instrument =
+        state.instruments.find((item) => {
+          return item.shareKeys?.includes(shareKey) && (!isFullscreen || hasSameFiles(item.files, files));
+        }) ?? state.instruments.find((item) => item.label === label && hasSameFiles(item.files, files));
       if (!instrument) {
         instrument = {
           category: 'Saved',
@@ -38,7 +44,13 @@ export const createInstrumentSlice: SliceCreator<InstrumentSlice> = (set) => ({
         };
         state.instruments.push(instrument);
       }
-      loadInstrument(state, instrument);
+      instrument.shareKeys = union(instrument.shareKeys, [shareKey]);
+      if (instrument.id === state.selectedInstrument.id) {
+        // Loading it again would discard the edits that are not saved yet
+        state.selectedInstrument = instrument;
+      } else {
+        loadInstrument(state, instrument);
+      }
     });
   },
   instruments: defaultInstruments,

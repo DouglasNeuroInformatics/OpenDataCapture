@@ -1,7 +1,19 @@
-import { decodeShareURL, InvalidShareURLError, isShareURL } from '@opendatacapture/playground-url';
+import { sha256 } from '@douglasneuroinformatics/libcrypto';
+import {
+  decodeShareURL,
+  InvalidShareURLError,
+  isFullscreenShareURL,
+  isShareURL
+} from '@opendatacapture/playground-url';
 import type { PlaygroundInstrument } from '@opendatacapture/playground-url';
 
-export function readSharedInstrument(url: URL): null | PlaygroundInstrument {
+export type SharedInstrument = PlaygroundInstrument & {
+  isFullscreen: boolean;
+  /** The same for every link to one snapshot of an instrument, whether it opens the editor or only the preview. */
+  shareKey: string;
+};
+
+export async function readSharedInstrument(url: URL): Promise<null | SharedInstrument> {
   if (!isShareURL(url)) {
     return null;
   }
@@ -9,5 +21,9 @@ export function readSharedInstrument(url: URL): null | PlaygroundInstrument {
   if (!instrument) {
     throw new InvalidShareURLError('Share URL has no files or no label');
   }
-  return instrument;
+  return {
+    ...instrument,
+    isFullscreen: isFullscreenShareURL(url),
+    shareKey: await sha256(JSON.stringify(instrument))
+  };
 }

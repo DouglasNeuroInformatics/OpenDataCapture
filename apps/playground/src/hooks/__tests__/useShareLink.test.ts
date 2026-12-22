@@ -49,7 +49,7 @@ describe('useShareLink', () => {
     await waitFor(() => expect(useAppStore.getState().selectedInstrument).toMatchObject({ label: 'A' }));
   });
 
-  it('should keep the instrument of an earlier link, with the edits saved to it, when another link is opened', async () => {
+  it('should keep the instrument of an earlier link, with the edits saved to it, when another link is opened and closed', async () => {
     const editedFiles = [{ content: 'export default "edited";', name: 'index.ts' }];
     const { rerender } = renderHook(({ href }) => useShareLink(href), { initialProps: { href: linkToA } });
     await waitFor(() => expect(useAppStore.getState().selectedInstrument).toMatchObject({ label: 'A' }));
@@ -61,6 +61,16 @@ describe('useShareLink', () => {
       { files: editedFiles, label: 'A' },
       { label: 'B' }
     ]);
+    rerender({ href: linkToA });
+    await waitFor(() => expect(useAppStore.getState().files).toEqual(editedFiles));
+    expect(useAppStore.getState().instruments).toHaveLength(3);
+  });
+
+  it('should ignore a link that another one replaces before it is read, so the last link opened is the one shown', async () => {
+    const { rerender } = renderHook(({ href }) => useShareLink(href), { initialProps: { href: linkToA } });
+    rerender({ href: linkToB });
+    await waitFor(() => expect(useAppStore.getState().selectedInstrument).toMatchObject({ label: 'B' }));
+    expect(useAppStore.getState().instruments).toMatchObject([{ id: 'default' }, { label: 'B' }]);
   });
 
   it('should tell the user when the link has been cut off, rather than leave them on another instrument', async () => {
