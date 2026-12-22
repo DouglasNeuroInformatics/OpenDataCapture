@@ -10,15 +10,11 @@ import { DeleteRemoteAssignments } from '@/components/DeleteRemoteAssignments/De
 
 import '@/services/i18n';
 
-type DeleteMutationVariables = { ids: string[] };
-
-type DeleteMutationOptions = {
-  onSuccess: (result: DeleteBulkAssignmentsResult, variables: DeleteMutationVariables) => void;
-};
+type DeleteMutationOptions = { onSuccess: (result: DeleteBulkAssignmentsResult) => void };
 
 type MockState = {
   assignments?: Assignment[];
-  deleteMutate: Mock<(variables: DeleteMutationVariables, options: DeleteMutationOptions) => void>;
+  deleteMutate: Mock<(variables: { ids: string[] }, options: DeleteMutationOptions) => void>;
   instrumentInfo?: { details: { title: string }; id: string }[];
   isPending: boolean;
 };
@@ -68,12 +64,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => {
 };
 
 const renderComponent = (props: Partial<React.ComponentProps<typeof DeleteRemoteAssignments>> = {}) => {
-  const onBack = vi.fn();
-  const result = render(
-    <DeleteRemoteAssignments groupId="group-1" subjectIdDisplayLength={9} onBack={onBack} {...props} />,
-    { wrapper }
-  );
-  return { ...result, onBack };
+  return render(<DeleteRemoteAssignments groupId="group-1" subjectIdDisplayLength={9} {...props} />, { wrapper });
 };
 
 const rowCheckbox = (id: string) => screen.getByTestId(`delete-select-assignment-${id}`);
@@ -89,7 +80,7 @@ const renderedRowIds = () => {
 };
 
 const mockDeleteResult = (result: DeleteBulkAssignmentsResult) => {
-  mocks.deleteMutate.mockImplementation((variables, options) => options.onSuccess(result, variables));
+  mocks.deleteMutate.mockImplementation((_, options) => options.onSuccess(result));
 };
 
 const openConfirmation = (...ids: string[]) => {
@@ -270,58 +261,25 @@ describe('DeleteRemoteAssignments', () => {
     expect(mocks.deleteMutate.mock.lastCall?.[0]).toEqual({ ids: ['a-1'] });
   });
 
-  it('should clear the selection, close the dialog and go back once the deletion succeeds', () => {
+  it('should clear the selection and close the dialog once the deletion succeeds', () => {
     mockDeleteResult({ deletedCount: 1, failedIds: [] });
     mocks.assignments = [makeAssignment({ id: 'a-1' })];
-    const { onBack } = renderComponent();
+    renderComponent();
     openConfirmation('a-1');
     fireEvent.click(confirmButton());
     expect(screen.queryByTestId('confirm-delete-assignments')).toBeNull();
     expect(deleteSelectedButton().disabled).toBe(true);
-    expect(onBack).toHaveBeenCalledOnce();
   });
 
-  it('should keep only the failed assignments selected and stay on the page, so Delete Selected retries them', () => {
+  it('should keep only the failed assignments selected, so Delete Selected retries them', () => {
     mockDeleteResult({ deletedCount: 1, failedIds: ['a-2'] });
     mocks.assignments = [makeAssignment({ id: 'a-1' }), makeAssignment({ id: 'a-2' })];
-    const { onBack } = renderComponent();
+    renderComponent();
     openConfirmation('a-1', 'a-2');
     fireEvent.click(confirmButton());
     expect(screen.queryByTestId('confirm-delete-assignments')).toBeNull();
     expect(isChecked(rowCheckbox('a-1'))).toBe(false);
     expect(isChecked(rowCheckbox('a-2'))).toBe(true);
-    expect(onBack).not.toHaveBeenCalled();
-  });
-
-  it('should stay on the page when the server skipped an assignment, which nothing can retry', () => {
-    mockDeleteResult({ deletedCount: 0, failedIds: [] });
-    mocks.assignments = [makeAssignment({ id: 'a-1' })];
-    const { onBack } = renderComponent();
-    openConfirmation('a-1');
-    fireEvent.click(confirmButton());
-    expect(deleteSelectedButton().disabled).toBe(true);
-    expect(onBack).not.toHaveBeenCalled();
-  });
-
-  it('should stay on the page after a successful deletion when there is nowhere to go back to', () => {
-    mockDeleteResult({ deletedCount: 1, failedIds: [] });
-    mocks.assignments = [makeAssignment({ id: 'a-1' })];
-    renderComponent({ onBack: undefined });
-    openConfirmation('a-1');
-    fireEvent.click(confirmButton());
-    expect(screen.getByTestId('delete-remote-assignments')).toBeTruthy();
-    expect(screen.queryByTestId('confirm-delete-assignments')).toBeNull();
-  });
-
-  it('should go back when the back button is clicked', () => {
-    const { onBack } = renderComponent();
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    expect(onBack).toHaveBeenCalledOnce();
-  });
-
-  it('should hide the back button when there is nowhere to go back to', () => {
-    renderComponent({ onBack: undefined });
-    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
   });
 
   it('should disable confirmation while a deletion is in flight, so it is not submitted twice', () => {

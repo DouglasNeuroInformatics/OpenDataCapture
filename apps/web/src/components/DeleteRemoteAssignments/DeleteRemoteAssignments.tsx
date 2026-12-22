@@ -45,11 +45,10 @@ const StatusCell = ({ status }: { status: 'EXPIRED' | 'OUTSTANDING' }) => {
 
 export type DeleteRemoteAssignmentsProps = {
   groupId: string;
-  onBack?: () => void;
   subjectIdDisplayLength: number;
 };
 
-export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLength }: DeleteRemoteAssignmentsProps) => {
+export const DeleteRemoteAssignments = ({ groupId, subjectIdDisplayLength }: DeleteRemoteAssignmentsProps) => {
   const { t } = useTranslation();
   const { formatISODate } = useDateFormatters();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -103,12 +102,9 @@ export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLengt
     deleteMutation.mutate(
       { ids: [...selectedIds] },
       {
-        onSuccess({ deletedCount, failedIds }, { ids }) {
+        onSuccess({ failedIds }) {
           setSelectedIds(new Set(failedIds));
           setIsConfirmOpen(false);
-          if (deletedCount === ids.length) {
-            onBack?.();
-          }
         }
       }
     );
@@ -236,11 +232,6 @@ export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLengt
         )}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t px-6 py-3">
-        {onBack && (
-          <Button className="mr-auto" type="button" variant="outline" onClick={onBack}>
-            {t({ en: 'Back', es: 'Volver', fr: 'Retour' })}
-          </Button>
-        )}
         {rows.length > 0 && (
           <Button
             data-testid="delete-selected-assignments"
