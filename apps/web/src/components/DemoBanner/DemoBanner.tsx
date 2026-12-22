@@ -88,7 +88,13 @@ export const DemoBanner = ({ onLogin }: DemoBannerProps) => {
                     {/* The trigger carries no handler: its click bubbles to the row, so pointer and
                         keyboard reach `onLogin` by the one path. */}
                     <Tooltip delayDuration={500}>
-                      <Tooltip.Trigger className="h-9 w-9" size="icon" type="button" variant="ghost">
+                      <Tooltip.Trigger
+                        aria-label={t('auth.demo.useCredentials')}
+                        className="h-9 w-9"
+                        size="icon"
+                        type="button"
+                        variant="ghost"
+                      >
                         <LogInIcon />
                       </Tooltip.Trigger>
                       <Tooltip.Content side="bottom">

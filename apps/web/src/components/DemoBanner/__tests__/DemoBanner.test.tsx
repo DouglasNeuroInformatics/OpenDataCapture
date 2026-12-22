@@ -61,6 +61,11 @@ describe('DemoBanner', () => {
     expect(onLogin.mock.calls).toEqual(DEMO_USERS.map(({ password, username }) => [{ password, username }]));
   });
 
+  it("should name each row's button, which shows only an icon", () => {
+    render(<DemoBanner onLogin={vi.fn()} />);
+    expect(screen.getAllByRole('button', { name: 'Use These Credentials' })).toHaveLength(DEMO_USERS.length);
+  });
+
   it('should log in once for a click on the row button, so the row and the button do not both fire', () => {
     const onLogin = vi.fn();
     render(<DemoBanner onLogin={onLogin} />);

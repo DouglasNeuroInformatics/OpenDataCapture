@@ -76,8 +76,7 @@ describe('InstrumentSummary', () => {
     const createObjectURLSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
     render(<InstrumentSummary data={{ answer: 'hello' }} instrument={baseInstrument} timeCollected={Date.now()} />);
-    const buttons = screen.getAllByRole('button');
-    fireEvent.click(buttons[1]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Download Results' }));
     await waitFor(() => {
       expect(createObjectURLSpy).toHaveBeenCalled();
     });
@@ -111,8 +110,7 @@ describe('InstrumentSummary', () => {
     const printSpy = vi.fn();
     vi.stubGlobal('print', printSpy);
     render(<InstrumentSummary data={{}} instrument={baseInstrument} timeCollected={Date.now()} />);
-    const buttons = screen.getAllByRole('button');
-    fireEvent.click(buttons[buttons.length - 1]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Print' }));
     expect(printSpy).toHaveBeenCalledOnce();
   });
 
@@ -259,7 +257,7 @@ describe('InstrumentSummary', () => {
     render(<InstrumentSummary data={{}} instrument={instrument} timeCollected={0} timeZone="America/Toronto" />);
     expect(screen.getByText('1990-01-01')).toBeTruthy();
     const visit = screen.getByText(/^January 1, 2026 at 8:30:00 PM/);
-    fireEvent.click(screen.getAllByRole('button')[0]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to Clipboard' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`Birthday: 1990-01-01\nVisit: ${visit.textContent}`));
   });
 
@@ -271,7 +269,7 @@ describe('InstrumentSummary', () => {
       measures: { score: { kind: 'computed', label: 'Score', value: () => undefined, visibility: 'visible' } }
     };
     render(<InstrumentSummary data={{}} instrument={instrument} timeCollected={Date.now()} />);
-    fireEvent.click(screen.getAllByRole('button')[0]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to Clipboard' }));
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledWith('Score: NA');
     });

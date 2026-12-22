@@ -20,9 +20,7 @@ export class RemoteAssignmentPage extends AppPage {
     this.createDialog = page.getByRole('dialog');
     this.redirectUrlInput = this.createDialog.getByLabel('Redirect URL (Optional)');
     this.urlInput = page.locator('input[readonly]');
-    // The copy-to-clipboard button carries no accessible name or testid; it is the only button
-    // rendered immediately next to the readonly URL input.
-    this.copyLinkButton = page.locator('input[readonly] + button');
+    this.copyLinkButton = page.getByRole('button', { name: 'Copy Link' });
     this.qrCode = page.locator('canvas');
     // The result panel's own X icon shares the same accessible name, so scope to the footer button.
     this.closeResultButton = page.getByRole('button', { name: 'Close' }).first();
