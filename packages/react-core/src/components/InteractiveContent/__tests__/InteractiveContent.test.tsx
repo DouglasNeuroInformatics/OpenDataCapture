@@ -254,21 +254,22 @@ describe('InteractiveContent', () => {
     expect(errorSpy).toHaveBeenCalled();
   });
 
-  it('should show an error when the static assets cannot be stored, since the instrument then renders nothing', () => {
+  it('should show an error in place of the iframe when the static assets cannot be set up, since it would stay blank', () => {
     renderInteractiveContent();
     act(() => {
-      dispatch('staticAssetsError', null);
+      dispatch('staticAssetsError', { isRendered: false });
     });
-    expect(addNotification).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'error' }));
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(screen.getByText('Failed to Load Instrument')).toBeTruthy();
   });
 
-  it('should leave fullscreen when the static assets cannot be stored, since the error cannot be seen behind the iframe', () => {
+  it('should keep the iframe and notify an error when the static assets are lost while the instrument runs', () => {
     renderInteractiveContent();
-    installFullscreen(document.querySelector('iframe'));
     act(() => {
-      dispatch('staticAssetsError', null);
+      dispatch('staticAssetsError', { isRendered: true });
     });
-    expect(exitFullscreen).toHaveBeenCalledOnce();
+    expect(document.querySelector('iframe')).toBeTruthy();
+    expect(addNotification).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'error' }));
   });
 
   it("should forward an 'addNotification' event's detail to the notifications store", () => {

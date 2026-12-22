@@ -15,6 +15,9 @@ import { ChevronRightIcon, FullscreenIcon, LanguagesIcon, ZoomInIcon, ZoomOutIco
 import type { Promisable } from 'type-fest';
 
 import { LANGUAGE_LABELS } from '../../utils/language';
+import { ContentPlaceholder } from '../InstrumentRenderer/ContentPlaceholder';
+
+import type { StaticAssetsError } from '../../types';
 
 const JSON_VALUE_TAGS = ['Array', 'Boolean', 'Null', 'Number', 'Object', 'String', 'Undefined'];
 
@@ -51,6 +54,7 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
     !enableLanguageSelect || skipLanguageSelect || supportedLanguages.length <= 1 ? language : null
   );
   const [lockDialogOpen, setLockDialogOpen] = useState(false);
+  const [hasFailedToLoad, setHasFailedToLoad] = useState(false);
   const iFrameRef = useRef<HTMLIFrameElement>(null);
 
   const hasSelectedLanguage = selectedLanguage !== null;
@@ -127,20 +131,22 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
     [addNotification, onSubmit, t]
   );
 
-  const handleStaticAssetsErrorEvent = useCallback(() => {
-    // The notification cannot be seen while the iframe fills the screen.
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(console.error);
-    }
-    addNotification({
-      message: t({
-        en: 'The files this instrument needs could not be stored on this device, so it cannot run correctly. Contact the platform administrator.',
-        es: 'Los archivos que necesita este instrumento no se pudieron guardar en este dispositivo, por lo que no puede funcionar correctamente. Comuníquese con el administrador de la plataforma.',
-        fr: "Les fichiers dont cet instrument a besoin n'ont pas pu être enregistrés sur cet appareil, donc il ne peut pas fonctionner correctement. Contactez l'administrateur de la plateforme."
-      }),
-      type: 'error'
-    });
-  }, [addNotification, t]);
+  const staticAssetsErrorMessage = t({
+    en: 'This browser could not prepare the files this instrument needs, so the instrument cannot run correctly. Contact the platform administrator.',
+    es: 'Este navegador no pudo preparar los archivos que necesita este instrumento, por lo que el instrumento no puede funcionar correctamente. Comuníquese con el administrador de la plataforma.',
+    fr: "Ce navigateur n'a pas pu préparer les fichiers dont cet instrument a besoin, donc l'instrument ne peut pas fonctionner correctement. Contactez l'administrateur de la plateforme."
+  });
+
+  const handleStaticAssetsErrorEvent = useCallback(
+    (event: CustomEvent<StaticAssetsError>) => {
+      if (event.detail.isRendered) {
+        addNotification({ message: staticAssetsErrorMessage, type: 'error' });
+      } else {
+        setHasFailedToLoad(true);
+      }
+    },
+    [addNotification, staticAssetsErrorMessage]
+  );
 
   const handleToggleFullScreen = async () => {
     if (!document.fullscreenElement) {
@@ -201,6 +207,20 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
     document.addEventListener('addNotification', handler, false);
     return () => document.removeEventListener('addNotification', handler, false);
   }, []);
+
+  // Removing the iframe also ends its fullscreen, or the request for it, which would hide the error.
+  if (hasFailedToLoad) {
+    return (
+      <ContentPlaceholder
+        message={staticAssetsErrorMessage}
+        title={t({
+          en: 'Failed to Load Instrument',
+          es: 'Error al cargar el instrumento',
+          fr: "Échec du chargement de l'instrument"
+        })}
+      />
+    );
+  }
 
   const dimensions = `${(100 / scale) * 100}%`;
 

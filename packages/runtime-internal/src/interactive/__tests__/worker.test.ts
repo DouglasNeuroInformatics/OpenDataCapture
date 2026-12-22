@@ -179,6 +179,12 @@ describe('worker', () => {
       expect(await caches.keys()).toEqual(['unrelated', 'static-assets:other-iframe']);
     });
 
+    it('should claim all clients on request, for an iframe that was not open when the worker activated', () => {
+      const { finished } = sendMessage({ data: { type: 'CLAIM_CLIENTS' } });
+      expect(worker.clients.claim).toHaveBeenCalledOnce();
+      expect(finished).toBe(worker.clients.claim.mock.results[0]?.value);
+    });
+
     it('should ignore messages of another type, so unrelated messages register no assets', async () => {
       const { finished, postMessage } = sendMessage({ data: { staticAssets: { '/a.txt': 'data:text/plain,a' } } });
       expect(finished).toBeUndefined();

@@ -127,7 +127,7 @@ typed in `packages/react-core/src/types.ts`:
 | `changeLanguage`    | `'en' \| 'fr'`        | `SynchronizedTranslator.changeLanguage`                                                 |
 | `addNotification`   | `RuntimeNotification` | `addNotification` in `packages/runtime-core/src/notifications.ts`                       |
 | `changeTheme`       | `'dark' \| 'light'`   | nothing in this repo — the listener exists, but instrument code must dispatch it itself |
-| `staticAssetsError` | none                  | `bootstrap.js`, when the browser cannot store the instrument's static assets            |
+| `staticAssetsError` | `StaticAssetsError`   | `bootstrap.js`, when the instrument's static assets cannot be set up                    |
 
 `bootstrap.js` also mirrors the parent's `data-mode` attribute onto its own root, injects
 `content.meta`, `content.html` and the `__injectHead` assets, and, when `content.staticAssets` is set,

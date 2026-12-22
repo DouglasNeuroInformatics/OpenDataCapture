@@ -45,21 +45,37 @@ if (!bundle) {
 
   /** @type {import('../../../runtime-core/src/types/instrument.interactive.js').InteractiveInstrument} */
   const instrument = await evaluateInstrument(bundle);
+  let isRendered = false;
   const { staticAssets } = instrument.content;
   if (staticAssets) {
-    const registration = await navigator.serviceWorker.register('./worker.js', {
-      scope: './'
-    });
-    // The browser looks for a new version of the worker by itself, but only once the instrument is running.
-    // Up to version 2.7.2 the worker being replaced takes the assets with it.
-    if (registration.active) {
-      await registration.update().catch(console.error);
-    }
-    if (registration.installing || registration.waiting || !navigator.serviceWorker.controller) {
-      await new Promise((resolve) => {
-        navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true });
+    /** @param {unknown} error */
+    const handleStaticAssetsError = (error) => {
+      window.parent.document.dispatchEvent(new CustomEvent('staticAssetsError', { detail: { isRendered } }));
+      throw error;
+    };
+    const registerWorker = async () => {
+      const registration = await navigator.serviceWorker.register('./worker.js', {
+        scope: './'
       });
-    }
+      // The browser looks for a new version of the worker by itself, but only once the instrument is running.
+      // Up to version 2.7.2 the worker being replaced takes the assets with it.
+      if (registration.active) {
+        await registration.update().catch(console.error);
+      }
+      const hasReplacement = registration.installing || registration.waiting;
+      if (hasReplacement || !navigator.serviceWorker.controller) {
+        const controllerChange = new Promise((resolve) => {
+          navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true });
+        });
+        if (!hasReplacement) {
+          // A worker takes control of the open iframes when it activates, and this one opened too late for that.
+          registration.active?.postMessage({ type: 'CLAIM_CLIENTS' });
+        }
+        await controllerChange;
+      }
+      return registration;
+    };
+    const registration = await registerWorker().catch(handleStaticAssetsError);
     const storeStaticAssets = () => {
       const { port1, port2 } = new MessageChannel();
       return new Promise((resolve, reject) => {
@@ -67,12 +83,11 @@ if (!bundle) {
           if (event.data?.type === 'STATIC_ASSETS_READY') {
             resolve(undefined);
           } else if (event.data?.type === 'STATIC_ASSETS_ERROR') {
-            window.parent.document.dispatchEvent(new CustomEvent('staticAssetsError'));
             reject(new Error(`Failed to store static assets: ${event.data.message}`));
           }
         };
         registration.active?.postMessage({ staticAssets, type: 'STATIC_ASSETS' }, [port2]);
-      });
+      }).catch(handleStaticAssetsError);
     };
     // While the page is in the back/forward cache, the worker takes this iframe for one that is gone.
     window.addEventListener('pageshow', (event) => {
@@ -110,5 +125,6 @@ if (!bundle) {
     document.head.appendChild(script);
   });
 
+  isRendered = true;
   await instrument.content.render(done);
 })();

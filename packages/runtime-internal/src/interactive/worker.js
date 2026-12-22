@@ -90,10 +90,13 @@ async function matchStaticAsset(clientId, pathname) {
   return matches.findLast((match) => match !== undefined);
 }
 
-worker.addEventListener('message', (_event) => {
-  const event = /** @type {ExtendableMessageEvent} */ (_event);
-  /** @type {{ type?: 'STATIC_ASSETS', staticAssets: { [pathname: string]: string } }} */
+worker.addEventListener('message', (event) => {
+  /** @type {{ type: 'CLAIM_CLIENTS' } | { staticAssets: { [pathname: string]: string }, type: 'STATIC_ASSETS' } | { type?: undefined }} */
   const data = event.data;
+  if (data.type === 'CLAIM_CLIENTS') {
+    event.waitUntil(worker.clients.claim());
+    return;
+  }
   if (data.type !== 'STATIC_ASSETS') {
     return;
   }
