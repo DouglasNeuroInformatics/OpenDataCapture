@@ -22,7 +22,6 @@ export type MonacoEditorProps = {
   className?: string;
   defaultLanguage: string;
   defaultValue: string;
-  onChange: (value: string) => void;
   options: monaco.editor.IEditorOptions & monaco.editor.IGlobalEditorOptions;
   path: string;
   theme: string;
@@ -32,15 +31,7 @@ export type MonacoEditorProps = {
  * Shows the model of `path`, creating it from `defaultValue` the first time. Models are never disposed
  * here, so a file keeps its content and undo history when the editor switches away or unmounts.
  */
-export const MonacoEditor = ({
-  className,
-  defaultLanguage,
-  defaultValue,
-  onChange,
-  options,
-  path,
-  theme
-}: MonacoEditorProps) => {
+export const MonacoEditor = ({ className, defaultLanguage, defaultValue, options, path, theme }: MonacoEditorProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<MonacoEditorType | null>(null);
 
@@ -68,12 +59,6 @@ export const MonacoEditor = ({
   useEffect(() => {
     monaco.editor.setTheme(theme);
   }, [theme]);
-
-  useEffect(() => {
-    const editor = editorRef.current!;
-    const subscription = editor.onDidChangeModelContent(() => onChange(editor.getValue()));
-    return () => subscription.dispose();
-  }, [onChange]);
 
   return <div className={className} ref={containerRef} />;
 };

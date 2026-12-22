@@ -1,7 +1,7 @@
 import { Tabs } from '@douglasneuroinformatics/libui/components';
 import { useMediaQuery, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
-import { useTypeChecking } from '@/hooks/useTypeChecking';
+import { useMonacoSync } from '@/hooks/useMonacoSync';
 
 import { Editor } from '../Editor';
 import { Resizable } from '../Resizable';
@@ -11,7 +11,7 @@ export const MainContent = () => {
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const { t } = useTranslation();
   // Here rather than in the editor, which unmounts on a phone while the Viewer tab is shown
-  useTypeChecking();
+  useMonacoSync();
   return (
     <main className="flex grow flex-col overflow-hidden py-4">
       {isDesktop ? (

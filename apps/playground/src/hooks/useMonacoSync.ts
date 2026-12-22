@@ -6,8 +6,8 @@ import { useEditorErrorSync } from './useEditorErrorSync';
 import { useEditorModelSync } from './useEditorModelSync';
 import { useRuntime } from './useRuntime';
 
-/** Type-checks the instrument for as long as it can be uploaded, whether or not the editor shows a file. */
-export function useTypeChecking() {
+/** Keeps monaco and the store in step, and the instrument type-checked, whether or not the editor shows a file. */
+export function useMonacoSync() {
   const { libs } = useRuntime('v1');
 
   useEffect(() => {

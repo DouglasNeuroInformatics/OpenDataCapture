@@ -26,7 +26,8 @@ vi.mock('monaco-editor', () => ({
     getModelMarkers: ({ resource }: { resource: string }) => [
       { message: `Type error in ${resource}`, owner: 'typescript', severity: 8, startLineNumber: 1 }
     ],
-    onDidChangeMarkers: () => ({ dispose: () => undefined })
+    onDidChangeMarkers: () => ({ dispose: () => undefined }),
+    onDidCreateModel: () => ({ dispose: () => undefined })
   },
   MarkerSeverity: { Error: 8 },
   typescript: { typescriptDefaults: { addExtraLib: () => ({ dispose: () => undefined }) } },

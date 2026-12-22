@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { cleanup, renderHook } from '@testing-library/react';
+import type { Uri } from 'monaco-editor';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MonacoType } from '@/components/Editor/types';
@@ -32,37 +33,65 @@ vi.mock('@/instruments', () => {
   return { defaultInstruments: [defaultSelectedInstrument, other], defaultSelectedInstrument };
 });
 
+// Monaco's own class, which needs no browser, because the hook finds a file by the URI monaco gives its model
+const { URI } = await vi.importActual<{ URI: typeof Uri }>('monaco-editor/base/common/uri');
+
+const createFakeEvent = <TEvent>() => {
+  const listeners = new Set<(event: TEvent) => void>();
+  return {
+    fire: (event: TEvent) => listeners.forEach((listener) => listener(event)),
+    on: (listener: (event: TEvent) => void) => {
+      listeners.add(listener);
+      return { dispose: () => listeners.delete(listener) };
+    }
+  };
+};
+
 const createFakeMonaco = () => {
-  const createFakeModel = (value: string, language: string, uri: string) => {
+  const createFakeModel = (value: string, language: string, uri: Uri) => {
+    const contentChange = createFakeEvent<{ isFlush: boolean }>();
     let version = 1;
+    const change = (nextValue: string, isFlush: boolean) => {
+      value = nextValue;
+      version++;
+      contentChange.fire({ isFlush });
+    };
     return {
-      dispose: () => models.delete(uri),
+      dispose: () => models.delete(uri.toString()),
+      /** What typing, undo and Rename Symbol do, whether or not an editor shows the model. */
+      edit: (nextValue: string) => change(nextValue, false),
       getValue: () => value,
       getVersionId: () => version,
       language,
-      setValue: vi.fn((nextValue: string) => {
-        value = nextValue;
-        version++;
-      })
+      onDidChangeContent: contentChange.on,
+      setValue: vi.fn((nextValue: string) => change(nextValue, true)),
+      uri
     };
   };
+  const modelCreation = createFakeEvent<ReturnType<typeof createFakeModel>>();
   const models = new Map<string, ReturnType<typeof createFakeModel>>();
   return {
     editor: {
-      createModel: (value: string, language: string, uri: string) => {
+      createModel: (value: string, language: string, uri: Uri) => {
         const model = createFakeModel(value, language, uri);
-        models.set(uri, model);
+        models.set(uri.toString(), model);
+        modelCreation.fire(model);
         return model;
       },
-      getModel: (uri: string) => models.get(uri) ?? null
+      getModel: (uri: Uri) => models.get(uri.toString()) ?? null,
+      onDidCreateModel: modelCreation.on
     },
     models,
     typescript: { typescriptDefaults: { addExtraLib: vi.fn(() => ({ dispose: () => undefined })) } },
-    Uri: { parse: (path: string) => path }
+    Uri: URI
   };
 };
 
 const { addFile, addFiles, deleteFile, resetInstruments, setSelectedInstrument, updateFile } = useAppStore.getState();
+
+const getContent = (filename: string) => {
+  return useAppStore.getState().files.find(({ name }) => name === filename)?.content;
+};
 
 describe('useEditorModelSync', () => {
   let monaco: ReturnType<typeof createFakeMonaco>;
@@ -71,7 +100,7 @@ describe('useEditorModelSync', () => {
   beforeEach(() => {
     resetInstruments();
     monaco = createFakeMonaco();
-    monaco.editor.createModel('', 'typescript', '/runtime/v1/react.d.ts');
+    monaco.editor.createModel('', 'typescript', URI.parse('/runtime/v1/react.d.ts'));
     ({ unmount } = renderHook(() => useEditorModelSync(monaco as unknown as MonacoType)));
   });
 
@@ -80,24 +109,24 @@ describe('useEditorModelSync', () => {
   it("should give a file created under a deleted file's name its own content, so the first keystroke does not restore the old one", () => {
     addFile({ content: 'export const a = 1;', name: 'helpers.ts' });
     deleteFile('helpers.ts');
-    expect(monaco.models.has('default/helpers.ts')).toBe(false);
+    expect(monaco.models.has('file:///default/helpers.ts')).toBe(false);
     addFile({ content: 'export const b = 2;', name: 'helpers.ts' });
-    expect(monaco.models.get('default/helpers.ts')!.getValue()).toBe('export const b = 2;');
+    expect(monaco.models.get('file:///default/helpers.ts')!.getValue()).toBe('export const b = 2;');
   });
 
   it('should dispose the model the editor made for a stylesheet when that file is deleted', () => {
-    monaco.editor.createModel('body {}', 'css', 'default/styles.css');
+    monaco.editor.createModel('body {}', 'css', URI.parse('default/styles.css'));
     deleteFile('styles.css');
-    expect(monaco.models.has('default/styles.css')).toBe(false);
+    expect(monaco.models.has('file:///default/styles.css')).toBe(false);
   });
 
   it("should give a file uploaded in a deleted one's place another version, or the worker would repeat the errors of the old one", () => {
     addFiles([{ content: 'export const a = ;', name: 'a.js' }]);
-    const { getVersionId } = monaco.models.get('default/a.js')!;
+    const { getVersionId } = monaco.models.get('file:///default/a.js')!;
     deleteFile('a.js');
     addFiles([{ content: 'export const a = 1;', name: 'a.js' }]);
-    expect(monaco.models.get('default/a.js')!.getVersionId()).not.toBe(getVersionId());
-    expect(monaco.models.get('default/a.js')!.getValue()).toBe('export const a = 1;');
+    expect(monaco.models.get('file:///default/a.js')!.getVersionId()).not.toBe(getVersionId());
+    expect(monaco.models.get('file:///default/a.js')!.getValue()).toBe('export const a = 1;');
   });
 
   it('should create the models of uploaded scripts before they are opened, so their errors are found', () => {
@@ -106,9 +135,9 @@ describe('useEditorModelSync', () => {
       { content: '', name: 'b.js' },
       { content: '', name: 'c.png' }
     ]);
-    expect(monaco.models.get('default/a.tsx')!.language).toBe('typescript');
-    expect(monaco.models.get('default/b.js')!.language).toBe('javascript');
-    expect(monaco.models.has('default/c.png')).toBe(false);
+    expect(monaco.models.get('file:///default/a.tsx')!.language).toBe('typescript');
+    expect(monaco.models.get('file:///default/b.js')!.language).toBe('javascript');
+    expect(monaco.models.has('file:///default/c.png')).toBe(false);
   });
 
   it('should have every file checked again once uploaded ones are there, since each is checked before the next is added', () => {
@@ -132,26 +161,47 @@ describe('useEditorModelSync', () => {
   it('should show the original content again when the selected instrument is loaded a second time', () => {
     updateFile('index.ts', { content: 'export default { edited: true };' });
     setSelectedInstrument('default');
-    expect(monaco.models.get('default/index.ts')!.getValue()).toBe('export default {};');
+    expect(monaco.models.get('file:///default/index.ts')!.getValue()).toBe('export default {};');
   });
 
-  it('should leave a model that already holds an edit alone, so typing does not clear the undo history', () => {
-    const model = monaco.models.get('default/index.ts')!;
-    model.setValue('export default { edited: true };');
-    model.setValue.mockClear();
-    updateFile('index.ts', { content: 'export default { edited: true };' });
+  it('should store an edit to a file no editor shows, so Rename Symbol never leaves one of the files as it was', () => {
+    addFiles([{ content: 'done();', name: 'helpers.ts' }]);
+    monaco.models.get('file:///default/helpers.ts')!.edit('onDone();');
+    expect(getContent('helpers.ts')).toBe('onDone();');
+  });
+
+  it('should store an edit to a file whose model the editor made', () => {
+    monaco.editor.createModel('body {}', 'css', URI.parse('default/styles.css')).edit('body { margin: 0; }');
+    expect(getContent('styles.css')).toBe('body { margin: 0; }');
+  });
+
+  it('should store each edit once and leave its model alone, so typing does not clear the undo history', () => {
+    const model = monaco.models.get('file:///default/index.ts')!;
+    const onStoreChange = vi.fn();
+    const unsubscribe = useAppStore.subscribe(onStoreChange);
+    model.edit('export default { edited: true };');
+    unsubscribe();
+    expect(onStoreChange).toHaveBeenCalledOnce();
     expect(model.setValue).not.toHaveBeenCalled();
+  });
+
+  it('should not store the text it puts in a model, whose line endings monaco may have changed', () => {
+    const model = monaco.models.get('file:///default/index.ts')!;
+    model.getValue = () => 'normalized';
+    updateFile('index.ts', { content: 'original' });
+    expect(model.setValue).toHaveBeenCalledExactlyOnceWith('original');
+    expect(getContent('index.ts')).toBe('original');
   });
 
   it('should give a filename two instruments share a path in each, so the worker does not take one file for the other', () => {
     setSelectedInstrument('other');
-    expect([...monaco.models.keys()]).toEqual(['/runtime/v1/react.d.ts', 'other/index.ts']);
+    expect([...monaco.models.keys()]).toEqual(['file:///runtime/v1/react.d.ts', 'file:///other/index.ts']);
   });
 
   it("should dispose only the models of the instrument's files on unmount, not those of the runtime declarations", () => {
     unmount();
-    expect([...monaco.models.keys()]).toEqual(['/runtime/v1/react.d.ts']);
+    expect([...monaco.models.keys()]).toEqual(['file:///runtime/v1/react.d.ts']);
     addFile({ content: '', name: 'helpers.ts' });
-    expect(monaco.models.has('default/helpers.ts')).toBe(false);
+    expect(monaco.models.has('file:///default/helpers.ts')).toBe(false);
   });
 });

@@ -13,7 +13,6 @@ import { MonacoEditor } from './MonacoEditor';
 export const EditorPane = () => {
   const selectedFilename = useAppStore((store) => store.selectedFilename);
   const selectedInstrumentId = useAppStore((store) => store.selectedInstrument.id);
-  const updateFile = useAppStore((store) => store.updateFile);
 
   const [theme] = useTheme();
   const { t } = useTranslation();
@@ -104,9 +103,6 @@ export const EditorPane = () => {
       }}
       path={defaultFile.path}
       theme={`odc-${theme}`}
-      onChange={(content) => {
-        updateFile(defaultFile.name, { content });
-      }}
     />
   );
 };

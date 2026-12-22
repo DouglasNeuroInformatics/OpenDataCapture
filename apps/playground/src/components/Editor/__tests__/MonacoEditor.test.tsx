@@ -14,24 +14,14 @@ const fakeMonaco = vi.hoisted(() => {
 
   const createFakeEditor = () => {
     let model: FakeModel | null = null;
-    const contentListeners = new Set<() => void>();
     return {
       dispose: vi.fn(),
       getModel: () => model,
-      getValue: () => model!.value,
-      onDidChangeModelContent: (listener: () => void) => {
-        contentListeners.add(listener);
-        return { dispose: () => contentListeners.delete(listener) };
-      },
       restoreViewState: vi.fn(),
       saveViewState: () => ({ savedFrom: model!.uri }),
       setModel: vi.fn((nextModel: FakeModel) => {
         model = nextModel;
       }),
-      type: (value: string) => {
-        model!.value = value;
-        contentListeners.forEach((listener) => listener());
-      },
       updateOptions: vi.fn()
     };
   };
@@ -60,7 +50,6 @@ type FakeEditor = ReturnType<typeof fakeMonaco.createFakeEditor>;
 const defaultProps: MonacoEditorProps = {
   defaultLanguage: 'typescript',
   defaultValue: 'export {};',
-  onChange: vi.fn(),
   options: { tabSize: 2 },
   path: 'index.ts',
   theme: 'odc-light'
@@ -132,15 +121,6 @@ describe('MonacoEditor', () => {
     expect(fakeMonaco.editor.setTheme).toHaveBeenLastCalledWith('odc-light');
     rerender({ theme: 'odc-dark' });
     expect(fakeMonaco.editor.setTheme).toHaveBeenLastCalledWith('odc-dark');
-  });
-
-  it('should pass the content to the latest onChange on every edit', () => {
-    const onChange = vi.fn();
-    const { editor, rerender } = renderEditor();
-    rerender({ onChange });
-    editor.type('export const x = 1;');
-    expect(onChange).toHaveBeenCalledExactlyOnceWith('export const x = 1;');
-    expect(defaultProps.onChange).not.toHaveBeenCalled();
   });
 
   it('should dispose the editor on unmount', () => {
