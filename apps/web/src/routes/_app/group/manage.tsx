@@ -1077,7 +1077,7 @@ const RouteComponent = () => {
   const { resolvedLanguage, t } = useTranslation('group');
   const instrumentInfoQuery = useInstrumentInfoQuery();
   const currentGroupId = useAppStore((store) => store.currentGroup?.id);
-  const refreshCurrentGroup = useAppStore((store) => store.refreshCurrentGroup);
+  const refreshGroup = useAppStore((store) => store.refreshGroup);
   const setupState = useSetupStateQuery();
   const { save: saveGroup } = useSaveGroupRevision({
     conflictMessage: t({
@@ -1101,13 +1101,13 @@ const RouteComponent = () => {
   const availableInstruments = instrumentInfoQuery.data;
   const currentGroup = groupQuery.data;
 
-  // The session pages read the group's settings off the store, so what this page has just read, and
-  // what it saves, is pushed there rather than waited for on the next token renewal.
+  // The session pages read the group's settings off the store, so what this page has just read is
+  // pushed there rather than waited for on the next token renewal. A save pushes its own result.
   useEffect(() => {
     if (currentGroup) {
-      refreshCurrentGroup(currentGroup);
+      refreshGroup(currentGroup);
     }
-  }, [currentGroup, refreshCurrentGroup]);
+  }, [currentGroup, refreshGroup]);
 
   // A default the instance no longer offers would leave the select empty, so it shows the first offered.
   // The form saves only the settings a manager changed, so that stand-in never replaces the group's

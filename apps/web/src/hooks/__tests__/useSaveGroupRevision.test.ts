@@ -12,6 +12,7 @@ import { useSaveGroupRevision } from '../useSaveGroupRevision';
 const mocks = vi.hoisted(() => ({
   addNotification: vi.fn(),
   mutateAsync: vi.fn(),
+  refreshGroup: vi.fn(),
   useUpdateGroupMutation: vi.fn()
 }));
 
@@ -22,6 +23,11 @@ vi.mock('@douglasneuroinformatics/libui/hooks', () => ({
   useTranslation: () => ({
     t: (value: string | { en: string }) => (typeof value === 'string' ? value : value.en)
   })
+}));
+vi.mock('@/store', () => ({
+  useAppStore: (selector: (store: { refreshGroup: typeof mocks.refreshGroup }) => unknown) => {
+    return selector({ refreshGroup: mocks.refreshGroup });
+  }
 }));
 vi.mock('@/hooks/useUpdateGroupMutation', () => ({
   useUpdateGroupMutation: mocks.useUpdateGroupMutation
@@ -73,6 +79,33 @@ describe('useSaveGroupRevision', () => {
     const setQueryData = vi.spyOn(queryClient, 'setQueryData');
     await result.current.save(UPDATE);
     expect(setQueryData).toHaveBeenCalledWith(['group', 'group-1'], GROUP);
+  });
+
+  it('should put the saved group in the store, whose copy the group switcher restores and the session pages read', async () => {
+    const { result } = renderSave();
+    await result.current.save(UPDATE);
+    expect(mocks.refreshGroup).toHaveBeenCalledWith(GROUP);
+  });
+
+  it("should replace the group in the groups query, so an administrator's switcher offers the saved copy", async () => {
+    const { queryClient, result } = renderSave();
+    const other = { id: 'group-2' } as Group;
+    queryClient.setQueryData(['groups'], [{ ...GROUP, name: 'Before' }, other]);
+    await result.current.save(UPDATE);
+    expect(queryClient.getQueryData(['groups'])).toEqual([GROUP, other]);
+  });
+
+  it('should not refetch the groups, since a refetch that failed would replace the page and any edit still on it', async () => {
+    const { queryClient, result } = renderSave();
+    queryClient.setQueryData(['groups'], [GROUP]);
+    await result.current.save(UPDATE);
+    expect(queryClient.getQueryState(['groups'])?.isInvalidated).toBe(false);
+  });
+
+  it('should leave the groups query empty when nothing has read it, as for anyone but an administrator', async () => {
+    const { queryClient, result } = renderSave();
+    await result.current.save(UPDATE);
+    expect(queryClient.getQueryData(['groups'])).toBeUndefined();
   });
 
   it('should leave announcing a save that went through to the mutation, which raises that toast itself', async () => {
