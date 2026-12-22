@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 import * as monaco from 'monaco-editor';
 
-import type { MonacoEditorType, MonacoType } from './types';
+import type { MonacoEditorType } from './types';
 
 const viewStates = new WeakMap<monaco.editor.ITextModel, monaco.editor.ICodeEditorViewState | null>();
 
@@ -23,7 +23,6 @@ export type MonacoEditorProps = {
   defaultLanguage: string;
   defaultValue: string;
   onChange: (value: string) => void;
-  onMount: (editor: MonacoEditorType, monaco: MonacoType) => void;
   options: monaco.editor.IEditorOptions & monaco.editor.IGlobalEditorOptions;
   path: string;
   theme: string;
@@ -38,7 +37,6 @@ export const MonacoEditor = ({
   defaultLanguage,
   defaultValue,
   onChange,
-  onMount,
   options,
   path,
   theme
@@ -62,10 +60,6 @@ export const MonacoEditor = ({
     editor.setModel(model);
     editor.restoreViewState(viewStates.get(model) ?? null);
   }, [path]);
-
-  useEffect(() => {
-    onMount(editorRef.current!, monaco);
-  }, []);
 
   useEffect(() => {
     editorRef.current!.updateOptions(options);

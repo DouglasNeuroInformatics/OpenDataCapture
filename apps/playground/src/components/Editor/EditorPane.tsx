@@ -1,11 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
-import { useEditorErrorSync } from '@/hooks/useEditorErrorSync';
-import { useEditorModelSync } from '@/hooks/useEditorModelSync';
 import { useFilesRef } from '@/hooks/useFilesRef';
-import { useRuntime } from '@/hooks/useRuntime';
 import type { EditorFile } from '@/models/editor-file.model';
 import { useAppStore } from '@/store';
 import { getImageMIMEType, getModelPath, inferFileType, isBase64EncodedFileType } from '@/utils/file';
@@ -13,40 +10,16 @@ import { getImageMIMEType, getModelPath, inferFileType, isBase64EncodedFileType 
 import { EditorPanePlaceholder } from './EditorPanePlaceholder';
 import { MonacoEditor } from './MonacoEditor';
 
-import type { MonacoEditorType, MonacoType } from './types';
-
 export const EditorPane = () => {
   const selectedFilename = useAppStore((store) => store.selectedFilename);
   const selectedInstrumentId = useAppStore((store) => store.selectedInstrument.id);
   const updateFile = useAppStore((store) => store.updateFile);
 
   const [theme] = useTheme();
-  const [isMounted, setIsMounted] = useState(false);
   const { t } = useTranslation();
-  const { libs } = useRuntime('v1');
-
-  const monacoRef = useRef<MonacoType | null>(null);
 
   const [defaultFile, setDefaultFile] = useState<(EditorFile & { path: string }) | null>(null);
   const filesRef = useFilesRef();
-
-  useEditorModelSync(isMounted ? monacoRef.current : null);
-  useEditorErrorSync(isMounted ? monacoRef.current : null);
-
-  useEffect(() => {
-    const monaco = monacoRef.current;
-    if (!(monaco && isMounted)) {
-      return;
-    }
-    Object.keys(libs).forEach((filename) => {
-      const uri = monaco.Uri.parse(filename);
-      if (!monaco.editor.getModel(uri)) {
-        monaco.typescript.javascriptDefaults.addExtraLib(libs[filename]!, filename);
-        monaco.typescript.typescriptDefaults.addExtraLib(libs[filename]!, filename);
-        monaco.editor.createModel(libs[filename]!, 'typescript', uri);
-      }
-    });
-  }, [isMounted, libs]);
 
   useEffect(() => {
     const selectedFile = filesRef.current.find((file) => file.name === selectedFilename);
@@ -64,11 +37,6 @@ export const EditorPane = () => {
       path: getModelPath(selectedInstrumentId, selectedFilename)
     });
   }, [selectedFilename, selectedInstrumentId]);
-
-  const handleEditorDidMount = (_editor: MonacoEditorType, monaco: MonacoType) => {
-    monacoRef.current = monaco;
-    setIsMounted(true);
-  };
 
   if (!defaultFile) {
     return (
@@ -139,7 +107,6 @@ export const EditorPane = () => {
       onChange={(content) => {
         updateFile(defaultFile.name, { content });
       }}
-      onMount={handleEditorDidMount}
     />
   );
 };

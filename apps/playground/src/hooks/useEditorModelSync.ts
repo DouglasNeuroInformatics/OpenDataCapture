@@ -13,11 +13,8 @@ type FilesByPath = ReadonlyMap<string, EditorFile>;
  * Keeps monaco's models in step with the store's files. Every JavaScript and TypeScript file has a model,
  * opened or not, so that it is type-checked; the others get theirs when they are first opened.
  */
-export function useEditorModelSync(monaco: MonacoType | null) {
+export function useEditorModelSync(monaco: MonacoType) {
   useEffect(() => {
-    if (!monaco) {
-      return;
-    }
     const disposedVersions = new Map<string, number>();
     let recheckLib: IDisposable | null = null;
     let syncedFiles: FilesByPath = new Map();

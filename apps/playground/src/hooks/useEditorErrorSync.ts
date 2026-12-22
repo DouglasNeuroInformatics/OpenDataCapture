@@ -25,12 +25,9 @@ const collectEditorErrors = (
   });
 };
 
-export function useEditorErrorSync(monaco: MonacoType | null) {
+export function useEditorErrorSync(monaco: MonacoType) {
   const setEditorErrors = useAppStore((store) => store.setEditorErrors);
   useEffect(() => {
-    if (!monaco) {
-      return;
-    }
     const refresh = () => {
       setEditorErrors(collectEditorErrors(monaco, useAppStore.getState()));
     };
