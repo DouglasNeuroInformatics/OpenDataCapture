@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createUniqueLabel } from '../instrument';
+import { createUniqueLabel, hasSameFiles } from '../instrument';
 
 describe('createUniqueLabel', () => {
   it('should keep a label that no other instrument has', () => {
@@ -13,5 +13,22 @@ describe('createUniqueLabel', () => {
 
   it('should name an instrument whose label is empty, so it does not appear as a blank row in the selector', () => {
     expect(createUniqueLabel('', [{ label: 'Unlabeled' }])).toBe('Unlabeled (1)');
+  });
+});
+
+describe('hasSameFiles', () => {
+  const index = { content: 'export default {};', name: 'index.ts' };
+  const styles = { content: 'body {}', name: 'styles.css' };
+
+  it('should ignore the order of the files, which does not change the instrument', () => {
+    expect(hasSameFiles([index, styles], [styles, index])).toBe(true);
+  });
+
+  it.each([
+    ['is missing', [index]],
+    ['has other content', [index, { ...styles, content: '' }]],
+    ['has another name', [index, { ...styles, name: 'main.css' }]]
+  ])('should tell instruments apart when a file %s', (_, files) => {
+    expect(hasSameFiles([index, styles], files)).toBe(false);
   });
 });

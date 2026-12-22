@@ -1,3 +1,4 @@
+import type { EditorFile } from '@/models/editor-file.model';
 import type { InstrumentRepository } from '@/models/instrument-repository.model';
 
 export function createUniqueLabel(label: string, instruments: Pick<InstrumentRepository, 'label'>[]) {
@@ -9,4 +10,11 @@ export function createUniqueLabel(label: string, instruments: Pick<InstrumentRep
     suffixNumber++;
   }
   return uniqueLabel;
+}
+
+export function hasSameFiles(filesA: EditorFile[], filesB: EditorFile[]) {
+  return (
+    filesA.length === filesB.length &&
+    filesA.every((fileA) => filesB.some((fileB) => fileB.name === fileA.name && fileB.content === fileA.content))
+  );
 }

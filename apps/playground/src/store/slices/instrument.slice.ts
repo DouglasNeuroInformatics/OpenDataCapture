@@ -1,5 +1,6 @@
 import { defaultInstruments, defaultSelectedInstrument } from '@/instruments';
 import type { InstrumentRepository } from '@/models/instrument-repository.model';
+import { createUniqueLabel, hasSameFiles } from '@/utils/instrument';
 
 import { createEditorState } from './editor.slice';
 
@@ -22,6 +23,22 @@ export const createInstrumentSlice: SliceCreator<InstrumentSlice> = (set) => ({
         return;
       }
       state.instruments.push(instrument);
+    });
+  },
+  importSharedInstrument: ({ files, label }) => {
+    set((state) => {
+      let instrument = state.instruments.find((item) => item.label === label && hasSameFiles(item.files, files));
+      if (!instrument) {
+        instrument = {
+          category: 'Saved',
+          files,
+          id: crypto.randomUUID(),
+          kind: null,
+          label: createUniqueLabel(label, state.instruments)
+        };
+        state.instruments.push(instrument);
+      }
+      loadInstrument(state, instrument);
     });
   },
   instruments: defaultInstruments,

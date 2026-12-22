@@ -23,10 +23,12 @@ vi.mock('@/instruments', () => {
   return { defaultInstruments: [defaultSelectedInstrument], defaultSelectedInstrument };
 });
 
-const { href: linkToA } = encodeShareURL({
-  files: [{ content: 'export default "a";', name: 'index.ts' }],
-  label: 'A'
-});
+function createLink(label: string) {
+  return encodeShareURL({ files: [{ content: `export default "${label}";`, name: 'index.ts' }], label }).href;
+}
+
+const linkToA = createLink('A');
+const linkToB = createLink('B');
 
 describe('useShareLink', () => {
   beforeAll(() => {
@@ -45,6 +47,20 @@ describe('useShareLink', () => {
   it('should open the instrument the link carries', async () => {
     renderHook(() => useShareLink(linkToA));
     await waitFor(() => expect(useAppStore.getState().selectedInstrument).toMatchObject({ label: 'A' }));
+  });
+
+  it('should keep the instrument of an earlier link, with the edits saved to it, when another link is opened', async () => {
+    const editedFiles = [{ content: 'export default "edited";', name: 'index.ts' }];
+    const { rerender } = renderHook(({ href }) => useShareLink(href), { initialProps: { href: linkToA } });
+    await waitFor(() => expect(useAppStore.getState().selectedInstrument).toMatchObject({ label: 'A' }));
+    useAppStore.getState().updateSelectedInstrument({ files: editedFiles });
+    rerender({ href: linkToB });
+    await waitFor(() => expect(useAppStore.getState().selectedInstrument).toMatchObject({ label: 'B' }));
+    expect(useAppStore.getState().instruments).toMatchObject([
+      { id: 'default' },
+      { files: editedFiles, label: 'A' },
+      { label: 'B' }
+    ]);
   });
 
   it('should tell the user when the link has been cut off, rather than leave them on another instrument', async () => {

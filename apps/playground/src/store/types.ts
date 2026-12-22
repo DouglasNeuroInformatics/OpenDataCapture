@@ -1,3 +1,4 @@
+import type { PlaygroundInstrument } from '@opendatacapture/playground-url';
 import type { JwtPayload } from 'jwt-decode';
 import type { Simplify } from 'type-fest';
 import type { StateCreator } from 'zustand';
@@ -77,6 +78,7 @@ export type EditorSlice = Simplify<EditorActions & EditorState>;
 
 export type InstrumentSlice = {
   addInstrument: (item: InstrumentRepository) => void;
+  importSharedInstrument: (sharedInstrument: PlaygroundInstrument) => void;
   instruments: InstrumentRepository[];
   removeInstrument: (id: string) => void;
   resetInstruments: () => void;
