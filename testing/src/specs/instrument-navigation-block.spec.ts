@@ -28,15 +28,17 @@ test.describe('leaving a started instrument', () => {
     await instrumentPage.begin();
     await instrumentPage.happinessSatisfiedRadio.click();
 
-    await page.getByTestId('nav-button-/dashboard').click();
-    await expect(instrumentPage.leaveDialog).toBeVisible();
+    const dashboardButton = page.getByTestId('nav-button-/dashboard');
+    await dashboardButton.press('Enter');
+    await expect(instrumentPage.leaveDialog.getByRole('button', { name: 'No' })).toBeFocused();
     await instrumentPage.declineLeave();
 
     await expect(instrumentPage.leaveDialog).toBeHidden();
+    await expect(dashboardButton).toBeFocused();
     await expect(page).toHaveURL(/\/instruments\/render\//);
     await expect(instrumentPage.happinessSatisfiedRadio).toBeChecked();
 
-    await page.getByTestId('nav-button-/dashboard').click();
+    await dashboardButton.click();
     await expect(instrumentPage.leaveDialog).toBeVisible();
     await instrumentPage.confirmLeave();
 

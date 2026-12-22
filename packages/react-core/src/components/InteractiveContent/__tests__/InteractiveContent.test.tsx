@@ -2,7 +2,7 @@ import { runInNewContext } from 'node:vm';
 
 import type { AnyUnilingualInteractiveInstrument, Language } from '@opendatacapture/runtime-core';
 import type { Language as InterfaceLanguage } from '@opendatacapture/schemas/core';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod/v4';
 
@@ -328,6 +328,43 @@ describe('InteractiveContent', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'French' }));
     expect(changeLanguage).not.toHaveBeenCalled();
     expect(await screen.findByText('Cannot Change Language')).toBeTruthy();
+  });
+
+  it('should leave fullscreen before it opens the lock dialog, which a fullscreen iframe would cover, and keep the focus in it', () => {
+    renderInteractiveContent({ content: { enableLanguageLock: true } });
+    installFullscreen(document.querySelector('iframe'));
+    act(() => {
+      dispatch('changeLanguage', 'fr');
+      document.dispatchEvent(new Event('fullscreenchange'));
+    });
+    expect(exitFullscreen).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    installFullscreen(null);
+    act(() => {
+      document.dispatchEvent(new Event('fullscreenchange'));
+    });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'OK' }));
+  });
+
+  it('should leave the focus in the lock dialog when the iframe loads behind it', () => {
+    renderInteractiveContent({ content: { enableLanguageLock: true } });
+    act(() => {
+      dispatch('changeLanguage', 'fr');
+    });
+    const focus = vi.spyOn(HTMLIFrameElement.prototype, 'focus');
+    fireEvent.load(document.querySelector('iframe')!);
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it('should focus the OK button of the lock dialog, and the language button once it closes, since the menu item is gone', async () => {
+    renderWithLanguageToggle({ enableLanguageLock: true });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'French' }));
+    const okButton = await screen.findByRole('button', { name: 'OK' });
+    expect(document.activeElement).toBe(okButton);
+    fireEvent.click(okButton);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change Language' }));
+    });
   });
 
   it('should enter fullscreen on mount when the instrument asks to start fullscreen', () => {

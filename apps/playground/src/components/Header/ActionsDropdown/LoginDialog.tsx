@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { asyncResultify } from '@douglasneuroinformatics/libjs';
 import { Dialog, Form } from '@douglasneuroinformatics/libui/components';
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { useDialogFocus } from '@opendatacapture/react-core';
 import type { $LoginCredentials } from '@opendatacapture/schemas/auth';
 import axios from 'axios';
 import { CheckIcon, XIcon } from 'lucide-react';
@@ -26,6 +27,7 @@ export type LoginDialogProps = {
 };
 
 export const LoginDialog = ({ isOpen, setIsOpen }: LoginDialogProps) => {
+  const { onBlur, onCloseAutoFocus, ref } = useDialogFocus();
   const apiBaseUrl = useAppStore((store) => store.settings.apiBaseUrl);
   const isAuthorized = useAppStore((store) => !!store.auth);
   const updateSettings = useAppStore((store) => store.updateSettings);
@@ -115,7 +117,7 @@ export const LoginDialog = ({ isOpen, setIsOpen }: LoginDialogProps) => {
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <Dialog.Content onOpenAutoFocus={(event) => event.preventDefault()}>
+      <Dialog.Content ref={ref} onBlur={onBlur} onCloseAutoFocus={onCloseAutoFocus}>
         <Dialog.Header>
           <Dialog.Title>{t({ en: 'Login', fr: 'Connexion' })}</Dialog.Title>
           <Dialog.Description>
