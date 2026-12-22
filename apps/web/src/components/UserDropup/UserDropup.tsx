@@ -6,6 +6,7 @@ import { cn } from '@douglasneuroinformatics/libui/utils';
 import { useNavigate } from '@tanstack/react-router';
 import { Info, LogOutIcon, SchoolIcon, UserCogIcon } from 'lucide-react';
 
+import { useIsStartingSession } from '@/hooks/useIsStartingSession';
 import { useAppStore } from '@/store';
 import { NAV_SURFACE_CLASSES } from '@/utils/nav-surface';
 import type { NavSurface } from '@/utils/nav-surface';
@@ -21,6 +22,7 @@ export const UserDropup = ({ surface }: UserDropupProps) => {
   const currentSession = useAppStore((store) => store.currentSession);
   const logout = useAppStore((store) => store.logout);
   const setActiveWalkthrough = useAppStore((store) => store.setActiveWalkthrough);
+  const isStartingSession = useIsStartingSession();
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
 
@@ -81,7 +83,7 @@ export const UserDropup = ({ surface }: UserDropupProps) => {
           <DropdownMenu.Item
             className={cn('gap-2', classes.hover, classes.focus)}
             data-testid="user-dropup-tutorial"
-            disabled={currentSession !== null}
+            disabled={currentSession !== null || isStartingSession}
             onClick={() => {
               setActiveWalkthrough('PICKER');
             }}

@@ -7,7 +7,9 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Route } from '@/routes/_app/session/start-session';
+import type { ActiveWalkthrough } from '@/store/types';
 import { GroupAccessDeniedError } from '@/utils/group-access';
+import { DEMO_SESSION, DEMO_START_SESSION_DATA } from '@/utils/walkthrough';
 
 import '@/services/i18n';
 
@@ -15,6 +17,7 @@ type StartSessionFormProps = {
   currentGroup: Group | null;
   customSubjectIds: string[];
   initialValues: { [key: string]: unknown };
+  onDraftChange: (hasDraft: boolean) => void;
   onSubmit: (data: $CreateSessionData) => Promise<void>;
   readOnly: boolean;
   subjectIdentificationSettings: unknown;
@@ -33,16 +36,18 @@ type Loader = (ctx: {
 
 type MockState = {
   fetchedGroup: Group | null;
+  isDesktop: boolean;
   isPending: boolean;
-  locationState: undefined | { initialValues?: { [key: string]: unknown } };
   offeredMethods: [string, ...string[]];
   store: {
+    activeWalkthrough: ActiveWalkthrough;
     currentGroup: Group | null;
     currentSession: null | Session;
     currentUser: null | {
       ability?: { rulesFor: (action: string, subject: string) => { conditions?: object }[] };
       username: string;
     };
+    setHasSessionDraft: (hasSessionDraft: boolean) => void;
     startSession: (session: Session) => void;
   };
 };
@@ -50,10 +55,17 @@ type MockState = {
 const mocks = vi.hoisted(() => {
   const state: MockState = {
     fetchedGroup: null,
+    isDesktop: true,
     isPending: false,
-    locationState: undefined,
     offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'],
-    store: { currentGroup: null, currentSession: null, currentUser: null, startSession: vi.fn() }
+    store: {
+      activeWalkthrough: null,
+      currentGroup: null,
+      currentSession: null,
+      currentUser: null,
+      setHasSessionDraft: vi.fn(),
+      startSession: vi.fn()
+    }
   };
   return {
     ...state,
@@ -66,8 +78,7 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
-  createFileRoute: () => (options: { component: FC; loader: Loader }) => ({ options }),
-  useLocation: () => ({ state: mocks.locationState })
+  createFileRoute: () => (options: { component: FC; loader: Loader }) => ({ options })
 }));
 vi.mock('@/components/StartSessionForm', () => ({ StartSessionForm: mocks.StartSessionForm }));
 vi.mock('@/components/SessionInstrumentStep', () => ({ SessionInstrumentStep: mocks.SessionInstrumentStep }));
@@ -81,6 +92,8 @@ vi.mock('@/hooks/useGroupQuery', async (importOriginal) => ({
     return { data: groupId ? mocks.fetchedGroup : undefined };
   }
 }));
+vi.mock('@/hooks/useIsDesktop', () => ({ useIsDesktop: () => mocks.isDesktop }));
+vi.mock('@/hooks/useIsStartingSession', () => ({ useIsStartingSession: () => false }));
 vi.mock('@/hooks/useSubjectIdentificationSettingsQuery', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useSubjectIdentificationSettingsQuery')>()),
   useSubjectIdentificationSettingsQuery: () => ({
@@ -119,6 +132,8 @@ const group: Group = {
   userIds: []
 };
 
+const PERSONAL_INFO_DEFAULTS = { sessionType: 'IN_PERSON', subjectIdentificationMethod: 'PERSONAL_INFO' };
+
 const session: Session = {
   createdAt: NOW,
   date: NOW,
@@ -136,12 +151,15 @@ const loader = Route.options.loader as Loader;
 
 const formProps = () => mocks.StartSessionForm.mock.lastCall![0];
 
+const isHidden = (element: HTMLElement) => element.parentElement!.className === 'hidden';
+
 describe('Route', () => {
   beforeEach(() => {
     mocks.fetchedGroup = group;
     mocks.offeredMethods = ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'];
+    mocks.isDesktop = true;
     mocks.isPending = false;
-    mocks.locationState = undefined;
+    mocks.store.activeWalkthrough = null;
     mocks.store.currentGroup = group;
     mocks.store.currentSession = null;
     mocks.store.currentUser = { username: 'admin' };
@@ -199,10 +217,7 @@ describe('Route', () => {
 
     it('should default to an in-person session identified by the method the group prefers', () => {
       render(<StartSessionPage />);
-      expect(formProps().initialValues).toEqual({
-        sessionType: 'IN_PERSON',
-        subjectIdentificationMethod: 'PERSONAL_INFO'
-      });
+      expect(formProps().initialValues).toEqual(PERSONAL_INFO_DEFAULTS);
     });
 
     it("should open on the first offered method when the group's preferred one is not offered", () => {
@@ -217,17 +232,62 @@ describe('Route', () => {
       expect(formProps().initialValues).toEqual({ sessionType: 'IN_PERSON', subjectIdentificationMethod: 'CUSTOM_ID' });
     });
 
-    it('should mount the form with the values the walkthrough navigated here with', () => {
-      mocks.locationState = { initialValues: { subjectId: 'DEMO' } };
+    it('should report what the user enters, so no tutorial is opened over it', () => {
       render(<StartSessionPage />);
-      expect(mocks.StartSessionForm.mock.calls[0]![0].initialValues).toEqual({ subjectId: 'DEMO' });
+      expect(formProps().onDraftChange).toBe(mocks.store.setHasSessionDraft);
     });
 
-    it('should use the defaults when navigated here with state that carries no values', () => {
-      mocks.locationState = {};
+    it('should open on the example of the welcome tutorial, so the fields its steps point at are there whatever method the group prefers', () => {
+      mocks.store.activeWalkthrough = 'WELCOME';
       render(<StartSessionPage />);
-      expect(mocks.StartSessionForm.mock.calls[0]![0].initialValues).toMatchObject({ sessionType: 'IN_PERSON' });
+      expect(formProps().initialValues).toEqual(DEMO_START_SESSION_DATA);
     });
+
+    it('should offer the example no subjects, so it never shows the details of a real one with the same id', () => {
+      mocks.store.activeWalkthrough = 'WELCOME';
+      render(<StartSessionPage />);
+      expect(formProps().customSubjectIds).toEqual([]);
+    });
+
+    it('should open on the example again when the welcome tutorial goes back from the session it started', () => {
+      mocks.store.activeWalkthrough = 'WELCOME';
+      mocks.store.currentSession = DEMO_SESSION;
+      const { rerender } = render(<StartSessionPage />);
+      mocks.store.currentSession = null;
+      rerender(<StartSessionPage />);
+      expect(mocks.StartSessionForm.mock.calls[0]![0].initialValues).toEqual(DEMO_START_SESSION_DATA);
+    });
+
+    it('should open on the defaults on a phone, where a first sign-in makes the welcome tutorial active but shows none', () => {
+      mocks.isDesktop = false;
+      mocks.store.activeWalkthrough = 'WELCOME';
+      render(<StartSessionPage />);
+      expect(formProps().initialValues).toEqual(PERSONAL_INFO_DEFAULTS);
+    });
+
+    it('should mount a fresh form on the defaults when the welcome tutorial ends, so its example subject is not left in a real one', () => {
+      mocks.store.activeWalkthrough = 'WELCOME';
+      const { rerender } = render(<StartSessionPage />);
+      const duringTutorial = screen.getByTestId('start-session-form');
+      mocks.store.activeWalkthrough = null;
+      rerender(<StartSessionPage />);
+      expect(screen.getByTestId('start-session-form')).not.toBe(duringTutorial);
+      expect(formProps().initialValues).toEqual(PERSONAL_INFO_DEFAULTS);
+    });
+
+    it.each([
+      [null, false],
+      ['PICKER', false],
+      ['REMOTE_ASSIGNMENT', true],
+      ['WELCOME', true]
+    ] as const)(
+      'should take no input only while a tutorial is shown over the form (%s)',
+      (activeWalkthrough, inert) => {
+        mocks.store.activeWalkthrough = activeWalkthrough;
+        render(<StartSessionPage />);
+        expect(screen.getByTestId('start-session-form').parentElement!.hasAttribute('inert')).toBe(inert);
+      }
+    );
 
     it('should start the created session with the type chosen in the form', async () => {
       render(<StartSessionPage />);
@@ -249,17 +309,35 @@ describe('Route', () => {
       expect(screen.getByText('Session Successfully Started')).toBeTruthy();
     });
 
-    // Known defect: the reset effect runs only after the remounted form has already read the walkthrough values.
-    it.fails('should mount the form with the defaults once the session ends, not the values the walkthrough supplied', () => {
-      mocks.locationState = { initialValues: { subjectId: 'DEMO' } };
+    it.each(['CUSTOM_FIELDS', 'CUSTOM_ID', 'PERSONAL_INFO'] as const)(
+      'should not carry details identified by %s to another group, where they would describe another person',
+      (defaultIdentificationMethod) => {
+        mocks.store.currentGroup = { ...group, settings: { defaultIdentificationMethod } };
+        const { rerender } = render(<StartSessionPage />);
+        const beforeSwitch = screen.getByTestId('start-session-form');
+        mocks.store.currentGroup = { ...group, id: 'group-2', settings: { defaultIdentificationMethod } };
+        rerender(<StartSessionPage />);
+        expect(screen.getByTestId('start-session-form')).not.toBe(beforeSwitch);
+      }
+    );
+
+    it('should keep the details while the group they were entered in is only refreshed', () => {
+      const { rerender } = render(<StartSessionPage />);
+      const beforeRefresh = screen.getByTestId('start-session-form');
+      mocks.store.currentGroup = { ...group, name: 'Group One, Renamed' };
+      rerender(<StartSessionPage />);
+      expect(screen.getByTestId('start-session-form')).toBe(beforeRefresh);
+    });
+
+    it('should mount the form with the method of the group switched to, since the switch also ends the session', () => {
       mocks.store.currentSession = session;
       const { rerender } = render(<StartSessionPage />);
-      const callsBeforeSessionEnds = mocks.StartSessionForm.mock.calls.length;
+      mocks.store.currentGroup = { ...group, id: 'group-2', settings: { defaultIdentificationMethod: 'CUSTOM_ID' } };
       mocks.store.currentSession = null;
       rerender(<StartSessionPage />);
-      expect(mocks.StartSessionForm.mock.calls[callsBeforeSessionEnds]![0].initialValues).toEqual({
+      expect(mocks.StartSessionForm.mock.calls[0]![0].initialValues).toEqual({
         sessionType: 'IN_PERSON',
-        subjectIdentificationMethod: 'PERSONAL_INFO'
+        subjectIdentificationMethod: 'CUSTOM_ID'
       });
     });
   });
@@ -280,9 +358,9 @@ describe('Route', () => {
 
     const stepProps = () => mocks.SessionInstrumentStep.mock.lastCall![0];
 
-    const isDetailsFormHidden = () => screen.getByTestId('start-session-form').parentElement!.className === 'hidden';
+    const isDetailsFormHidden = () => isHidden(screen.getByTestId('start-session-form'));
 
-    const isStepHidden = () => screen.getByTestId('session-instrument-step').parentElement!.className === 'hidden';
+    const isStepHidden = () => isHidden(screen.getByTestId('session-instrument-step'));
 
     const submitDetails = async (data = details) => {
       await act(() => formProps().onSubmit(data));

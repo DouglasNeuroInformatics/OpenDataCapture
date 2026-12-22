@@ -130,6 +130,54 @@ test.describe('session instrument', () => {
     const records = await api.findRecordsBySubject(session.subjectId);
     expect(records).toMatchObject([{ instrumentId, sessionId: session.id }]);
   });
+
+  // A tutorial would take the user away from both, and a tablet that is rotated crosses the width below
+  // which the app is laid out for a phone.
+  test("should keep the subject's details and the answers given for them while the session is being started", async ({
+    api,
+    authenticateAs,
+    page,
+    uniqueId
+  }) => {
+    const group = await api.createGroup({ settings: { defaultIdentificationMethod: 'CUSTOM_ID' } });
+    const instrumentId = await api.findInstrumentIdByName('DNP_HAPPINESS_QUESTIONNAIRE');
+    await api.updateGroup(group.id, { settings: { sessionInstrumentId: instrumentId } });
+    const { credentials } = await api.createUser({ groupIds: [group.id] });
+    await authenticateAs(credentials);
+
+    const startSessionPage = new StartSessionPage(page);
+    const instrumentPage = new RenderInstrumentPage(page);
+    const tutorialItem = page.getByTestId('user-dropup-tutorial');
+    await startSessionPage.goto('/session/start-session');
+    await startSessionPage.sidebar.getByTestId('user-dropup-trigger').click();
+    await expect(tutorialItem).toBeEnabled();
+    await page.keyboard.press('Escape');
+
+    await startSessionPage.typeSubjectId(`rotated-${uniqueId}`);
+    await startSessionPage.dismissSubjectIdOptions();
+    await startSessionPage.sidebar.getByTestId('user-dropup-trigger').click();
+    await expect(tutorialItem).toBeDisabled();
+    await page.keyboard.press('Escape');
+
+    await startSessionPage.submitForm();
+    await instrumentPage.begin();
+    await instrumentPage.completeHappinessQuestionnaire();
+    const { height, width } = page.viewportSize()!;
+    await page.setViewportSize({ height, width: 700 });
+    await expect(startSessionPage.sidebar).toBeHidden();
+    await page.setViewportSize({ height, width });
+    await expect(startSessionPage.sidebar).toBeVisible();
+
+    await expect(instrumentPage.happinessSatisfiedRadio).toBeChecked();
+    const sessionRequested = page.waitForRequest(
+      (request) => request.url().endsWith('/v1/sessions') && request.method() === 'POST'
+    );
+    await instrumentPage.submit();
+    expect((await sessionRequested).postDataJSON()).toMatchObject({
+      subjectData: { id: expect.stringContaining(`rotated-${uniqueId}`) as unknown }
+    });
+    await expect(startSessionPage.successMessage).toBeVisible();
+  });
 });
 
 // The date picker opens on the browser's current month, so the clock is fixed to a known day; the

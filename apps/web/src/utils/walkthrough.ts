@@ -33,16 +33,8 @@ export type WalkthroughStep = {
   /** The page the step describes. The walkthrough goes there unless the user is already on it. */
   navigateOptions: {
     search?: { [key: string]: string };
-    state?: {
-      [key: string]: any;
-    };
     to: string;
   };
-  /**
-   * Puts the store into the state the step's page needs to render at all, ahead of the navigation:
-   * the remote assignment page sends a user with no session in progress back to start one.
-   */
-  onBeforeNavigate?: () => void;
   /**
    * Brings the screen the step describes into view once its page has been navigated to - a dialog
    * opened, a wizard carried forward - for a screen no URL reaches. It runs every time the step is
@@ -57,6 +49,12 @@ export type WalkthroughStep = {
    * it; nothing in it can be clicked, and nothing it shows is created.
    */
   stage?: React.ReactNode;
+  /**
+   * Whether the example session begins at this step. It is started ahead of the navigation, since the
+   * remote assignment page sends a user with no session in progress back to start one, and ended by
+   * going back from here, since the start session page has no form to point at while there is one.
+   */
+  startsDemoSession?: true;
   title: string;
 } & (
   | {

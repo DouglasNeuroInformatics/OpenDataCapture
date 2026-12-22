@@ -3,13 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useInstrumentSearchFocus } from '../useInstrumentSearchFocus';
 
-const mocks = vi.hoisted(() => ({ activeWalkthrough: null as null | string }));
+const mocks = vi.hoisted(() => ({ shownWalkthrough: null as null | string }));
 
-vi.mock('@/store', () => ({
-  useAppStore: (selector: (store: { activeWalkthrough: null | string }) => unknown) => {
-    return selector({ activeWalkthrough: mocks.activeWalkthrough });
-  }
-}));
+vi.mock('../useShownWalkthrough', () => ({ useShownWalkthrough: () => mocks.shownWalkthrough }));
 
 const addSearchBar = () => {
   const container = document.createElement('div');
@@ -22,7 +18,7 @@ const addSearchBar = () => {
 
 describe('useInstrumentSearchFocus', () => {
   beforeEach(() => {
-    mocks.activeWalkthrough = null;
+    mocks.shownWalkthrough = null;
   });
 
   afterEach(() => {
@@ -37,7 +33,7 @@ describe('useInstrumentSearchFocus', () => {
   });
 
   it('should leave focus with the tutorial card while a tutorial runs, whose controls answer the keyboard', () => {
-    mocks.activeWalkthrough = 'REMOTE_ASSIGNMENT';
+    mocks.shownWalkthrough = 'REMOTE_ASSIGNMENT';
     const input = addSearchBar();
     renderHook(() => useInstrumentSearchFocus());
     expect(document.activeElement).not.toBe(input);

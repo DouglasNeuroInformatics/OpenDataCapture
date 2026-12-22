@@ -87,6 +87,7 @@ vi.mock('@/hooks/useSetupStateQuery', () => ({
     data: { activeLanguages: mocks.activeLanguages, defaultAssignmentDurationDays: 7 }
   })
 }));
+vi.mock('@/hooks/useShownWalkthrough', () => ({ useShownWalkthrough: () => null }));
 vi.mock('@/store', () => ({
   useAppStore: Object.assign((selector: (store: typeof mocks.store) => unknown) => selector(mocks.store), {
     getState: () => mocks.store
