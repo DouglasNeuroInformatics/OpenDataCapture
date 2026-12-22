@@ -36,7 +36,7 @@ import type {
 } from '@opendatacapture/schemas/instrument-records';
 import { Prisma } from '@prisma/client';
 import type { InstrumentRecord as PrismaInstrumentRecord } from '@prisma/client';
-import { cloneDeep, isNumber, mergeWith, pickBy, uniqBy } from 'lodash-es';
+import { isNumber, mergeWith, pickBy, uniqBy } from 'lodash-es';
 
 import { AuditLogger } from '@/audit/audit.logger';
 import { changedDataFields } from '@/audit/audit.utils';
@@ -535,14 +535,20 @@ export class InstrumentRecordsService {
     // all records must be attached to scalar instruments
     const instrument = (await this.getInstrumentById(instrumentRecord.instrumentId)) as ScalarInstrument;
 
-    // `mergeWith` writes into the data it merges into, so what was stored is copied first.
-    const storedData = cloneDeep(instrumentRecord.data);
-    const updatedData = mergeWith(instrumentRecord.data, data, (updatedValue: unknown, sourceValue: unknown) => {
-      if (Array.isArray(sourceValue)) {
-        return updatedValue;
+    const updatedData = mergeWith(
+      this.parseJson(instrumentRecord.data),
+      this.parseJson(data),
+      (storedValue: unknown, submittedValue: unknown) => {
+        // By default, an object's keys are written onto a stored date or set, which then passes validation unchanged.
+        if (storedValue instanceof Date || storedValue instanceof Set) {
+          return submittedValue;
+        }
+        if (Array.isArray(submittedValue)) {
+          return storedValue;
+        }
+        return undefined;
       }
-      return undefined;
-    });
+    );
 
     const parseResult = await instrument.validationSchema.safeParseAsync(updatedData);
     if (!parseResult.success) {
@@ -552,15 +558,16 @@ export class InstrumentRecordsService {
       });
     }
 
+    const serializedData = this.serializeData(parseResult.data);
     // Named before the write: data whose changes cannot be named fails here, with nothing written
     // that the log would miss.
-    const fields = changedDataFields(storedData, parseResult.data);
+    const fields = changedDataFields(instrumentRecord.data, serializedData);
     const updated = await this.instrumentRecordModel.update({
       data: {
         computedMeasures: instrument.measures
           ? this.instrumentMeasuresService.computeMeasures(instrument.measures, parseResult.data as Json)
           : null,
-        data: parseResult.data
+        data: serializedData
       },
       where
     });

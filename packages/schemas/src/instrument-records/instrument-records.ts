@@ -8,6 +8,22 @@ import { $FileMetadata } from '../storage/storage.js';
 
 import type { SessionType } from '../session/session.js';
 
+/** The JSON form of a date or set in record data, which the libjs `reviver` turns back without checking `value`. */
+const $SerializedValue = z.discriminatedUnion('__deserializedType', [
+  z.object({ __deserializedType: z.literal('Date'), value: z.iso.datetime({ offset: true }) }),
+  z.object({ __deserializedType: z.literal('Set'), value: z.array(z.unknown()) })
+]);
+
+const hasOnlyValidSerializedValues = (data: unknown): boolean => {
+  if (typeof data !== 'object' || data === null) {
+    return true;
+  }
+  if ('__isSerializedType' in data && !$SerializedValue.safeParse(data).success) {
+    return false;
+  }
+  return Object.values(data).every(hasOnlyValidSerializedValues);
+};
+
 export type $CreateInstrumentRecordData = z.infer<typeof $CreateInstrumentRecordData>;
 export const $CreateInstrumentRecordData = z.object({
   data: $Json,
@@ -21,7 +37,12 @@ export const $CreateInstrumentRecordData = z.object({
 
 export type $UpdateInstrumentRecordData = z.infer<typeof $UpdateInstrumentRecordData>;
 export const $UpdateInstrumentRecordData = z.object({
-  data: z.union([z.record(z.string(), z.any()), z.array(z.any())])
+  data: z
+    .union([z.record(z.string(), z.any()), z.array(z.any())])
+    .refine(
+      hasOnlyValidSerializedValues,
+      'A serialized date must hold an ISO 8601 date-time, and a serialized set a list'
+    )
 });
 
 export type $UploadInstrumentRecordsData = z.infer<typeof $UploadInstrumentRecordsData>;

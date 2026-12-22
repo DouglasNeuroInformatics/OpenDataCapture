@@ -154,7 +154,11 @@ export class InstrumentRecordsController {
     return this.instrumentRecordsService.summarizeBySubject({ groupId }, { ability });
   }
 
-  @ApiOperation({ summary: 'Update Instrument Record' })
+  @ApiOperation({
+    description:
+      'Merge a partial update into the data of a record. A date or set must be sent in the form a record returns it, such as `{ "__deserializedType": "Date", "__isSerializedType": true, "value": "2026-01-01T00:00:00.000Z" }`',
+    summary: 'Update Instrument Record'
+  })
   @Patch(':id')
   @RouteAccess({ action: 'update', subject: 'InstrumentRecord' })
   updateById(
