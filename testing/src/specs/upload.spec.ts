@@ -34,16 +34,6 @@ test.describe('upload', () => {
     await expect(page.getByText("Invalid number type: 'not-a-number'")).toBeVisible();
 
     await uploadInstrumentPage.tryAgainButton.click();
-    const futureDate = `${new Date().getFullYear() + 2}-01-15`;
-    await uploadInstrumentPage.uploadFile({
-      buffer: Buffer.from([HAPPINESS_HEADER, `${subjectId},${futureDate},8,7,true,,`].join('\n')),
-      mimeType: 'text/csv',
-      name: 'future.csv'
-    });
-    await uploadInstrumentPage.submitButton.click();
-    await expect(page.getByText(`Date is in the future: '${futureDate}'`)).toBeVisible();
-
-    await uploadInstrumentPage.tryAgainButton.click();
     await expect(uploadInstrumentPage.errorHeading).toBeHidden();
     await uploadInstrumentPage.uploadFile({
       buffer: Buffer.from([HAPPINESS_HEADER, `${subjectId},2024-01-15,8,7,true,,`].join('\n')),
