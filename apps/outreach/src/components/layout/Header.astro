@@ -101,6 +101,8 @@ const navLinks = [
 
   toggle.addEventListener('click', () => {
     document.body.style.overflow = 'hidden';
+    // Closing returns focus to what had it on opening, and Safari does not focus a button when it is clicked
+    toggle.focus({ preventScroll: true });
     slider.showModal();
   });
 
