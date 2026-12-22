@@ -285,10 +285,12 @@ describe('Route', () => {
       expect(screen.queryByTestId('instrument-checkbox-Old Battery')).toBeNull();
     });
 
-    it('should leave file instruments out of every section', () => {
-      mocks.instruments = [...defaultInstruments(), scalar({ id: 'file-1', kind: 'FILE', title: 'Upload Task' })];
+    it('should list file instruments in a section of their own, so a manager can grant or withdraw them', () => {
+      mocks.instruments = [scalar({ id: 'file-1', kind: 'FILE', title: 'Upload Task' })];
+      mocks.group = makeGroup({ accessibleInstrumentIds: ['file-1'] });
       renderPage();
-      expect(screen.queryByTestId('instrument-checkbox-Upload Task')).toBeNull();
+      expect(screen.getByRole('heading', { name: 'File Uploads' })).toBeTruthy();
+      expect(isChecked('Upload Task')).toBe(true);
     });
 
     it('should tag repo instruments with their repo name and manual ones as having no repo', () => {
@@ -331,7 +333,7 @@ describe('Route', () => {
     it('should tell the user when a section has no instruments', () => {
       mocks.instruments = defaultInstruments().filter((instrument) => instrument.kind !== 'INTERACTIVE');
       renderPage();
-      expect(screen.getAllByText('No instruments available.')).toHaveLength(1);
+      expect(screen.getAllByText('No instruments available.')).toHaveLength(2);
     });
 
     it('should filter every section by a case-insensitive title search', () => {
@@ -547,6 +549,20 @@ describe('Route', () => {
       expect(createButton(dialog).hasAttribute('disabled')).toBe(true);
     });
 
+    it('should refuse the name of a file instrument, which the server would', () => {
+      mocks.instruments = [...defaultInstruments(), scalar({ id: 'file-1', kind: 'FILE', title: 'Upload Task' })];
+      renderPage();
+      const dialog = openCreateDialog();
+      fillSeries(dialog, { picks: ['Reaction Task', 'Breakfast Survey'], title: 'Upload Task' });
+      expect(within(dialog).getByText('An instrument with this name already exists.')).toBeTruthy();
+    });
+
+    it('should not offer a file instrument as a series item, since a series cannot show one', () => {
+      mocks.instruments = [...defaultInstruments(), scalar({ id: 'file-1', kind: 'FILE', title: 'Upload Task' })];
+      renderPage();
+      expect(within(openCreateDialog()).queryByText('Upload Task')).toBeNull();
+    });
+
     it('should require at least two instruments before creating', () => {
       renderPage();
       const dialog = openCreateDialog();
@@ -751,6 +767,16 @@ describe('Route', () => {
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
       expect(savedIds()).not.toContain('series-own');
+    });
+
+    it('should withdraw a file instrument the user took away', async () => {
+      mocks.instruments = [...defaultInstruments(), scalar({ id: 'file-1', kind: 'FILE', title: 'Upload Task' })];
+      mocks.group = makeGroup({ accessibleInstrumentIds: ['form-1', 'file-1'] });
+      renderPage();
+      fireEvent.click(checkbox('Upload Task'));
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(savedIds()).toEqual(['form-1']);
     });
 
     it("should save an item of a selected series with it, whichever way the item's own row was left", async () => {
