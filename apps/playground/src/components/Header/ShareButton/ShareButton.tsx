@@ -11,6 +11,7 @@ export const ShareButton = () => {
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [isTooltipOpen, setIsTooltipOpen] = useState(false);
   const { t } = useTranslation();
+  const tooltip = t({ en: 'Share', fr: 'Partager' });
 
   return (
     <Tooltip
@@ -23,7 +24,7 @@ export const ShareButton = () => {
     >
       <Popover open={isPopoverOpen} onOpenChange={setIsPopoverOpen}>
         <Popover.Trigger asChild>
-          <Tooltip.Trigger className="h-9 w-9" size="icon" variant="outline">
+          <Tooltip.Trigger aria-label={tooltip} className="h-9 w-9" size="icon" variant="outline">
             <Share2Icon />
           </Tooltip.Trigger>
         </Popover.Trigger>
@@ -32,7 +33,7 @@ export const ShareButton = () => {
         </Popover.Content>
       </Popover>
       <Tooltip.Content side="bottom">
-        <p>{t({ en: 'Share', fr: 'Partager' })}</p>
+        <p>{tooltip}</p>
       </Tooltip.Content>
     </Tooltip>
   );

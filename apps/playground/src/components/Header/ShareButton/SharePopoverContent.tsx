@@ -1,7 +1,7 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 import { formatByteSize } from '@douglasneuroinformatics/libjs';
-import { Heading, Input, Label } from '@douglasneuroinformatics/libui/components';
+import { Heading, Input, Label, Tooltip } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { encodeShareURL } from '@opendatacapture/playground-url';
 import { CopyButton } from '@opendatacapture/react-core';
@@ -21,7 +21,14 @@ export type SharePopoverContentProps = {
 export const SharePopoverContent = ({ isFullscreen, setIsFullscreen }: SharePopoverContentProps) => {
   const files = useAppStore((store) => store.files);
   const label = useAppStore((store) => store.selectedInstrument.label);
+  const ref = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
+
+  // Radix would focus the help button, the first control, and so open its tooltip. Without any focus, the
+  // keyboard reaches the popover only after the editor, which keeps the Tab key to itself.
+  useEffect(() => {
+    ref.current!.focus({ preventScroll: true });
+  }, []);
 
   const shareURL = useMemo(
     () => encodeShareURL({ baseURL: window.location.origin, files, fullscreen: isFullscreen, label }),
@@ -30,7 +37,7 @@ export const SharePopoverContent = ({ isFullscreen, setIsFullscreen }: SharePopo
   const size = formatByteSize(shareURL.size);
 
   return (
-    <>
+    <div className="outline-hidden" ref={ref} tabIndex={-1}>
       <div className="flex flex-col space-y-2 text-center sm:text-left">
         <Heading variant="h5">{t({ en: 'Share Instrument', fr: "Partager l'instrument" })}</Heading>
         <p className="text-muted-foreground text-sm">
@@ -45,15 +52,23 @@ export const SharePopoverContent = ({ isFullscreen, setIsFullscreen }: SharePopo
           <Label className="text-sm font-normal" htmlFor="readonly-fullscreen">
             {t({ en: 'Preview Mode', fr: 'Mode aperçu' })}
           </Label>
-          <span className="group/help relative inline-flex cursor-help">
-            <CircleHelpIcon className="text-muted-foreground h-4 w-4" />
-            <span className="bg-primary text-primary-foreground pointer-events-none absolute bottom-full left-1/2 z-50 mb-1 hidden w-60 -translate-x-1/2 rounded-md px-3 py-1.5 text-xs group-hover/help:block">
+          <Tooltip>
+            <Tooltip.Trigger
+              aria-label={t({ en: 'About Preview Mode', fr: 'À propos du mode aperçu' })}
+              className="text-muted-foreground h-5 w-5 cursor-help rounded-full p-0"
+              size="icon"
+              type="button"
+              variant="ghost"
+            >
+              <CircleHelpIcon className="h-4 w-4" />
+            </Tooltip.Trigger>
+            <Tooltip.Content className="w-60">
               {t({
                 en: 'Anyone with the link opens the instrument fullscreen as a preview they can try, with no editor and no ability to make changes.',
                 fr: "Toute personne disposant du lien ouvre l'instrument en plein écran comme un aperçu qu'elle peut essayer, sans éditeur ni possibilité de le modifier."
               })}
-            </span>
-          </span>
+            </Tooltip.Content>
+          </Tooltip>
         </div>
         <button
           aria-checked={isFullscreen}
@@ -71,9 +86,15 @@ export const SharePopoverContent = ({ isFullscreen, setIsFullscreen }: SharePopo
         </button>
       </div>
       <div className="flex gap-2 pt-4">
-        <Input readOnly className="h-9" id="link" value={shareURL.href} />
+        <Input
+          readOnly
+          aria-label={t({ en: 'Share Link', fr: 'Lien de partage' })}
+          className="h-9"
+          id="link"
+          value={shareURL.href}
+        />
         <CopyButton size="sm" text={shareURL.href} />
       </div>
-    </>
+    </div>
   );
 };
