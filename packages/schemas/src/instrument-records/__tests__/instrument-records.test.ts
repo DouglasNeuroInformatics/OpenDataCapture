@@ -69,6 +69,24 @@ describe('$UpdateInstrumentRecordData', () => {
   it('should accept an array data', () => {
     expect($UpdateInstrumentRecordData.safeParse({ data: [1, 2, 3] }).success).toBe(true);
   });
+  it.each([
+    ['Date', '2024-01-01T00:00:00.000Z'],
+    ['Set', ['a']]
+  ])('should accept a serialized %s as a record returns it', (__deserializedType, value) => {
+    const field = { __deserializedType, __isSerializedType: true, value };
+    expect($UpdateInstrumentRecordData.safeParse({ data: { field } }).success).toBe(true);
+  });
+  // Reviving reads a null date as 1970 and throws on a set that is not a list.
+  it.each([
+    ['Date', null],
+    ['Date', '2024-01-01'],
+    ['Set', 5],
+    ['Set', 'abc']
+  ])('should reject a serialized %s holding %j, wherever it is nested', (__deserializedType, value) => {
+    const field = { __deserializedType, __isSerializedType: true, value };
+    expect($UpdateInstrumentRecordData.safeParse({ data: { field } }).success).toBe(false);
+    expect($UpdateInstrumentRecordData.safeParse({ data: [{ nested: [field] }] }).success).toBe(false);
+  });
 });
 
 describe('$UploadInstrumentRecordsData', () => {

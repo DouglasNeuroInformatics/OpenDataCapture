@@ -15,6 +15,7 @@ import {
 import { Test } from '@nestjs/testing';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod/v4';
 
 import { AuditLogger } from '@/audit/audit.logger';
 import { AbilityFactory } from '@/auth/ability.factory';
@@ -1433,14 +1434,18 @@ describe('InstrumentRecordsService', () => {
       });
     });
 
-    // Pins a reported defect: a submitted array is silently dropped. Expected to change when the source is fixed.
-    it('should ignore an array the update supplies for an existing array field', async () => {
-      useRecord({ answers: [1, 2, 3] });
+    it.each([
+      ['a shorter list', { answers: [1, 2, 3] }, { answers: [9] }],
+      ['a list of records', { meds: [{ dose: 1, name: 'a' }, { name: 'b' }] }, { meds: [{ name: 'c' }] }],
+      ['a list where null was stored', { answers: null }, { answers: [9] }],
+      ['a list nested in array data', [{ tags: [1, 2] }], [{ tags: [7] }]]
+    ])('should replace an array field with the array the update supplies: %s', async (_, stored, update) => {
+      useRecord(stored);
       useInstrument();
 
-      await instrumentRecordsService.updateById('record-1', { answers: [9] }, currentUser);
+      await instrumentRecordsService.updateById('record-1', update, currentUser);
 
-      expect(instrumentRecordModel.update.mock.lastCall?.[0]).toMatchObject({ data: { data: { answers: [1, 2, 3] } } });
+      expect(instrumentRecordModel.update.mock.lastCall?.[0].data.data).toStrictEqual(update);
     });
 
     it('should merge an array update element by element into array data', async () => {
@@ -1546,6 +1551,80 @@ describe('InstrumentRecordsService', () => {
         TypeError
       );
       expect(instrumentRecordModel.update).not.toHaveBeenCalled();
+    });
+
+    describe('data with an array, date or set field', () => {
+      const validationSchema = z.object({
+        medications: z.array(z.string()),
+        reasons: z.set(z.string()),
+        score: z.number(),
+        visitDate: z.date()
+      });
+      const reasons = { __deserializedType: 'Set', __isSerializedType: true, value: ['MONEY'] };
+      const visitDate = { __deserializedType: 'Date', __isSerializedType: true, value: '2024-01-01T00:00:00.000Z' };
+      const stored = { medications: ['A'], reasons, score: 1, visitDate };
+
+      beforeEach(() => {
+        useRecord(stored);
+      });
+
+      it('should revive stored dates and sets before validating, so another field can be updated', async () => {
+        useInstrument({ validationSchema });
+
+        await instrumentRecordsService.updateById('record-1', { score: 2 }, currentUser);
+
+        expect(instrumentRecordModel.update.mock.lastCall?.[0].data.data).toStrictEqual({ ...stored, score: 2 });
+      });
+
+      it.each([
+        ['date', 'visitDate', { ...visitDate, value: '2025-06-30T00:00:00.000Z' }],
+        ['set', 'reasons', { ...reasons, value: ['FRIENDS'] }]
+      ])('should replace a stored %s with the one the update supplies', async (_, field, submitted) => {
+        useInstrument({ validationSchema });
+
+        await instrumentRecordsService.updateById('record-1', { [field]: submitted }, currentUser);
+
+        expect(instrumentRecordModel.update.mock.lastCall?.[0].data.data).toStrictEqual({
+          ...stored,
+          [field]: submitted
+        });
+      });
+
+      it.each([
+        ['array', 'medications'],
+        ['date', 'visitDate'],
+        ['set', 'reasons']
+      ])('should reject a plain object for a stored %s, rather than report success and keep it', async (_, field) => {
+        useInstrument({ validationSchema });
+
+        await expect(
+          instrumentRecordsService.updateById('record-1', { [field]: { value: 'x' } }, currentUser)
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(instrumentRecordModel.update).not.toHaveBeenCalled();
+      });
+
+      it('should compute the measures from the revived data, as creating a record does', async () => {
+        useInstrument({ measures: {}, validationSchema });
+
+        await instrumentRecordsService.updateById('record-1', { score: 2 }, currentUser);
+
+        expect(instrumentMeasuresService.computeMeasures).toHaveBeenCalledWith(
+          {},
+          { medications: ['A'], reasons: new Set(reasons.value), score: 2, visitDate: new Date(visitDate.value) }
+        );
+      });
+
+      it('should record only the field that changed, not the dates and sets the update kept', async () => {
+        useInstrument({ validationSchema });
+
+        await instrumentRecordsService.updateById('record-1', { score: 2 }, currentUser);
+
+        expect(auditLogger.logUpdate).toHaveBeenCalledExactlyOnceWith(
+          'INSTRUMENT_RECORD',
+          ['score'],
+          expect.anything()
+        );
+      });
     });
 
     it('should record no update the schema rejected', async () => {
