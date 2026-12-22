@@ -416,10 +416,6 @@ export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = (
     }
   }, [isDisclaimerAccepted, isWalkthroughComplete]);
 
-  if (!isDesktop) {
-    return children;
-  }
-
   const ability = currentUser?.ability;
   const walkthroughs = availableWalkthroughs({
     canCreateRemoteAssignment:
@@ -440,13 +436,18 @@ export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = (
 
   return (
     <React.Fragment>
+      {/* In the same place on a small screen as on any other. React does not match a page returned on its own
+          with the same one among siblings if it is wrapped in a fragment, as the app's is, so it would mount
+          a new page as the window crossed that width and lose whatever had been entered on the old one. */}
       {children}
-      <WalkthroughPicker
-        isOpen={activeWalkthrough === 'PICKER'}
-        walkthroughs={walkthroughs}
-        onDismiss={() => setActiveWalkthrough(null)}
-        onSelect={setActiveWalkthrough}
-      />
+      {isDesktop && (
+        <WalkthroughPicker
+          isOpen={activeWalkthrough === 'PICKER'}
+          walkthroughs={walkthroughs}
+          onDismiss={() => setActiveWalkthrough(null)}
+          onSelect={setActiveWalkthrough}
+        />
+      )}
       <AnimatePresence>
         {/* Keyed, so a tutorial started after another is a new card that begins at its own first step,
             rather than the previous one's fiber reused with the step it was left on. */}

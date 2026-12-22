@@ -306,6 +306,25 @@ describe('WalkthroughProvider', () => {
     expect(screen.queryByText('Welcome to Open Data Capture 👋')).toBeNull();
   });
 
+  it('should keep the page mounted as the window crosses the width of a small screen, so nothing entered on it is lost', () => {
+    mocks.store.activeWalkthrough = null;
+    // In a fragment, as the app passes it.
+    const renderApp = () => (
+      <WalkthroughProvider>
+        <>
+          <p>{CHILD_TEXT}</p>
+        </>
+      </WalkthroughProvider>
+    );
+    const { rerender } = render(renderApp());
+    const page = screen.getByText(CHILD_TEXT);
+    for (const isDesktop of [false, true]) {
+      mocks.isDesktop = isDesktop;
+      rerender(renderApp());
+      expect(screen.getByText(CHILD_TEXT)).toBe(page);
+    }
+  });
+
   describe('WalkthroughPicker', () => {
     beforeEach(() => {
       mocks.store.activeWalkthrough = 'PICKER';
