@@ -23,7 +23,7 @@ import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useUpdateAssignment } from '@/hooks/useUpdateAssignment';
 import { useAppStore } from '@/store';
 import { selectRemotelyAssignableInstruments } from '@/utils/administrable-instruments';
-import { getLinkLanguage } from '@/utils/assignment-link';
+import { COPY_LINK_LABEL, getLinkLanguage } from '@/utils/assignment-link';
 import { DEMO_SUBJECT_ID, demoAssignments } from '@/utils/walkthrough';
 
 const AssignmentSlider: React.FC<{
@@ -55,7 +55,7 @@ const AssignmentSlider: React.FC<{
             </Label>
             <div className="flex gap-2">
               <Input readOnly className="h-9" id="link" value={assignment?.url} />
-              <CopyButton size="sm" text={assignment?.url ?? ''} variant="outline" />
+              <CopyButton label={COPY_LINK_LABEL} size="sm" text={assignment?.url ?? ''} variant="outline" />
             </div>
             <QRCode url={assignment?.url ?? 'javascript:void(0)'} />
             {/* Only an outstanding assignment can still be completed, so only it is worth emailing.

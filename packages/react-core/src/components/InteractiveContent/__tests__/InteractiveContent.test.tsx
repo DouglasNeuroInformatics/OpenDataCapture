@@ -98,7 +98,7 @@ function renderWithLanguageToggle({ enableLanguageLock }: { enableLanguageLock: 
     content: { enableLanguageLock, enableLanguageToggle: true },
     supportedLanguages: ['en', 'fr']
   });
-  fireEvent.keyDown(screen.getAllByRole('button').at(-1)!, { key: 'Enter' });
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Change Language' }), { key: 'Enter' });
 }
 
 /** Dispatches a `CustomEvent` the way an instrument bundle running in the iframe would, on `document`. */
@@ -287,15 +287,15 @@ describe('InteractiveContent', () => {
   it('should zoom the iframe in and out within its lower bound', () => {
     renderInteractiveContent();
     expect(screen.getByText('100%')).toBeTruthy();
-    const [zoomOut, zoomIn] = screen.getAllByRole('button');
-    fireEvent.click(zoomIn!);
+    const zoomOut = screen.getByRole('button', { name: 'Zoom Out' });
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom In' }));
     expect(screen.getByText('125%')).toBeTruthy();
-    fireEvent.click(zoomOut!);
-    fireEvent.click(zoomOut!);
-    fireEvent.click(zoomOut!);
-    fireEvent.click(zoomOut!);
+    fireEvent.click(zoomOut);
+    fireEvent.click(zoomOut);
+    fireEvent.click(zoomOut);
+    fireEvent.click(zoomOut);
     // Clamped at 25: this fifth click in a row would otherwise take it to 0.
-    fireEvent.click(zoomOut!);
+    fireEvent.click(zoomOut);
     expect(screen.getByText('25%')).toBeTruthy();
   });
 
@@ -304,7 +304,7 @@ describe('InteractiveContent', () => {
       content: { enableLanguageToggle: true },
       supportedLanguages: ['en', 'fr']
     });
-    expect(screen.getAllByRole('button').length).toBeGreaterThan(3);
+    expect(screen.getByRole('button', { name: 'Change Language' })).toBeTruthy();
   });
 
   it('should close the lock dialog when its OK button is clicked', () => {
@@ -358,7 +358,7 @@ describe('InteractiveContent', () => {
   it('should put the iframe in fullscreen from the fullscreen button when nothing is fullscreen', () => {
     installFullscreen(null);
     renderInteractiveContent();
-    fireEvent.click(screen.getAllByRole('button')[2]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Full Screen' }));
     expect(requestFullscreen.mock.contexts[0]).toBe(document.querySelector('iframe'));
   });
 
@@ -411,7 +411,7 @@ describe('InteractiveContent', () => {
   it('should leave fullscreen from the fullscreen button when already fullscreen', () => {
     renderInteractiveContent();
     installFullscreen(document.querySelector('iframe'));
-    fireEvent.click(screen.getAllByRole('button')[2]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Full Screen' }));
     expect(exitFullscreen).toHaveBeenCalledOnce();
     expect(requestFullscreen).not.toHaveBeenCalled();
   });

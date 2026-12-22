@@ -191,6 +191,7 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
           <div className="text-muted-foreground mb-2 flex items-center justify-end gap-2">
             <span className="text-foreground-muted text-sm">{scale}%</span>
             <Button
+              aria-label={t({ en: 'Zoom Out', es: 'Alejar', fr: 'Zoom arrière' })}
               size="icon"
               type="button"
               variant="outline"
@@ -202,17 +203,34 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
             >
               <ZoomOutIcon />
             </Button>
-            <Button size="icon" type="button" variant="outline" onClick={() => setScale(scale + 25)}>
+            <Button
+              aria-label={t({ en: 'Zoom In', es: 'Acercar', fr: 'Zoom avant' })}
+              size="icon"
+              type="button"
+              variant="outline"
+              onClick={() => setScale(scale + 25)}
+            >
               <ZoomInIcon />
             </Button>
             <Separator className="mx-1 h-6" orientation="vertical" />
-            <Button size="icon" type="button" variant="outline" onClick={() => void handleToggleFullScreen()}>
+            <Button
+              aria-label={t({ en: 'Full Screen', es: 'Pantalla completa', fr: 'Plein écran' })}
+              size="icon"
+              type="button"
+              variant="outline"
+              onClick={() => void handleToggleFullScreen()}
+            >
               <FullscreenIcon />
             </Button>
             {enableLanguageToggle && supportedLanguages.length > 1 && (
               <DropdownMenu>
                 <DropdownMenu.Trigger asChild>
-                  <Button size="icon" type="button" variant="outline">
+                  <Button
+                    aria-label={t({ en: 'Change Language', es: 'Cambiar idioma', fr: 'Changer la langue' })}
+                    size="icon"
+                    type="button"
+                    variant="outline"
+                  >
                     <LanguagesIcon />
                   </Button>
                 </DropdownMenu.Trigger>

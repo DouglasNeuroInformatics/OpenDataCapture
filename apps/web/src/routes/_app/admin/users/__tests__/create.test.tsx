@@ -369,7 +369,7 @@ describe('Route', () => {
     mocks.mutateAsync.mockResolvedValue({ welcomeEmail: welcomeEmail({ status: 'NO_RECIPIENT' }) });
     fillAndSubmit();
     const doneButton = await screen.findByRole('button', { name: 'Done' });
-    const copyButton = doneButton.previousElementSibling!;
+    const copyButton = screen.getByRole('button', { name: 'Copy Message' });
     fireEvent.click(doneButton);
     fireEvent.click(copyButton);
     expect(writeText).toHaveBeenCalledWith('');

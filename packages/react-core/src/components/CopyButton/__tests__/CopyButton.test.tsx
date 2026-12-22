@@ -1,9 +1,15 @@
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { i18n } from '@douglasneuroinformatics/libui/i18n';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CopyButton } from '../CopyButton';
 
 describe('CopyButton', () => {
+  beforeAll(() => {
+    i18n.init({ translations: {} });
+    i18n.changeLanguage('en');
+  });
+
   beforeEach(() => {
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -14,6 +20,34 @@ describe('CopyButton', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  it('should expose an accessible name, so the copy action is announced', () => {
+    render(<CopyButton text="copy me" />);
+    expect(screen.getByRole('button', { name: 'Copy to Clipboard' })).toBeTruthy();
+  });
+
+  it('should take its name from the caller, who knows what is copied', () => {
+    render(<CopyButton label={{ en: 'Copy Link', es: 'Copiar el enlace', fr: 'Copier le lien' }} text="copy me" />);
+    expect(screen.getByRole('button', { name: 'Copy Link' })).toBeTruthy();
+  });
+
+  it('should announce a successful copy, which otherwise only changes the icon', async () => {
+    render(<CopyButton text="copy me" />);
+    expect(screen.getByRole('status').textContent).toBe('');
+    fireEvent.click(screen.getByRole('button'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Copied'));
+  });
+
+  it('should copy again once focus returns to the button, so a keyboard user is not limited to one copy', async () => {
+    render(<CopyButton text="copy me" />);
+    const button = screen.getByRole('button');
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Copied'));
+    fireEvent.focus(button);
+    fireEvent.click(button);
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- a vitest mock, never invoked as a method
+    expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(2);
   });
 
   it('should copy the given text to the clipboard when clicked', async () => {

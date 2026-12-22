@@ -130,7 +130,7 @@ const popoverPosition = (title: string) => {
   return { x: Number(popover.getAttribute('data-x')), y: Number(popover.getAttribute('data-y')) };
 };
 
-const closeButton = () => document.querySelector('.lucide-x')!.closest('button')!;
+const closeButton = () => screen.getByRole('button', { name: 'Close Tutorial' });
 
 /**
  * Lets a step's effect run to the end: it puts the app into the state the step needs before it

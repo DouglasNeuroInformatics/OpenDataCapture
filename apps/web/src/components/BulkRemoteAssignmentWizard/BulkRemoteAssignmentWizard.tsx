@@ -1,7 +1,8 @@
 import React from 'react';
 
-import { Button, CopyButton, Table } from '@douglasneuroinformatics/libui/components';
+import { Button, Table } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { CopyButton } from '@opendatacapture/react-core';
 import type { Subject } from '@opendatacapture/schemas/subject';
 import { removeSubjectIdScope } from '@opendatacapture/subject-utils';
 import { CheckCircleIcon, Loader2Icon, XCircleIcon } from 'lucide-react';
@@ -11,6 +12,7 @@ import type { BulkEmailStatus } from '@/hooks/useBulkAssignmentEmail';
 import { useBulkAssignmentWizard } from '@/hooks/useBulkAssignmentWizard';
 import { usePluralTranslation } from '@/hooks/usePluralTranslation';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
+import { COPY_LINK_LABEL } from '@/utils/assignment-link';
 import { downloadCsv, resultCsvFilename, toResultCsv } from '@/utils/bulk-assignments';
 import type { SubjectEmails } from '@/utils/bulk-assignments';
 
@@ -81,7 +83,7 @@ const ResultTable = ({ assignments, emails, statuses, subjectIdDisplayLength, wi
               {assignment.url}
             </Table.Cell>
             <Table.Cell>
-              <CopyButton size="icon" text={assignment.url} variant="outline" />
+              <CopyButton label={COPY_LINK_LABEL} size="icon" text={assignment.url} variant="outline" />
             </Table.Cell>
             {withEmail && (
               <Table.Cell className={tableColorMode === 'none' ? 'grayscale' : undefined}>

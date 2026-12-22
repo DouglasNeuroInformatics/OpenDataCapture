@@ -24,6 +24,7 @@ import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useAppStore } from '@/store';
 import { selectRemotelyAssignableInstruments } from '@/utils/administrable-instruments';
 import { getDefaultAssignmentExpiry } from '@/utils/assignment-duration';
+import { COPY_LINK_LABEL } from '@/utils/assignment-link';
 import { requireGroupAccess } from '@/utils/group-access';
 import { $RedirectUrl, omittedIfBlank } from '@/utils/validation';
 
@@ -65,7 +66,7 @@ const AssignmentResultSlider: React.FC<{
             </Label>
             <div className="flex gap-2">
               <Input readOnly className="h-9" value={url} />
-              <CopyButton size="sm" text={url ?? ''} variant="outline" />
+              <CopyButton label={COPY_LINK_LABEL} size="sm" text={url ?? ''} variant="outline" />
             </div>
             <QRCode url={url ?? 'javascript:void(0)'} />
             <AssignmentEmailForm

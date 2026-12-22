@@ -344,6 +344,11 @@ describe('Route', () => {
       expect(screen.getByDisplayValue(assignment.url)).toBeTruthy();
     });
 
+    it('should name the button that copies the link, which shows only an icon', async () => {
+      await createAssignment();
+      expect(screen.getByRole('button', { name: 'Copy Link' })).toBeTruthy();
+    });
+
     it('should hand the assignment url to the QR code and the email form', async () => {
       await createAssignment();
       expect(mocks.QRCode.mock.lastCall?.[0]).toEqual({ url: assignment.url });

@@ -46,8 +46,8 @@ const rowText = (label: string) => {
     .at(0);
 };
 
-const openLicenseTooltip = () => {
-  fireEvent.focus(screen.getByRole('button', { name: '' }));
+const openLicenseTooltip = (name: string) => {
+  fireEvent.focus(screen.getByRole('button', { name }));
 };
 
 describe('InstrumentCard', () => {
@@ -119,20 +119,20 @@ describe('InstrumentCard', () => {
 
   it('should explain that an open-source license is free and open source', () => {
     renderCard(formInstrument);
-    openLicenseTooltip();
+    openLicenseTooltip('Open-Source License');
     expect(screen.getByRole('tooltip').textContent).toBe('This is a free and open-source license.');
   });
 
   it('should warn that a proprietary license is not free and open source', () => {
     renderCard(withDetails({ license: 'UNLICENSED' }));
-    openLicenseTooltip();
+    openLicenseTooltip('Not an Open-Source License');
     expect(screen.getByRole('tooltip').textContent).toBe('This is not a free and open-source license.');
   });
 
   it('should warn that a license missing from the catalog is not free and open source', () => {
     vi.spyOn(licenses, 'get').mockReturnValue(undefined);
     renderCard(formInstrument);
-    openLicenseTooltip();
+    openLicenseTooltip('Not an Open-Source License');
     expect(screen.getByRole('tooltip').textContent).toBe('This is not a free and open-source license.');
   });
 

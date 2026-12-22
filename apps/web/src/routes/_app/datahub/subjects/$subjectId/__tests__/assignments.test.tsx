@@ -294,6 +294,12 @@ describe('Route', () => {
       expect(screen.getByTestId('qr-code').textContent).toBe(url);
     });
 
+    it('should name the button that copies the link, which shows only an icon', () => {
+      renderAssignments([createAssignment()]);
+      openAssignment();
+      expect(screen.getByRole('button', { name: 'Copy Link' })).toBeTruthy();
+    });
+
     it("should offer to email an outstanding assignment in the instrument's supported languages", () => {
       renderAssignments([createAssignment()]);
       openAssignment();

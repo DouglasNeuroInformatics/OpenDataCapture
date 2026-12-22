@@ -83,6 +83,11 @@ describe('Navbar', () => {
     expect(navButton('/datahub')).toBeTruthy();
   });
 
+  it('should name the menu trigger, so it is announced as more than "button"', () => {
+    render(<Navbar />);
+    expect(screen.getByTestId('navbar-menu-trigger')).toBe(screen.getByRole('button', { name: 'Open Menu' }));
+  });
+
   it('should open the navigation sheet from the outline button as well', () => {
     render(<Navbar />);
     fireEvent.click(screen.getByRole('button', { name: 'Open' }));

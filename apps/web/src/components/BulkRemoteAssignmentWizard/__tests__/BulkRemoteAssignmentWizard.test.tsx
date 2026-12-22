@@ -359,6 +359,12 @@ describe('BulkRemoteAssignmentWizard', () => {
       ]);
     });
 
+    it("should name each row's copy button, which shows only an icon", () => {
+      mockWizard('DONE', { assignments });
+      renderWizard();
+      expect(screen.getAllByRole('button', { name: 'Copy Link' })).toHaveLength(2);
+    });
+
     // Stepping back keeps work on purpose, so creating more has to say explicitly that it wants an
     // empty wizard - otherwise the next batch opens holding the last one's subjects and timepoints.
     it('should start a new batch with nothing carried over when the user creates more', () => {

@@ -305,6 +305,7 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
           <Card.Header className="pb-4">
             <Card.Title className="mr-4">{currentStep.title}</Card.Title>
             <Button
+              aria-label={t({ en: 'Close Tutorial', es: 'Cerrar el tutorial', fr: 'Fermer le tutoriel' })}
               className="absolute top-2 right-2"
               data-testid="walkthrough-close"
               size="icon"

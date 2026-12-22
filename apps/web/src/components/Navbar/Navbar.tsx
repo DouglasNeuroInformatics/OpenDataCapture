@@ -44,6 +44,7 @@ export const Navbar = () => {
           <div className="container flex items-center justify-between bg-inherit py-2 font-medium">
             <Branding className="[&>span]:hidden" />
             <Sheet.Trigger
+              aria-label={t({ en: 'Open Menu', es: 'Abrir el menú', fr: 'Ouvrir le menu' })}
               data-testid="navbar-menu-trigger"
               onClick={() => {
                 setIsOpen(true);
