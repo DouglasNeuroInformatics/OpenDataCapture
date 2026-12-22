@@ -1,4 +1,5 @@
 import { toBasicISOString, toLocalISOString } from '@douglasneuroinformatics/libjs';
+import type { LocalizedText } from '@opendatacapture/react-core';
 import type { BulkAssignmentFailure } from '@opendatacapture/schemas/assignment';
 import { $Sex } from '@opendatacapture/schemas/subject';
 import { generateSubjectHash, removeSubjectIdScope, toStoredSubjectId } from '@opendatacapture/subject-utils';
@@ -32,6 +33,15 @@ const FIELD_ALIASES: { [K in CanonicalField]: string[] } = {
   lastName: ['lastname', 'surname', 'familyname', 'nom', 'nomdefamille', 'last'],
   sex: ['sex', 'gender', 'sexe', 'genre'],
   subjectId: ['subjectid', 'id', 'identifier', 'subject', 'participantid', 'identifiant', 'idsujet', 'sujet']
+};
+
+const FIELD_LABELS: { [K in CanonicalField]: LocalizedText } = {
+  dateOfBirth: { en: 'Date of Birth', es: 'Fecha de nacimiento', fr: 'Date de naissance' },
+  email: { en: 'Email', es: 'Correo electrónico', fr: 'Courriel' },
+  firstName: { en: 'First Name', es: 'Nombre', fr: 'Prénom' },
+  lastName: { en: 'Last Name', es: 'Apellido', fr: 'Nom' },
+  sex: { en: 'Sex at Birth', es: 'Sexo al nacer', fr: 'Sexe à la naissance' },
+  subjectId: { en: 'Subject ID', es: 'Identificador del sujeto', fr: 'Identifiant du sujet' }
 };
 
 const SEX_ALIASES: { [key: string]: 'FEMALE' | 'MALE' } = {
@@ -77,11 +87,25 @@ function matchKnownSubjectId(value: string, knownSubjectIds: string[]): SubjectI
 }
 
 type BulkParseError = {
-  /** Optional detail lines rendered beneath the message, such as the rows a refusal names. */
-  items?: string[];
-  message: string;
+  message: LocalizedText;
   /** 1-based index of the offending row as the user sees it in their file, when it is row-specific. */
   row?: number;
+};
+
+const NO_COLUMNS_ERROR: BulkParseError = {
+  message: {
+    en: 'No columns were found. The first row must contain column headers.',
+    es: 'No se encontraron columnas. La primera fila debe contener los encabezados de las columnas.',
+    fr: "Aucune colonne n'a été trouvée. La première ligne doit contenir les en-têtes des colonnes."
+  }
+};
+
+const NO_DATA_ROWS_ERROR: BulkParseError = {
+  message: {
+    en: 'The file contains headers but no data rows.',
+    es: 'El archivo contiene encabezados, pero ninguna fila de datos.',
+    fr: 'Le fichier contient des en-têtes, mais aucune ligne de données.'
+  }
 };
 
 type BulkSourceMode = 'ID' | 'PII';
@@ -135,7 +159,13 @@ function buildMapping(headers: string[]): {
     }
     const existing = claimed.get(field);
     if (existing) {
-      errors.push({ message: `Columns "${existing}" and "${header}" both map to ${field}` });
+      errors.push({
+        message: {
+          en: `Columns "${existing}" and "${header}" both map to ${FIELD_LABELS[field].en}`,
+          es: `Las columnas "${existing}" y "${header}" corresponden al mismo campo: ${FIELD_LABELS[field].es}`,
+          fr: `Les colonnes « ${existing} » et « ${header} » correspondent au même champ : ${FIELD_LABELS[field].fr}`
+        }
+      });
       continue;
     }
     claimed.set(field, header);
@@ -162,14 +192,18 @@ function columnFor(mapping: Partial<{ [key: string]: CanonicalField }>, field: C
 /** Shared by every source once it has been reduced to headers and string rows. */
 function buildResult(headers: string[], rows: { [key: string]: string }[]): BulkParseResult {
   if (headers.length === 0) {
-    throw new BulkParseFailure([{ message: 'No columns were found. The first row must contain column headers.' }]);
+    throw new BulkParseFailure([NO_COLUMNS_ERROR]);
   }
   const { errors, mapping } = buildMapping(headers);
   const mode = detectMode(mapping);
   if (!mode) {
     errors.push({
-      message:
-        'Could not find a subject ID column, or a complete set of first name, last name, date of birth and sex columns.'
+      message: {
+        en: 'Could not find a subject ID column, or a complete set of first name, last name, date of birth and sex columns.',
+        // `FIELD_ALIASES` holds English and French headers, so Spanish names the ones that work.
+        es: 'No se encontró una columna de identificador del sujeto ni un conjunto completo de columnas de nombre, apellido, fecha de nacimiento y sexo. Use estos encabezados: subjectId, o bien firstName, lastName, dateOfBirth y sex.',
+        fr: "Aucune colonne d'identifiant n'a été trouvée, ni un ensemble complet de colonnes pour le prénom, le nom, la date de naissance et le sexe."
+      }
     });
   }
   if (errors.length > 0) {
@@ -177,7 +211,7 @@ function buildResult(headers: string[], rows: { [key: string]: string }[]): Bulk
   }
   const populated = rows.filter((row) => !isEmptyRow(row));
   if (populated.length === 0) {
-    throw new BulkParseFailure([{ message: 'The file contains headers but no data rows.' }]);
+    throw new BulkParseFailure([NO_DATA_ROWS_ERROR]);
   }
   return {
     headers,
@@ -250,11 +284,35 @@ class BulkParseFailure extends Error {
   readonly errors: BulkParseError[];
 
   constructor(errors: BulkParseError[]) {
-    super(errors.map(({ message }) => message).join('; '));
+    super(errors.map(({ message }) => message.en).join('; '));
     this.name = 'BulkParseFailure';
     this.errors = errors;
   }
 }
+
+/**
+ * What to say about each fault Papa Parse can find, or `null` where the text can still be read.
+ *
+ * `UndetectableDelimiter` is a warning, not a failure: single-column input - a lone subject ID
+ * column, the most common case here - gives Papa Parse nothing to detect, and it correctly defaults
+ * to a comma. A row with too few or too many fields is likewise tolerated; it is caught later by the
+ * per-field validation, with a row number attached.
+ */
+const DELIMITED_TEXT_ERRORS: { [K in Papa.ParseError['code']]: LocalizedText | null } = {
+  InvalidQuotes: {
+    en: 'Trailing quote on quoted field is malformed',
+    es: 'Las comillas de cierre de un campo entre comillas no son válidas',
+    fr: "Le guillemet fermant d'un champ entre guillemets est mal placé"
+  },
+  MissingQuotes: {
+    en: 'Quoted field unterminated',
+    es: 'Falta cerrar las comillas de un campo',
+    fr: "Il manque le guillemet fermant d'un champ"
+  },
+  TooFewFields: null,
+  TooManyFields: null,
+  UndetectableDelimiter: null
+};
 
 /** The header row and the populated data rows of a source, before anything is read from them. */
 type SourceTable = {
@@ -274,15 +332,14 @@ function readDelimitedText(input: string): SourceTable {
     transform: (value) => value.trim(),
     transformHeader: (header) => header.trim()
   });
-  // `UndetectableDelimiter` is a warning, not a failure: single-column input - a lone subject ID
-  // column, the most common case here - gives Papa Parse nothing to detect, and it correctly
-  // defaults to a comma. `FieldMismatch` is likewise tolerated; a ragged row is caught later by the
-  // per-field validation, with a row number attached.
-  const fatal = parsed.errors.filter(({ code, type }) => type !== 'FieldMismatch' && code !== 'UndetectableDelimiter');
-  if (fatal.length > 0) {
-    // What survives the filter is a `Quotes` error, which Papa Parse always reports with a row. That
-    // row counts the header line from zero, so one is added to number it as the user's file does.
-    throw new BulkParseFailure(fatal.map((error) => ({ message: error.message, row: error.row! + 1 })));
+  const errors = parsed.errors.flatMap(({ code, row }) => {
+    const message = DELIMITED_TEXT_ERRORS[code];
+    // Only a quote error has a message, and Papa Parse always reports one with a row. That row counts
+    // the header line from zero, so one is added to number it as the user's file does.
+    return message ? [{ message, row: row! + 1 }] : [];
+  });
+  if (errors.length > 0) {
+    throw new BulkParseFailure(errors);
   }
   // Papa Parse always reports the header row as `meta.fields` in header mode; its types mark the field
   // optional only because it is absent when `header` is false.
@@ -318,12 +375,26 @@ async function readWorkbook(file: File): Promise<SourceTable> {
     workbook = read(await file.arrayBuffer(), { cellDates: true, type: 'array' });
   } catch {
     throw new BulkParseFailure([
-      { message: 'The file could not be read as a workbook. It may be corrupt or unsupported.' }
+      {
+        message: {
+          en: 'The file could not be read as a workbook. It may be corrupt or unsupported.',
+          es: 'No se pudo leer el archivo como un libro de Excel. Puede estar dañado o no ser compatible.',
+          fr: "Le fichier n'a pas pu être lu comme un classeur. Il est peut-être corrompu ou non pris en charge."
+        }
+      }
     ]);
   }
   const sheetName = workbook.SheetNames[0];
   if (!sheetName) {
-    throw new BulkParseFailure([{ message: 'The workbook contains no sheets.' }]);
+    throw new BulkParseFailure([
+      {
+        message: {
+          en: 'The workbook contains no sheets.',
+          es: 'El libro de Excel no contiene ninguna hoja.',
+          fr: 'Le classeur ne contient aucune feuille.'
+        }
+      }
+    ]);
   }
   // `raw: true` preserves typed values so Date cells arrive as JS Dates rather than locale-
   // formatted strings like "3/14/1982", which would fail ISO validation in `resolveSubjectIds`.
@@ -347,8 +418,15 @@ async function parseWorkbook(file: File): Promise<BulkParseResult> {
 
 function assertFileSize(file: File): void {
   if (file.size > MAX_FILE_SIZE_BYTES) {
+    const limit = Math.round(MAX_FILE_SIZE_BYTES / 1_000_000);
     throw new BulkParseFailure([
-      { message: `File is larger than the ${Math.round(MAX_FILE_SIZE_BYTES / 1_000_000)} MB limit.` }
+      {
+        message: {
+          en: `File is larger than the ${limit} MB limit.`,
+          es: `El archivo supera el límite de ${limit} MB.`,
+          fr: `Le fichier dépasse la limite de ${limit} Mo.`
+        }
+      }
     ]);
   }
 }
@@ -407,7 +485,14 @@ async function resolveSubjectIds(
     if (result.mode === 'ID') {
       const value = row[columnFor(result.mapping, 'subjectId')]?.trim();
       if (!value) {
-        errors.push({ message: 'Missing subject ID', row: rowNumber });
+        errors.push({
+          message: {
+            en: 'Missing subject ID',
+            es: 'Falta el identificador del sujeto',
+            fr: "Il manque l'identifiant du sujet"
+          },
+          row: rowNumber
+        });
         continue;
       }
       const stored = toStoredSubjectId(value, { groupName });
@@ -432,24 +517,53 @@ async function resolveSubjectIds(
     const rawSex = row[columnFor(result.mapping, 'sex')]?.trim();
 
     if (!firstName || !lastName || !rawDateOfBirth || !rawSex) {
-      errors.push({ message: 'Missing first name, last name, date of birth or sex', row: rowNumber });
+      errors.push({
+        message: {
+          en: 'Missing first name, last name, date of birth or sex',
+          es: 'Falta el nombre, el apellido, la fecha de nacimiento o el sexo',
+          fr: 'Il manque le prénom, le nom, la date de naissance ou le sexe'
+        },
+        row: rowNumber
+      });
       continue;
     }
     // Anything other than an unambiguous ISO date is refused rather than guessed: 03/04/2001 is a
     // different person in Montreal than in Boston, and a wrong guess silently hashes to a subject
     // who is not the one in the file.
     if (!ISO_DATE.test(rawDateOfBirth)) {
-      errors.push({ message: 'Date of birth must be written as YYYY-MM-DD', row: rowNumber });
+      errors.push({
+        message: {
+          en: 'Date of birth must be written as YYYY-MM-DD',
+          es: 'La fecha de nacimiento debe escribirse como AAAA-MM-DD',
+          fr: 'La date de naissance doit être écrite sous la forme AAAA-MM-JJ'
+        },
+        row: rowNumber
+      });
       continue;
     }
     const dateOfBirth = new Date(`${rawDateOfBirth}T00:00:00.000Z`);
     if (Number.isNaN(dateOfBirth.getTime()) || dateOfBirth.toISOString().slice(0, 10) !== rawDateOfBirth) {
-      errors.push({ message: 'Date of birth is not a real date', row: rowNumber });
+      errors.push({
+        message: {
+          en: 'Date of birth is not a real date',
+          es: 'La fecha de nacimiento no existe en el calendario',
+          fr: "La date de naissance n'existe pas dans le calendrier"
+        },
+        row: rowNumber
+      });
       continue;
     }
     const sex = SEX_ALIASES[normalizeHeader(rawSex)];
     if (!sex || !$Sex.safeParse(sex).success) {
-      errors.push({ message: 'Sex must be male or female', row: rowNumber });
+      errors.push({
+        message: {
+          en: 'Sex must be male or female',
+          // `SEX_ALIASES` holds English and French words, so Spanish names the letters that work.
+          es: 'El sexo debe indicarse como M (masculino) o F (femenino)',
+          fr: 'Le sexe doit être masculin ou féminin'
+        },
+        row: rowNumber
+      });
       continue;
     }
     const id = await generateSubjectHash({ dateOfBirth, firstName, lastName, sex });
@@ -476,11 +590,25 @@ async function resolveSubjectIds(
   }
   if (duplicates.size > 0) {
     throw new BulkParseFailure([
-      { message: `The same subject appears more than once (${duplicates.size} duplicated)` }
+      {
+        message: {
+          en: `The same subject appears more than once (${duplicates.size} duplicated)`,
+          es: `El mismo sujeto aparece más de una vez (duplicados: ${duplicates.size})`,
+          fr: `Le même sujet figure plus d'une fois (${duplicates.size} en double)`
+        }
+      }
     ]);
   }
   if (resolved.length > maxSubjects) {
-    throw new BulkParseFailure([{ message: `A single operation is limited to ${maxSubjects} subjects` }]);
+    throw new BulkParseFailure([
+      {
+        message: {
+          en: `A single operation is limited to ${maxSubjects} subjects`,
+          es: `Cada operación está limitada a ${maxSubjects} sujetos`,
+          fr: `Chaque opération est limitée à ${maxSubjects} sujets`
+        }
+      }
+    ]);
   }
   return { ambiguousRows, matched: resolved, unknownRows };
 }
@@ -585,11 +713,11 @@ type EmailListParseResult = {
  */
 function toEmailListResult({ headers, rows }: SourceTable): EmailListParseResult {
   if (headers.length === 0) {
-    throw new BulkParseFailure([{ message: 'No columns were found. The first row must contain column headers.' }]);
+    throw new BulkParseFailure([NO_COLUMNS_ERROR]);
   }
   const populated = rows.filter((row) => !isEmptyRow(row));
   if (populated.length === 0) {
-    throw new BulkParseFailure([{ message: 'The file contains headers but no data rows.' }]);
+    throw new BulkParseFailure([NO_DATA_ROWS_ERROR]);
   }
   const { mapping } = buildMapping(headers);
   return { headers, mapping, rows: populated };
@@ -610,6 +738,7 @@ export {
   BulkParseFailure,
   detectMode,
   downloadCsv,
+  FIELD_LABELS,
   isWorkbookFile,
   parseDelimitedText,
   parseEmailListText,

@@ -19,9 +19,15 @@ import { ErrorList } from './ErrorList';
 import { StepLayout } from './StepLayout';
 import { WizardTable } from './WizardTable';
 
+import type { ListedError } from './ErrorList';
 import type { WizardStep } from './types';
 
 const CANONICAL_FIELDS: CanonicalField[] = ['subjectId', 'firstName', 'lastName', 'dateOfBirth', 'sex', 'email'];
+
+/** Why the rows were not carried forward, held untranslated so that a language change rewords it. */
+type Refusal =
+  | { errors: BulkParseError[]; kind: 'UNREADABLE_ROWS' }
+  | { kind: 'NOTHING_TO_ASSIGN' | 'UNPLACEABLE_ROWS'; resolution: SubjectIdResolution };
 
 type MapStepProps = {
   groupName: string;
@@ -36,7 +42,7 @@ type MapStepProps = {
 export const MapStep = ({ groupName, knownSubjectIds, onBack, onResolved, onStepChange, parsed }: MapStepProps) => {
   const { t } = useTranslation();
   const tCount = usePluralTranslation();
-  const [errors, setErrors] = useState<BulkParseError[]>([]);
+  const [refusal, setRefusal] = useState<null | Refusal>(null);
   const [mapping, setMapping] = useState<Partial<{ [key: string]: CanonicalField }>>(parsed.mapping);
   // The rows this group cannot place, once a resolve has found some, and whether the user has said
   // to leave them out. Held across a second press of Continue, which is how the choice is made.
@@ -68,8 +74,8 @@ export const MapStep = ({ groupName, knownSubjectIds, onBack, onResolved, onStep
    * too short to name one in particular. Reported here rather than left to the API three steps
    * later, and offered as a skip rather than a dead end, so one stray row does not cost the batch.
    */
-  const unplaceableWarnings = ({ ambiguousRows, unknownRows }: SubjectIdResolution): BulkParseError[] => {
-    const warnings: BulkParseError[] = [];
+  const unplaceableWarnings = ({ ambiguousRows, unknownRows }: SubjectIdResolution): ListedError[] => {
+    const warnings: ListedError[] = [];
     if (unknownRows.length > 0) {
       warnings.push({
         items: unknownRows.map(rowLabel),
@@ -107,8 +113,27 @@ export const MapStep = ({ groupName, knownSubjectIds, onBack, onResolved, onStep
     return warnings;
   };
 
+  const listErrors = (): ListedError[] => {
+    if (!refusal) {
+      return [];
+    } else if (refusal.kind === 'UNREADABLE_ROWS') {
+      return refusal.errors.map(({ message, row }) => ({ message: t(message), row }));
+    }
+    const warnings = unplaceableWarnings(refusal.resolution);
+    if (refusal.kind === 'NOTHING_TO_ASSIGN') {
+      warnings.push({
+        message: t({
+          en: 'No row names a subject this group has, so there is nothing to assign.',
+          es: 'Ninguna fila nombra a un sujeto de este grupo, así que no hay nada que asignar.',
+          fr: 'Aucune ligne ne nomme un sujet de ce groupe : il n’y a rien à attribuer.'
+        })
+      });
+    }
+    return warnings;
+  };
+
   const resolve = async (sourceMode: BulkSourceMode) => {
-    setErrors([]);
+    setRefusal(null);
     const resolvedParsed: BulkParseResult = { ...parsed, mapping, mode: sourceMode };
     try {
       const resolution = await resolveSubjectIds(resolvedParsed, {
@@ -119,20 +144,11 @@ export const MapStep = ({ groupName, knownSubjectIds, onBack, onResolved, onStep
       const unplaceableCount = resolution.ambiguousRows.length + resolution.unknownRows.length;
       setUnplaceableRowCount(unplaceableCount);
       if (unplaceableCount > 0 && !skipUnplaceable) {
-        setErrors(unplaceableWarnings(resolution));
+        setRefusal({ kind: 'UNPLACEABLE_ROWS', resolution });
         return;
       }
       if (resolution.matched.length === 0) {
-        setErrors([
-          ...unplaceableWarnings(resolution),
-          {
-            message: t({
-              en: 'No row names a subject this group has, so there is nothing to assign.',
-              es: 'Ninguna fila nombra a un sujeto de este grupo, así que no hay nada que asignar.',
-              fr: 'Aucune ligne ne nomme un sujet de ce groupe : il n’y a rien à attribuer.'
-            })
-          }
-        ]);
+        setRefusal({ kind: 'NOTHING_TO_ASSIGN', resolution });
         return;
       }
       onResolved(
@@ -142,7 +158,7 @@ export const MapStep = ({ groupName, knownSubjectIds, onBack, onResolved, onStep
       );
     } catch (err) {
       if (err instanceof BulkParseFailure) {
-        setErrors(err.errors);
+        setRefusal({ errors: err.errors, kind: 'UNREADABLE_ROWS' });
         return;
       }
       throw err;
@@ -271,7 +287,7 @@ export const MapStep = ({ groupName, knownSubjectIds, onBack, onResolved, onStep
 
         {/* Last in the body, so a refusal sits directly above Continue rather than above the
             mapping the user has scrolled past. */}
-        <ErrorList errors={errors} />
+        <ErrorList errors={listErrors()} />
 
         {unplaceableRowCount > 0 && (
           <label className="flex items-center gap-2 text-sm font-semibold">

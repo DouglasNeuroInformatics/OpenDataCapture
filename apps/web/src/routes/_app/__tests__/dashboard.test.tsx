@@ -507,6 +507,15 @@ describe('Route', () => {
       expect(subjectsChart().getByTestId('x-axis').textContent).toBe('Mar 2');
     });
 
+    it('should write the chart dates in the interface language, whatever locale the browser uses', () => {
+      i18n.changeLanguage('fr');
+      mocks.tooltipProps = { active: true, label: DAY_2, payload: [{ dataKey: 'value', value: 7 }] };
+      renderPage();
+      expect(recordsChart().getByTestId('x-axis').textContent).toBe('2 mars');
+      expect(subjectsChart().getByTestId('x-axis').textContent).toBe('2 mars');
+      expect(subjectsChart().getByTestId('chart-tooltip').textContent).toContain('2 mars 2025');
+    });
+
     it('should label the x axis ticks with month and year once a trend reaches back more than a year', () => {
       const twoYearsEarlier = Date.UTC(2023, 2, 2, 12);
       mocks.summary = {

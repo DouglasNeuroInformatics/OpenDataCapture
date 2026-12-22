@@ -93,37 +93,44 @@ describe('parseDelimitedText', () => {
 
   it('should reject two columns claiming the same field, which would make the mapping ambiguous', async () => {
     const errors = await failureOf(() => parseDelimitedText('nom,lastName\nTremblay,Smith'));
-    expect(errors[0]?.message).toContain('lastName');
+    expect(errors[0]?.message).toEqual({
+      en: 'Columns "nom" and "lastName" both map to Last Name',
+      es: 'Las columnas "nom" y "lastName" corresponden al mismo campo: Apellido',
+      fr: 'Les colonnes « nom » et « lastName » correspondent au même champ : Nom'
+    });
   });
 
   it('should reject content with no recognizable subject column', async () => {
     const errors = await failureOf(() => parseDelimitedText('height,weight\n180,80'));
-    expect(errors[0]?.message).toContain('Could not find a subject ID column');
+    expect(errors[0]?.message.en).toContain('Could not find a subject ID column');
   });
 
   it('should reject partial PII, since a hash cannot be derived from some of the four fields', async () => {
     const errors = await failureOf(() => parseDelimitedText('firstName,lastName\nJean,Tremblay'));
-    expect(errors[0]?.message).toContain('Could not find a subject ID column');
+    expect(errors[0]?.message.en).toContain('Could not find a subject ID column');
   });
 
   it('should reject headers with no data rows', async () => {
     const errors = await failureOf(() => parseDelimitedText('subjectId\n'));
-    expect(errors[0]?.message).toContain('no data rows');
+    expect(errors[0]?.message.en).toContain('no data rows');
   });
 
   it('should reject empty input, which has no header row to map', async () => {
     const errors = await failureOf(() => parseDelimitedText('   '));
-    expect(errors[0]?.message).toContain('No columns were found');
+    expect(errors[0]?.message.en).toContain('No columns were found');
   });
 
-  it("should reject malformed quoting with the parser's error message", async () => {
-    const errors = await failureOf(() => parseDelimitedText('subjectId\n"subject-1'));
-    expect(errors).toEqual([{ message: 'Quoted field unterminated', row: 2 }]);
+  it.each([
+    ['is never closed', '"subject-1', 'Quoted field unterminated'],
+    ['goes on after its closing quote', '"subject"-1"', 'Trailing quote on quoted field is malformed']
+  ])('should reject a quoted field that %s', async (_, field, message) => {
+    const errors = await failureOf(() => parseDelimitedText(`subjectId\n${field}`));
+    expect(errors[0]).toMatchObject({ message: { en: message }, row: 2 });
   });
 
   it('should number a malformed line as the user sees it in their file, counting the header as row 1', async () => {
     const errors = await failureOf(() => parseDelimitedText('subjectId\na\nb\n"c'));
-    expect(errors).toEqual([{ message: 'Quoted field unterminated', row: 4 }]);
+    expect(errors).toMatchObject([{ message: { en: 'Quoted field unterminated' }, row: 4 }]);
   });
 });
 
@@ -169,12 +176,12 @@ describe('resolveSubjectIds', () => {
   it('should reject an unknown sex value rather than guessing', async () => {
     const errors = await failureOf(() => resolve('firstName,lastName,dateOfBirth,sex\nJean,Tremblay,2000-01-01,X'));
     expect(errors[0]).toMatchObject({ row: 2 });
-    expect(errors[0]?.message).toContain('male or female');
+    expect(errors[0]?.message.en).toContain('male or female');
   });
 
   it('should reject an ambiguous date, since 03/04 means different days in different locales', async () => {
     const errors = await failureOf(() => resolve('firstName,lastName,dateOfBirth,sex\nJean,Tremblay,03/04/2001,M'));
-    expect(errors[0]).toMatchObject({ message: 'Date of birth must be written as YYYY-MM-DD', row: 2 });
+    expect(errors[0]).toMatchObject({ message: { en: 'Date of birth must be written as YYYY-MM-DD' }, row: 2 });
   });
 
   it('should reject an ISO-shaped date that is not a real day', async () => {
@@ -184,7 +191,7 @@ describe('resolveSubjectIds', () => {
 
   it('should reject a date that Date normalizes silently, like Feb 29 in a non-leap year', async () => {
     const errors = await failureOf(() => resolve('firstName,lastName,dateOfBirth,sex\nJean,Tremblay,2001-02-29,M'));
-    expect(errors[0]).toMatchObject({ message: 'Date of birth is not a real date', row: 2 });
+    expect(errors[0]).toMatchObject({ message: { en: 'Date of birth is not a real date' }, row: 2 });
   });
 
   it('should number errors by the row of the user file, counting the header as row 1', async () => {
@@ -196,24 +203,24 @@ describe('resolveSubjectIds', () => {
 
   it('should reject a PII row with a blank field, since a hash cannot be derived from it', async () => {
     const errors = await failureOf(() => resolve('firstName,lastName,dateOfBirth,sex\nJean,,2000-01-01,M'));
-    expect(errors[0]).toMatchObject({ message: 'Missing first name, last name, date of birth or sex', row: 2 });
+    expect(errors[0]).toMatchObject({ message: { en: 'Missing first name, last name, date of birth or sex' }, row: 2 });
   });
 
   it('should reject a missing id in ID mode', async () => {
     const errors = await failureOf(() => resolve('subjectId,notes\n,hello'));
-    expect(errors[0]).toMatchObject({ message: 'Missing subject ID', row: 2 });
+    expect(errors[0]).toMatchObject({ message: { en: 'Missing subject ID' }, row: 2 });
   });
 
   it('should reject duplicate ids', async () => {
     const errors = await failureOf(() => resolve('subjectId\nsubject-1\nsubject-1'));
-    expect(errors[0]?.message).toContain('more than once');
+    expect(errors[0]?.message.en).toContain('more than once');
   });
 
   it('should reject two PII rows describing the same person, which resolve to one id', async () => {
     const errors = await failureOf(() => {
       return resolve('firstName,lastName,dateOfBirth,sex\nJean,Tremblay,2000-01-01,M\nJean,Tremblay,2000-01-01,M');
     });
-    expect(errors[0]?.message).toContain('more than once');
+    expect(errors[0]?.message.en).toContain('more than once');
   });
 
   it('should accept exactly the maximum number of subjects', async () => {
@@ -224,12 +231,12 @@ describe('resolveSubjectIds', () => {
   it('should reject one subject beyond the maximum', async () => {
     const rows = Array.from({ length: 501 }, (_, index) => `subject-${index}`).join('\n');
     const errors = await failureOf(() => resolve(`subjectId\n${rows}`, 500));
-    expect(errors[0]?.message).toContain('limited to 500 subjects');
+    expect(errors[0]?.message.en).toContain('limited to 500 subjects');
   });
 
   it('should never surface personal information in an error message', async () => {
     const errors = await failureOf(() => resolve('firstName,lastName,dateOfBirth,sex\nJean,Tremblay,2000-01-01,X'));
-    const combined = errors.map(({ message }) => message).join(' ');
+    const combined = errors.flatMap(({ message }) => Object.values(message)).join(' ');
     expect(combined).not.toContain('Jean');
     expect(combined).not.toContain('Tremblay');
     expect(combined).not.toContain('2000-01-01');
@@ -503,7 +510,7 @@ describe('assertFileSize', () => {
 
   it('should refuse a file over the size limit before it is read, so the tab cannot lock up', async () => {
     const errors = await failureOf(() => assertFileSize(new File([new Uint8Array(5_000_001)], 'subjects.csv')));
-    expect(errors[0]?.message).toBe('File is larger than the 5 MB limit.');
+    expect(errors[0]?.message.en).toBe('File is larger than the 5 MB limit.');
   });
 });
 
@@ -562,25 +569,25 @@ describe('parseWorkbook', () => {
 
   it('should reject a sheet holding only a header row', async () => {
     const errors = await failureOf(() => parseWorkbook(workbookFile([['subjectId']])));
-    expect(errors[0]?.message).toContain('No columns were found');
+    expect(errors[0]?.message.en).toContain('No columns were found');
   });
 
   it('should reject a file that cannot be read as a workbook', async () => {
     const corrupt = new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4, 5, 6, 7, 8, 9])], 'subjects.xlsx');
     const errors = await failureOf(() => parseWorkbook(corrupt));
-    expect(errors[0]?.message).toBe('The file could not be read as a workbook. It may be corrupt or unsupported.');
+    expect(errors[0]?.message.en).toBe('The file could not be read as a workbook. It may be corrupt or unsupported.');
   });
 
   it('should reject a workbook without any sheets', async () => {
     vi.mocked(read).mockReturnValueOnce({ SheetNames: [], Sheets: {} });
     const errors = await failureOf(() => parseWorkbook(workbookFile([['subjectId'], ['subject-1']])));
-    expect(errors[0]?.message).toBe('The workbook contains no sheets.');
+    expect(errors[0]?.message.en).toBe('The workbook contains no sheets.');
   });
 
   it('should refuse an oversized file without reading it', async () => {
     vi.mocked(read).mockClear();
     const errors = await failureOf(() => parseWorkbook(new File([new Uint8Array(5_000_001)], 'subjects.xlsx')));
-    expect(errors[0]?.message).toContain('5 MB limit');
+    expect(errors[0]?.message.en).toContain('5 MB limit');
     expect(read).not.toHaveBeenCalled();
   });
 });
@@ -721,7 +728,7 @@ describe('parseEmailListWorkbook', () => {
     const bytes: ArrayBuffer = write(workbook, { bookType: 'xlsx', type: 'array' });
     const file = new File([bytes], 'empty.xlsx');
     const errors = await failureOf(() => parseEmailListWorkbook(file));
-    expect(errors[0]?.message).toContain('No columns');
+    expect(errors[0]?.message.en).toContain('No columns');
   });
 
   it('should reject a corrupt file', async () => {
@@ -730,14 +737,14 @@ describe('parseEmailListWorkbook', () => {
     });
     const file = new File([new Uint8Array(10)], 'corrupt.xlsx');
     const errors = await failureOf(() => parseEmailListWorkbook(file));
-    expect(errors[0]?.message).toContain('could not be read');
+    expect(errors[0]?.message.en).toContain('could not be read');
   });
 
   it('should reject a workbook with no sheets', async () => {
     vi.mocked(read).mockReturnValueOnce({ SheetNames: [], Sheets: {} });
     const file = new File([new Uint8Array(10)], 'no-sheets.xlsx');
     const errors = await failureOf(() => parseEmailListWorkbook(file));
-    expect(errors[0]?.message).toContain('no sheets');
+    expect(errors[0]?.message.en).toContain('no sheets');
   });
 
   describe('cell values', () => {

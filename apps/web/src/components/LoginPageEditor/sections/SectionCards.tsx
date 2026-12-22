@@ -143,7 +143,7 @@ const LogoCard = ({ editor }: CardProps) => {
                     {form.customLogoSrc ? (
                       <React.Fragment>
                         <img
-                          alt="Logo preview"
+                          alt={t({ en: 'Logo preview', es: 'Vista previa del logotipo', fr: 'Aperçu du logo' })}
                           className="max-h-12 w-auto rounded object-contain"
                           src={form.customLogoSrc}
                           style={CHECKERBOARD_STYLE}

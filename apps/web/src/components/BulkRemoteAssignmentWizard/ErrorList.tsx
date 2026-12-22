@@ -2,13 +2,20 @@ import React from 'react';
 
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
-import type { BulkParseError } from '@/utils/bulk-assignments';
+type ListedError = {
+  /** Optional detail lines rendered beneath the message, such as the rows a refusal names. */
+  items?: string[];
+  /** The already-translated message. */
+  message: string;
+  /** 1-based index of the offending row as the user sees it in their file, when it is row-specific. */
+  row?: number;
+};
 
 /**
  * Every failure the wizard shows goes through here. Messages arrive already sanitized - the parser
  * never puts a value from the user's file into one - so this only has to render them.
  */
-export const ErrorList = ({ errors }: { errors: BulkParseError[] }) => {
+export const ErrorList = ({ errors }: { errors: ListedError[] }) => {
   const { t } = useTranslation();
   if (errors.length === 0) {
     return null;
@@ -50,3 +57,5 @@ export const ErrorList = ({ errors }: { errors: BulkParseError[] }) => {
     </div>
   );
 };
+
+export type { ListedError };
