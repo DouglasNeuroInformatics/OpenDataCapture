@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import { Card, Heading } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import type { FormTypes } from '@opendatacapture/runtime-core';
 import type { $CreateSessionData, $StartSessionData } from '@opendatacapture/schemas/session';
 import { removeSubjectIdScope } from '@opendatacapture/subject-utils';
 import { createFileRoute } from '@tanstack/react-router';
@@ -11,7 +10,6 @@ import { AnimatePresence, motion } from 'motion/react';
 import { PageHeader } from '@/components/PageHeader';
 import { SessionInstrumentStep } from '@/components/SessionInstrumentStep';
 import { StartSessionForm } from '@/components/StartSessionForm';
-import type { StartSessionFormData } from '@/components/StartSessionForm';
 import { useCreateSessionMutation } from '@/hooks/useCreateSessionMutation';
 import { groupQueryOptions, useGroupQuery } from '@/hooks/useGroupQuery';
 import { useShownWalkthrough } from '@/hooks/useShownWalkthrough';
@@ -23,7 +21,7 @@ import {
 } from '@/hooks/useSubjectIdentificationSettingsQuery';
 import { useAppStore } from '@/store';
 import { requireGroupAccess } from '@/utils/group-access';
-import { DEMO_START_SESSION_DATA } from '@/utils/walkthrough';
+import { DEMO_SESSION, DEMO_START_SESSION_DATA } from '@/utils/walkthrough';
 
 type PendingSession = {
   details: $CreateSessionData;
@@ -41,12 +39,10 @@ const RouteComponent = () => {
   const { preferMethod } = useSubjectIdentificationMethodOptions(subjectIdentificationSettingsQuery.data);
   // The only tutorial that points at the form's fields.
   const isWelcomeTutorialShown = useShownWalkthrough() === 'WELCOME';
-  const initialValues: FormTypes.PartialNullableData<StartSessionFormData> = isWelcomeTutorialShown
-    ? DEMO_START_SESSION_DATA
-    : {
-        sessionType: 'IN_PERSON',
-        subjectIdentificationMethod: preferMethod(currentGroup?.settings.defaultIdentificationMethod ?? 'CUSTOM_ID')
-      };
+  // A tutorial's session is an example too. What the user has entered waits behind both examples, along
+  // with the prompt that asks before a tutorial leaves the page and loses it.
+  const isExampleSession = currentSession === DEMO_SESSION;
+  const isBehindExample = isWelcomeTutorialShown || isExampleSession;
   const [pendingSession, setPendingSession] = useState<null | PendingSession>(null);
 
   const { t } = useTranslation('session');
@@ -85,17 +81,33 @@ const RouteComponent = () => {
           {t('startSession')}
         </Heading>
       </PageHeader>
-      {currentSession === null && (
-        // Kept mounted behind the session instrument, so going back finds the details as they were entered.
-        <div className={pendingSession && !pendingSession.isEditingDetails ? 'hidden' : undefined}>
+      {currentSession === null && isWelcomeTutorialShown && (
+        // Ahead of the user's own form in the document, since the tutorial points at the first field of
+        // each kind. It is offered no subjects, so it never looks up a real one who has the example's id.
+        <div>
+          <StartSessionForm
+            currentGroup={currentGroup}
+            customSubjectIds={[]}
+            initialValues={DEMO_START_SESSION_DATA}
+            readOnly={false}
+            subjectIdentificationSettings={subjectIdentificationSettingsQuery.data}
+            onSubmit={() => Promise.resolve()}
+          />
+        </div>
+      )}
+      {(currentSession === null || isExampleSession) && (
+        // Kept mounted behind the session instrument and a tutorial's examples, so the details are found
+        // again as they were entered.
+        <div className={isBehindExample || (pendingSession && !pendingSession.isEditingDetails) ? 'hidden' : undefined}>
           <StartSessionForm
             currentGroup={currentGroup}
             customSubjectIds={customSubjectIds}
-            initialValues={initialValues}
-            // The form reads its initial values only as it mounts, so entering or leaving the tutorial
-            // mounts a fresh one, and the example subject is never left behind for a real session. It
-            // opens on the dashboard, so it never takes away details a user has begun to enter.
-            key={isWelcomeTutorialShown ? 'tutorial' : 'user'}
+            initialValues={{
+              sessionType: 'IN_PERSON',
+              subjectIdentificationMethod: preferMethod(
+                currentGroup?.settings.defaultIdentificationMethod ?? 'CUSTOM_ID'
+              )
+            }}
             readOnly={currentSession !== null || createSessionMutation.isPending}
             subjectIdentificationSettings={subjectIdentificationSettingsQuery.data}
             username={currentUser?.username}
@@ -110,9 +122,9 @@ const RouteComponent = () => {
           />
         </div>
       )}
-      {currentSession === null && pendingSession && (
+      {(currentSession === null || isExampleSession) && pendingSession && (
         // Kept mounted while the details are edited again, so going back loses none of the answers.
-        <div className={pendingSession.isEditingDetails ? 'hidden' : undefined}>
+        <div className={isBehindExample || pendingSession.isEditingDetails ? 'hidden' : undefined}>
           <SessionInstrumentStep
             instrumentId={pendingSession.sessionInstrumentId}
             key={pendingSession.sessionInstrumentId}
