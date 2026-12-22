@@ -321,12 +321,49 @@ describe('FilesService', () => {
       });
     });
 
-    it('should crash with a type error when an optional group is omitted, documenting a bug in validateFiles', async () => {
+    it('should complete the upload with no files when an optional group is omitted', async () => {
       mockPendingRecord('group-1');
       instrumentsService.findById.mockResolvedValueOnce(
         createInstrument([createFileGroup('notes', { max: 2, min: 0 })])
       );
-      await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toThrow(TypeError);
+      await filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser);
+      expect(instrumentRecordModel.update.mock.lastCall?.[0]).toMatchObject({
+        data: { files: { create: [] }, pending: false }
+      });
+    });
+
+    it('should count no files for an omitted group named after a property every object inherits', async () => {
+      mockPendingRecord('group-1');
+      instrumentsService.findById.mockResolvedValueOnce(
+        createInstrument([createFileGroup('constructor', { max: 1, min: 1 })])
+      );
+      await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toThrow(
+        new BadRequestException("Invalid file count for file group 'constructor': expected 1 file(s), but got '0'")
+      );
+    });
+
+    it('should reject files for a group the instrument does not have, so a misspelled optional group does not lose them', async () => {
+      mockPendingRecord('group-1');
+      instrumentsService.findById.mockResolvedValueOnce(
+        createInstrument([createFileGroup('notes', { max: 2, min: 0 })])
+      );
+      const uploads = { note: [createUpload({ basename: 'notes', index: 0 })] };
+      await expect(filesService.setUploadComplete(RECORD_ID, { uploads }, adminUser)).rejects.toThrow(
+        new BadRequestException("Instrument has no file group 'note'")
+      );
+      expect(instrumentRecordModel.update).not.toHaveBeenCalled();
+    });
+
+    it("should reject a file located in another group, since the record's files are looked up by that location", async () => {
+      mockPendingRecord('group-1');
+      instrumentsService.findById.mockResolvedValueOnce(
+        createInstrument([createFileGroup('notes', { max: 2, min: 0 })])
+      );
+      const uploads = { notes: [createUpload({ basename: 'note', index: 0 })] };
+      await expect(filesService.setUploadComplete(RECORD_ID, { uploads }, adminUser)).rejects.toThrow(
+        new BadRequestException("Invalid location for file 'note-0.csv': expected file group 'notes', but got 'note'")
+      );
+      expect(instrumentRecordModel.update).not.toHaveBeenCalled();
     });
 
     it('should not mark the record complete when the file count is invalid', async () => {

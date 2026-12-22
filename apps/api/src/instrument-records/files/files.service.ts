@@ -169,10 +169,13 @@ export class FilesService {
     uploads: { [id: string]: $FileMetadata[] },
     fileGroups: FileInstrument.FileGroup[]
   ): $FileMetadata[] {
+    // Not read off `uploads` itself, where a group left out would find any property that every object
+    // inherits under its basename, such as `constructor`.
+    const uploadsByBasename = new Map(Object.entries(uploads));
     const validatedFiles: $FileMetadata[] = [];
     for (const fileGroup of fileGroups) {
-      const uploadedFiles = uploads[fileGroup.basename];
-      const actual = uploadedFiles?.length ?? 0;
+      const uploadedFiles = uploadsByBasename.get(fileGroup.basename) ?? [];
+      const actual = uploadedFiles.length;
       const { max, min } = fileGroup.count;
       if (actual < min || actual > max) {
         const expected = min === max ? `${min}` : `between ${min} and ${max}`;
@@ -180,8 +183,21 @@ export class FilesService {
           `Invalid file count for file group '${fileGroup.basename}': expected ${expected} file(s), but got '${actual}'`
         );
       }
-      for (const file of uploadedFiles!) {
+      for (const file of uploadedFiles) {
+        // `find` looks a file up by this basename, so it would never list one stored under another.
+        if (file.location.basename !== fileGroup.basename) {
+          throw new BadRequestException(
+            `Invalid location for file '${file.name}': expected file group '${fileGroup.basename}', but got '${file.location.basename}'`
+          );
+        }
         validatedFiles.push(file);
+      }
+    }
+    // Files sent for a misspelled optional group would otherwise be dropped and the record completed.
+    const basenames = new Set(fileGroups.map(({ basename }) => basename));
+    for (const basename of uploadsByBasename.keys()) {
+      if (!basenames.has(basename)) {
+        throw new BadRequestException(`Instrument has no file group '${basename}'`);
       }
     }
     return validatedFiles;
