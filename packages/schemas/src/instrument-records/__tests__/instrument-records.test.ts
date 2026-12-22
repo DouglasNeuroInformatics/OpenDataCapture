@@ -13,6 +13,8 @@ import {
   $UploadInstrumentRecordsData
 } from '../instrument-records.js';
 
+const nextYear = new Date(Date.now() + 365 * 86_400_000);
+
 describe('$CreateInstrumentRecordData', () => {
   it('should accept the required fields with the optional ones omitted', () => {
     expect(
@@ -60,6 +62,16 @@ describe('$CreateInstrumentRecordData', () => {
       }).success
     ).toBe(false);
   });
+  it('should reject a future date, since a record is dated when its data was collected', () => {
+    const result = $CreateInstrumentRecordData.safeParse({
+      data: { value: 1 },
+      date: nextYear,
+      instrumentId: 'instrument-1',
+      sessionId: 'session-1',
+      subjectId: 'subject-1'
+    });
+    expect(result.error?.issues).toMatchObject([{ path: ['date'] }]);
+  });
 });
 
 describe('$UpdateInstrumentRecordData', () => {
@@ -97,6 +109,17 @@ describe('$UploadInstrumentRecordsData', () => {
         records: [{ data: { value: 1 }, date: '2024-01-01T00:00:00.000Z', subjectId: 'subject-1' }]
       }).success
     ).toBe(true);
+  });
+
+  it('should name the row of a record dated in the future', () => {
+    const result = $UploadInstrumentRecordsData.safeParse({
+      instrumentId: 'instrument-1',
+      records: [
+        { data: { value: 1 }, date: '2024-01-01T00:00:00.000Z', subjectId: 'subject-1' },
+        { data: { value: 1 }, date: nextYear, subjectId: 'subject-1' }
+      ]
+    });
+    expect(result.error?.issues).toMatchObject([{ path: ['records', 1, 'date'] }]);
   });
 });
 
@@ -142,6 +165,20 @@ describe('$InstrumentRecord', () => {
         createdAt: '2024-01-01T00:00:00.000Z',
         data: { value: 1 },
         date: '2024-01-01T00:00:00.000Z',
+        id: 'record-1',
+        instrumentId: 'instrument-1',
+        sessionId: 'session-1',
+        subjectId: 'subject-1',
+        updatedAt: '2024-01-01T00:00:00.000Z'
+      }).success
+    ).toBe(true);
+  });
+  it('should accept a future date, so a record stored before they were refused can still be read', () => {
+    expect(
+      $InstrumentRecord.safeParse({
+        createdAt: '2024-01-01T00:00:00.000Z',
+        data: { value: 1 },
+        date: nextYear,
         id: 'record-1',
         instrumentId: 'instrument-1',
         sessionId: 'session-1',

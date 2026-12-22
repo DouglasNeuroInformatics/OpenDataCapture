@@ -1596,6 +1596,7 @@ describe('createUploadTemplateCSV', () => {
 describe('processInstrumentCSV', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.useRealTimers();
   });
 
   it.each([
@@ -1614,6 +1615,31 @@ describe('processInstrumentCSV', () => {
         { date: new Date('2025-01-07T19:30:00.000Z') },
         { date: new Date('2024-01-15T05:00:00.000Z') }
       ]);
+    }
+  );
+
+  it.each([
+    ['Zod 3', z3.object({ due: z3.date() })],
+    ['Zod 4', z4.object({ due: z4.date() })]
+  ])(
+    'should quote a collection date in the future as a %s form is given it, but not limit its own date fields',
+    async (_, schema) => {
+      vi.useFakeTimers({ now: new Date('2026-06-22T12:00:00Z'), toFake: ['Date'] });
+      const header = ['subjectID', 'date', 'due'];
+      const row = ['subject1', '2026-06-22', '2027-06-22'];
+      const instrument = instrumentWith(schema);
+      await expect(processInstrumentCSV(csvFile([header, row]), instrument)).resolves.toMatchObject([
+        { date: new Date('2026-06-22'), due: new Date('2027-06-22') }
+      ]);
+      const sampleRow = ['string', 'yyyy-mm-dd', 'yyyy-mm-dd'];
+      const file = csvFile([header, sampleRow, row, ['subject2', '6/22/27', '2027-06-22']]);
+      await expect(processInstrumentCSV(file, instrument)).rejects.toMatchObject({
+        description: {
+          en: "Date is in the future: '6/22/27' at column name: 'date' and row number '2'",
+          es: "La fecha está en el futuro: '6/22/27' en la columna: 'date' y el número de fila '2'",
+          fr: "La date est dans le futur : '6/22/27' au nom de colonne : 'date' et numéro de ligne '2'"
+        }
+      });
     }
   );
 

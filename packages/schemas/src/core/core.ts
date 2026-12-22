@@ -168,6 +168,18 @@ export const $AuthoredLocalizedString = $LocalizedString.refine(
  */
 export const $DateLike = z.union([z.date(), z.iso.datetime({ offset: true }).transform((value) => new Date(value))]);
 
+/**
+ * Whether a date is too late to be when data was collected. The day of tolerance is for a date given
+ * without a time, which is midnight UTC: east of UTC, today's is up to 14 hours from now.
+ */
+export const isFutureCollectionDate = (date: Date): boolean => date.getTime() > Date.now() + 86_400_000;
+
+/**
+ * When a client says data was collected. Only what is about to be stored is held to it: a stored date
+ * is read through {@link $DateLike}, so one saved before this rule still loads.
+ */
+export const $CollectionDate = $DateLike.refine((date) => !isFutureCollectionDate(date), 'Must not be in the future');
+
 /** The 24 hexadecimal characters of a MongoDB ObjectID, the only value Prisma accepts for an `@db.ObjectId` field. */
 export const $ObjectId = z.string().regex(/^[a-fA-F0-9]{24}$/, 'Invalid ObjectID');
 

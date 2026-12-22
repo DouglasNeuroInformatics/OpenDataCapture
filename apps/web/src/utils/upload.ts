@@ -12,6 +12,7 @@ import type { Language } from '@douglasneuroinformatics/libui/i18n';
 import { computeRecordFingerprint } from '@opendatacapture/instrument-utils';
 import type { AnyUnilingualFormInstrument, FormTypes, Json } from '@opendatacapture/runtime-core';
 import type { TokenGroup } from '@opendatacapture/schemas/auth';
+import { isFutureCollectionDate } from '@opendatacapture/schemas/core';
 import type { UnilingualInstrumentInfo } from '@opendatacapture/schemas/instrument';
 import type { UploadInstrumentRecordsData } from '@opendatacapture/schemas/instrument-records';
 import { toStoredSubjectId } from '@opendatacapture/subject-utils';
@@ -422,7 +423,15 @@ async function processRows<TField>(
         });
       }
       try {
-        jsonLine[key] = interpretCell(field, rawValue);
+        const value = interpretCell(field, rawValue);
+        if (key === 'date' && value instanceof Date && isFutureCollectionDate(value)) {
+          throw new UploadError({
+            en: `Date is in the future: '${rawValue}'`,
+            es: `La fecha está en el futuro: '${rawValue}'`,
+            fr: `La date est dans le futur : '${rawValue}'`
+          });
+        }
+        jsonLine[key] = value;
       } catch (error: unknown) {
         if (error instanceof UploadError) {
           throw locateUploadError(error, { column: key, row: rowNumber });
