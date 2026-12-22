@@ -38,12 +38,18 @@ export const CollectedFilterMenu = ({ onChange, testIdPrefix, value }: Collected
           }}
         >
           <option value="all">{t({ en: 'Any Time', es: 'Cualquier fecha', fr: 'Toute période' })}</option>
-          <option value="pastWeek">{t({ en: 'This Week', es: 'Esta semana', fr: 'Cette semaine' })}</option>
-          <option value="pastMonth">{t({ en: 'This Month', es: 'Este mes', fr: 'Ce mois-ci' })}</option>
-          <option value="pastThreeMonths">{t({ en: '3 Months', es: '3 meses', fr: '3 mois' })}</option>
-          <option value="pastSixMonths">{t({ en: '6 Months', es: '6 meses', fr: '6 mois' })}</option>
-          <option value="pastYear">{t({ en: 'This Year', es: 'Este año', fr: 'Cette année' })}</option>
-          <option value="pastTwoYears">{t({ en: '2 Years', es: '2 años', fr: '2 ans' })}</option>
+          <option value="pastWeek">{t({ en: 'Past Week', es: 'Última semana', fr: 'Semaine écoulée' })}</option>
+          <option value="pastMonth">{t('datahub.visualization.timeframeOptions.month')}</option>
+          <option value="pastThreeMonths">
+            {t({ en: 'Past 3 Months', es: 'Últimos 3 meses', fr: '3 derniers mois' })}
+          </option>
+          <option value="pastSixMonths">
+            {t({ en: 'Past 6 Months', es: 'Últimos 6 meses', fr: '6 derniers mois' })}
+          </option>
+          <option value="pastYear">{t('datahub.visualization.timeframeOptions.year')}</option>
+          <option value="pastTwoYears">
+            {t({ en: 'Past 2 Years', es: 'Últimos 2 años', fr: '2 dernières années' })}
+          </option>
           <option value="custom">{t({ en: 'Custom', es: 'Personalizado', fr: 'Personnalisé' })}</option>
         </select>
       </div>
