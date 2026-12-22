@@ -4,6 +4,7 @@ import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -48,6 +49,7 @@ describe('GroupsService', () => {
     instrumentModel = moduleRef.get(getModelToken('Instrument'));
     groupsService = moduleRef.get(GroupsService);
     instrumentsService = moduleRef.get(InstrumentsService);
+    groupModel.findMany.mockResolvedValue([]);
     instrumentModel.findMany.mockResolvedValue([]);
   });
 
@@ -99,10 +101,31 @@ describe('GroupsService', () => {
     });
 
     it('should throw a ConflictException if a group with the same name already exists in the db', async () => {
-      groupModel.exists.mockResolvedValueOnce(true);
+      groupModel.findMany.mockResolvedValueOnce([{ name: 'Test Group' }]);
       await expect(groupsService.create({ name: 'Test Group', type: 'CLINICAL' })).rejects.toBeInstanceOf(
         ConflictException
       );
+    });
+
+    it.each([
+      ['My_Group', 'My Group'],
+      ['My Group', 'My_Group']
+    ])(
+      "should refuse to create '%s' when '%s' exists, since one custom id would name the same subject in both",
+      async (name, existingName) => {
+        groupModel.findMany.mockResolvedValueOnce([{ name: 'Other Group' }, { name: existingName }]);
+        await expect(groupsService.create({ name, type: 'RESEARCH' })).rejects.toThrow(
+          `The group name '${existingName}' is already in use`
+        );
+        expect(groupModel.create).not.toHaveBeenCalled();
+      }
+    );
+
+    it('should refuse the name that scopes the custom ids entered with no group, though no group has it', async () => {
+      await expect(groupsService.create({ name: DEFAULT_GROUP_NAME, type: 'RESEARCH' })).rejects.toBeInstanceOf(
+        ConflictException
+      );
+      expect(groupModel.create).not.toHaveBeenCalled();
     });
   });
 
