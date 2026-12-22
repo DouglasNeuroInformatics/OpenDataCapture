@@ -3,11 +3,11 @@ import React, { useState } from 'react';
 import { serializeError } from '@douglasneuroinformatics/libjs';
 import { Button, Dialog, FileDropzone, Heading, Select, Spinner } from '@douglasneuroinformatics/libui/components';
 import { useDownload, useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import type { Language } from '@douglasneuroinformatics/libui/i18n';
 import type { AnyUnilingualFormInstrument } from '@opendatacapture/runtime-core';
 import type { UploadDuplicates, UploadInstrumentRecordsData } from '@opendatacapture/schemas/instrument-records';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, useLocation } from '@tanstack/react-router';
 import { BadgeHelpIcon, DownloadIcon } from 'lucide-react';
-import z from 'zod/v4';
 
 import { PageHeader } from '@/components/PageHeader';
 import { useFindUploadDuplicatesMutation } from '@/hooks/useFindUploadDuplicatesMutation';
@@ -29,6 +29,11 @@ const MAX_LISTED_ROW_NUMBERS = 10;
 type DuplicateRows = UploadDuplicates & {
   repeatedRowIndexes: number[];
   upload: UploadInstrumentRecordsData;
+};
+
+type PageError = {
+  description?: UploadError['description'];
+  title: { [L in Language]: string };
 };
 
 /** One-based, as the CSV processor numbers data rows in its own errors */
@@ -125,6 +130,7 @@ const RouteComponent = () => {
   const [file, setFile] = useState<File | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [duplicateRows, setDuplicateRows] = useState<DuplicateRows | null>(null);
+  const [error, setError] = useState<null | PageError>(null);
   const download = useDownload();
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const currentGroup = useAppStore((store) => store.currentGroup);
@@ -145,30 +151,29 @@ const RouteComponent = () => {
   });
 
   const params = Route.useParams();
-  const { error } = Route.useSearch();
+  const location = useLocation();
   const navigate = Route.useNavigate();
 
   const instrument = useInstrument(params.instrumentId) as (AnyUnilingualFormInstrument & { id: string }) | null;
   const { resolvedLanguage, t } = useTranslation();
+
+  // The history entry lets Back leave the error. It only says that there is one, because the error can
+  // quote an answer from the file, and the browser keeps its history on the workstation.
+  const showError = (cause: unknown, title: PageError['title']) => {
+    console.error(cause);
+    setError({ description: cause instanceof UploadError ? cause.description : undefined, title });
+    void navigate({ state: { isUploadErrorShown: true }, to: '.' });
+  };
 
   const handleTemplateDownload = () => {
     try {
       const { content, filename } = createUploadTemplateCSV(instrument!);
       void download(filename, content);
     } catch (error) {
-      console.error(error);
-      void navigate({
-        search: {
-          error: {
-            description: error instanceof UploadError ? error.description : undefined,
-            title: {
-              en: 'Sample Template Download Failed',
-              es: `Error al descargar la plantilla de ejemplo`,
-              fr: 'Échec du téléchargement du modèle'
-            }
-          }
-        },
-        to: '.'
+      showError(error, {
+        en: 'Sample Template Download Failed',
+        es: `Error al descargar la plantilla de ejemplo`,
+        fr: 'Échec du téléchargement du modèle'
       });
     }
   };
@@ -178,20 +183,7 @@ const RouteComponent = () => {
       setIsLoading(true);
       await task();
     } catch (error) {
-      console.error(error);
-      void navigate({
-        search: {
-          error: {
-            description: error instanceof UploadError ? error.description : undefined,
-            title: {
-              en: 'Request Failed',
-              es: 'Solicitud fallida',
-              fr: 'Échec de la requête'
-            }
-          }
-        },
-        to: '.'
-      });
+      showError(error, { en: 'Request Failed', es: 'Solicitud fallida', fr: 'Échec de la requête' });
     } finally {
       setIsLoading(false);
     }
@@ -253,7 +245,7 @@ const RouteComponent = () => {
     </PageHeader>
   );
 
-  if (error) {
+  if (error && location.state.isUploadErrorShown) {
     return (
       <React.Fragment>
         {pageHeader}
@@ -431,24 +423,5 @@ const RouteComponent = () => {
 };
 
 export const Route = createFileRoute('/_app/upload/$instrumentId')({
-  component: RouteComponent,
-  validateSearch: z.object({
-    error: z
-      .object({
-        description: z
-          .object({
-            en: z.string(),
-            es: z.string(),
-            fr: z.string()
-          })
-          .partial()
-          .optional(),
-        title: z.object({
-          en: z.string(),
-          es: z.string(),
-          fr: z.string()
-        })
-      })
-      .optional()
-  })
+  component: RouteComponent
 });

@@ -21,6 +21,9 @@ export function useUploadInstrumentRecordsMutation() {
     },
     onSuccess() {
       addNotification({ type: 'success' });
-    }
+    },
+    // The upload page shows the failure itself. The app default, `throwOnError: true`, would throw it while
+    // rendering, and the route error boundary would replace the page that holds the error.
+    throwOnError: false
   });
 }
