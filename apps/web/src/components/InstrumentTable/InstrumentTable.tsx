@@ -283,7 +283,7 @@ export const InstrumentTable = ({
   const { t } = useTranslation();
   const { formatISODate, formatTimestamp } = useDateFormatters();
   const [highlightedRowId, setHighlightedRowId] = useState<null | string>(null);
-  const [preview, setPreview] = useState<InstrumentPreviewItem | null>(null);
+  const [previewId, setPreviewId] = useState<null | string>(null);
 
   // Every edition, so a row naming an older one previews that one rather than the current version.
   const instrumentInfoQuery = useInstrumentInfoQuery({ params: { allEditions: true } });
@@ -308,6 +308,9 @@ export const InstrumentTable = ({
       title: row.title
     };
   };
+
+  // Looked up rather than held, so its details follow a language chosen inside the preview.
+  const previewRow = rows.find((row) => row.id === previewId);
 
   /** Consulted only to name a series' children, which are instruments this catalog also holds. */
   const previewableItems = useMemo(
@@ -454,7 +457,7 @@ export const InstrumentTable = ({
           { label: t('common.view'), onSelect: onOpen },
           {
             label: t({ en: 'Preview', es: 'Vista previa', fr: 'Aperçu' }),
-            onSelect: (row) => setPreview(toPreviewItem(row))
+            onSelect: (row) => setPreviewId(row.id)
           }
         ]}
         tableName={tableName}
@@ -462,7 +465,13 @@ export const InstrumentTable = ({
         onRowClick={(row) => setHighlightedRowId(row.id)}
         onRowDoubleClick={onOpen}
       />
-      {preview && <InstrumentPreviewDialog item={preview} items={previewableItems} onClose={() => setPreview(null)} />}
+      {previewRow && (
+        <InstrumentPreviewDialog
+          item={toPreviewItem(previewRow)}
+          items={previewableItems}
+          onClose={() => setPreviewId(null)}
+        />
+      )}
     </div>
   );
 };

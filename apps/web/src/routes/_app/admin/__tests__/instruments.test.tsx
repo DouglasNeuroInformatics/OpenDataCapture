@@ -124,7 +124,8 @@ const groupFixture = (name: string, accessibleInstrumentIds: string[]): Group =>
 const renderPage = (view?: 'forms' | 'series') => {
   vi.spyOn(Route, 'useSearch').mockReturnValue({ view });
   const Component = Route.options.component!;
-  render(<Component />);
+  const { rerender } = render(<Component />);
+  return () => rerender(<Component />);
 };
 
 const rows = () => screen.getAllByTestId('data-table-row');
@@ -284,6 +285,15 @@ describe('Route', () => {
       expect(screen.getByTestId('preview-dialog').getAttribute('data-title')).toBe('Happiness');
     });
 
+    it('should translate the open preview when the language changes, since a preview can change it', () => {
+      mocks.instrumentInfo = [scalarFixture({ id: 'form-1', title: 'Happiness' })];
+      const rerenderPage = renderPage();
+      fireEvent.doubleClick(rows()[0]!);
+      mocks.instrumentInfo = [scalarFixture({ id: 'form-1', title: 'Bonheur' })];
+      rerenderPage();
+      expect(screen.getByTestId('preview-dialog').getAttribute('data-title')).toBe('Bonheur');
+    });
+
     it('should close the preview when the dialog asks to', () => {
       mocks.instrumentInfo = [scalarFixture({ id: 'form-1', title: 'Happiness' })];
       renderPage();
@@ -426,6 +436,15 @@ describe('Route', () => {
       renderPage('series');
       fireEvent.click(rowAction('Preview'));
       expect(lastPreviewProps().item.availability).toEqual({ kind: 'all' });
+    });
+
+    it('should translate the open series preview when the language changes, since a preview can change it', () => {
+      mocks.seriesOverview = [overviewFixture({ title: 'Baseline Battery' })];
+      const rerenderPage = renderPage('series');
+      fireEvent.click(rowAction('Preview'));
+      mocks.seriesOverview = [overviewFixture({ title: 'Batterie initiale' })];
+      rerenderPage();
+      expect(screen.getByTestId('preview-dialog').getAttribute('data-title')).toBe('Batterie initiale');
     });
 
     it('should close the series preview when the dialog asks to', () => {

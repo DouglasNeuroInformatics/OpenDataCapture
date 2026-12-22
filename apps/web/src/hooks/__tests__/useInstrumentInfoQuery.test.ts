@@ -86,13 +86,24 @@ describe('useInstrumentInfoQuery', () => {
     });
   });
 
-  it('should key the cache on every filter and the language, so neither serves a stale list', async () => {
-    translation.resolvedLanguage = 'fr';
+  it('should key the cache on every filter, so one does not serve the list of another', async () => {
     const { queryClient, result } = renderInfoQuery({
       params: { allEditions: true, kind: 'FORM', subjectId: 'subject-1' }
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(queryClient.getQueryData(['instrument-info', 'group-1', 'FORM', 'subject-1', true, 'fr'])).toEqual([]);
+    expect(queryClient.getQueryData(['instrument-info', 'group-1', 'FORM', 'subject-1', true])).toEqual([]);
+  });
+
+  it('should translate the cached list again when the language changes, without requesting it again', async () => {
+    mockAxios.get.mockResolvedValue({ data: [BILINGUAL_INFO] });
+    const { rerender, result } = renderInfoQuery();
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    translation.resolvedLanguage = 'fr';
+    rerender();
+
+    expect(result.current.data?.map((info) => info.details.title)).toEqual(['Formulaire bilingue']);
+    expect(mockAxios.get).toHaveBeenCalledOnce();
   });
 
   it('should translate each instrument into the interface language', async () => {

@@ -120,7 +120,7 @@ const FormInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
   const groupsQuery = useGroupsQuery();
   const toSource = useInstrumentSource();
   const kindLabels = useInstrumentKindLabels();
-  const [previewItem, setPreviewItem] = useState<InstrumentPreviewItem | null>(null);
+  const [previewId, setPreviewId] = useState<null | string>(null);
 
   const rows: InstrumentRow[] = selectLatestEditions(scalarInstruments)
     .map((info) => {
@@ -149,6 +149,8 @@ const FormInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
       };
     })
     .toSorted((a, b) => a.title.localeCompare(b.title));
+  // Looked up rather than held, so its details follow a language chosen inside the preview.
+  const previewItem = rows.find((row) => row.id === previewId)?.preview;
 
   return (
     <>
@@ -233,19 +235,19 @@ const FormInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
         rowActions={[
           {
             label: t({ en: 'Preview', es: 'Vista previa', fr: 'Aperçu' }),
-            onSelect: (row: InstrumentRow) => setPreviewItem(row.preview)
+            onSelect: (row: InstrumentRow) => setPreviewId(row.id)
           }
         ]}
         tableName="admin-form-instruments"
         // libui applies its row hover highlight only when a click handler is set; a single click does nothing here.
         onRowClick={() => undefined}
-        onRowDoubleClick={(row) => setPreviewItem(row.preview)}
+        onRowDoubleClick={(row) => setPreviewId(row.id)}
       />
       {previewItem && (
         <InstrumentPreviewDialog
           item={previewItem}
           items={scalarInstruments.map((info) => ({ id: info.id, title: info.details.title }))}
-          onClose={() => setPreviewItem(null)}
+          onClose={() => setPreviewId(null)}
         />
       )}
     </>
@@ -260,7 +262,7 @@ const SeriesInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
   const unarchiveMutation = useUpdateSeriesInstrumentArchiveMutation();
   const toSource = useInstrumentSource();
   const [rowToArchive, setRowToArchive] = useState<null | SeriesRow>(null);
-  const [previewItem, setPreviewItem] = useState<InstrumentPreviewItem | null>(null);
+  const [previewId, setPreviewId] = useState<null | string>(null);
 
   const allGroupsLabel = t({ en: 'All groups', es: 'Todos los grupos', fr: 'Tous les groupes' });
   const formatStatus = ({ archivedAt }: SeriesRow) => {
@@ -302,6 +304,8 @@ const SeriesInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
       };
     })
   );
+  // Looked up rather than held, so its details follow a language chosen inside the preview.
+  const previewItem = rows.find((row) => row.id === previewId)?.preview;
 
   return (
     <>
@@ -369,7 +373,7 @@ const SeriesInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
         rowActions={[
           {
             label: t({ en: 'Preview', es: 'Vista previa', fr: 'Aperçu' }),
-            onSelect: (row: SeriesRow) => setPreviewItem(row.preview)
+            onSelect: (row: SeriesRow) => setPreviewId(row.id)
           },
           {
             disabled: (row: SeriesRow) => Boolean(row.archivedAt),
@@ -396,7 +400,7 @@ const SeriesInstrumentsView = ({ scalarInstruments }: InstrumentViewProps) => {
         <InstrumentPreviewDialog
           item={previewItem}
           items={scalarInstruments.map((info) => ({ id: info.id, title: info.details.title }))}
-          onClose={() => setPreviewItem(null)}
+          onClose={() => setPreviewId(null)}
         />
       )}
     </>

@@ -20,9 +20,11 @@ step compiles, then fails at runtime or serves the wrong cached data.
    is the app's only validation boundary.
 
 5. **Put every input that changes the response into `queryKey`**, including ones the caller never
-   passes: the selected group id (`useInstrumentBundle.ts`) and `resolvedLanguage`
-   (`useInstrumentInfoQuery.ts`). A missing element silently serves another group's or language's
-   cached data.
+   passes, such as the selected group id (`useInstrumentBundle.ts`). A missing element silently serves
+   another group's cached data. Keep the interface language out: a response carries every language, so
+   translate it in a `select` memoised on `resolvedLanguage` (`useInstrumentInfoQuery.ts`). Keyed on
+   the language, a switch leaves the page without data, and one that shows a fallback until it has
+   some loses its unsaved input.
 
 6. **Export the first key element as `X_QUERY_KEY` if a mutation will invalidate it**
    (`GROUPS_QUERY_KEY` in `useGroupsQuery.ts`). Invalidation is prefix-matched, so one key clears
