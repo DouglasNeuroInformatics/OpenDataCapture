@@ -80,14 +80,20 @@ const buildFormState = (saved: BrandingConfig | null | undefined): FormState => 
   };
 };
 
+/** The form at one moment, for the unsaved-changes check. */
+type FormSnapshot = { customLogoSrc: string; otherFields: string };
+
 /**
- * Serialize form state for the unsaved-changes check. The uploaded-logo data URI
- * (`customLogoSrc`) can be megabytes, so it is collapsed to a short fingerprint
- * (length + head + tail) — collision-resistant but cheap on every keystroke.
+ * The uploaded logo is a data URI that can be megabytes, so it is left out of the fields serialized on
+ * every keystroke. Comparing it whole stays cheap, since typing elsewhere leaves it the same string.
  */
-const snapshotForm = (form: FormState): string => {
-  const s = form.customLogoSrc;
-  return JSON.stringify({ ...form, customLogoSrc: `${s.length}:${s.slice(0, 32)}:${s.slice(-32)}` });
+const snapshotForm = ({ customLogoSrc, ...otherFields }: FormState): FormSnapshot => ({
+  customLogoSrc,
+  otherFields: JSON.stringify(otherFields)
+});
+
+const isSameSnapshot = (a: FormSnapshot, b: FormSnapshot) => {
+  return a.otherFields === b.otherFields && a.customLogoSrc === b.customLogoSrc;
 };
 
 const parseDimension = (v: string): null | number => {
@@ -125,10 +131,10 @@ export const useBrandingForm = () => {
   // ── Unsaved-changes guard ───────────────────────────────────────────────
   // Snapshot of the form state as it appeared when last saved (or on mount).
   // Used to detect unsaved edits and warn the user before they navigate away.
-  // Memoized so the (potentially large) form is serialized only when it changes.
+  // Memoized so the form is serialized only when it changes.
   const formSnapshot = useMemo(() => snapshotForm(form), [form]);
-  const savedSnapshotRef = useRef<string>(formSnapshot);
-  const isDirty = formSnapshot !== savedSnapshotRef.current;
+  const savedSnapshotRef = useRef<FormSnapshot>(formSnapshot);
+  const isDirty = !isSameSnapshot(formSnapshot, savedSnapshotRef.current);
 
   // Rehydrate the form when the server data changes (e.g. after a save triggers
   // a refetch) — but only when there are no unsaved local edits.

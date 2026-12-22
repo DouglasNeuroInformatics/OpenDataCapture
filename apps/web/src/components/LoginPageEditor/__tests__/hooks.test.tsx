@@ -79,6 +79,12 @@ const FULL_FORM_LINKS = [{ href: 'https://example.com', label: { en: '', es: '',
 
 const VALID_LINK = { href: 'https://example.com', label: { en: 'Docs', fr: '' } };
 
+/** An uploaded SVG is stored as it is, so two that differ in one color are as long as each other. */
+const svgLogo = (color: string) => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg"><rect fill="${color}" height="100" width="100"/></svg>`;
+  return `data:image/svg+xml;base64,${btoa(svg)}`;
+};
+
 function createSetupState(branding: BrandingConfig | null): SetupState {
   return {
     activeLanguages: ['en'],
@@ -849,6 +855,19 @@ describe('useBrandingForm', () => {
       await waitFor(() => expect(result.current.isSubmitDisabled).toBe(false));
       expect(result.current.form.enableBranding).toBe(true);
       expect(blockerOptions().shouldBlockFn()).toBe(true);
+    });
+
+    it('should block navigation once the logo is replaced by one of the same length that differs only in a color', () => {
+      const { result } = renderBrandingForm({ customLogoSrc: svgLogo('#ff0000') });
+      act(() => result.current.update('customLogoSrc', svgLogo('#0000ff')));
+      expect(blockerOptions().shouldBlockFn()).toBe(true);
+    });
+
+    it('should keep such a logo when the server data changes, so a refetch never discards it', async () => {
+      const { queryClient, result } = renderBrandingForm({ customLogoSrc: svgLogo('#ff0000') });
+      act(() => result.current.update('customLogoSrc', svgLogo('#0000ff')));
+      await receiveServerBranding(queryClient, { customLogoSrc: svgLogo('#ff0000'), loginTheme: 'violet' });
+      expect(result.current.form.customLogoSrc).toBe(svgLogo('#0000ff'));
     });
 
     it('should reload the form from the server when it changes and nothing is edited', async () => {
