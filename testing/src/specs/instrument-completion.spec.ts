@@ -14,6 +14,8 @@ const INSTRUMENT_TITLE = 'Happiness Questionnaire';
 // sections (select, radio and number inputs), unlike the flat Happiness Questionnaire.
 const DEMOGRAPHICS_INSTRUMENT_TITLE = 'Enhanced Demographics Questionnaire';
 
+const FILE_INSTRUMENT_TITLE = 'Arbitrary File Upload';
+
 /**
  * Starts a session for a new subject and begins the instrument with this card title. The active
  * session lives in memory, so every step navigates via the sidebar; a hard navigation would drop
@@ -168,6 +170,38 @@ test.describe('instrument completion', () => {
     await openSubjectRecords(page, DEMOGRAPHICS_INSTRUMENT_TITLE);
     await expect(page.getByTestId('subject-table-cell-postalCode').first()).toHaveText('H4H 1R3');
     await expect(page.getByTestId('subject-table-cell-ageAtImmigration').first()).toHaveText('0');
+  });
+
+  // The browser sends a file straight to the object store, which CI does not run, so its answers are
+  // routed. Reading the subject's records back would prove nothing: the api hides an unfinished one.
+  test('should finish the same record when a file upload that lost its connection is submitted again', async ({
+    getPageModel,
+    page,
+    uniqueId
+  }) => {
+    const instrumentPage = await beginInstrument(getPageModel, page, `FileRetry${uniqueId}`, FILE_INSTRUMENT_TITLE);
+    const createRequests: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/v1/instrument-records')) {
+        createRequests.push(request.url());
+      }
+    });
+    await page.route(/\/files\/file_0\?/, (route) => route.abort('connectionreset'), { times: 1 });
+
+    await instrumentPage.fileInputs.setInputFiles({
+      buffer: Buffer.from('scan'),
+      mimeType: 'text/plain',
+      name: 'scan.txt'
+    });
+    await instrumentPage.submit();
+    await expect(instrumentPage.uploadFailure).toBeVisible();
+
+    await page.route(/\/files\/file_0\?/, (route) => {
+      return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, status: 200 });
+    });
+    await instrumentPage.submit();
+    await expect(instrumentPage.savedNotice).toBeVisible();
+    expect(createRequests).toHaveLength(1);
   });
 
   // Records collected in person carry no assignmentId, and MongoDB indexes a missing field as null,
