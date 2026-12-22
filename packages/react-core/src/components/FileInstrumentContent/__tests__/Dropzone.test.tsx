@@ -154,6 +154,28 @@ describe('Dropzone', () => {
     expect(store.getState().uploadMap.document?.map((file) => file.name)).toEqual(['report.pdf']);
   });
 
+  it('should keep the previously selected files when every dropped file has the wrong type, since an optional group could be submitted without them', async () => {
+    const store = renderDropzone({ count: { max: 1, min: 0 }, type: 'application/pdf' });
+    await selectFiles([createFile('report.pdf')]);
+    await selectFiles([createFile('notes.txt', 'text/plain')]);
+    await waitFor(() => {
+      expect(screen.getByText('Unsupported File Type')).toBeTruthy();
+    });
+    expect(store.getState().uploadMap.document?.map((file) => file.name)).toEqual(['report.pdf']);
+  });
+
+  it.each([
+    ['Remove File', ['a.pdf']],
+    ['Remove Files', ['a.pdf', 'b.pdf']]
+  ])('should empty the group with %s, so an optional group can be left without files again', async (label, names) => {
+    const store = renderDropzone({ count: { max: 2, min: 0 } });
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
+    await selectFiles(names.map((name) => createFile(name)));
+    fireEvent.click(await screen.findByRole('button', { name: label }));
+    expect(store.getState().uploadMap.document).toEqual([]);
+    expect(screen.getByText('Between 0 and 2 Files Allowed')).toBeTruthy();
+  });
+
   it('should clear the count error once a selection within the maximum is made', async () => {
     renderDropzone();
     await selectFiles([createFile('a.pdf'), createFile('b.pdf')]);

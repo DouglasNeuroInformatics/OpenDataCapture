@@ -1,5 +1,6 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 
+import { Button } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { FileInstrument } from '@opendatacapture/runtime-core';
 import { BracesIcon, FileIcon, FileTextIcon, ImageIcon, SheetIcon, UploadIcon } from 'lucide-react';
@@ -73,7 +74,10 @@ export const Dropzone = memo<{ index: number }>(function Dropzone({ index }) {
         return;
       }
       setOverLimitSelectionCount(null);
-      setFiles(basename, acceptedFiles);
+      // Empty when every file was refused, which must not discard the files already selected.
+      if (acceptedFiles.length > 0) {
+        setFiles(basename, acceptedFiles);
+      }
     },
     [basename]
   );
@@ -186,6 +190,15 @@ export const Dropzone = memo<{ index: number }>(function Dropzone({ index }) {
         </div>
         <input {...getInputProps()} />
       </div>
+      {hasFiles && (
+        <Button className="self-start" size="sm" type="button" variant="outline" onClick={() => setFiles(basename, [])}>
+          {t({
+            en: files.length === 1 ? 'Remove File' : 'Remove Files',
+            es: files.length === 1 ? 'Quitar archivo' : 'Quitar archivos',
+            fr: files.length === 1 ? 'Retirer le fichier' : 'Retirer les fichiers'
+          })}
+        </Button>
+      )}
       {rejectedNames.length > 0 && (
         <ErrorBox
           issues={rejectedNames.map((name) => {
