@@ -22,6 +22,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { EyeIcon, TrashIcon } from 'lucide-react';
 import { z } from 'zod/v4';
 
+import { EmptyState } from '@/components/EmptyState';
 import { HelpBubble } from '@/components/HelpBubble';
 import { InstrumentPreviewDialog } from '@/components/InstrumentPreviewDialog';
 import type { InstrumentPreviewItem, InstrumentSource } from '@/components/InstrumentPreviewDialog';
@@ -1212,21 +1213,33 @@ const RouteComponent = () => {
           {t('manage.pageTitle')}
         </Heading>
       </PageHeader>
-      {/* The key remounts the form on a group switch, which discards the difference the user has
-          built up: it describes the instruments of the group they were in. */}
-      <WithFallback
-        Component={ManageGroupForm}
-        key={currentGroupId}
-        props={{
-          data,
-          identificationMethodOptions,
-          // The user's edit is held as a difference, so the group the save hook reads back after a
-          // conflict is enough: saving again applies that same edit over the revision that refused it
-          // instead of discarding what it conflicted with.
-          onSubmit: saveGroup,
-          readOnly: Boolean(setupState.data?.isDemo && import.meta.env.PROD)
-        }}
-      />
+      {currentGroupId ? (
+        // The key remounts the form on a group switch, which discards the difference the user has
+        // built up: it describes the instruments of the group they were in.
+        <WithFallback
+          Component={ManageGroupForm}
+          key={currentGroupId}
+          props={{
+            data,
+            identificationMethodOptions,
+            // The user's edit is held as a difference, so the group the save hook reads back after a
+            // conflict is enough: saving again applies that same edit over the revision that refused it
+            // instead of discarding what it conflicted with.
+            onSubmit: (update) => saveGroup({ data: update, groupId: currentGroupId }),
+            readOnly: Boolean(setupState.data?.isDemo && import.meta.env.PROD)
+          }}
+        />
+      ) : (
+        <div className="mx-auto w-full max-w-4xl">
+          <EmptyState>
+            {t({
+              en: 'Select a group to manage it.',
+              es: 'Seleccione un grupo para gestionarlo.',
+              fr: 'Sélectionnez un groupe pour le gérer.'
+            })}
+          </EmptyState>
+        </div>
+      )}
     </React.Fragment>
   );
 };

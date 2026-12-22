@@ -159,6 +159,13 @@ describe('GroupEmailTemplates', () => {
     });
   });
 
+  it('should save to the group whose templates are on screen', async () => {
+    await renderLoaded();
+    fireEvent.click(screen.getByTestId('template-set-active-tpl-a'));
+    await waitFor(() => expect(mockAxios.patch).toHaveBeenCalledOnce());
+    expect(mockAxios.patch.mock.lastCall?.[0]).toBe('/v1/groups/group-1');
+  });
+
   it('should show the saved default from the response without waiting for a refetch', async () => {
     await renderLoaded();
     fireEvent.click(screen.getByTestId('template-set-active-tpl-a'));
