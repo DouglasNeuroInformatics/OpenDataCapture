@@ -3,7 +3,10 @@ import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
+import { FastifyAdapter } from '@nestjs/platform-fastify';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { AuditLogger } from '@/audit/audit.logger';
@@ -30,9 +33,10 @@ describe('InstrumentRecordsController', () => {
   let instrumentRecordsController: InstrumentRecordsController;
   let instrumentRecordsService: MockedInstance<InstrumentRecordsService>;
   let auditLogger: MockedInstance<AuditLogger>;
+  let moduleRef: TestingModule;
 
   beforeEach(async () => {
-    const moduleRef = await Test.createTestingModule({
+    moduleRef = await Test.createTestingModule({
       controllers: [InstrumentRecordsController],
       providers: [MockFactory.createForService(InstrumentRecordsService), MockFactory.createForService(AuditLogger)]
     }).compile();
@@ -145,6 +149,31 @@ describe('InstrumentRecordsController', () => {
       { groupId: 'group-1', instrumentId: 'instrument-1' },
       { ability }
     );
+  });
+
+  // `linearModel` is declared below `findById`, whose `:id` would capture the path if order decided.
+  it('should reach the linear model by its path, since Fastify matches a fixed route before a parameter', async () => {
+    const model = { score: { intercept: 1, slope: 2, stdErr: 0.5 } };
+    instrumentRecordsService.linearModel.mockResolvedValueOnce(model);
+    const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+    app
+      .getHttpAdapter()
+      .getInstance()
+      .addHook('onRequest', (request, _reply, done) => {
+        request.user = currentUser;
+        done();
+      });
+    try {
+      await app.init();
+      const response = await app.inject({
+        method: 'GET',
+        url: '/instrument-records/linear-model?instrumentId=instrument-1'
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual(model);
+    } finally {
+      await app.close();
+    }
   });
 
   it('should summarize the records of the requested group, scoped to the caller ability', async () => {
