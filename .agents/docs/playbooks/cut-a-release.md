@@ -35,8 +35,8 @@ them. Never hand-edit a version field.
    drop the bump commit and repeat from step 2. Re-running the failed run is enough only when the label was
    removed without a fix.
 
-2. **Bump from a branch that contains `main`** (`git fetch origin && git merge origin/main`; done when
-   `git merge-base --is-ancestor origin/main HEAD` exits 0). The script derives the next version from
+2. **Bump from a branch that contains `main`** (`git fetch upstream && git merge upstream/main`; done when
+   `git merge-base --is-ancestor upstream/main HEAD` exits 0). The script derives the next version from
    your working tree, so a branch behind `main` computes a version that is already released.
 
 3. **Run `./scripts/increment-version.ts` from the repo root** (no `pnpm` script; Node runs the path).
@@ -140,7 +140,7 @@ A fix for a superseded major. The rules are `release-channels.md` §Release bran
 the steps.
 
 1. **Cut `release/<major>` from the last `v<major>.*` tag, once the next major has shipped**, and push
-   it. `configure` refuses a dispatch on it before then.
+   it to `upstream`. `configure` refuses a dispatch on it before then.
 2. **Pin the base images on the branch.** Replace `FROM node:24-bookworm` in every Dockerfile with
    `FROM node:<major>.<minor>.<patch>-bookworm` and `FROM node:24-slim` in the api and gateway
    Dockerfiles with `FROM node:<major>.<minor>.<patch>-bookworm-slim`, as a `fix:` commit; the
@@ -167,7 +167,7 @@ gh run view <run-id> --log | grep -E 'Publishing|Skipping'                  # Pu
 npm view @opendatacapture/runtime-v1 version                                # the version you just cut, on a release from main
 pnpm exec tsx scripts/changelog.ts section <version>                        # the release body's source; exit 1 if absent
 gh release view v<version> --json tagName,isLatest                          # tagged with the leading v; isLatest true from main, false from a branch
-git ls-remote origin "refs/tags/v<version>"                                 # the sha the run built
+git ls-remote upstream "refs/tags/v<version>"                               # the sha the run built
 ```
 
 The images have no read-only check: `gh api /orgs/DouglasNeuroinformatics/packages/container/...`
