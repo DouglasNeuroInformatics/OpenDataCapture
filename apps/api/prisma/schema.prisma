@@ -481,14 +481,9 @@ enum Language {
   fr
 }
 
-type BrandingText {
-  en String?
-  fr String?
-}
-
 type ResourceLink {
   href  String
-  label BrandingText?
+  label LocalizedString?
 }
 
 type BrandingConfig {
@@ -504,9 +499,9 @@ type BrandingConfig {
   customSecondaryColor     String?
   detailsFontSize          Int?
   enableBranding           Boolean?
-  instanceDetails          BrandingText?
-  instanceName             BrandingText?
-  instanceTagline          BrandingText?
+  instanceDetails          LocalizedString?
+  instanceName             LocalizedString?
+  instanceTagline          LocalizedString?
   loginTheme               String?
   logoAlignment            String?
   logoSize                 String?

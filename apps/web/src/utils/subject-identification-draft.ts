@@ -1,4 +1,3 @@
-import type { LocalizedString } from '@opendatacapture/schemas/core';
 import type { SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
 import {
   $CustomFieldsDefinitionData,
@@ -11,7 +10,7 @@ import type {
   SubjectIdentificationSettings
 } from '@opendatacapture/schemas/subject-identification';
 
-import { authoredLanguages, omitBlankLanguages } from './language';
+import { omitBlankLanguages, omitBlankOptionalText } from './language';
 
 /** A field being edited. Its `key` keeps the field's inputs with it when the fields are reordered. */
 type CustomFieldDraft = CustomIdentificationField & { key: string };
@@ -60,10 +59,6 @@ const toSubjectIdentificationDraft = ({
   expectedIsCustomFieldsLocked: isCustomFieldsLocked,
   offeredMethods
 });
-
-const omitBlankOptionalText = (value: LocalizedString | null | undefined): LocalizedString | null => {
-  return authoredLanguages(value).length > 0 ? omitBlankLanguages(value) : null;
-};
 
 const toUpdateSubjectIdentificationSettingsData = ({
   customFields,

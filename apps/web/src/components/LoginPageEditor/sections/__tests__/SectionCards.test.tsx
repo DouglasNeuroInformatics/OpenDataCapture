@@ -1,4 +1,5 @@
 import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
+import type { ActiveLanguages, Language } from '@opendatacapture/schemas/core';
 import type { BrandingConfig, PanelSection } from '@opendatacapture/schemas/setup';
 import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,15 +11,24 @@ import type { BrandingEditor } from '../../hooks';
 
 import '@/services/i18n';
 
+const LANGUAGE_NAMES = { en: 'English', es: 'Spanish', fr: 'French' };
 const LOGO_URL_ERROR = /^The image URL must be a full address/;
 const UPLOADED_LOGO = 'data:image/png;base64,AAAA';
 
-async function renderSectionCard(section: PanelSection, branding: BrandingConfig = {}) {
+async function renderSectionCard(
+  section: PanelSection,
+  branding: BrandingConfig = {},
+  activeLanguages?: ActiveLanguages
+) {
   let latestEditor: BrandingEditor | undefined;
-  await renderWithBrandingEditor((editor) => {
-    latestEditor = editor;
-    return <SectionCard editor={editor} section={section} />;
-  }, branding);
+  await renderWithBrandingEditor(
+    (editor) => {
+      latestEditor = editor;
+      return <SectionCard editor={editor} section={section} />;
+    },
+    branding,
+    activeLanguages
+  );
   return { form: () => latestEditor!.form };
 }
 
@@ -29,6 +39,14 @@ function chooseOption(comboboxName: string, optionName: string) {
 
 function typeInto(element: HTMLElement, value: string) {
   fireEvent.change(element, { target: { value } });
+}
+
+/** Types a different text into each named input, and returns what each then holds. */
+function typeIntoEach(names: string[]) {
+  for (const name of names) {
+    typeInto(textbox(name), `Text for ${name}`);
+  }
+  return names.map((name) => textbox(name).value);
 }
 
 const textbox = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name });
@@ -56,6 +74,35 @@ describe('SectionCard', () => {
     expect(screen.getByText(title)).toBeTruthy();
   });
 
+  describe.each<{ inputs: { [L in Language]: string }; section: PanelSection }>([
+    { inputs: LANGUAGE_NAMES, section: 'details' },
+    { inputs: LANGUAGE_NAMES, section: 'name' },
+    { inputs: { en: 'Label (English)', es: 'Label (Spanish)', fr: 'Label (French)' }, section: 'resources' },
+    { inputs: LANGUAGE_NAMES, section: 'tagline' }
+  ])('$section text', ({ inputs, section }) => {
+    const branding: BrandingConfig = {
+      resourceLinks: [{ href: 'https://example.org', label: {} }],
+      showResourceLinks: true
+    };
+
+    it('should be edited independently in every language the instance offers', async () => {
+      await renderSectionCard(section, branding, ['en', 'es', 'fr']);
+      const names = [inputs.en, inputs.es, inputs.fr];
+      expect(typeIntoEach(names)).toEqual(names.map((name) => `Text for ${name}`));
+    });
+
+    it('should offer no input in a language the instance does not offer and nothing is saved in', async () => {
+      await renderSectionCard(section, branding, ['es']);
+      expect(textbox(inputs.es)).toBeTruthy();
+      expect([inputs.en, inputs.fr].map((name) => screen.queryByRole('textbox', { name }))).toEqual([null, null]);
+    });
+
+    it('should still offer the input for text saved in a language since switched off', async () => {
+      await renderSectionCard(section, { ...branding, instanceName: { fr: 'Clinique' } }, ['es']);
+      expect(textbox(inputs.fr)).toBeTruthy();
+    });
+  });
+
   describe('details', () => {
     it('should hide the details fields while the section is not shown', async () => {
       await renderSectionCard('details', { showDetails: false });
@@ -72,13 +119,6 @@ describe('SectionCard', () => {
       const { form } = await renderSectionCard('details');
       fireEvent.click(screen.getByRole('checkbox', { name: 'Bold' }));
       expect(form().boldDetails).toBe(true);
-    });
-
-    it('should edit the English and French details independently', async () => {
-      await renderSectionCard('details');
-      typeInto(textbox('English'), 'Notes');
-      typeInto(textbox('French'), 'Remarques');
-      expect([textbox('English').value, textbox('French').value]).toEqual(['Notes', 'Remarques']);
     });
 
     it('should set the details font size', async () => {
@@ -239,13 +279,6 @@ describe('SectionCard', () => {
       expect(form().boldName).toBe(false);
     });
 
-    it('should edit the English and French names independently', async () => {
-      await renderSectionCard('name');
-      typeInto(textbox('English'), 'Clinic');
-      typeInto(textbox('French'), 'Clinique');
-      expect([textbox('English').value, textbox('French').value]).toEqual(['Clinic', 'Clinique']);
-    });
-
     it('should set the name alignment', async () => {
       const { form } = await renderSectionCard('name');
       chooseOption('Alignment', 'Right');
@@ -302,13 +335,6 @@ describe('SectionCard', () => {
       expect(form().resourceLinks).toEqual([]);
     });
 
-    it('should edit the English and French labels of a link independently', async () => {
-      await renderSectionCard('resources', withLink('https://example.org'));
-      typeInto(textbox('Label (English)'), 'Help');
-      typeInto(textbox('Label (French)'), 'Aide');
-      expect([textbox('Label (English)').value, textbox('Label (French)').value]).toEqual(['Help', 'Aide']);
-    });
-
     it('should edit the URL of a link', async () => {
       await renderSectionCard('resources', withLink('https://example.org'));
       typeInto(textbox('URL'), 'https://example.com/help');
@@ -361,13 +387,6 @@ describe('SectionCard', () => {
       const { form } = await renderSectionCard('tagline');
       fireEvent.click(screen.getByRole('checkbox', { name: 'Bold' }));
       expect(form().boldTagline).toBe(true);
-    });
-
-    it('should edit the English and French taglines independently', async () => {
-      await renderSectionCard('tagline');
-      typeInto(textbox('English'), 'Research data');
-      typeInto(textbox('French'), 'Données de recherche');
-      expect([textbox('English').value, textbox('French').value]).toEqual(['Research data', 'Données de recherche']);
     });
 
     it('should set the tagline font size', async () => {

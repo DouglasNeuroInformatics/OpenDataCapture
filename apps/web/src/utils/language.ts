@@ -54,4 +54,9 @@ export const omitBlankLanguages = (value: LocalizedString | null | undefined): L
   return Object.fromEntries(authoredLanguages(value).map((code) => [code, value?.[code]]));
 };
 
+/** The same, for text that may be left out altogether: `null` where no language was authored. */
+export const omitBlankOptionalText = (value: LocalizedString | null | undefined): LocalizedString | null => {
+  return authoredLanguages(value).length > 0 ? omitBlankLanguages(value) : null;
+};
+
 export { LANGUAGE_LABELS, LANGUAGES };

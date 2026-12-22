@@ -17,7 +17,7 @@ vi.mock('@/config', () => ({
 }));
 
 vi.mock('@/hooks/useSetupStateQuery', () => ({
-  useSetupStateQuery: () => ({ data: { branding: mocks.branding } })
+  useSetupStateQuery: () => ({ data: { activeLanguages: ['en', 'es', 'fr'], branding: mocks.branding } })
 }));
 
 vi.mock('@/hooks/useUpdateSetupStateMutation', () => ({
@@ -74,27 +74,23 @@ describe('FullscreenPreviewDialog', () => {
     expect(getPreviewDialog()).toBeTruthy();
   });
 
-  it('should hint the username field in English', () => {
-    render(<FullscreenPreviewDialogHarness />);
-    expect(screen.getByRole<HTMLInputElement>('textbox').placeholder).toBe('Username');
+  it.each([
+    ['en', 'Username'],
+    ['es', 'Nombre de usuario'],
+    ['fr', "Nom d'utilisateur"]
+  ] as const)('should hint the username field in the preview language (%s)', (previewLang, placeholder) => {
+    render(<FullscreenPreviewDialogHarness previewLang={previewLang} />);
+    expect(screen.getByRole<HTMLInputElement>('textbox').placeholder).toBe(placeholder);
   });
 
-  it('should hint the username field in French when previewing French', () => {
-    render(<FullscreenPreviewDialogHarness previewLang="fr" />);
-    expect(screen.getByRole<HTMLInputElement>('textbox').placeholder).toBe("Nom d'utilisateur");
-  });
-
-  it('should mock the login form in English', () => {
-    render(<FullscreenPreviewDialogHarness />);
-    expect(getLoginFormSide().textContent).toBe('Sign InUsernamePasswordSign In');
-  });
-
-  it('should mock the login form in French when previewing French', () => {
-    render(<FullscreenPreviewDialogHarness previewLang="fr" />);
-    const loginFormSide = within(getPreviewDialog())
-      .getByRole('heading', { name: 'Se connecter' })
-      .closest('.overflow-y-auto');
-    expect(loginFormSide?.textContent).toBe("Se connecterNom d'utilisateurMot de passeSe connecter");
+  it.each([
+    ['en', 'Sign In', 'Sign InUsernamePasswordSign In'],
+    ['es', 'Iniciar sesión', 'Iniciar sesiónNombre de usuarioContraseñaIniciar sesión'],
+    ['fr', 'Se connecter', "Se connecterNom d'utilisateurMot de passeSe connecter"]
+  ] as const)('should mock the login form in the preview language (%s)', (previewLang, title, text) => {
+    render(<FullscreenPreviewDialogHarness previewLang={previewLang} />);
+    const loginFormSide = within(getPreviewDialog()).getByRole('heading', { name: title }).closest('.overflow-y-auto');
+    expect(loginFormSide?.textContent).toBe(text);
   });
 
   it('should keep the mocked login form inert, so the preview cannot be mistaken for a working login', () => {

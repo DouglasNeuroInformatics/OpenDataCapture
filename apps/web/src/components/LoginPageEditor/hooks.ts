@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import type { Language } from '@opendatacapture/schemas/core';
 import { $BrandingConfig, PANEL_SECTIONS } from '@opendatacapture/schemas/setup';
 import type { BrandingConfig, BrandingText } from '@opendatacapture/schemas/setup';
 import { useBlocker } from '@tanstack/react-router';
@@ -8,6 +9,7 @@ import { useBlocker } from '@tanstack/react-router';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useUpdateSetupStateMutation } from '@/hooks/useUpdateSetupStateMutation';
 import { LOGIN_THEME_COLORS } from '@/utils/branding';
+import { authoredLanguages, omitBlankLanguages, omitBlankOptionalText } from '@/utils/language';
 
 import {
   ACCEPTED_LOGO_MIME_TYPES,
@@ -21,7 +23,15 @@ import {
 import { readLogoAsWebpDataUrl } from './image';
 
 import type { RightPanelOption } from './constants';
-import type { FormState } from './types';
+import type { BrandingTextField, FormState, FormText } from './types';
+
+const toFormText = (saved?: BrandingText | null): FormText => ({
+  en: saved?.en ?? '',
+  es: saved?.es ?? '',
+  fr: saved?.fr ?? ''
+});
+
+const trimText = (text: FormText): FormText => ({ en: text.en.trim(), es: text.es.trim(), fr: text.fr.trim() });
 
 const buildFormState = (saved: BrandingConfig | null | undefined): FormState => {
   const savedLogoSrc = saved?.customLogoSrc ?? '';
@@ -40,9 +50,9 @@ const buildFormState = (saved: BrandingConfig | null | undefined): FormState => 
     customSecondaryColor: saved?.customSecondaryColor ?? LOGIN_THEME_COLORS.ocean.secondary,
     detailsFontSize: saved?.detailsFontSize ?? null,
     enableBranding: saved?.enableBranding === true,
-    instanceDetails: { en: saved?.instanceDetails?.en ?? '', fr: saved?.instanceDetails?.fr ?? '' },
-    instanceName: { en: saved?.instanceName?.en ?? '', fr: saved?.instanceName?.fr ?? '' },
-    instanceTagline: { en: saved?.instanceTagline?.en ?? '', fr: saved?.instanceTagline?.fr ?? '' },
+    instanceDetails: toFormText(saved?.instanceDetails),
+    instanceName: toFormText(saved?.instanceName),
+    instanceTagline: toFormText(saved?.instanceTagline),
     loginTheme: saved?.loginTheme ?? 'slate',
     logoAlignment: saved?.logoAlignment ?? 'left',
     logoSize: saved?.logoSize ?? 'small',
@@ -51,7 +61,7 @@ const buildFormState = (saved: BrandingConfig | null | undefined): FormState => 
     nameFontSize: saved?.nameFontSize ?? null,
     panelTextColor: saved?.panelTextColor ?? DEFAULT_PANEL_TEXT_COLOR,
     resourceLinks: saved?.resourceLinks?.length
-      ? saved.resourceLinks.map((l) => ({ href: l.href, label: { en: l.label?.en ?? '', fr: l.label?.fr ?? '' } }))
+      ? saved.resourceLinks.map((l) => ({ href: l.href, label: toFormText(l.label) }))
       : [],
     resourceLinksFontSize: saved?.resourceLinksFontSize ?? null,
     rightPanelOption: RIGHT_PANEL_OPTIONS.includes((saved?.rightPanelTheme ?? 'none') as RightPanelOption)
@@ -108,7 +118,7 @@ export const useBrandingForm = () => {
     }
   });
 
-  const saved = setupStateQuery.data.branding;
+  const { activeLanguages, branding: saved } = setupStateQuery.data;
 
   const [form, setForm] = useState<FormState>(() => buildFormState(saved));
 
@@ -146,11 +156,9 @@ export const useBrandingForm = () => {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const updateText = (
-    field: 'instanceDetails' | 'instanceName' | 'instanceTagline',
-    lang: 'en' | 'fr',
-    value: string
-  ) => setForm((prev) => ({ ...prev, [field]: { ...prev[field], [lang]: value } }));
+  const updateText = (field: BrandingTextField, lang: Language, value: string) => {
+    setForm((prev) => ({ ...prev, [field]: { ...prev[field], [lang]: value } }));
+  };
 
   const updateResourceLinkHref = (index: number, value: string) => {
     setForm((prev) => ({
@@ -159,7 +167,7 @@ export const useBrandingForm = () => {
     }));
   };
 
-  const updateResourceLinkLabel = (index: number, lang: 'en' | 'fr', value: string) => {
+  const updateResourceLinkLabel = (index: number, lang: Language, value: string) => {
     setForm((prev) => ({
       ...prev,
       resourceLinks: prev.resourceLinks.map((l, i) => {
@@ -171,7 +179,7 @@ export const useBrandingForm = () => {
   const addResourceLink = () => {
     setForm((prev) => ({
       ...prev,
-      resourceLinks: [...prev.resourceLinks, { href: '', label: { en: '', fr: '' } }]
+      resourceLinks: [...prev.resourceLinks, { href: '', label: toFormText() }]
     }));
   };
 
@@ -238,6 +246,16 @@ export const useBrandingForm = () => {
 
   // ── Derived ──────────────────────────────────────────────────────────────
 
+  // The login page falls back on text in a language the instance no longer offers, so such text keeps its
+  // inputs. It is read from what is saved, so that an input cleared by the admin stays until the next save.
+  const savedTexts = [
+    saved?.instanceDetails,
+    saved?.instanceName,
+    saved?.instanceTagline,
+    ...(saved?.resourceLinks ?? []).map((l) => l.label)
+  ];
+  const textLanguages = [...new Set([...activeLanguages, ...savedTexts.flatMap((text) => authoredLanguages(text))])];
+
   const customWidth = parseDimension(form.customLogoWidth);
   const customHeight = parseDimension(form.customLogoHeight);
 
@@ -270,7 +288,7 @@ export const useBrandingForm = () => {
   };
   const hasInvalidResourceLinks =
     form.showResourceLinks &&
-    form.resourceLinks.some((l) => (!l.label.en.trim() && !l.label.fr.trim()) || isResourceLinkHrefInvalid(l.href));
+    form.resourceLinks.some((l) => authoredLanguages(l.label).length === 0 || isResourceLinkHrefInvalid(l.href));
 
   const isFormInvalid =
     isCustomColorInvalid ||
@@ -332,21 +350,9 @@ export const useBrandingForm = () => {
     if (isFormInvalid) {
       return;
     }
-    // Empty text fields persist as `null` rather than '' so the panel falls back
-    // to its defaults; a BrandingText is omitted entirely when both langs are blank.
-    const trim = (v: string) => (v.trim() ? v.trim() : null);
-    const toText = (text: { en: string; fr: string }): BrandingText | null => {
-      const en = trim(text.en);
-      const fr = trim(text.fr);
-      return (en ?? fr) ? { en, fr } : null;
-    };
-    // Drop blank/partial resource links so we never persist half-filled rows.
-    const cleanedLinks = form.resourceLinks
-      .map((l) => ({
-        href: l.href.trim(),
-        label: { en: trim(l.label.en), fr: trim(l.label.fr) }
-      }))
-      .filter((l) => l.href && (l.label.en ?? l.label.fr));
+    const resourceLinks = form.showResourceLinks
+      ? form.resourceLinks.map((l) => ({ href: l.href.trim(), label: omitBlankLanguages(trimText(l.label)) }))
+      : [];
     // Capture the snapshot at submit time so a concurrent edit during the
     // request doesn't get marked clean if the user typed while saving.
     const submittedSnapshot = snapshotForm(form);
@@ -365,9 +371,9 @@ export const useBrandingForm = () => {
           customSecondaryColor: form.loginTheme === 'custom' ? form.customSecondaryColor : null,
           detailsFontSize: form.detailsFontSize,
           enableBranding: form.enableBranding,
-          instanceDetails: toText(form.instanceDetails),
-          instanceName: toText(form.instanceName),
-          instanceTagline: toText(form.instanceTagline),
+          instanceDetails: omitBlankOptionalText(trimText(form.instanceDetails)),
+          instanceName: omitBlankOptionalText(trimText(form.instanceName)),
+          instanceTagline: omitBlankOptionalText(trimText(form.instanceTagline)),
           loginTheme: form.loginTheme,
           logoAlignment: form.logoAlignment,
           logoSize: form.logoSize,
@@ -375,7 +381,7 @@ export const useBrandingForm = () => {
           nameAlignment: form.nameAlignment,
           nameFontSize: form.nameFontSize,
           panelTextColor: form.panelTextColor,
-          resourceLinks: form.showResourceLinks ? cleanedLinks : [],
+          resourceLinks,
           resourceLinksFontSize: form.resourceLinksFontSize,
           rightPanelPrimaryColor: form.rightPanelOption === 'custom' ? form.rightPanelPrimaryColor : null,
           rightPanelSecondaryColor: form.rightPanelOption === 'custom' ? form.rightPanelSecondaryColor : null,
@@ -384,7 +390,7 @@ export const useBrandingForm = () => {
           showDetails: form.showDetails,
           showFooterLinks: form.showFooterLinks,
           showLogo: form.showLogo,
-          showResourceLinks: form.showResourceLinks && cleanedLinks.length > 0,
+          showResourceLinks: resourceLinks.length > 0,
           showTagline: form.showTagline,
           taglineFontSize: form.taglineFontSize
         }
@@ -398,6 +404,7 @@ export const useBrandingForm = () => {
   };
 
   return {
+    activeLanguages,
     addResourceLink,
     blocker,
     fileInputRef,
@@ -410,6 +417,7 @@ export const useBrandingForm = () => {
     moveSection,
     previewBranding,
     removeResourceLink,
+    textLanguages,
     update,
     updateResourceLinkHref,
     updateResourceLinkLabel,

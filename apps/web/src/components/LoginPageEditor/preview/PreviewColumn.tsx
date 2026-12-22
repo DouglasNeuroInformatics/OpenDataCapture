@@ -1,6 +1,8 @@
 import { Button, Label, Tabs } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { cn } from '@douglasneuroinformatics/libui/utils';
+import { $Language } from '@opendatacapture/schemas/core';
+import type { Language } from '@opendatacapture/schemas/core';
 import { MaximizeIcon } from 'lucide-react';
 
 import { LoginBrandingPanel } from '@/components/LoginBranding';
@@ -13,8 +15,8 @@ import type { BrandingEditor } from '../hooks';
 type PreviewColumnProps = {
   editor: BrandingEditor;
   onOpenFullscreen: () => void;
-  onPreviewLangChange: (lang: 'en' | 'fr') => void;
-  previewLang: 'en' | 'fr';
+  onPreviewLangChange: (lang: Language) => void;
+  previewLang: Language;
 };
 
 /**
@@ -24,7 +26,7 @@ type PreviewColumnProps = {
  */
 export const PreviewColumn = ({ editor, onOpenFullscreen, onPreviewLangChange, previewLang }: PreviewColumnProps) => {
   const { t } = useTranslation();
-  const { form, isSubmitDisabled, previewBranding } = editor;
+  const { activeLanguages, form, isSubmitDisabled, previewBranding } = editor;
   const rightGradient = getRightPanelGradient(previewBranding);
   return (
     <div className="lg:sticky lg:top-6 lg:self-start">
@@ -35,14 +37,13 @@ export const PreviewColumn = ({ editor, onOpenFullscreen, onPreviewLangChange, p
         </Label>
         <div className="flex items-center gap-1">
           {/* Language toggle — drives `previewLang` state; no content panes needed */}
-          <Tabs value={previewLang} onValueChange={(v) => onPreviewLangChange(v as 'en' | 'fr')}>
+          <Tabs value={previewLang} onValueChange={(v) => onPreviewLangChange($Language.parse(v))}>
             <Tabs.List className="h-7 p-0.5">
-              <Tabs.Trigger className="h-6 px-2 text-xs" value="en">
-                EN
-              </Tabs.Trigger>
-              <Tabs.Trigger className="h-6 px-2 text-xs" value="fr">
-                FR
-              </Tabs.Trigger>
+              {activeLanguages.map((language) => (
+                <Tabs.Trigger className="h-6 px-2 text-xs" key={language} value={language}>
+                  {language.toUpperCase()}
+                </Tabs.Trigger>
+              ))}
             </Tabs.List>
           </Tabs>
           <Button
