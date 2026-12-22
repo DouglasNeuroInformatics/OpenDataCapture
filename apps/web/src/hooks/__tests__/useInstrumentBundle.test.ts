@@ -1,9 +1,9 @@
-import type { PropsWithChildren } from 'react';
-import { createElement } from 'react';
+import { Component, createElement } from 'react';
+import type { PropsWithChildren, ReactNode } from 'react';
 
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useInstrumentBundle } from '../useInstrumentBundle';
 
@@ -16,12 +16,45 @@ vi.mock('@/store', () => ({
   useAppStore: vi.fn((selector) => selector(store))
 }));
 
-function renderBundleQuery(id: null | string) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+class ErrorBoundary extends Component<{ children: ReactNode; onError: (error: unknown) => void }, { failed: boolean }> {
+  override readonly state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  override componentDidCatch(error: unknown) {
+    this.props.onError(error);
+  }
+
+  override render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+const createQueryClient = () => {
+  return new QueryClient({ defaultOptions: { queries: { retry: false, throwOnError: true } } });
+};
+
+function renderBundleQuery(
+  id: null | string,
+  {
+    onError = vi.fn(),
+    options,
+    queryClient = createQueryClient()
+  }: {
+    onError?: (error: unknown) => void;
+    options?: Parameters<typeof useInstrumentBundle>[1];
+    queryClient?: QueryClient;
+  } = {}
+) {
   const wrapper = ({ children }: PropsWithChildren) => {
-    return createElement(QueryClientProvider, { children, client: queryClient });
+    return createElement(QueryClientProvider, {
+      children: createElement(ErrorBoundary, { children, onError }),
+      client: queryClient
+    });
   };
-  return { ...renderHook(() => useInstrumentBundle(id), { wrapper }), queryClient };
+  return { ...renderHook(() => useInstrumentBundle(id, options), { wrapper }), queryClient };
 }
 
 describe('useInstrumentBundle', () => {
@@ -36,6 +69,7 @@ describe('useInstrumentBundle', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(mockAxios.get).toHaveBeenCalledWith('/v1/instruments/bundle/instrument-1', {
+      meta: { disableDefaultErrorNotification: false },
       params: { groupId: 'group-1' }
     });
   });
@@ -46,7 +80,7 @@ describe('useInstrumentBundle', () => {
     const { queryClient, result } = renderBundleQuery('instrument-1');
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(queryClient.getQueryData(['instrument-bundle', 'group-1', 'instrument-1'])).toEqual({
+    expect(queryClient.getQueryData(['instrument-bundle', 'group-1', 'instrument-1', { throwOnError: true }])).toEqual({
       bundle: '__BUNDLE__',
       id: 'instrument-1',
       kind: 'FORM'
@@ -76,5 +110,42 @@ describe('useInstrumentBundle', () => {
   it('does not request anything until an instrument is selected', () => {
     renderBundleQuery(null);
     expect(mockAxios.get).not.toHaveBeenCalled();
+  });
+
+  describe('when the request fails', () => {
+    beforeEach(() => {
+      mockAxios.get.mockRejectedValue(new Error('Unavailable'));
+    });
+
+    afterEach(() => {
+      cleanup();
+      vi.restoreAllMocks();
+    });
+
+    it('should throw to the error boundary by default, since a page has nothing to show without its instrument', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const onError = vi.fn();
+      renderBundleQuery('instrument-1', { onError });
+      await waitFor(() => expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Unavailable' })));
+    });
+
+    it('should report the failure to a caller that shows it, without the notification that would repeat it', async () => {
+      const { result } = renderBundleQuery('instrument-1', { options: { throwOnError: false } });
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(mockAxios.get).toHaveBeenCalledWith('/v1/instruments/bundle/instrument-1', {
+        meta: { disableDefaultErrorNotification: true },
+        params: { groupId: 'group-1' }
+      });
+    });
+
+    it('should request the bundle again for a page opened after a failed preview, rather than throw that failure', async () => {
+      const preview = renderBundleQuery('instrument-1', { options: { throwOnError: false } });
+      await waitFor(() => expect(preview.result.current.isError).toBe(true));
+      preview.unmount();
+
+      mockAxios.get.mockResolvedValue({ data: { bundle: '__BUNDLE__', id: 'instrument-1', kind: 'FORM' } });
+      const { result } = renderBundleQuery('instrument-1', { queryClient: preview.queryClient });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    });
   });
 });

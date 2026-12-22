@@ -76,7 +76,7 @@ export const subjectsQueryOptions = ({ params }: { params?: SubjectsQueryParams 
 - Default to `useSuspenseQuery` so `.data` is non-nullable. Use `useQuery` only where paging or a
   placeholder demands it.
 - **Both `queries` and `mutations` set `throwOnError: true`.** Errors reach the router error
-  boundary, so do not write `if (query.isError)` UI.
+  boundary, so do not write `if (query.isError)` UI unless the hook opts out with `throwOnError: false`.
 - **Do not add a React Query `retry`, and do not create a second axios instance.** Retries live in
   `src/services/axios.ts`: it retries only idempotent methods on transient errors, under a total
   budget, and drives `ConnectivityBanner` through the store. It also holds any request refused with
