@@ -52,6 +52,7 @@ import { SubjectsService } from '@/subjects/subjects.service';
 import { UsersService } from '@/users/users.service';
 
 import { InstrumentMeasuresService } from './instrument-measures.service';
+import { NOT_PENDING } from './instrument-records.utils';
 
 import type {
   BeginChunkProcessingMessage,
@@ -116,7 +117,7 @@ export class InstrumentRecordsService {
     { ability }: EntityOperationOptions = {}
   ): Promise<number> {
     return this.instrumentRecordModel.count({
-      where: { AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), filter] }
+      where: { AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), NOT_PENDING, filter] }
     });
   }
 
@@ -344,9 +345,7 @@ export class InstrumentRecordsService {
           { seriesInstrumentId },
           accessibleQuery(ability, 'read', 'InstrumentRecord'),
           { subjectId },
-          // records created before the file instrument feature do not have the pending field at all,
-          // and prisma NOT filters on mongodb exclude documents where the field is missing entirely
-          { OR: [{ pending: { isSet: false } }, { pending: null }, { pending: false }] }
+          NOT_PENDING
         ]
       }
     });

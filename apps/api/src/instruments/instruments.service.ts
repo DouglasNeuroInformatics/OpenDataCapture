@@ -46,6 +46,7 @@ import { AuditLogger } from '@/audit/audit.logger';
 import { accessibleQuery } from '@/auth/ability.utils';
 import type { AppAbility } from '@/auth/auth.types';
 import type { EntityOperationOptions } from '@/core/types';
+import { NOT_PENDING } from '@/instrument-records/instrument-records.utils';
 
 /** The localized "series" tag applied to every generated series instrument. */
 const seriesTag = (language: Language): string => (language === 'fr' ? 'Série' : 'Series');
@@ -729,7 +730,7 @@ export class InstrumentsService {
     const records = await this.instrumentRecordModel.findMany({
       distinct: ['instrumentId'],
       select: { instrumentId: true },
-      where: { AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), { subjectId }] }
+      where: { AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), NOT_PENDING, { subjectId }] }
     });
     return records.map((record) => record.instrumentId);
   }
