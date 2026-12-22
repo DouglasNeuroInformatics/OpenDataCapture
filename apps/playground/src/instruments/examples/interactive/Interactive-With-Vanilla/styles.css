@@ -3,6 +3,11 @@
   margin: 0;
 }
 
+html,
+body {
+  touch-action: none;
+}
+
 canvas {
   background: #eee;
   display: block;
