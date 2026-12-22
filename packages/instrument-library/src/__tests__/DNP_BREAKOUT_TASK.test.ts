@@ -85,7 +85,11 @@ function pressKey(type: 'keydown' | 'keyup', code: string) {
 }
 
 function moveMouse(clientX: number) {
-  document.dispatchEvent(new MouseEvent('mousemove', { clientX }));
+  dispatchPointer('pointermove', { clientX, isPrimary: true, pointerType: 'mouse' });
+}
+
+function dispatchPointer(type: 'pointerdown' | 'pointermove', init: PointerEventInit) {
+  document.dispatchEvent(new PointerEvent(type, init));
 }
 
 function computeMeasure(key: string, data: BreakoutData) {
@@ -229,11 +233,25 @@ describe('DNP_BREAKOUT_TASK', () => {
       expect(stoppedX).toBeLessThanOrEqual(PADDLE_STEP);
     });
 
-    it('should center the paddle on the mouse inside the canvas', () => {
+    it.each(['mouse', 'pen', 'touch'])('should center the paddle on a %s moved inside the canvas', (pointerType) => {
       start();
-      moveMouse(100);
+      dispatchPointer('pointermove', { clientX: 100, isPrimary: true, pointerType });
       step();
       expect(lastPaddleX()).toBe(62.5);
+    });
+
+    it('should center the paddle on a tap, which moves no pointer', () => {
+      start();
+      dispatchPointer('pointerdown', { clientX: 100, isPrimary: true, pointerType: 'touch' });
+      step();
+      expect(lastPaddleX()).toBe(62.5);
+    });
+
+    it('should ignore a second finger, so the paddle does not jump between the two', () => {
+      start();
+      dispatchPointer('pointermove', { clientX: 100, isPrimary: false, pointerType: 'touch' });
+      step();
+      expect(lastPaddleX()).toBe(202.5);
     });
 
     it.each([0, 480])('should ignore the mouse at x = %i, outside the canvas', (clientX) => {

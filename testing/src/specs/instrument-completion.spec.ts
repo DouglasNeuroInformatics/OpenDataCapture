@@ -99,6 +99,55 @@ test.describe('instrument completion', () => {
     await expect(page.getByTestId('subject-table-cell-causesOfDissatisfaction').first()).toHaveText('MONEY, FRIENDS');
   });
 
+  test.describe('on a touch screen', () => {
+    test.use({ hasTouch: true });
+
+    // Without `touch-action: none` in the task's stylesheet, which the unit tests load as an empty module,
+    // the browser takes this drag as a pan and stops reporting it after the first move.
+    test('should keep the Breakout Task paddle over a finger that is dragged below the canvas', async ({
+      getPageModel,
+      page,
+      uniqueId
+    }) => {
+      await beginInstrument(getPageModel, page, `Breakout${uniqueId}`, 'Breakout Task');
+      const frame = page.frameLocator('iframe[name="interactive-instrument"]');
+      await frame.getByRole('button', { name: 'Start' }).tap();
+
+      const canvas = frame.locator('canvas');
+      const box = (await canvas.boundingBox())!;
+
+      // `page.touchscreen` can only tap.
+      const cdpSession = await page.context().newCDPSession(page);
+      const touch = (type: 'touchMove' | 'touchStart', offset: number) => {
+        return cdpSession.send('Input.dispatchTouchEvent', {
+          touchPoints: [{ x: box.x + offset, y: box.y + box.height + 10 }],
+          type
+        });
+      };
+      await touch('touchStart', box.width * 0.5);
+      await touch('touchMove', box.width * 0.4);
+
+      // The paddle is all that is drawn in the bottom row of the canvas.
+      const paddleCenter = () => {
+        return canvas.evaluate((element: HTMLCanvasElement) => {
+          const { data } = element.getContext('2d')!.getImageData(0, element.height - 1, element.width, 1);
+          const isPainted = Array.from({ length: element.width }, (_, x) => data[x * 4 + 3]! > 0);
+          const center = (isPainted.indexOf(true) + isPainted.lastIndexOf(true)) / 2;
+          return (center * element.clientWidth) / element.width;
+        });
+      };
+      // The finger moves before each reading, since the paddle returns to the center when a life is lost.
+      let fingerOffset = box.width * 0.25;
+      await expect
+        .poll(async () => {
+          fingerOffset += 1;
+          await touch('touchMove', fingerOffset);
+          return (await paddleCenter()) - fingerOffset;
+        })
+        .toBeCloseTo(0, -1);
+    });
+  });
+
   test('should report validation errors localized and under their own fields, focusing the first', async ({
     getPageModel,
     page,

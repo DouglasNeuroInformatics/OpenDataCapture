@@ -15,6 +15,8 @@ canvas {
   align-items: center;
   height: 100vh;
   width: 100vw;
+  /* Not only on the canvas: the paddle is flush with its bottom edge, so a finger often drags below it */
+  touch-action: none;
 }
 
 .initial-content {
