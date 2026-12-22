@@ -183,13 +183,17 @@ export class FilesService {
           `Invalid file count for file group '${fileGroup.basename}': expected ${expected} file(s), but got '${actual}'`
         );
       }
+      const indexes = new Set<number>();
       for (const file of uploadedFiles) {
-        // `find` looks a file up by this basename, so it would never list one stored under another.
-        if (file.location.basename !== fileGroup.basename) {
+        // The location is where a download looks for the file, so it has to be one that an upload url was
+        // issued for in this group, and no two files can share it.
+        const { basename, index } = file.location;
+        if (basename !== fileGroup.basename || index < 0 || index >= max || indexes.has(index)) {
           throw new BadRequestException(
-            `Invalid location for file '${file.name}': expected file group '${fileGroup.basename}', but got '${file.location.basename}'`
+            `Invalid location for file '${file.name}' in file group '${fileGroup.basename}': basename '${basename}', index ${index}`
           );
         }
+        indexes.add(index);
         validatedFiles.push(file);
       }
     }

@@ -354,14 +354,25 @@ describe('FilesService', () => {
       expect(instrumentRecordModel.update).not.toHaveBeenCalled();
     });
 
-    it("should reject a file located in another group, since the record's files are looked up by that location", async () => {
+    it.each([
+      ['another group', [{ basename: 'note', index: 0 }]],
+      ['a negative index', [{ basename: 'notes', index: -1 }]],
+      ['an index past the last upload url', [{ basename: 'notes', index: 2 }]],
+      [
+        'the location of another file',
+        [
+          { basename: 'notes', index: 0 },
+          { basename: 'notes', index: 0 }
+        ]
+      ]
+    ])('should reject a file with %s, since no download would find it there', async (_, locations) => {
       mockPendingRecord('group-1');
       instrumentsService.findById.mockResolvedValueOnce(
         createInstrument([createFileGroup('notes', { max: 2, min: 0 })])
       );
-      const uploads = { notes: [createUpload({ basename: 'note', index: 0 })] };
+      const uploads = { notes: locations.map(createUpload) };
       await expect(filesService.setUploadComplete(RECORD_ID, { uploads }, adminUser)).rejects.toThrow(
-        new BadRequestException("Invalid location for file 'note-0.csv': expected file group 'notes', but got 'note'")
+        /^Invalid location for file .+ in file group 'notes'/
       );
       expect(instrumentRecordModel.update).not.toHaveBeenCalled();
     });
