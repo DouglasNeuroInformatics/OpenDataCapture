@@ -15,7 +15,7 @@ import type { AutosaveSetupState } from './types';
 
 const useSetupStateAutosave = () => {
   // A failed autosave belongs beside the control the admin changed, not on the router error boundary.
-  const { isPending, mutateAsync } = useUpdateSetupStateMutation({ throwOnError: false });
+  const { isPending, mutateAsync } = useUpdateSetupStateMutation();
   const [failedSettings, setFailedSettings] = useState<readonly string[]>([]);
   const [isSavedShown, setIsSavedShown] = useState(false);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);

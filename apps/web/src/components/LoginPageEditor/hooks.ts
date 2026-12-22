@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import { PANEL_SECTIONS } from '@opendatacapture/schemas/setup';
+import { $BrandingConfig, PANEL_SECTIONS } from '@opendatacapture/schemas/setup';
 import type { BrandingConfig, BrandingText } from '@opendatacapture/schemas/setup';
 import { useBlocker } from '@tanstack/react-router';
 
@@ -248,6 +248,10 @@ export const useBrandingForm = () => {
       (form.customLogoHeight.trim() !== '' && customHeight === null) ||
       (customWidth === null && customHeight === null));
 
+  // Checked whichever logo source is in use, and while the logo is hidden, since it is saved either way.
+  const customLogoUrl = form.customLogoUrl.trim() || null;
+  const isLogoUrlInvalid = !$BrandingConfig.shape.customLogoUrl.safeParse(customLogoUrl).success;
+
   const isCustomColorInvalid =
     form.loginTheme === 'custom' &&
     (!HEX_PATTERN.test(form.customPrimaryColor) || !HEX_PATTERN.test(form.customSecondaryColor));
@@ -268,13 +272,15 @@ export const useBrandingForm = () => {
     form.showResourceLinks &&
     form.resourceLinks.some((l) => (!l.label.en.trim() && !l.label.fr.trim()) || isResourceLinkHrefInvalid(l.href));
 
-  const isSubmitDisabled =
+  const isFormInvalid =
     isCustomColorInvalid ||
     isRightPanelCustomColorInvalid ||
     isPanelTextColorInvalid ||
     isCustomSizeInvalid ||
-    hasInvalidResourceLinks ||
-    updateSetupStateMutation.isPending;
+    isLogoUrlInvalid ||
+    hasInvalidResourceLinks;
+
+  const isSubmitDisabled = isFormInvalid || updateSetupStateMutation.isPending;
 
   // Live-preview branding object. Mirrors the shape persisted by handleSubmit so
   // the on-screen preview reflects exactly what saving would produce. Unlike the
@@ -323,13 +329,7 @@ export const useBrandingForm = () => {
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     // Guard again on submit in case Enter bypassed the disabled Save button.
-    if (
-      isCustomColorInvalid ||
-      isRightPanelCustomColorInvalid ||
-      isPanelTextColorInvalid ||
-      isCustomSizeInvalid ||
-      hasInvalidResourceLinks
-    ) {
+    if (isFormInvalid) {
       return;
     }
     // Empty text fields persist as `null` rather than '' so the panel falls back
@@ -359,7 +359,7 @@ export const useBrandingForm = () => {
           boldTagline: form.boldTagline,
           customLogoHeight: form.logoSize === 'custom' ? customHeight : null,
           customLogoSrc: form.customLogoSrc.trim() || null,
-          customLogoUrl: form.customLogoUrl.trim() || null,
+          customLogoUrl,
           customLogoWidth: form.logoSize === 'custom' ? customWidth : null,
           customPrimaryColor: form.loginTheme === 'custom' ? form.customPrimaryColor : null,
           customSecondaryColor: form.loginTheme === 'custom' ? form.customSecondaryColor : null,
@@ -405,6 +405,7 @@ export const useBrandingForm = () => {
     handleLogoFile,
     handleSubmit,
     isCustomSizeInvalid,
+    isLogoUrlInvalid,
     isSubmitDisabled,
     moveSection,
     previewBranding,

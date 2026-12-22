@@ -10,6 +10,7 @@ import type { BrandingEditor } from '../../hooks';
 
 import '@/services/i18n';
 
+const LOGO_URL_ERROR = /^The image URL must be a full address/;
 const UPLOADED_LOGO = 'data:image/png;base64,AAAA';
 
 async function renderSectionCard(section: PanelSection, branding: BrandingConfig = {}) {
@@ -171,6 +172,24 @@ describe('SectionCard', () => {
       await renderSectionCard('logo');
       typeInto(textbox('Image URL'), 'https://example.org/logo.png');
       expect(textbox('Image URL').value).toBe('https://example.org/logo.png');
+    });
+
+    it('should flag an image URL that is not an http(s) address, and explain why', async () => {
+      await renderSectionCard('logo');
+      typeInto(textbox('Image URL'), 'www.example.org/logo.png');
+      expect(textbox('Image URL').getAttribute('aria-invalid')).toBe('true');
+      expect(screen.getByText(LOGO_URL_ERROR)).toBeTruthy();
+    });
+
+    it('should not flag a valid image URL', async () => {
+      await renderSectionCard('logo', { customLogoUrl: 'https://example.org/logo.png' });
+      expect(textbox('Image URL').getAttribute('aria-invalid')).toBe('false');
+      expect(screen.queryByText(LOGO_URL_ERROR)).toBeNull();
+    });
+
+    it('should still explain an invalid image URL while the section is hidden, since it disables Save', async () => {
+      await renderSectionCard('logo', { customLogoUrl: 'www.example.org/logo.png', showLogo: false });
+      expect(screen.getByText(LOGO_URL_ERROR)).toBeTruthy();
     });
 
     it('should set the logo size', async () => {

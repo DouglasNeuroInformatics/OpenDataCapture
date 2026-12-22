@@ -422,6 +422,40 @@ describe('useBrandingForm', () => {
     });
   });
 
+  describe('logo URL validation', () => {
+    it.each([
+      ['has no scheme', 'www.example.org/logo.png'],
+      ['is not http(s)', 'ftp://example.org/logo.png'],
+      ['has a port that does not exist', 'https://example.org:99999/logo.png']
+    ])('should disable saving while the image URL %s, so the API never rejects the save', (_, url) => {
+      const { result } = renderBrandingForm();
+      act(() => result.current.update('customLogoUrl', url));
+      expect(result.current.isLogoUrlInvalid).toBe(true);
+      expect(result.current.isSubmitDisabled).toBe(true);
+    });
+
+    it.each([
+      ['a blank URL', '  '],
+      ['surrounding whitespace, since it is trimmed on save', ' https://example.org/logo.png '],
+      ['a host without a domain, which an intranet may use', 'http://localhost:8080/logo.png']
+    ])('should accept %s', (_, url) => {
+      const { result } = renderBrandingForm();
+      act(() => result.current.update('customLogoUrl', url));
+      expect(result.current.isLogoUrlInvalid).toBe(false);
+      expect(result.current.isSubmitDisabled).toBe(false);
+    });
+
+    it.each<[string, Parameters<BrandingEditor['update']>]>([
+      ['the uploaded image is the one in use', ['logoSource', 'upload']],
+      ['the login image is hidden', ['showLogo', false]]
+    ])('should still check the image URL while %s, since it is saved either way', (_, change) => {
+      const { result } = renderBrandingForm({ logoSource: 'url' });
+      act(() => result.current.update('customLogoUrl', 'www.example.org/logo.png'));
+      act(() => result.current.update(...change));
+      expect(result.current.isSubmitDisabled).toBe(true);
+    });
+  });
+
   describe('color validation', () => {
     it('should ignore the custom colors while a preset left theme is selected', () => {
       const { result } = renderBrandingForm({ customPrimaryColor: null, loginTheme: 'forest' });
@@ -601,6 +635,7 @@ describe('useBrandingForm', () => {
       ['the custom right colors are invalid', { rightPanelPrimaryColor: 'bad', rightPanelTheme: 'custom' }],
       ['the panel text color is invalid', { panelTextColor: 'bad' }],
       ['the custom size is invalid', { logoSize: 'custom' }],
+      ['the image URL is invalid', { customLogoUrl: 'www.example.org/logo.png' }],
       ['a resource link is invalid', { resourceLinks: [{ href: 'bad', label: {} }], showResourceLinks: true }]
     ])('should not save when %s, even if Enter bypassed the disabled button', async (_, branding) => {
       const { result } = renderBrandingForm(branding);
@@ -764,6 +799,19 @@ describe('useBrandingForm', () => {
       act(() => result.current.update('showLogo', false));
       act(() => resolvePatch());
       await waitFor(() => expect(result.current.isSubmitDisabled).toBe(false));
+      expect(blockerOptions().shouldBlockFn()).toBe(true);
+    });
+
+    it('should keep the edits, still unsaved, when the save fails, so the user can try again', async () => {
+      const { promise, reject } = Promise.withResolvers<never>();
+      mockAxios.patch.mockReturnValue(promise);
+      const { result } = renderBrandingForm();
+      act(() => result.current.update('enableBranding', true));
+      submit(result);
+      await waitFor(() => expect(result.current.isSubmitDisabled).toBe(true));
+      act(() => reject(new Error('Request failed with status code 500')));
+      await waitFor(() => expect(result.current.isSubmitDisabled).toBe(false));
+      expect(result.current.form.enableBranding).toBe(true);
       expect(blockerOptions().shouldBlockFn()).toBe(true);
     });
 

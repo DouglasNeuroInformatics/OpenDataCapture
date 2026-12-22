@@ -88,7 +88,16 @@ const DetailsCard = ({ editor }: CardProps) => {
 
 const LogoCard = ({ editor }: CardProps) => {
   const { t } = useTranslation();
-  const { fileInputRef, form, handleLogoFile, isCustomSizeInvalid, update } = editor;
+  const { fileInputRef, form, handleLogoFile, isCustomSizeInvalid, isLogoUrlInvalid, update } = editor;
+  const logoUrlError = isLogoUrlInvalid && (
+    <p className="text-destructive text-xs">
+      {t({
+        en: 'The image URL must be a full address that starts with http:// or https:// (e.g. https://example.org/logo.png)',
+        es: 'La URL de la imagen debe ser una dirección completa que empiece por http:// o https:// (p. ej. https://example.org/logo.png)',
+        fr: "L'URL de l'image doit être une adresse complète commençant par http:// ou https:// (ex. https://example.org/logo.png)"
+      })}
+    </p>
+  );
   return (
     <Card key="logo">
       <SectionHeader
@@ -102,6 +111,8 @@ const LogoCard = ({ editor }: CardProps) => {
         show={{ checked: form.showLogo, id: 'showLogo', onChange: (b) => update('showLogo', b) }}
         title={t(SECTION_TITLES.logo)}
       />
+      {/* An invalid URL disables Save while the section is hidden too, so the reason stays on screen. */}
+      {!form.showLogo && logoUrlError && <Card.Content>{logoUrlError}</Card.Content>}
       {form.showLogo && (
         <Card.Content className="flex flex-col gap-4">
           {/*
@@ -186,14 +197,16 @@ const LogoCard = ({ editor }: CardProps) => {
                   {t({ en: 'Image URL', es: 'URL de la imagen', fr: "URL de l'image" })}
                 </Label>
               </div>
-              <div className="pl-6">
+              <div className="flex flex-col gap-2 pl-6">
                 <Input
+                  aria-invalid={isLogoUrlInvalid}
                   aria-label={t({ en: 'Image URL', es: 'URL de la imagen', fr: "URL de l'image" })}
                   maxLength={2000}
                   placeholder="https://example.org/logo.png"
                   value={form.customLogoUrl}
                   onChange={(e) => update('customLogoUrl', e.target.value)}
                 />
+                {logoUrlError}
               </div>
             </div>
           </RadioGroup>
