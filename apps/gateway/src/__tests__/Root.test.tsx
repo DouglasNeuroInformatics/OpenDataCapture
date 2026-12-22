@@ -51,14 +51,15 @@ const formResult: InstrumentSubmitHandler.AnyContext = {
   kind: 'FORM'
 };
 
-function seriesResult(complete: boolean): InstrumentSubmitHandler.AnyContext {
+function seriesResult(complete: boolean, skipProgress = false): InstrumentSubmitHandler.AnyContext {
   return {
     complete,
     data: { score: 1 },
     instrumentId: 'instrument-1',
     itemIndex: 0,
     kind: 'SERIES',
-    seriesInstrumentId: 'series-1'
+    seriesInstrumentId: 'series-1',
+    skipProgress
   };
 }
 
@@ -199,6 +200,40 @@ describe('Root', () => {
     expect(notifications()).toEqual([]);
   });
 
+  it('should confirm a save that leads straight to the next item, aloud too, since no screen in between does', async () => {
+    renderAssignment(seriesTarget);
+    expect(screen.getByRole('status').textContent).toBe('');
+    await solveChallenge();
+    await submit(seriesResult(false, true));
+    const message = 'Your answers were saved. Continue with the next questionnaire.';
+    expect(notifications()).toMatchObject([{ message, type: 'success' }]);
+    expect(screen.getByRole('status').textContent).toContain(message);
+  });
+
+  it('should leave the confirmation to the screen between two items where the series shows one', async () => {
+    renderAssignment(seriesTarget);
+    await solveChallenge();
+    await submit(seriesResult(false));
+    expect(notifications()).toEqual([]);
+  });
+
+  it('should not leave the confirmation of an item on the completion screen, which has its own', async () => {
+    renderAssignment(seriesTarget);
+    await solveChallenge();
+    await submit(seriesResult(false, true));
+    await submit(seriesResult(true, true));
+    expect(notifications()).toEqual([]);
+  });
+
+  it('should keep a notification that the instrument raised as it finished, which only it knows the meaning of', async () => {
+    renderAssignment(seriesTarget);
+    await solveChallenge();
+    await submit(seriesResult(false, true));
+    act(() => useNotificationsStore.getState().addNotification({ title: 'New High Score', type: 'success' }));
+    await submit(seriesResult(true, true));
+    expect(notifications()).toMatchObject([{ title: 'New High Score' }]);
+  });
+
   it('should name the position of the series item it submits, so the server stores it against no other', async () => {
     renderAssignment(seriesTarget);
     await solveChallenge();
@@ -319,13 +354,21 @@ describe('Root', () => {
       expect(notifications()).toEqual([]);
     });
 
+    it('should not leave the confirmation of an earlier item beside the notice that a series has resumed', async () => {
+      renderAssignment(seriesTarget);
+      await solveChallenge();
+      await submit(seriesResult(false, true));
+      await submitInVain(seriesResult(false, true), { code: 'SERIES_ITEM_MISMATCH', nextItemIndex: 1 });
+      expect(notifications()).toEqual([]);
+    });
+
     it('should keep a resumed series where it is when a later submission fails, so its answers are not lost', async () => {
       renderAssignment(seriesTarget);
       await solveChallenge();
       await submitInVain(seriesResult(false), { code: 'SERIES_ITEM_MISMATCH', nextItemIndex: 1 });
       await submitInVain(seriesResult(true));
       expect(screen.getByTestId('instrument-renderer').dataset.seriesIndex).toBe('1');
-      expect(notifications()).toMatchObject([{ type: 'error' }]);
+      expect(screen.getByRole('status').textContent).toContain('The request could not be completed.');
     });
 
     it('should not lead on to the next item when the refused answers end the series, as when consent is declined', async () => {

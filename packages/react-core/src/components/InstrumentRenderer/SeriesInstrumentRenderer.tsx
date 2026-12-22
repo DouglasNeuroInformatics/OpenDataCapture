@@ -160,7 +160,8 @@ export const SeriesInstrumentRenderer = ({
           instrumentId: scalarId!,
           itemIndex: currentItemIndex,
           kind: 'SERIES',
-          seriesInstrumentId: target.id
+          seriesInstrumentId: target.id,
+          skipProgress
         })
       );
 

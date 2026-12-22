@@ -52,6 +52,7 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target }: AssignmentP
   const [isComplete, setIsComplete] = useState(false);
   const [refusal, setRefusal] = useState<AssignmentRefusal['code']>();
   const [resumeIndex, setResumeIndex] = useState<number>();
+  const savedItemNotificationIdRef = useRef<number>(undefined);
 
   // Solving the Cap challenge redeems a token that lasts 20 minutes; exchange it immediately for the
   // one that authorizes submissions, which does not expire, so the form is not bound by that lifetime.
@@ -113,6 +114,10 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target }: AssignmentP
       });
       throw new Error(`Cannot submit result of kind '${result.kind}' for target of kind '${target.kind}'`);
     }
+    // The confirmation of the previous item must not stay up beside what is said about this one.
+    if (savedItemNotificationIdRef.current) {
+      notifications.dismissNotification(savedItemNotificationIdRef.current);
+    }
     try {
       await axios.patch(`/api/assignments/${id}`, updateData, {
         headers: {
@@ -131,6 +136,16 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target }: AssignmentP
     }
     if (updateData.status === 'COMPLETE') {
       setIsComplete(true);
+    } else if (result.kind === 'SERIES' && result.skipProgress) {
+      notifications.addNotification({
+        message: t({
+          en: 'Your answers were saved. Continue with the next questionnaire.',
+          es: 'Sus respuestas se guardaron. Continúe con el siguiente cuestionario.',
+          fr: 'Vos réponses ont été enregistrées. Passez au questionnaire suivant.'
+        }),
+        type: 'success'
+      });
+      savedItemNotificationIdRef.current = useNotificationsStore.getState().notifications.at(-1)?.id;
     }
   };
 
@@ -169,6 +184,14 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target }: AssignmentP
         onSubmit={handleSubmit}
       />
       {isComplete && redirectUrl && <CompletionRedirect url={redirectUrl} />}
+      {/* libui draws a notification without announcing it, so a screen reader is told here. */}
+      <div className="sr-only" role="status">
+        {notifications.notifications.map(({ id, message, title }) => (
+          <p key={id}>
+            {title} {message}
+          </p>
+        ))}
+      </div>
     </>
   );
 };

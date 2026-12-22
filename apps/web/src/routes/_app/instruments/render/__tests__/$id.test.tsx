@@ -274,7 +274,8 @@ describe('Route', () => {
         instrumentId: 'item-1',
         itemIndex: 0,
         kind: 'SERIES',
-        seriesInstrumentId: 'series-1'
+        seriesInstrumentId: 'series-1',
+        skipProgress: false
       });
       expect(mocks.axios.post).toHaveBeenCalledWith(
         '/v1/instrument-records',

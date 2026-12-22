@@ -601,6 +601,15 @@ describe('SeriesInstrumentRenderer', () => {
     expect(onSubmit.mock.calls).toMatchObject([[{ itemIndex: 1 }], [{ itemIndex: 2 }]]);
   });
 
+  it.each([true, false])(
+    'should tell the host whether the next item follows at once (skipProgress: %s)',
+    async (skipProgress) => {
+      const { onSubmit } = await beginSeries({ skipProgress });
+      await answerAndSubmit('first administration', onSubmit);
+      expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ skipProgress }));
+    }
+  );
+
   it('should show progress on the form screen of a skipProgress series, which has no interstitial to show it', async () => {
     const { onSubmit } = await beginSeries({ skipProgress: true });
     expect(screen.getByText('Instrument 1 of 2')).toBeTruthy();

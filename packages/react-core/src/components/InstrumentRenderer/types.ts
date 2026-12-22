@@ -31,6 +31,8 @@ export namespace InstrumentSubmitHandler {
     kind: Extract<InstrumentKind, 'SERIES'>;
     /** The id of the series instrument orchestrating this submission (instrumentId is the scalar item). */
     seriesInstrumentId: string;
+    /** Whether the series moves from one item to the next with no screen in between, so none confirms the save. */
+    skipProgress: boolean;
   }>;
 
   export type ScalarContext = FileContext | FormContext | InteractiveContext;

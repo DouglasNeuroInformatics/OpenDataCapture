@@ -70,7 +70,9 @@ test.describe('gateway remote assignment', () => {
     // The first solved challenge comes to nothing, as when the connection drops, and has to be offered again.
     await gatewayPage.route('**/api/auth/verify', (route) => route.abort(), { times: 1 });
     await solveChallenge({ gatewayInstrument, gatewayPage });
-    await expect(gatewayPage.getByText('Verification failed. Try again.')).toBeVisible({ timeout: CHALLENGE_TIMEOUT });
+    await expect(gatewayPage.getByRole('status')).toContainText('Verification failed. Try again.', {
+      timeout: CHALLENGE_TIMEOUT
+    });
     await solveChallenge({ gatewayInstrument, gatewayPage });
     await expect(gatewayInstrument.beginButton).toBeEnabled({ timeout: CHALLENGE_TIMEOUT });
     await gatewayInstrument.begin();
@@ -138,7 +140,7 @@ test.describe('gateway assignment records', () => {
     await gatewayInstrument.begin();
     await gatewayInstrument.completeHappinessQuestionnaire();
     await gatewayInstrument.submit();
-    await expect(gatewayPage.getByText('The request could not be completed.')).toBeVisible();
+    await expect(gatewayPage.getByRole('status')).toContainText('The request could not be completed.');
     // Submitted again, it is refused, and the series resumes at the second item without another Cap challenge.
     await gatewayInstrument.submit();
     await expect(gatewayPage.getByTestId('series-resume-notice')).toBeVisible();
