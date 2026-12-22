@@ -394,6 +394,7 @@ async function processRows<TField>(
   if (!dataLines?.[0]) {
     throw new UploadError({
       en: 'CSV does not contain any rows of data',
+      es: 'El archivo CSV no contiene ninguna fila de datos',
       fr: 'Le fichier CSV ne contient aucune ligne de données'
     });
   }
@@ -404,6 +405,7 @@ async function processRows<TField>(
     if (field === undefined) {
       throw new UploadError({
         en: `Schema value at column ${i} is not defined. Check whether the column was edited or deleted from the original template.`,
+        es: `El valor del esquema en la columna ${i} no está definido. Compruebe si la columna se modificó o se eliminó de la plantilla original.`,
         fr: `La valeur du schéma à la colonne ${i} n'est pas définie. Vérifiez si la colonne a été modifiée ou supprimée du modèle d'origine.`
       });
     }
@@ -426,6 +428,7 @@ async function processRows<TField>(
     const charCode = regexResultSubject[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
     throw new UploadError({
       en: `Subject ID at row ${rowNumber} contains non-visible characters (U+${charCode})`,
+      es: `El identificador del sujeto en la fila ${rowNumber} contiene caracteres no visibles (U+${charCode})`,
       fr: `L'ID du sujet à la ligne ${rowNumber} contient des caractères non visibles (U+${charCode})`
     });
   }
@@ -433,6 +436,7 @@ async function processRows<TField>(
     const charCode = regexResultDate[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
     throw new UploadError({
       en: `Date at row ${rowNumber} contains non-visible characters (U+${charCode})`,
+      es: `La fecha en la fila ${rowNumber} contiene caracteres no visibles (U+${charCode})`,
       fr: `La date à la ligne ${rowNumber} contient des caractères non visibles (U+${charCode})`
     });
   }
@@ -464,6 +468,7 @@ async function processRows<TField>(
         const charCode = nonVisibleChars[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
         throw new UploadError({
           en: `Value at row ${rowNumber} and column '${key}' contains non-visible characters (U+${charCode})`,
+          es: `El valor en la fila ${rowNumber} y la columna '${key}' contiene caracteres no visibles (U+${charCode})`,
           fr: `La valeur à la ligne ${rowNumber} et colonne '${key}' contient des caractères non visibles (U+${charCode})`
         });
       }
@@ -485,6 +490,7 @@ async function processRows<TField>(
         console.error(error);
         throw new UploadError({
           en: `Could not parse the CSV file`,
+          es: `Error al analizar el archivo CSV`,
           fr: `Erreur d'analyse du fichier CSV`
         });
       }
@@ -495,6 +501,7 @@ async function processRows<TField>(
       console.error(`Failed to parse data: ${JSON.stringify(jsonLine)}`);
       throw new UploadError({
         en: 'Schema parsing failed: refer to the browser console for further details',
+        es: 'Error al analizar el esquema: consulte la consola del navegador para obtener más detalles',
         fr: `Échec de l'analyse du schéma : reportez-vous à la console du navigateur pour plus de détails`
       });
     }

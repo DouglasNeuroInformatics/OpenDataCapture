@@ -44,8 +44,8 @@ function uploadErrorOf(fn: () => unknown) {
   throw new Error('Expected an UploadError to be thrown');
 }
 
-function expectRejection(promise: Promise<unknown>, en: string) {
-  return expect(promise).rejects.toMatchObject({ description: { en } });
+function expectRejection(promise: Promise<unknown>, en: string, es?: string) {
+  return expect(promise).rejects.toMatchObject({ description: es === undefined ? { en } : { en, es } });
 }
 
 /** A numeric enum as TypeScript compiles it: every value is also mapped back to its name. */
@@ -445,7 +445,11 @@ describe('Zod3', () => {
     it('should reject empty CSV', async () => {
       const file = new File([''], 'data.csv', { type: 'text/csv' });
 
-      await expectRejection(Zod3.processInstrumentCSV(file, mockInstrument), 'CSV does not contain any rows of data');
+      await expectRejection(
+        Zod3.processInstrumentCSV(file, mockInstrument),
+        'CSV does not contain any rows of data',
+        'El archivo CSV no contiene ninguna fila de datos'
+      );
     });
 
     it('should handle optional fields', async () => {
@@ -569,7 +573,11 @@ describe('Zod3', () => {
 
     it('should reject a CSV with headers but no rows of data', async () => {
       const file = csvFile([['subjectID', 'date', 'score', 'notes']]);
-      await expectRejection(processInstrumentCSV(file, mockInstrument), 'CSV does not contain any rows of data');
+      await expectRejection(
+        processInstrumentCSV(file, mockInstrument),
+        'CSV does not contain any rows of data',
+        'El archivo CSV no contiene ninguna fila de datos'
+      );
     });
 
     it('should name the invisible character hidden in the first subject ID', async () => {
@@ -579,7 +587,8 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Subject ID at row 1 contains non-visible characters (U+200B)'
+        'Subject ID at row 1 contains non-visible characters (U+200B)',
+        'El identificador del sujeto en la fila 1 contiene caracteres no visibles (U+200B)'
       );
     });
 
@@ -590,7 +599,8 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Date at row 1 contains non-visible characters (U+200B)'
+        'Date at row 1 contains non-visible characters (U+200B)',
+        'La fecha en la fila 1 contiene caracteres no visibles (U+200B)'
       );
     });
 
@@ -602,7 +612,8 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        "Value at row 2 and column 'notes' contains non-visible characters (U+200B)"
+        "Value at row 2 and column 'notes' contains non-visible characters (U+200B)",
+        "El valor en la fila 2 y la columna 'notes' contiene caracteres no visibles (U+200B)"
       );
     });
 
@@ -622,7 +633,8 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Schema parsing failed: refer to the browser console for further details'
+        'Schema parsing failed: refer to the browser console for further details',
+        'Error al analizar el esquema: consulte la consola del navegador para obtener más detalles'
       );
     });
 
@@ -633,7 +645,8 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Schema value at column 4 is not defined. Check whether the column was edited or deleted from the original template.'
+        'Schema value at column 4 is not defined. Check whether the column was edited or deleted from the original template.',
+        'El valor del esquema en la columna 4 no está definido. Compruebe si la columna se modificó o se eliminó de la plantilla original.'
       );
     });
 
@@ -707,7 +720,8 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, instrumentWith(z3.object({ score: z3.number().refine((n) => n >= 0) }))),
-        'Schema parsing failed: refer to the browser console for further details'
+        'Schema parsing failed: refer to the browser console for further details',
+        'Error al analizar el esquema: consulte la consola del navegador para obtener más detalles'
       );
     });
 
@@ -786,7 +800,8 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, instrumentWith(z3.object({ unreadable }))),
-        'Could not parse the CSV file'
+        'Could not parse the CSV file',
+        'Error al analizar el archivo CSV'
       );
     });
 
@@ -797,7 +812,8 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, instrumentWith(z3.object({ score: z3.number().max(10) }))),
-        'Schema parsing failed: refer to the browser console for further details'
+        'Schema parsing failed: refer to the browser console for further details',
+        'Error al analizar el esquema: consulte la consola del navegador para obtener más detalles'
       );
     });
 
@@ -1380,7 +1396,11 @@ describe('Zod4', () => {
 
     it('should reject a CSV with headers but no rows of data', async () => {
       const file = csvFile([['subjectID', 'date', 'score', 'feedback']]);
-      await expectRejection(processInstrumentCSV(file, mockInstrument), 'CSV does not contain any rows of data');
+      await expectRejection(
+        processInstrumentCSV(file, mockInstrument),
+        'CSV does not contain any rows of data',
+        'El archivo CSV no contiene ninguna fila de datos'
+      );
     });
 
     it('should name the invisible character hidden in the first subject ID', async () => {
@@ -1390,7 +1410,8 @@ describe('Zod4', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Subject ID at row 1 contains non-visible characters (U+00AD)'
+        'Subject ID at row 1 contains non-visible characters (U+00AD)',
+        'El identificador del sujeto en la fila 1 contiene caracteres no visibles (U+00AD)'
       );
     });
 
@@ -1401,7 +1422,8 @@ describe('Zod4', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Date at row 1 contains non-visible characters (U+180E)'
+        'Date at row 1 contains non-visible characters (U+180E)',
+        'La fecha en la fila 1 contiene caracteres no visibles (U+180E)'
       );
     });
 
@@ -1412,7 +1434,8 @@ describe('Zod4', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        "Value at row 1 and column 'feedback' contains non-visible characters (U+200B)"
+        "Value at row 1 and column 'feedback' contains non-visible characters (U+200B)",
+        "El valor en la fila 1 y la columna 'feedback' contiene caracteres no visibles (U+200B)"
       );
     });
 
@@ -1436,7 +1459,8 @@ describe('Zod4', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Schema value at column 2 is not defined. Check whether the column was edited or deleted from the original template.'
+        'Schema value at column 2 is not defined. Check whether the column was edited or deleted from the original template.',
+        'El valor del esquema en la columna 2 no está definido. Compruebe si la columna se modificó o se eliminó de la plantilla original.'
       );
     });
 
@@ -1503,7 +1527,8 @@ describe('Zod4', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, instrumentWith(z4.object({ score: z4.number().max(10) }))),
-        'Schema parsing failed: refer to the browser console for further details'
+        'Schema parsing failed: refer to the browser console for further details',
+        'Error al analizar el esquema: consulte la consola del navegador para obtener más detalles'
       );
     });
   });
@@ -1765,7 +1790,8 @@ describe('processInstrumentCSV', () => {
     it('should not take a file with a single column, whose separator cannot be detected, for a quoting error', async () => {
       await expectRejection(
         processText('subjectID', 'subject1'),
-        'Schema parsing failed: refer to the browser console for further details'
+        'Schema parsing failed: refer to the browser console for further details',
+        'Error al analizar el esquema: consulte la consola del navegador para obtener más detalles'
       );
     });
 
