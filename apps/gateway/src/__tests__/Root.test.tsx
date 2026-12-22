@@ -180,7 +180,14 @@ describe('Root', () => {
       { data: { score: 1 }, kind: 'SCALAR', status: 'COMPLETE' },
       expect.objectContaining({ headers: { Authorization: 'Bearer assignment-token' } })
     );
-    expect(notifications()).toMatchObject([{ type: 'success' }]);
+  });
+
+  it('should let the renderer confirm the save, so the message appears where the patient is reading rather than as a toast', async () => {
+    renderAssignment();
+    await solveChallenge();
+    await submit(formResult);
+    expect(renderer.props!.savesSubmissions).toBe(true);
+    expect(notifications()).toEqual([]);
   });
 
   it('should name the position of the series item it submits, so the server stores it against no other', async () => {

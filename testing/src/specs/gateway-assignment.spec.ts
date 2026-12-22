@@ -74,6 +74,7 @@ test.describe('gateway remote assignment', () => {
 
     await gatewayInstrument.completeHappinessQuestionnaire();
     await gatewayInstrument.submit();
+    await expect(gatewayInstrument.savedNotice).toBeVisible();
     await expect(gatewayInstrument.summaryHeading).toBeVisible();
     await expect(gatewayInstrument.errorSummary).toHaveCount(0);
     // Created without a redirect URL, so the subject is left on the completion screen.
@@ -136,7 +137,7 @@ test.describe('gateway assignment records', () => {
 
     // The completion screen offers the redirect, so the subject sees it before leaving. Following
     // the link rather than waiting out the countdown; CompletionRedirect.test.tsx owns the timer.
-    // The submission toast sits over the link until it fades, so follow it from the keyboard.
+    // The notification of the lost first submission can still sit over the link, so follow it from the keyboard.
     await gatewayPage.getByTestId('completion-redirect-link').press('Enter');
     await gatewayPage.waitForURL(redirectUrl);
     await expect(gatewayPage.getByRole('heading', { name: 'Study portal' })).toBeVisible();

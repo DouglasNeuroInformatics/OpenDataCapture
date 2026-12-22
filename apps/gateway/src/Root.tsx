@@ -123,7 +123,6 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target, token }: Assi
       }
       throw error;
     }
-    notifications.addNotification({ type: 'success' });
     if (updateData.status === 'COMPLETE') {
       setIsComplete(true);
     }
@@ -142,6 +141,7 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target, token }: Assi
     <>
       <InstrumentRenderer
         disableSummaryActions
+        savesSubmissions
         beforeBegin={
           resumeIndex === undefined ? (
             <CapWidget onSolve={(token) => void handleSolve(token)} />
