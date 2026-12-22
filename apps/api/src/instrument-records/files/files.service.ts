@@ -11,6 +11,7 @@ import {
 import type { FileInstrument } from '@opendatacapture/runtime-core';
 import type { $InstrumentRecordFile, $InstrumentRecordFiles } from '@opendatacapture/schemas/instrument-records';
 import type { $FileMetadata, $PresignedUrls, $UploadCompleteData } from '@opendatacapture/schemas/storage';
+import { Prisma } from '@prisma/client';
 import { range } from 'lodash-es';
 
 import { accessibleQuery, forcedAppSubject } from '@/auth/ability.utils';
@@ -103,23 +104,34 @@ export class FilesService {
 
   async setUploadComplete(recordId: string, data: $UploadCompleteData, currentUser: RequestUser): Promise<void> {
     const { groupId, instrument } = await this.getAssociations(recordId, currentUser);
-    await this.instrumentRecordModel.update({
-      data: {
-        files: {
-          create: this.validateFiles(data.uploads, instrument.content.fileGroups).map((file) => ({
-            basename: file.location.basename,
-            group: groupId ? { connect: { id: groupId } } : undefined,
-            index: file.location.index,
-            name: file.name,
-            size: file.size
-          }))
+    const files = this.validateFiles(data.uploads, instrument.content.fileGroups);
+    try {
+      await this.instrumentRecordModel.update({
+        data: {
+          files: {
+            create: files.map((file) => ({
+              basename: file.location.basename,
+              group: groupId ? { connect: { id: groupId } } : undefined,
+              index: file.location.index,
+              name: file.name,
+              size: file.size
+            }))
+          },
+          pending: false
         },
-        pending: false
-      },
-      where: {
-        id: recordId
+        where: {
+          id: recordId,
+          pending: true
+        }
+      });
+    } catch (err) {
+      // P2025 is "no record matched the where clause": a repeat of this request completed the record
+      // since it was read above. Without `pending` in the clause, each of the two would store the files.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
+        throw new ConflictException('Upload already completed');
       }
-    });
+      throw err;
+    }
   }
 
   private async findFileInstrumentById(instrumentId: string): Promise<FileInstrument> {
