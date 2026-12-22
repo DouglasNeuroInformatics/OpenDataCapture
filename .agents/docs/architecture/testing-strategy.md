@@ -13,6 +13,11 @@ What is tested where, and what CI blocks a merge on. Writing an e2e test is
 | End-to-end  | Playwright | `testing/src/specs/`                                                  | `pnpm test:e2e`      |
 | Type-check  | oxlint     | code that fails to compile if the type breaks, e.g. `*.test-d.ts`     | `pnpm lint`          |
 
+**No tier runs a production image.** The e2e suite starts each app outside Docker, so a change confined
+to a `Dockerfile`, a container entrypoint such as `apps/gateway/scripts/run.sh`, or
+`docker-compose.yaml` cannot have a test here. Verify it on the built image and report what you ran,
+and what it showed, in the PR.
+
 `apps/api` unit tests mock the Prisma layer entirely. The integration suites boot the real app on an
 in-memory replica set (`apps/api/AGENTS.md` §Tests), so a permissions or row-scoping change is tested
 there, at a few milliseconds a case; an e2e spec is for what needs the browser and the other apps.
