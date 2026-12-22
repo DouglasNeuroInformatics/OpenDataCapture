@@ -410,9 +410,27 @@ async function readWorkbook(file: File): Promise<SourceTable> {
   };
 }
 
+/**
+ * Read the first sheet of a spreadsheet, telling one that holds only headers from an empty one.
+ * `readWorkbook` names the columns after the first data row, so it finds none in either.
+ */
+async function readWorkbookOrHeaderRow(file: File): Promise<SourceTable> {
+  const table = await readWorkbook(file);
+  if (table.headers.length > 0) {
+    return table;
+  }
+  const { read, utils } = await import('xlsx');
+  const workbook = read(await file.arrayBuffer(), { type: 'array' });
+  const [headerRow = []] = utils.sheet_to_json<unknown[]>(workbook.Sheets[workbook.SheetNames[0]!]!, {
+    header: 1,
+    raw: false
+  });
+  return { headers: headerRow.map(cellToString).filter(Boolean), rows: [] };
+}
+
 /** Parse a spreadsheet as a batch of subjects, which requires a usable set of columns. */
 async function parseWorkbook(file: File): Promise<BulkParseResult> {
-  const { headers, rows } = await readWorkbook(file);
+  const { headers, rows } = await readWorkbookOrHeaderRow(file);
   return buildResult(headers, rows);
 }
 
@@ -728,7 +746,7 @@ function parseEmailListText(input: string): EmailListParseResult {
 }
 
 async function parseEmailListWorkbook(file: File): Promise<EmailListParseResult> {
-  return toEmailListResult(await readWorkbook(file));
+  return toEmailListResult(await readWorkbookOrHeaderRow(file));
 }
 
 export {

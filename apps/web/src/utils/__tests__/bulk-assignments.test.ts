@@ -567,8 +567,20 @@ describe('parseWorkbook', () => {
     expect(result.rows).toEqual([{ score: '', subjectId: 'subject-1' }]);
   });
 
-  it('should reject a sheet holding only a header row', async () => {
-    const errors = await failureOf(() => parseWorkbook(workbookFile([['subjectId']])));
+  it.each([
+    ['one header', ['subjectId']],
+    ['a blank, a numeric and an error cell beside a header', ['subjectId', null, 2024, { t: 'e', v: 0 }]]
+  ])('should say that a sheet holding only %s has no data rows, as it does for a CSV file', async (_, headers) => {
+    const errors = await failureOf(() => parseWorkbook(workbookFile([headers])));
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.message.en).toContain('no data rows');
+  });
+
+  it.each([
+    ['holding nothing', []],
+    ['whose only row is blank', [[' ']]]
+  ])('should say that a sheet %s has no columns', async (_, rows) => {
+    const errors = await failureOf(() => parseWorkbook(workbookFile(rows)));
     expect(errors[0]?.message.en).toContain('No columns were found');
   });
 
@@ -720,6 +732,11 @@ describe('parseEmailListWorkbook', () => {
       { email: 'alice@x.com', subject_id: 'alice' },
       { email: 'bob@x.com', subject_id: 'bob' }
     ]);
+  });
+
+  it('should say that a workbook holding only a header row has no data rows', async () => {
+    const errors = await failureOf(() => parseEmailListWorkbook(emailWorkbook([['subject_id', 'email']])));
+    expect(errors[0]?.message.en).toContain('no data rows');
   });
 
   it('should reject an empty workbook', async () => {
