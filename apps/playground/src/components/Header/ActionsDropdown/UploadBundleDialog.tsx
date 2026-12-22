@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Button, Dialog } from '@douglasneuroinformatics/libui/components';
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { bundle } from '@opendatacapture/instrument-bundler';
+import { useDialogFocus } from '@opendatacapture/react-core';
 import axios, { isAxiosError } from 'axios';
 import type { AxiosResponse } from 'axios';
 import { z } from 'zod/v4';
@@ -31,6 +32,7 @@ export type UploadBundleDialogProps = {
 };
 
 export const UploadBundleDialog = ({ isOpen, onLoginRequired, setIsOpen }: UploadBundleDialogProps) => {
+  const dialogFocus = useDialogFocus();
   const addNotification = useNotificationsStore((store) => store.addNotification);
 
   const auth = useAppStore((store) => store.auth);
@@ -118,7 +120,7 @@ export const UploadBundleDialog = ({ isOpen, onLoginRequired, setIsOpen }: Uploa
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <Dialog.Content onOpenAutoFocus={(event) => event.preventDefault()}>
+      <Dialog.Content {...dialogFocus}>
         <Dialog.Header>
           <Dialog.Title>{t({ en: 'Upload Bundle', fr: 'Téléverser le paquet' })}</Dialog.Title>
           <Dialog.Description>

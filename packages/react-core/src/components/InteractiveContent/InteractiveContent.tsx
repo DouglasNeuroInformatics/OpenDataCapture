@@ -14,6 +14,8 @@ import type { Language as InterfaceLanguage, Json } from '@opendatacapture/schem
 import { ChevronRightIcon, FullscreenIcon, LanguagesIcon, ZoomInIcon, ZoomOutIcon } from 'lucide-react';
 import type { Promisable } from 'type-fest';
 
+import { useDialogFocus } from '../../hooks/useDialogFocus';
+import { useOpenOutsideFullscreen } from '../../hooks/useOpenOutsideFullscreen';
 import { LANGUAGE_LABELS } from '../../utils/language';
 import { ContentPlaceholder } from '../InstrumentRenderer/ContentPlaceholder';
 
@@ -53,9 +55,12 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
   const [selectedLanguage, setSelectedLanguage] = useState(
     !enableLanguageSelect || skipLanguageSelect || supportedLanguages.length <= 1 ? language : null
   );
-  const [lockDialogOpen, setLockDialogOpen] = useState(false);
+  const [isLockDialogRequested, setIsLockDialogRequested] = useState(false);
   const [hasFailedToLoad, setHasFailedToLoad] = useState(false);
   const iFrameRef = useRef<HTMLIFrameElement>(null);
+  const lockDialogButtonRef = useRef<HTMLButtonElement>(null);
+  const lockDialogFocus = useDialogFocus({ initialFocusRef: lockDialogButtonRef });
+  const isLockDialogOpen = useOpenOutsideFullscreen(isLockDialogRequested);
 
   const hasSelectedLanguage = selectedLanguage !== null;
   const isLocked = Boolean(enableLanguageLock) && hasSelectedLanguage;
@@ -67,6 +72,10 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
   // focused once it loads, since a key-only instrument that never goes fullscreen has the same
   // problem; preventScroll keeps that from moving the page behind it.
   const handleFocusIFrame = useCallback(() => {
+    // An open dialog hides the page behind it from assistive technology, and keeps the focus until it closes.
+    if (iFrameRef.current?.closest('[aria-hidden="true"]')) {
+      return;
+    }
     iFrameRef.current?.focus({ preventScroll: true });
     iFrameRef.current?.contentWindow?.focus();
   }, []);
@@ -88,7 +97,7 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
         return;
       }
       if (isLocked) {
-        setLockDialogOpen(true);
+        setIsLockDialogRequested(true);
         return;
       }
       onChangeLanguage(requested.data);
@@ -280,7 +289,7 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
                       key={language}
                       onSelect={() => {
                         if (isLocked) {
-                          setLockDialogOpen(true);
+                          setIsLockDialogRequested(true);
                           return;
                         }
                         onChangeLanguage(language);
@@ -343,8 +352,8 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
           </div>
         </div>
       )}
-      <Dialog open={lockDialogOpen} onOpenChange={setLockDialogOpen}>
-        <Dialog.Content onOpenAutoFocus={(event) => event.preventDefault()}>
+      <Dialog open={isLockDialogOpen} onOpenChange={setIsLockDialogRequested}>
+        <Dialog.Content {...lockDialogFocus}>
           <Dialog.Header>
             <Dialog.Title>
               {t({
@@ -362,7 +371,12 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
             </Dialog.Description>
           </Dialog.Header>
           <Dialog.Footer>
-            <Button type="button" variant="primary" onClick={() => setLockDialogOpen(false)}>
+            <Button
+              ref={lockDialogButtonRef}
+              type="button"
+              variant="primary"
+              onClick={() => setIsLockDialogRequested(false)}
+            >
               {t({ en: 'OK', es: 'Aceptar', fr: 'OK' })}
             </Button>
           </Dialog.Footer>

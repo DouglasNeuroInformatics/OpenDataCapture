@@ -53,10 +53,9 @@ describe('DisclaimerProvider', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('should not move focus into the dialog when it opens, so no button is triggered by a stray keypress', () => {
+  it('should focus the dialog rather than a button when it opens, so it is announced and a stray keypress accepts nothing', () => {
     renderProvider();
-    expect(document.activeElement).not.toBe(screen.getByTestId('accept-disclaimer'));
-    expect(screen.getByTestId('disclaimer-dialog-content').contains(document.activeElement)).toBe(false);
+    expect(document.activeElement).toBe(screen.getByTestId('disclaimer-dialog-content'));
   });
 
   it('should record the acceptance when the user accepts', () => {

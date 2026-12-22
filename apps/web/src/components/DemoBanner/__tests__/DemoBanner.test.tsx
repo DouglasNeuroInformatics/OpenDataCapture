@@ -28,6 +28,12 @@ describe('DemoBanner', () => {
     expect(branding.textContent).toBe('Open Data Capture');
   });
 
+  it('should focus the demo information rather than a button in it, whose tooltip would open and take the first Escape', () => {
+    render(<DemoBanner onLogin={vi.fn()} />);
+    expect(document.activeElement).toBe(screen.getByRole('dialog'));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
   it('should close the demo information when dismissed, so the login form is reachable', () => {
     render(<DemoBanner onLogin={vi.fn()} />);
     screen.getByRole('dialog');

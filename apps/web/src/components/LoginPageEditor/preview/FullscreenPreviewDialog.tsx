@@ -1,7 +1,7 @@
 import { Button, Card, Dialog, Heading, Input, Label } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { cn } from '@douglasneuroinformatics/libui/utils';
-import { Logo } from '@opendatacapture/react-core';
+import { Logo, useDialogFocus } from '@opendatacapture/react-core';
 import type { Language } from '@opendatacapture/schemas/core';
 
 import { LoginBrandingPanel } from '@/components/LoginBranding';
@@ -24,14 +24,15 @@ type FullscreenPreviewDialogProps = {
  * fits edge to edge.
  */
 export const FullscreenPreviewDialog = ({ editor, onOpenChange, open, previewLang }: FullscreenPreviewDialogProps) => {
+  const dialogFocus = useDialogFocus();
   const { t } = useTranslation();
   const { form, previewBranding } = editor;
   const rightGradient = getRightPanelGradient(previewBranding);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <Dialog.Content
-        className="inset-0 flex h-full max-h-screen w-full max-w-full translate-x-0 translate-y-0 gap-0 overflow-hidden border-0 p-0 shadow-none sm:max-w-full sm:rounded-none"
-        onOpenAutoFocus={(e) => e.preventDefault()}
+        className="inset-0 flex h-full max-h-screen w-full max-w-full translate-x-0 translate-y-0 gap-0 overflow-hidden border-0 p-0 shadow-none outline-none sm:max-w-full sm:rounded-none"
+        {...dialogFocus}
       >
         <Dialog.Title className="sr-only">
           {t({

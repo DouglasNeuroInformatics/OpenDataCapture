@@ -109,9 +109,10 @@ describe('FullscreenPreviewDialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it('should not move focus into the dialog on open, so the preview shows no focus ring', () => {
+  it('should focus the dialog itself on open, without an outline, so the preview is announced and shows no focus ring', () => {
     render(<FullscreenPreviewDialogHarness />);
-    expect(getPreviewDialog().contains(document.activeElement)).toBe(false);
+    expect(document.activeElement).toBe(getPreviewDialog());
+    expect([...getPreviewDialog().classList]).toContain('outline-none');
   });
 
   it('should omit the branding panel when branding is disabled', () => {

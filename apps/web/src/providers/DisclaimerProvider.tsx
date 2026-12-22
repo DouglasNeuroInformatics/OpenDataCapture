@@ -2,6 +2,7 @@ import React from 'react';
 
 import { Button, Dialog } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { useDialogFocus } from '@opendatacapture/react-core';
 
 import { useAppStore } from '@/store';
 
@@ -9,13 +10,14 @@ export const DisclaimerProvider: React.FC<{ children: React.ReactElement }> = ({
   const logout = useAppStore((store) => store.logout);
   const isDisclaimerAccepted = useAppStore((store) => store.isDisclaimerAccepted);
   const setIsDisclaimerAccepted = useAppStore((store) => store.setIsDisclaimerAccepted);
+  const dialogFocus = useDialogFocus();
   const { t } = useTranslation();
 
   return (
     <React.Fragment>
       {children}
       <Dialog data-testid="disclaimer-dialog" open={!isDisclaimerAccepted}>
-        <Dialog.Content data-testid="disclaimer-dialog-content" onOpenAutoFocus={(event) => event.preventDefault()}>
+        <Dialog.Content data-testid="disclaimer-dialog-content" {...dialogFocus}>
           <Dialog.Header>
             <Dialog.Title>
               {t({
