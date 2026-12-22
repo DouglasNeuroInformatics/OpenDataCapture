@@ -108,7 +108,7 @@ This section will present how to properly fill in a template csv from the upload
 
 Starting with the first column we have **subjectID**, which is the subject's ID within the current group, with no `$` or whitespace. This field is required. Only custom subject IDs are supported for now: an ID generated from personal information does not match the existing subject and creates a new one.
 
-The second column contains the date of which in instrument was done by the subject, which follows _yyyy-mm-dd_ format. This field is to be filled for each row.
+The second column contains the date of which in instrument was done by the subject, which follows _yyyy-mm-dd_ format. This field is to be filled for each row. To record the time as well, add it after a `T`: `2025-01-07T14:30` is 2:30 p.m. on January 7, 2025, in the time zone of the browser that uploads the file.
 
 The third column is a string entry consisting of two possible options (yes/no).
 

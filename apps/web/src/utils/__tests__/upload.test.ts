@@ -1594,6 +1594,29 @@ describe('createUploadTemplateCSV', () => {
 });
 
 describe('processInstrumentCSV', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ['Zod 3', z3.object({})],
+    ['Zod 4', z4.object({})]
+  ])(
+    'should read a date with a time, and one as a US spreadsheet saves it, in local time for a %s form',
+    async (_, schema) => {
+      vi.stubEnv('TZ', 'America/Toronto');
+      const file = csvFile([
+        ['subjectID', 'date'],
+        ['subject1', '2025-01-07T14:30'],
+        ['subject2', '1/15/2024']
+      ]);
+      await expect(processInstrumentCSV(file, instrumentWith(schema))).resolves.toMatchObject([
+        { date: new Date('2025-01-07T19:30:00.000Z') },
+        { date: new Date('2024-01-15T05:00:00.000Z') }
+      ]);
+    }
+  );
+
   it.each([
     ['little', (text: string) => Buffer.from(`\ufeff${text}`, 'utf16le')],
     ['big', (text: string) => Buffer.from(`\ufeff${text}`, 'utf16le').swap16()]
