@@ -22,7 +22,6 @@
     "@import-meta-env/cli": "^0.7.3",
     "@import-meta-env/unplugin": "^0.6.2",
     "@opendatacapture/demo": "workspace:*",
-    "@opendatacapture/instrument-interpreter": "workspace:*",
     "@opendatacapture/instrument-stubs": "workspace:*",
     "@opendatacapture/instrument-utils": "workspace:*",
     "@opendatacapture/licenses": "workspace:*",

@@ -289,6 +289,26 @@ describe('Route', () => {
       expect(lastSelectedMeasures()).toEqual({ palette: 'default', selectedMeasures: measureOptions });
     });
 
+    it('should relabel the plotted measures in the order they were selected when the language changes', async () => {
+      const { rerender } = renderGraph();
+      selectAllMeasures();
+      mocks.useMeasureOptions.mockReturnValue([
+        { key: 'mood', label: 'Humeur' },
+        { key: 'score', label: 'Pointage' }
+      ]);
+      const Component = Route.options.component!;
+      rerender(<Component />);
+      expect(lastSelectedMeasures()).toEqual({
+        palette: 'default',
+        selectedMeasures: [
+          { key: 'score', label: 'Pointage' },
+          { key: 'mood', label: 'Humeur' }
+        ]
+      });
+      await downloadGraph();
+      expect(drawnText).toContain('Measures: Pointage, Humeur');
+    });
+
     it('should plot the graph data and lines against collection time', () => {
       renderGraph();
       const graph = screen.getByTestId('line-graph');

@@ -1,9 +1,8 @@
 # packages/instrument-interpreter
 
 One class, `InstrumentInterpreter`, that turns a bundle string into a live instrument object.
-Consumed by `packages/react-core` (`useInterpretedInstrument`) and `apps/web`
-(`useInstrumentInterpreter`, `useInstrument`). Source-only — the `.` export is `src/index.ts` and
-there is no build.
+Consumed by `packages/react-core` (`useInterpretedInstrument`). Source-only — the `.` export is
+`src/index.ts` and there is no build.
 
 Read the root `AGENTS.md` first for the rules that apply everywhere. For where this sits in the
 larger flow, see `.agents/docs/architecture/instrument-pipeline.md`.
@@ -39,5 +38,5 @@ so a block still renders JSX, it just cannot hold state. What a block needs is p
 `src/__tests__/index.test.ts` drives `interpret()` over hand-written bundles — a bundle is an async
 IIFE that resolves to the instrument, so a fixture is one that returns a plain object — and
 `src/__tests__/imports.test.ts` covers `findReactImport` against the specifiers a built bundle
-actually carries. `useInterpretedInstrument`, this package's other caller, is covered by
+actually carries. `useInterpretedInstrument`, this package's only caller, is covered by
 `pnpm exec vitest --project react-core` and by the Playwright suite in `testing/`.
