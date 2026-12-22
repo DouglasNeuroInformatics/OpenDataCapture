@@ -22,7 +22,7 @@ step compiles, then fails at runtime or serves the wrong cached data.
 5. **Put every input that changes the response into `queryKey`**, including ones the caller never
    passes, such as the selected group id (`useInstrumentBundle.ts`). A missing element silently serves
    another group's cached data. Keep the interface language out: a response carries every language, so
-   translate it in a `select` memoised on `resolvedLanguage` (`useInstrumentInfoQuery.ts`). Keyed on
+   translate it in a `select` memoised on `resolvedLanguage` (`useInstrumentInfoTranslator.ts`). Keyed on
    the language, a switch leaves the page without data, and one that shows a fallback until it has
    some loses its unsaved input.
 
