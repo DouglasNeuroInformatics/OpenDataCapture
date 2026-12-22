@@ -1734,6 +1734,24 @@ describe('processInstrumentCSV', () => {
         'Schema parsing failed: refer to the browser console for further details'
       );
     });
+
+    it('should refuse a value past the last column, where an unquoted comma pushes the end of an answer', async () => {
+      await expect(
+        processText('subjectID,date,score,note', 'subject1,2024-01-01,1,ok', 'subject2,2024-01-01,1,tired, but ok')
+      ).rejects.toMatchObject({
+        description: {
+          en: "Row 2 has a value past the last column: 'but ok'. A value that contains the column separator must be in quotation marks",
+          es: "La fila 2 tiene un valor después de la última columna: 'but ok'. Un valor que contiene el separador de columnas debe ir entre comillas",
+          fr: "La ligne 2 a une valeur après la dernière colonne : 'but ok'. Une valeur qui contient le séparateur de colonnes doit être entre guillemets"
+        }
+      });
+    });
+
+    it('should accept blank cells past the last column, which a spreadsheet may add', async () => {
+      await expect(processText('subjectID,date,note', 'subject1,2024-01-01,ok,,')).resolves.toMatchObject([
+        { note: 'ok' }
+      ]);
+    });
   });
 
   it('should keep the values of an optional column whose header has spaces around it', async () => {

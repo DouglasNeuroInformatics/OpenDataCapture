@@ -445,6 +445,14 @@ async function processRows<TField>(
   const result: FormTypes.Data[] = [];
 
   for (const elements of dataLines) {
+    const extraValue = elements.slice(columns.length).find((cell) => cell.trim() !== '');
+    if (extraValue !== undefined) {
+      throw new UploadError({
+        en: `Row ${rowNumber} has a value past the last column: '${extraValue.trim()}'. A value that contains the column separator must be in quotation marks`,
+        es: `La fila ${rowNumber} tiene un valor después de la última columna: '${extraValue.trim()}'. Un valor que contiene el separador de columnas debe ir entre comillas`,
+        fr: `La ligne ${rowNumber} a une valeur après la dernière colonne : '${extraValue.trim()}'. Une valeur qui contient le séparateur de colonnes doit être entre guillemets`
+      });
+    }
     const jsonLine: { [key: string]: unknown } = {};
     for (const [i, { field, key }] of columns.entries()) {
       const cell = elements[i];
