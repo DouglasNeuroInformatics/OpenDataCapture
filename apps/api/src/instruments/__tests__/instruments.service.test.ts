@@ -67,6 +67,14 @@ const interactiveInstrument = {
   validationSchema: z.object({})
 } as const;
 
+/** A file instrument with these groups, which passes `$AnyInstrument` whatever their names and counts. */
+const fileInstrument = (fileGroups: { basename: string; count: { max: number; min: number } }[]) => ({
+  ...interactiveInstrument,
+  content: { fileGroups: fileGroups.map((fileGroup) => ({ ...fileGroup, label: 'File', type: null })) },
+  internal: { edition: 1, name: 'SCANS' },
+  kind: 'FILE'
+});
+
 /** A scalar form instance as `getInstrumentInstance` would evaluate it. */
 const formInstance = (name: string, edition: number, id = `hash:${name}-${edition}`) => ({
   __runtimeVersion: 1 as const,
@@ -723,6 +731,55 @@ describe('InstrumentsService', () => {
         new UnprocessableEntityException('Series instrument must include at least two items')
       );
       expect(instrumentModel.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'a file group no upload could complete',
+        [{ basename: 'scan', count: { max: 1, min: 3 } }],
+        ['content', 'fileGroups', 0, 'count', 'min']
+      ],
+      [
+        'two file groups whose uploads would overwrite each other',
+        [
+          { basename: 'scan', count: { max: 1, min: 1 } },
+          { basename: 'scan', count: { max: 1, min: 1 } }
+        ],
+        ['content', 'fileGroups', 1, 'basename']
+      ]
+    ])('should refuse a new instrument with %s, pointing its author at the group', async (_, fileGroups, path) => {
+      virtualizationService.eval.mockReturnValue(okAsync(fileInstrument(fileGroups)));
+      instrumentModel.exists.mockResolvedValue(false);
+
+      await expect(instrumentsService.create({ bundle: '__BUNDLE__' })).rejects.toMatchObject({
+        response: { issues: [{ path }], message: 'Instrument validation failed' },
+        status: 422
+      });
+      expect(instrumentModel.create).not.toHaveBeenCalled();
+    });
+
+    it('should report a stored instrument as existing even when a new one with its file groups would be refused, so a repository sync still recognizes it', async () => {
+      virtualizationService.eval.mockReturnValue(
+        okAsync(fileInstrument([{ basename: 'scan', count: { max: 1, min: 3 } }]))
+      );
+      instrumentModel.exists.mockResolvedValue(true);
+
+      await expect(instrumentsService.create({ bundle: '__BUNDLE__' })).rejects.toThrowError(
+        new ConflictException("Instrument with ID 'hash:SCANS-1' already exists!")
+      );
+    });
+
+    it('should store a file instrument with an optional file group', async () => {
+      virtualizationService.eval.mockReturnValue(
+        okAsync(fileInstrument([{ basename: 'notes', count: { max: 2, min: 0 } }]))
+      );
+      instrumentModel.exists.mockResolvedValue(false);
+
+      await expect(instrumentsService.create({ bundle: '__BUNDLE__' })).resolves.toMatchObject({
+        id: 'hash:SCANS-1',
+        kind: 'FILE'
+      });
+      expect(instrumentModel.create.mock.lastCall?.[0]).toMatchObject({ data: { id: 'hash:SCANS-1' } });
     });
 
     it('should treat a group with no stored access lists as having none, rather than failing the lookup', async () => {
