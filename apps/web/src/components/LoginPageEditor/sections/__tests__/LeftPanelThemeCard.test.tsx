@@ -81,22 +81,22 @@ describe('LeftPanelThemeCard', () => {
     render(<EditedLeftPanelThemeCard />);
     fireEvent.click(getSwatch('Custom'));
     expect([
-      screen.getByLabelText<HTMLInputElement>('Gradient Start').value,
-      screen.getByLabelText<HTMLInputElement>('Gradient End').value
+      screen.getByRole<HTMLInputElement>('textbox', { name: 'Gradient Start' }).value,
+      screen.getByRole<HTMLInputElement>('textbox', { name: 'Gradient End' }).value
     ]).toEqual(['#123456', '#abcdef']);
   });
 
   it('should repaint the custom swatch from a typed gradient start', () => {
     mocks.branding = { customPrimaryColor: '#123456', customSecondaryColor: '#abcdef', loginTheme: 'custom' };
     render(<EditedLeftPanelThemeCard />);
-    fireEvent.change(screen.getByLabelText('Gradient Start'), { target: { value: '#ff0000' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Gradient Start' }), { target: { value: '#ff0000' } });
     expect(swatchGradient('Custom')).toBe('linear-gradient(135deg, #ff0000 0%, #abcdef 100%)');
   });
 
   it('should repaint the custom swatch from a typed gradient end', () => {
     mocks.branding = { customPrimaryColor: '#123456', customSecondaryColor: '#abcdef', loginTheme: 'custom' };
     render(<EditedLeftPanelThemeCard />);
-    fireEvent.change(screen.getByLabelText('Gradient End'), { target: { value: '#00ff00' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Gradient End' }), { target: { value: '#00ff00' } });
     expect(swatchGradient('Custom')).toBe('linear-gradient(135deg, #123456 0%, #00ff00 100%)');
   });
 });

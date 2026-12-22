@@ -54,4 +54,13 @@ describe('CollectedFilterMenu', () => {
     render(<CollectedFilterMenu testIdPrefix="test" value={DEFAULT_COLLECTED_FILTER} onChange={vi.fn()} />);
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(labels);
   });
+
+  it('should name each field, and the bounds by what they bound, so they read apart from another Min and Max', () => {
+    render(
+      <CollectedFilterMenu testIdPrefix="test" value={{ max: null, min: null, preset: 'custom' }} onChange={vi.fn()} />
+    );
+    expect(screen.getByRole('combobox', { name: 'Collected:' })).toBe(screen.getByTestId('test-collected-preset'));
+    expect(screen.getByLabelText('Collected Min:')).toBe(screen.getByTestId('test-collected-min'));
+    expect(screen.getByLabelText('Collected Max:')).toBe(screen.getByTestId('test-collected-max'));
+  });
 });

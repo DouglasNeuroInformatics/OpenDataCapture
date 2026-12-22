@@ -264,10 +264,13 @@ const RouteComponent = () => {
                     >
                       <Checkbox
                         checked={selectedRepoIds.has(repo.id)}
+                        id={`instrument-repo-${repo.id}`}
                         onCheckedChange={() => handleToggleRepo(repo.id)}
                       />
                       <div>
-                        <span className="text-sm font-medium">{repo.name}</span>
+                        <label className="text-sm font-medium" htmlFor={`instrument-repo-${repo.id}`}>
+                          {repo.name}
+                        </label>
                         <span className="text-muted-foreground ml-2 text-xs">
                           (
                           {tCount(repo.instrumentIds.length, {

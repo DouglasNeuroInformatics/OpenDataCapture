@@ -9,6 +9,7 @@ import { unparse } from 'papaparse';
 
 import { CollectedFilterMenu } from '@/components/CollectedFilterMenu';
 import { DataTable } from '@/components/DataTable';
+import { FilterMenuField } from '@/components/FilterMenuField';
 import { InstrumentKindCell } from '@/components/InstrumentKindCell';
 import { InstrumentPreviewDialog } from '@/components/InstrumentPreviewDialog';
 import type { InstrumentPreviewItem } from '@/components/InstrumentPreviewDialog';
@@ -80,6 +81,7 @@ const Toolbar = ({
   const download = useDownload();
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const kindLabels = useInstrumentKindLabels();
+  const recordsLabel = t({ en: 'Records', es: 'Registros', fr: 'Enregistrements' });
   const [isOpen, setIsOpen] = useState(false);
   const [minRecords, setMinRecords] = useState(controlledMinRecords ? String(controlledMinRecords) : '');
 
@@ -169,10 +171,9 @@ const Toolbar = ({
               </DropdownMenu.CheckboxItem>
             ))}
           </DropdownMenu.Group>
-          <DropdownMenu.Label>{t({ en: 'Records', es: 'Registros', fr: 'Enregistrements' })}</DropdownMenu.Label>
+          <DropdownMenu.Label>{recordsLabel}</DropdownMenu.Label>
           <DropdownMenu.Group>
-            <div className="relative flex items-center justify-between gap-1 rounded-xs px-2 pt-1.5 pb-1 text-sm transition-colors">
-              <span className="pb-1">{t({ en: 'At Least:', es: 'Al menos:', fr: 'Au moins :' })}</span>
+            <FilterMenuField group={recordsLabel} label={t({ en: 'At Least:', es: 'Al menos:', fr: 'Au moins :' })}>
               <input
                 className="bg-popover text-foreground pointer-events-auto w-16 rounded-sm border-b pb-0.5"
                 data-testid="instrument-table-filter-min-records"
@@ -187,7 +188,7 @@ const Toolbar = ({
                   onMinRecordsChange?.(parsed);
                 }}
               />
-            </div>
+            </FilterMenuField>
             <CollectedFilterMenu
               testIdPrefix="instrument-table-filter"
               value={collectedFilter}
