@@ -16,13 +16,15 @@ import { PageHeader } from '@/components/PageHeader';
 import { SortableHeader } from '@/components/SortableHeader';
 import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { groupsQueryOptions, useGroupsQuery } from '@/hooks/useGroupsQuery';
-import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
+import { instrumentInfoQueryOptions } from '@/hooks/useInstrumentInfoQuery';
 import { useInstrumentKindLabels } from '@/hooks/useInstrumentKindLabels';
 import {
   seriesInstrumentsOverviewQueryOptions,
   useSeriesInstrumentsOverviewQuery
 } from '@/hooks/useSeriesInstrumentsOverviewQuery';
+import { useSuspenseInstrumentInfoQuery } from '@/hooks/useSuspenseInstrumentInfoQuery';
 import { useUpdateSeriesInstrumentArchiveMutation } from '@/hooks/useUpdateSeriesInstrumentArchiveMutation';
+import { useAppStore } from '@/store';
 import { $AdminInstrumentsSearch } from '@/utils/admin-instruments-search';
 import { resolveTheme } from '@/utils/chart-theme';
 import { selectLatestEditions } from '@/utils/instrument-editions';
@@ -411,8 +413,8 @@ const RouteComponent = () => {
   const { t } = useTranslation();
   const { view } = Route.useSearch();
   // Every edition, not only the latest: a series may name an older one, and its preview lists it.
-  const instrumentInfoQuery = useInstrumentInfoQuery({ params: { allEditions: true } });
-  const scalarInstruments = (instrumentInfoQuery.data ?? []).filter((info) => info.kind !== 'SERIES');
+  const instrumentInfoQuery = useSuspenseInstrumentInfoQuery({ params: { allEditions: true } });
+  const scalarInstruments = instrumentInfoQuery.data.filter((info) => info.kind !== 'SERIES');
 
   return (
     <div data-testid="admin-instruments-page">
@@ -439,9 +441,13 @@ const RouteComponent = () => {
 export const Route = createFileRoute('/_app/admin/instruments')({
   component: RouteComponent,
   loader: async ({ context }) => {
+    const { currentGroup } = useAppStore.getState();
     await Promise.all([
       context.queryClient.ensureQueryData(seriesInstrumentsOverviewQueryOptions()),
-      context.queryClient.ensureQueryData(groupsQueryOptions())
+      context.queryClient.ensureQueryData(groupsQueryOptions()),
+      context.queryClient.ensureQueryData(
+        instrumentInfoQueryOptions({ groupId: currentGroup?.id, params: { allEditions: true } })
+      )
     ]);
   },
   validateSearch: $AdminInstrumentsSearch
