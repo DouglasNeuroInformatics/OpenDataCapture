@@ -414,6 +414,69 @@ describe('InstrumentRecordsService', () => {
     });
   });
 
+  describe('createForCaller', () => {
+    const currentUser = {
+      ability: createAppAbility([{ action: 'create', subject: 'InstrumentRecord' }]),
+      groups: [{ id: 'group-1' }]
+    } as RequestUser;
+
+    const data = {
+      data: { answer: 1 },
+      date: new Date(),
+      groupId: 'group-1',
+      instrumentId: 'form-1',
+      sessionId: 'session-1',
+      subjectId: 'subject-1'
+    };
+
+    const session = { groupId: 'group-1', id: 'session-1', subjectId: 'subject-1' };
+
+    beforeEach(() => {
+      instrumentsService.findById.mockResolvedValue({
+        id: 'form-1',
+        kind: 'FORM',
+        measures: null,
+        validationSchema: { safeParse: (value: unknown) => ({ data: value, success: true }) }
+      });
+      instrumentRecordModel.create.mockResolvedValue({ id: 'record-1' });
+    });
+
+    it.each([
+      { groupId: 'group-1', what: "the session's own group" },
+      { groupId: undefined, what: 'no group, as an API client may' }
+    ])("should create a record of the session's own subject, sent with $what", async ({ groupId }) => {
+      sessionsService.findRecordableById.mockResolvedValueOnce(session);
+
+      await expect(instrumentRecordsService.createForCaller({ ...data, groupId }, currentUser)).resolves.toStrictEqual({
+        id: 'record-1'
+      });
+
+      expect(sessionsService.findRecordableById).toHaveBeenCalledExactlyOnceWith('session-1', currentUser);
+      expect(instrumentsService.findById).toHaveBeenCalledWith(
+        'form-1',
+        { ability: currentUser.ability },
+        groupId ? ['group-1'] : undefined
+      );
+    });
+
+    it.each([
+      { found: null, what: 'a session the caller may not add a record to, or that does not exist' },
+      { found: { ...session, subjectId: 'subject-2' }, what: 'a subject other than that of the session' },
+      { found: { ...session, groupId: 'group-2' }, what: 'a group other than that of the session' },
+      { found: { ...session, groupId: null }, what: 'a group for a session that has none' }
+    ])('should refuse $what with the same error, before looking anything else up', async ({ found }) => {
+      sessionsService.findRecordableById.mockResolvedValueOnce(found);
+
+      await expect(instrumentRecordsService.createForCaller(data, currentUser)).rejects.toThrowError(
+        new NotFoundException('Failed to find a session with the given ID, subject and group')
+      );
+
+      expect(groupsService.findById).not.toHaveBeenCalled();
+      expect(instrumentsService.findById).not.toHaveBeenCalled();
+      expect(instrumentRecordModel.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('upload', () => {
     const mockInstrument = {
       id: 'instrument-1',
@@ -596,13 +659,16 @@ describe('InstrumentRecordsService', () => {
       });
 
       await expect(
-        instrumentRecordsService.upload({
-          ...baseUploadData,
-          records: [
-            { data: { answer: 1 }, date: new Date(), subjectId: 'subject-1' },
-            { data: { answer: 2 }, date: new Date(), subjectId: 'subject-2' }
-          ]
-        })
+        instrumentRecordsService.upload(
+          {
+            ...baseUploadData,
+            records: [
+              { data: { answer: 1 }, date: new Date(), subjectId: 'subject-1' },
+              { data: { answer: 2 }, date: new Date(), subjectId: 'subject-2' }
+            ]
+          },
+          currentUser
+        )
       ).rejects.toThrow('measure failed');
 
       expect(sessionsService.createMany).not.toHaveBeenCalled();

@@ -6,7 +6,7 @@ import type { $CreateSessionData } from '@opendatacapture/schemas/session';
 import type { Prisma, Session } from '@prisma/client';
 import { ObjectId } from 'mongodb';
 
-import { accessibleQuery } from '@/auth/ability.utils';
+import { accessibleQuery, forcedAppSubject } from '@/auth/ability.utils';
 import type { RuntimePrismaClient } from '@/core/prisma';
 import type { EntityOperationOptions } from '@/core/types';
 import { GroupsService } from '@/groups/groups.service';
@@ -175,6 +175,24 @@ export class SessionsService {
       throw new NotFoundException(`Failed to find session with ID: ${id}`);
     }
     return session;
+  }
+
+  /**
+   * The session with this id, when the caller may add a record to it: it is one they can read, one they
+   * started in a group of theirs, or one without a group when they belong to none. The last two are how
+   * the web app works for an account granted no `read Session`, which administering an instrument does
+   * not call for, and for one in no group. Unscoped, since that is wider than `read Session`.
+   */
+  async findRecordableById(id: string, { ability, groups, id: userId }: RequestUser): Promise<null | Session> {
+    const session = await this.sessionModel.findFirst({ where: { id } });
+    if (!session) {
+      return null;
+    } else if (ability.can('read', forcedAppSubject('Session', session))) {
+      return session;
+    } else if (session.groupId === null) {
+      return groups.length === 0 ? session : null;
+    }
+    return session.userId === userId && groups.some((group) => group.id === session.groupId) ? session : null;
   }
 
   private async readBackInOrder(ids: string[], transaction: SessionOperationOptions['transaction']) {

@@ -85,7 +85,7 @@ describe('StartSessionService', () => {
       const error = new Error('Changed');
       subjectIdentificationService.assertCurrentCustomFieldsRevision.mockRejectedValueOnce(error);
       await expect(
-        startSessionService.start({ ...customFieldsDetails, customFieldsRevision: 'r1' }, ability)
+        startSessionService.start({ ...customFieldsDetails, customFieldsRevision: 'r1' }, currentUser)
       ).rejects.toBe(error);
       expect(subjectIdentificationService.assertCurrentCustomFieldsRevision).toHaveBeenCalledWith('r1');
       expect(sessionsService.create).not.toHaveBeenCalled();
@@ -93,14 +93,14 @@ describe('StartSessionService', () => {
 
     it('should start the session without storing the revision', async () => {
       groupsService.findById.mockResolvedValueOnce(group(null));
-      await startSessionService.start({ ...customFieldsDetails, customFieldsRevision: 'r1' }, ability);
-      expect(sessionsService.create).toHaveBeenCalledWith(customFieldsDetails, { ability });
+      await startSessionService.start({ ...customFieldsDetails, customFieldsRevision: 'r1' }, currentUser);
+      expect(sessionsService.create).toHaveBeenCalledWith(customFieldsDetails, { currentUser });
     });
   });
 
   it('should not ask for a revision when the subject is identified another way', async () => {
     groupsService.findById.mockResolvedValueOnce(group(null));
-    await startSessionService.start(details, ability);
+    await startSessionService.start(details, currentUser);
     expect(subjectIdentificationService.assertCurrentCustomFieldsRevision).not.toHaveBeenCalled();
   });
 

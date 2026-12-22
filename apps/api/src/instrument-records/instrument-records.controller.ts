@@ -40,8 +40,8 @@ export class InstrumentRecordsController {
   @ApiOperation({ summary: 'Create Instrument Record' })
   @Post()
   @RouteAccess({ action: 'create', subject: 'InstrumentRecord' })
-  create(@Body() data: $CreateInstrumentRecordData, @CurrentUser('ability') ability: AppAbility) {
-    return this.instrumentRecordsService.create(data, { ability });
+  create(@Body() data: $CreateInstrumentRecordData, @CurrentUser() currentUser: RequestUser) {
+    return this.instrumentRecordsService.createForCaller(data, currentUser);
   }
 
   @ApiOperation({ summary: 'Delete Record' })

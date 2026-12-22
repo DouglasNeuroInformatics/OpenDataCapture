@@ -45,7 +45,7 @@ describe('InstrumentRecordsController', () => {
     auditLogger = moduleRef.get(AuditLogger);
   });
 
-  it('should create the record scoped to the caller ability', async () => {
+  it('should create the record for the caller, so the session, subject and group they name are checked', async () => {
     const data = {
       data: { score: 1 },
       date: new Date(),
@@ -54,8 +54,8 @@ describe('InstrumentRecordsController', () => {
       sessionId: 'session-1',
       subjectId: 'subject-1'
     };
-    await instrumentRecordsController.create(data, ability);
-    expect(instrumentRecordsService.create).toHaveBeenCalledWith(data, { ability });
+    await instrumentRecordsController.create(data, currentUser);
+    expect(instrumentRecordsService.createForCaller).toHaveBeenCalledWith(data, currentUser);
   });
 
   it('should upload the records for the caller, so the group, user and subjects are checked against what they may reach', async () => {

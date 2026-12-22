@@ -407,4 +407,64 @@ describe('SessionsService', () => {
       );
     });
   });
+
+  describe('findRecordableById', () => {
+    const groups = [{ id: 'group-1' }] as RequestUser['groups'];
+    const reader = {
+      ability: createAppAbility([
+        { action: 'create', subject: 'InstrumentRecord' },
+        { action: 'read', conditions: { groupId: { in: ['group-1'] } }, subject: 'Session' }
+      ]),
+      groups,
+      id: 'user-1'
+    } as RequestUser;
+    /** An account granted what administering an instrument calls for, which does not include reading sessions. */
+    const nonReader = {
+      ability: createAppAbility([{ action: 'create', subject: 'InstrumentRecord' }]),
+      groups,
+      id: 'user-1'
+    } as RequestUser;
+
+    const find = (currentUser: RequestUser, session: null | { groupId: null | string; userId: null | string }) => {
+      sessionModel.findFirst.mockResolvedValueOnce(session);
+      return sessionsService.findRecordableById('session-1', currentUser);
+    };
+
+    it('should find a session the caller can read, whoever started it', async () => {
+      const session = { groupId: 'group-1', userId: 'user-2' };
+      await expect(find(reader, session)).resolves.toBe(session);
+    });
+
+    it('should find a session the caller started in their own group, even when they cannot read sessions', async () => {
+      const session = { groupId: 'group-1', userId: 'user-1' };
+      await expect(find(nonReader, session)).resolves.toBe(session);
+    });
+
+    it('should find a session without a group for a caller who belongs to none', async () => {
+      const session = { groupId: null, userId: null };
+      await expect(find({ ...nonReader, groups: [] }, session)).resolves.toBe(session);
+    });
+
+    it.each([
+      { currentUser: reader, session: { groupId: 'group-2', userId: 'user-2' }, what: "another group's session" },
+      {
+        currentUser: reader,
+        session: { groupId: 'group-2', userId: 'user-1' },
+        what: 'a session the caller started in a group they have since left'
+      },
+      {
+        currentUser: reader,
+        session: { groupId: null, userId: 'user-1' },
+        what: 'a session without a group for a caller who belongs to one'
+      },
+      {
+        currentUser: nonReader,
+        session: { groupId: 'group-1', userId: 'user-2' },
+        what: "a colleague's session for a caller who cannot read sessions"
+      },
+      { currentUser: reader, session: null, what: 'a session that does not exist' }
+    ])('should not find $what', async ({ currentUser, session }) => {
+      await expect(find(currentUser, session)).resolves.toBeNull();
+    });
+  });
 });

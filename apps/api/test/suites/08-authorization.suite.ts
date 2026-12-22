@@ -74,6 +74,13 @@ export default defineSuite('authorization', function () {
 
   const request = (headers: AuthHeaders, options: RequestOptions) => this.app.inject({ headers, ...options });
 
+  let clientCount = 0;
+  /** A request from a client of its own, for cases that send more in a second than the throttler allows one. */
+  const requestAsNewClient = (headers: AuthHeaders, options: RequestOptions) => {
+    clientCount += 1;
+    return this.app.inject({ headers, remoteAddress: `198.51.100.${clientCount}`, ...options });
+  };
+
   /** The reduced token the playground uploads with, minted from an administrator's login token. */
   const mintInstrumentToken = async (): Promise<AuthHeaders> => {
     const response = await request(adminHeaders, { method: 'GET', url: '/v1/auth/create-instrument-token' });
@@ -99,7 +106,7 @@ export default defineSuite('authorization', function () {
   };
 
   const createUser = async (
-    basePermissionLevel: BasePermissionLevel,
+    basePermissionLevel: BasePermissionLevel | null,
     groupIds: string[],
     overrides: { mustResetPassword?: boolean } = {}
   ): Promise<User> => {
@@ -623,13 +630,6 @@ export default defineSuite('authorization', function () {
   // subjects. An id derived from what identifies a person is meant to do that from any group, while a
   // custom id belongs to one group, so it must not hand that group's subject to another.
   describe('the subject id of a new session', () => {
-    let clientCount = 0;
-    /** Each request comes from a client of its own, since the throttler allows one client only so many a second. */
-    const requestAsNewClient = (headers: AuthHeaders, options: RequestOptions) => {
-      clientCount += 1;
-      return this.app.inject({ headers, remoteAddress: `198.51.100.${clientCount}`, ...options });
-    };
-
     const startSession = (headers: AuthHeaders, groupId: null | string, subjectId: string) => {
       return requestAsNewClient(headers, {
         method: 'POST',
@@ -779,6 +779,128 @@ export default defineSuite('authorization', function () {
       expect(response.statusCode).toBe(409);
       await expect(findGroupIds(newId)).resolves.toBeUndefined();
       await expect(prisma.instrumentRecord.count({ where: { subjectId: foreignId } })).resolves.toBe(0);
+    });
+  });
+
+  // A record joins the session and the subject it names, and an export of the record shows details of
+  // both. All three ids come from the client, so each is checked against the session.
+  describe('POST /v1/instrument-records', () => {
+    type RecordIds = { groupId?: string; sessionId: string; subjectId: string };
+
+    /** A session for a new subject, started by whoever the headers name. */
+    const startSession = async (headers: AuthHeaders, groupId: null | string, username?: string): Promise<Session> => {
+      const response = await requestAsNewClient(headers, {
+        method: 'POST',
+        payload: {
+          date: new Date(),
+          groupId,
+          subjectData: { dateOfBirth: new Date('1990-01-02'), id: randomBytes(32).toString('hex'), sex: 'FEMALE' },
+          type: 'IN_PERSON',
+          username
+        },
+        url: '/v1/sessions'
+      });
+      expect(response.statusCode).toBe(201);
+      return response.json<Session>();
+    };
+
+    const createRecord = (headers: AuthHeaders, ids: RecordIds) => {
+      return requestAsNewClient(headers, {
+        method: 'POST',
+        payload: { data: { score: 1 }, date: new Date(), instrumentId, ...ids },
+        url: '/v1/instrument-records'
+      });
+    };
+
+    const idsOf = ({ groupId, id, subjectId }: Session): RecordIds => {
+      return { groupId: groupId ?? undefined, sessionId: id, subjectId };
+    };
+
+    it('should refuse ids that are not of one session the caller may use, with one answer and writing nothing', async () => {
+      const member = await createUser('GROUP_MANAGER', [ownGroup.id, foreignGroup.id]);
+      const memberHeaders = await login(member.username);
+      const own = idsOf(await startSession(managerHeaders, ownGroup.id));
+      const other = idsOf(await startSession(managerHeaders, ownGroup.id));
+      const foreign = idsOf(await startSession(adminHeaders, foreignGroup.id));
+      const ungrouped = idsOf(await startSession(adminHeaders, null));
+      const cases: { headers: AuthHeaders; ids: RecordIds; what: string }[] = [
+        { headers: managerHeaders, ids: { ...own, subjectId: foreign.subjectId }, what: "another group's subject" },
+        { headers: managerHeaders, ids: { ...own, sessionId: foreign.sessionId }, what: "another group's session" },
+        { headers: managerHeaders, ids: foreign, what: "another group's session, subject and group" },
+        { headers: managerHeaders, ids: { ...foreign, groupId: undefined }, what: 'the same, naming no group' },
+        { headers: managerHeaders, ids: { ...own, subjectId: other.subjectId }, what: "another session's subject" },
+        { headers: memberHeaders, ids: { ...own, groupId: foreignGroup.id }, what: "a group not the session's" },
+        { headers: adminHeaders, ids: { ...ungrouped, groupId: ownGroup.id }, what: 'a group for a session in none' },
+        { headers: managerHeaders, ids: ungrouped, what: 'a session in no group, from a member of one' },
+        { headers: managerHeaders, ids: { ...own, sessionId: '0'.repeat(24) }, what: 'a session that does not exist' },
+        { headers: managerHeaders, ids: { ...own, subjectId: randomUUID() }, what: 'a subject that does not exist' }
+      ];
+      for (const { headers, ids, what } of cases) {
+        const response = await createRecord(headers, ids);
+        expect.soft(response.json(), what).toStrictEqual({
+          error: 'Not Found',
+          message: 'Failed to find a session with the given ID, subject and group',
+          statusCode: 404
+        });
+      }
+      const sessionIds = [own, other, foreign, ungrouped].map(({ sessionId }) => sessionId);
+      await expect(prisma.instrumentRecord.count({ where: { sessionId: { in: sessionIds } } })).resolves.toBe(0);
+    });
+
+    it("should leave another group's subject and session out of the caller's export, having refused the records", async () => {
+      const own = idsOf(await startSession(managerHeaders, ownGroup.id));
+      const foreign = idsOf(await startSession(adminHeaders, foreignGroup.id));
+      expect((await createRecord(managerHeaders, own)).statusCode).toBe(201);
+      await createRecord(managerHeaders, { ...own, subjectId: foreign.subjectId });
+      await createRecord(managerHeaders, { ...own, sessionId: foreign.sessionId });
+
+      const response = await request(managerHeaders, { method: 'GET', url: '/v1/instrument-records/export' });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.rawPayload.includes(own.subjectId)).toBe(true);
+      expect(response.rawPayload.includes(foreign.subjectId)).toBe(false);
+      expect(response.rawPayload.includes(foreign.sessionId)).toBe(false);
+    });
+
+    it('should accept a record of a session the caller may use, whether or not they name its group', async () => {
+      const userInNoGroup = await createUser('STANDARD', []);
+      const member = await createUser('STANDARD', [ownGroup.id, foreignGroup.id]);
+      const cases: { groupIds: (null | string)[]; headers: AuthHeaders; what: string }[] = [
+        { groupIds: [ownGroup.id], headers: standardHeaders, what: 'a standard user' },
+        { groupIds: [ownGroup.id], headers: managerHeaders, what: 'a group manager' },
+        { groupIds: [ownGroup.id, null], headers: adminHeaders, what: 'an administrator' },
+        {
+          groupIds: [ownGroup.id, foreignGroup.id],
+          headers: await login(member.username),
+          what: 'a user in two groups'
+        },
+        { groupIds: [null], headers: await login(userInNoGroup.username), what: 'a user in no group' }
+      ];
+      for (const { groupIds, headers, what } of cases) {
+        for (const groupId of groupIds) {
+          const ids = idsOf(await startSession(headers, groupId));
+          expect.soft((await createRecord(headers, ids)).statusCode, what).toBe(201);
+          expect.soft((await createRecord(headers, { ...ids, groupId: undefined })).statusCode, what).toBe(201);
+        }
+      }
+    });
+
+    // The permissions guide lists what administering an instrument takes, and reading sessions is not in it.
+    it('should accept a record of the session an account started itself, without permission to read sessions', async () => {
+      const { id, username } = await createUser(null, [ownGroup.id]);
+      await setPermissions(id, [
+        { action: 'create', groupId: null, subject: 'InstrumentRecord' },
+        { action: 'create', groupId: null, subject: 'Session' },
+        { action: 'read', groupId: ownGroup.id, subject: 'Group' },
+        { action: 'read', groupId: null, subject: 'Instrument' },
+        { action: 'read', groupId: ownGroup.id, subject: 'Subject' },
+        { action: 'read', groupId: ownGroup.id, subject: 'User' }
+      ]);
+      const headers = await login(username);
+
+      const response = await createRecord(headers, idsOf(await startSession(headers, ownGroup.id, username)));
+
+      expect(response.statusCode).toBe(201);
     });
   });
 

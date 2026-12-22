@@ -77,6 +77,12 @@ does not say why, when an id:
 A caller inside the API that passes no `currentUser` (the gateway synchronizer, the demo seeder) skips
 the check.
 
+`InstrumentRecordsService.create` looks its session and subject up unscoped, for the callers inside the
+API that made or read them themselves (the gateway synchronizer, `StartSessionService`, the demo
+seeder). `POST /v1/instrument-records` goes through `createForCaller` instead, which first checks that
+the session is one the caller may add a record to (`SessionsService.findRecordableById`, unscoped
+because that is wider than `read Session`) and that the subject and group sent are the session's own.
+
 `SubjectsService.hasCustomFieldsSubjects` (whether any id has the custom-fields shape, which locks the
 instance-wide definition; only a boolean leaves it) and `SubjectsService.countByIdentificationMethod` (every group's subjects, behind `ADMIN_ONLY`)
 read across groups on purpose. So does `SubjectNamesService`, which counts and deletes the names saved in
