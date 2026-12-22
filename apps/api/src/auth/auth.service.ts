@@ -76,20 +76,22 @@ export class AuthService {
     credentials: $LoginCredentials,
     { isInteractive }: Pick<TokenRenewal, 'isInteractive'>
   ): Promise<AuthPayload> {
-    let user: Awaited<ReturnType<UsersService['findByUsername']>>;
+    let user: Awaited<ReturnType<UsersService['findByUsername']>> | null;
     try {
       user = await this.usersService.findByUsername(credentials.username, { includeSignInFields: true });
     } catch (err) {
-      if (err instanceof NotFoundException) {
-        throw new UnauthorizedException('Invalid Credentials');
+      if (!(err instanceof NotFoundException)) {
+        throw err;
       }
-      throw err;
+      user = null;
     }
 
-    // Account status is checked only once the password is proven, so a wrong guess cannot reveal
-    // whether a username exists or has been archived.
+    // An unknown username is verified too, and account status is checked only once the password is
+    // proven, so a wrong guess gets the same answer, after the same key derivation, whether the
+    // username is unknown, active or archived. Only one that matches several users when case is
+    // ignored is answered before this, with the 409 `findByUsername` throws.
     const isCorrectPassword = await this.usersService.verifyAndRehashPassword(user, credentials.password);
-    if (isCorrectPassword !== true) {
+    if (!user || !isCorrectPassword) {
       throw new UnauthorizedException('Invalid Credentials');
     }
 
