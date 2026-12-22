@@ -6,7 +6,7 @@ import type { FormTypes } from '@opendatacapture/runtime-core';
 import type { $CreateSessionData, $StartSessionData } from '@opendatacapture/schemas/session';
 import { removeSubjectIdScope } from '@opendatacapture/subject-utils';
 import { createFileRoute, useLocation } from '@tanstack/react-router';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
 import { PageHeader } from '@/components/PageHeader';
 import { SessionInstrumentStep } from '@/components/SessionInstrumentStep';
@@ -46,6 +46,7 @@ const RouteComponent = () => {
     location.state?.initialValues ?? defaultInitialValues
   );
   const [pendingSession, setPendingSession] = useState<null | PendingSession>(null);
+  const prefersReducedMotion = useReducedMotion();
 
   const { t } = useTranslation('session');
   const createSessionMutation = useCreateSessionMutation();
@@ -134,7 +135,8 @@ const RouteComponent = () => {
           <motion.div
             animate={{ opacity: 1, scale: 1 }}
             className="flex grow"
-            exit={{ opacity: 0, scale: 0.5 }}
+            // Under reduced motion a change of size is instant, so the card would shrink before it had faded.
+            exit={{ opacity: 0, scale: prefersReducedMotion ? 1 : 0.5 }}
             initial={{ opacity: 0, scale: 0.5 }}
             key="modal"
             transition={{ duration: 0.3 }}

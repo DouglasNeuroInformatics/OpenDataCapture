@@ -60,6 +60,14 @@ const gamma = createInstrument({
 
 const instruments = [beta, gamma, alpha];
 
+// `motion` caches the media query the first time a component reads it, so its hook is mocked instead.
+const mocks = vi.hoisted(() => ({ prefersReducedMotion: false }));
+
+vi.mock('motion/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('motion/react')>()),
+  useReducedMotion: () => mocks.prefersReducedMotion
+}));
+
 const renderShowcase = (data: TranslatedInstrumentInfo[] = instruments) => {
   const onSelect = vi.fn();
   render(<InstrumentShowcase data={data} onSelect={onSelect} />);
@@ -387,5 +395,32 @@ describe('InstrumentShowcase', () => {
     fireEvent.click(screen.getByRole('option', { name: 'French' }));
     fireEvent.click(screen.getByTestId('instrument-card-delta'));
     expect(onSelect).toHaveBeenCalledWith(delta, 'en');
+  });
+
+  describe('a card filtered out of the list', () => {
+    const transformWhileLeaving = async () => {
+      renderShowcase();
+      const item = screen.getByTestId('instrument-card-alpha').closest('li')!;
+      await waitFor(() => expect(item.style.transform).toBe('none'));
+      MotionGlobalConfig.skipAnimations = false;
+      search('Gamma');
+      await waitFor(() => expect(Number(item.style.opacity)).toBeLessThan(1));
+      expect(item.isConnected).toBe(true);
+      return item.style.transform;
+    };
+
+    afterEach(() => {
+      MotionGlobalConfig.skipAnimations = true;
+      mocks.prefersReducedMotion = false;
+    });
+
+    it('should sink as it fades', async () => {
+      expect(await transformWhileLeaving()).toContain('translateY');
+    });
+
+    it('should fade in place under reduced motion, which would otherwise move it aside before it had faded', async () => {
+      mocks.prefersReducedMotion = true;
+      expect(await transformWhileLeaving()).toBe('none');
+    });
   });
 });

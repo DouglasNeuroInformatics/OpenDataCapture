@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ThemeToggle } from '@douglasneuroinformatics/libui/components';
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import { CoreProvider } from '@douglasneuroinformatics/libui/providers';
-import { Branding, InstrumentRenderer, LanguageToggle } from '@opendatacapture/react-core';
+import { Branding, InstrumentRenderer, LanguageToggle, RootProvider } from '@opendatacapture/react-core';
 import type { InstrumentSubmitHandler } from '@opendatacapture/react-core';
 import type { UpdateRemoteAssignmentData } from '@opendatacapture/schemas/assignment';
 import type { ActiveLanguages, Language } from '@opendatacapture/schemas/core';
@@ -137,7 +136,7 @@ export const Root = (props: RootProps) => {
   }, []);
 
   return (
-    <CoreProvider>
+    <RootProvider>
       <div className="flex h-screen flex-col" ref={ref} style={{ display: 'none' }}>
         <header className="fixed top-0 z-10 w-full bg-white/80 text-slate-700 shadow-sm backdrop-blur-lg dark:bg-slate-800/75 dark:text-slate-300">
           <div className="container flex items-center justify-between py-3 font-medium">
@@ -152,7 +151,7 @@ export const Root = (props: RootProps) => {
           {props.kind === 'assignment' ? <Assignment {...props} /> : <Landing />}
         </main>
       </div>
-    </CoreProvider>
+    </RootProvider>
   );
 };
 

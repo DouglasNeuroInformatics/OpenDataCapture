@@ -118,8 +118,8 @@ item's questions rendering until the next bundle resolves.
 `src/globals.css` is the Tailwind v4 entry every frontend imports — `apps/web/src/styles.css`,
 `apps/gateway/src/entry-client.tsx`, `apps/playground/src/main.tsx`, and
 `storybook/config/globals.css`, which `@import`s it and then adds `@source` directives for the apps
-whose stories it hosts. It holds three directives: the libui globals `@import` plus `@source`
-directives for libui and this package's `src`.
+whose stories it hosts. It holds the libui globals `@import`, `@source` directives for libui and
+this package's `src`, the `color-scheme` rules and the reduced-motion reset.
 Those paths are relative to this file, so consumers do not declare their own `@source` for
 react-core, and anything added outside `src/` would not be scanned.
 

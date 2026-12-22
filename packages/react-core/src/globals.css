@@ -16,3 +16,22 @@
 [data-mode='dark'] {
   color-scheme: dark;
 }
+
+/* tw-animate-css, which animates libui's dialogs, menus and sheets, has no rule for reduced motion.
+   Resetting where and how large they start and end leaves only their fade, which sheets lack and are
+   given here. The durations are left alone: the spinners need theirs to keep turning. Outside any
+   layer, so it wins over the utility classes that set these variables. */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    --tw-enter-opacity: 0;
+    --tw-enter-rotate: 0;
+    --tw-enter-scale: 1;
+    --tw-enter-translate-x: 0;
+    --tw-enter-translate-y: 0;
+    --tw-exit-opacity: 0;
+    --tw-exit-rotate: 0;
+    --tw-exit-scale: 1;
+    --tw-exit-translate-x: 0;
+    --tw-exit-translate-y: 0;
+  }
+}

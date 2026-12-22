@@ -5,7 +5,7 @@ import type { ListboxDropdownOption } from '@douglasneuroinformatics/libui/compo
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { Language } from '@opendatacapture/schemas/core';
 import type { TranslatedInstrumentInfo } from '@opendatacapture/schemas/instrument';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
 import { getAdministrationChoice } from '@/utils/administration-choice';
 import { sortInstrumentsByTitle } from '@/utils/instrument-order';
@@ -38,6 +38,7 @@ export const InstrumentShowcase: React.FC<{
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [chosenLanguages, setChosenLanguages] = useState<{ [instrumentId: string]: Language }>({});
   const listRef = useRef<HTMLUListElement>(null);
+  const prefersReducedMotion = useReducedMotion();
   const isFiltered = searchTerm !== '' || selectedKinds.length + selectedLanguages.length + selectedTags.length > 0;
 
   const handleClearFilters = () => {
@@ -192,7 +193,8 @@ export const InstrumentShowcase: React.FC<{
                 layout
                 animate={{ opacity: 1, y: 0 }}
                 data-instrument-index={i}
-                exit={{ opacity: 0, y: 80 }}
+                // Under reduced motion a move is instant, so a card would jump aside before it had faded.
+                exit={{ opacity: 0, y: prefersReducedMotion ? 0 : 80 }}
                 initial={{ opacity: 0, y: 80 }}
                 key={instrument.id}
                 transition={{ bounce: 0.2, delay: 0.15 * i, duration: 1.5, type: 'spring' }}
