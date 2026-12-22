@@ -4,7 +4,7 @@
 import React, { useState } from 'react';
 
 import { toBasicISOString } from '@douglasneuroinformatics/libjs';
-import { Button, Heading, Input, Label, Sheet } from '@douglasneuroinformatics/libui/components';
+import { Button, Dialog, Heading, Input, Label, Sheet } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { CopyButton } from '@opendatacapture/react-core';
 import type { Assignment, AssignmentStatus } from '@opendatacapture/schemas/assignment';
@@ -29,15 +29,28 @@ import { DEMO_SUBJECT_ID, demoAssignments } from '@/utils/walkthrough';
 const AssignmentSlider: React.FC<{
   assignment: Assignment | null;
   isOpen: boolean;
-  onCancel: (assignment: Assignment) => void;
   setIsOpen: (isOpen: boolean) => void;
-}> = ({ assignment, isOpen, onCancel, setIsOpen }) => {
+}> = ({ assignment, isOpen, setIsOpen }) => {
   const { t } = useTranslation();
+  const [isConfirmCancelOpen, setIsConfirmCancelOpen] = useState(false);
+  const updateAssignmentMutation = useUpdateAssignment();
   const instrument = useInstrument(assignment?.instrumentId ?? null);
   const instrumentInfoQuery = useInstrumentInfoQuery();
   const instrumentLanguages = instrumentInfoQuery.data?.find(
     (i) => i.id === assignment?.instrumentId
   )?.supportedLanguages;
+
+  const handleCancel = () => {
+    updateAssignmentMutation.mutate(
+      { data: { status: 'CANCELED' }, params: { id: assignment!.id } },
+      {
+        onSuccess() {
+          setIsConfirmCancelOpen(false);
+          setIsOpen(false);
+        }
+      }
+    );
+  };
 
   return (
     <Sheet open={Boolean(isOpen && assignment && instrument)} onOpenChange={setIsOpen}>
@@ -72,18 +85,56 @@ const AssignmentSlider: React.FC<{
           </div>
         </Sheet.Body>
         <Sheet.Footer>
+          <Dialog
+            open={isConfirmCancelOpen}
+            onOpenChange={(isOpen) => {
+              if (!updateAssignmentMutation.isPending) {
+                setIsConfirmCancelOpen(isOpen);
+              }
+            }}
+          >
+            <Dialog.Trigger asChild>
+              <Button
+                className="w-full text-sm"
+                data-testid="cancel-assignment"
+                disabled={assignment?.status !== 'OUTSTANDING'}
+                label={t('datahub.assignments.cancelAssignment')}
+                variant="danger"
+              />
+            </Dialog.Trigger>
+            <Dialog.Content>
+              <Dialog.Header>
+                <Dialog.Title>{t('datahub.assignments.cancelAssignment')}</Dialog.Title>
+                <Dialog.Description>
+                  {t({
+                    en: 'The link will stop working, and the subject will no longer be able to complete this assignment. This cannot be undone.',
+                    es: 'El enlace dejará de funcionar y el sujeto ya no podrá completar esta tarea. Esta acción no se puede deshacer.',
+                    fr: 'Le lien cessera de fonctionner et le sujet ne pourra plus compléter cette tâche. Cette action est irréversible.'
+                  })}
+                </Dialog.Description>
+              </Dialog.Header>
+              <Dialog.Footer>
+                <Button
+                  disabled={updateAssignmentMutation.isPending}
+                  label={t({ en: 'Keep Assignment', es: 'Conservar la tarea', fr: 'Conserver la tâche' })}
+                  variant="outline"
+                  onClick={() => setIsConfirmCancelOpen(false)}
+                />
+                <Button
+                  data-testid="confirm-cancel-assignment"
+                  disabled={updateAssignmentMutation.isPending}
+                  label={t('datahub.assignments.cancelAssignment')}
+                  variant="danger"
+                  onClick={handleCancel}
+                />
+              </Dialog.Footer>
+            </Dialog.Content>
+          </Dialog>
           <Button
             className="w-full text-sm"
-            disabled={assignment?.status !== 'OUTSTANDING'}
-            label={t('core.cancel')}
-            variant="danger"
-            onClick={() => onCancel(assignment!)}
-          />
-          <Button
-            disabled
-            className="w-full text-sm whitespace-nowrap"
-            label={t('datahub.assignments.resendNotification')}
+            label={t('core.close')}
             variant="secondary"
+            onClick={() => setIsOpen(false)}
           />
         </Sheet.Footer>
       </Sheet.Content>
@@ -176,7 +227,6 @@ const RouteComponent = () => {
 
   const assignmentsQuery = useAssignmentsQuery({ params: { subjectId: params.subjectId } });
   const instrumentInfoQuery = useInstrumentInfoQuery();
-  const updateAssignmentMutation = useUpdateAssignment();
 
   // The remote assignment tutorial describes these rows for the invented subject it borrows, which
   // has none: rather than talk about rows over an empty table, it is shown examples built from this
@@ -201,15 +251,7 @@ const RouteComponent = () => {
           setIsEditSliderOpen(true);
         }}
       />
-      <AssignmentSlider
-        assignment={selectedAssignment}
-        isOpen={isEditSliderOpen}
-        setIsOpen={setIsEditSliderOpen}
-        onCancel={({ id }) => {
-          updateAssignmentMutation.mutate({ data: { status: 'CANCELED' }, params: { id } });
-          setIsEditSliderOpen(false);
-        }}
-      />
+      <AssignmentSlider assignment={selectedAssignment} isOpen={isEditSliderOpen} setIsOpen={setIsEditSliderOpen} />
     </div>
   );
 };

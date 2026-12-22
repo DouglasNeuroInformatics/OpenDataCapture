@@ -15,6 +15,11 @@
       "es": "Consulte aquí los detalles adicionales relacionados con esta tarea. Esto incluye el enlace a la tarea, que puede enviar al sujeto.",
       "fr": "Consultez ici les détails supplémentaires relatifs à cette tâche. Il s'agit notamment du lien vers la tâche, que vous pouvez envoyer au sujet."
     },
+    "cancelAssignment": {
+      "en": "Cancel Assignment",
+      "es": "Cancelar la tarea",
+      "fr": "Annuler la tâche"
+    },
     "expiresAt": {
       "en": "Expires",
       "es": "Vencimiento",
@@ -24,11 +29,6 @@
       "en": "Link to Assignment",
       "es": "Enlace a la tarea",
       "fr": "Lien vers la tâche"
-    },
-    "resendNotification": {
-      "en": "Resend Notification",
-      "es": "Reenviar notificación",
-      "fr": "Renvoyer la notification"
     },
     "status": {
       "en": "Status",

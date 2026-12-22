@@ -204,9 +204,9 @@ export function useRemoteAssignmentWalkthroughSteps(): WalkthroughStep[] {
       },
       {
         content: t({
-          en: 'Opening a row in Assignments shows its link and QR code again. For an outstanding assignment, Cancel stops the subject from completing it through that link. Completed, expired and cancelled assignments cannot be cancelled again. Resend Notification is currently unavailable; when email is enabled, use the email form to send the link instead.',
-          es: 'Al abrir una fila en Tareas, vuelve a ver el enlace y el código QR. Para una tarea pendiente, Cancelar impide que el sujeto la complete mediante ese enlace. Las tareas completadas, vencidas o canceladas no se pueden volver a cancelar. Reenviar notificación no está disponible actualmente; cuando el correo está habilitado, use el formulario para enviar el enlace.',
-          fr: 'Ouvrir une ligne dans Tâches affiche de nouveau son lien et son code QR. Pour une tâche à compléter, Annuler empêche le sujet de la compléter avec ce lien. Les tâches terminées, expirées ou annulées ne peuvent pas être annulées de nouveau. Renvoyer la notification est actuellement indisponible ; lorsque le courriel est activé, utilisez le formulaire pour envoyer le lien.'
+          en: 'Opening a row in Assignments shows its link and QR code again. For an outstanding assignment, Cancel Assignment stops the subject from completing it through that link, once you confirm. Completed, expired and cancelled assignments cannot be cancelled again. When email is enabled, use the email form to send the link.',
+          es: 'Al abrir una fila en Tareas, vuelve a ver el enlace y el código QR. Para una tarea pendiente, Cancelar la tarea impide que el sujeto la complete mediante ese enlace, una vez que lo confirme. Las tareas completadas, vencidas o canceladas no se pueden volver a cancelar. Cuando el correo está habilitado, use el formulario para enviar el enlace.',
+          fr: 'Ouvrir une ligne dans Tâches affiche de nouveau son lien et son code QR. Pour une tâche à compléter, Annuler la tâche empêche le sujet de la compléter avec ce lien, une fois que vous avez confirmé. Les tâches terminées, expirées ou annulées ne peuvent pas être annulées de nouveau. Lorsque le courriel est activé, utilisez le formulaire pour envoyer le lien.'
         }),
         navigateOptions: { to: `/datahub/subjects/${DEMO_SUBJECT_ID}/assignments` },
         position: 'left-top',

@@ -169,10 +169,10 @@ export const AssignmentPreview = ({ view }: AssignmentPreviewProps) => {
         {view === 'manage' && (
           <div className="mt-auto flex flex-col gap-2" data-testid="assignment-preview-management">
             <Button type="button" variant="danger">
-              {t('core.cancel')}
+              {t('datahub.assignments.cancelAssignment')}
             </Button>
-            <Button disabled type="button" variant="secondary">
-              {t('datahub.assignments.resendNotification')}
+            <Button type="button" variant="secondary">
+              {t('core.close')}
             </Button>
           </div>
         )}

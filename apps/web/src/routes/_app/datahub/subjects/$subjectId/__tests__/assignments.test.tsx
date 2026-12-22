@@ -11,6 +11,11 @@ import '@/services/i18n';
 
 type InstrumentInfoStub = { details: { title: string }; id: string; supportedLanguages: string[] };
 
+type CancelMutate = (
+  variables: { data: { status: 'CANCELED' }; params: { id: string } },
+  options: { onSuccess: () => void }
+) => void;
+
 const mocks = vi.hoisted(() => ({
   activeWalkthrough: null as null | string,
   assignments: undefined as Assignment[] | undefined,
@@ -22,7 +27,8 @@ const mocks = vi.hoisted(() => ({
   group: undefined as undefined | { accessibleInstrumentIds: string[] },
   instrumentInfo: undefined as InstrumentInfoStub[] | undefined,
   isInstrumentLoaded: true,
-  mutate: vi.fn(),
+  isPending: false,
+  mutate: vi.fn<CancelMutate>(),
   useAssignmentsQuery: vi.fn(),
   useInstrument: vi.fn()
 }));
@@ -36,7 +42,9 @@ vi.mock('@/hooks/useInstrument', () => ({ useInstrument: mocks.useInstrument }))
 vi.mock('@/hooks/useInstrumentInfoQuery', () => ({
   useInstrumentInfoQuery: () => ({ data: mocks.instrumentInfo })
 }));
-vi.mock('@/hooks/useUpdateAssignment', () => ({ useUpdateAssignment: () => ({ mutate: mocks.mutate }) }));
+vi.mock('@/hooks/useUpdateAssignment', () => ({
+  useUpdateAssignment: () => ({ isPending: mocks.isPending, mutate: mocks.mutate })
+}));
 vi.mock('@/hooks/useGroupQuery', () => ({ useGroupQuery: () => ({ data: mocks.group }) }));
 vi.mock('@/store', () => ({
   useAppStore: (
@@ -74,7 +82,7 @@ const createAssignment = (overrides: Partial<Assignment> = {}): Assignment => ({
 const renderAssignments = (assignments: Assignment[] | undefined) => {
   mocks.assignments = assignments;
   const Component = Route.options.component!;
-  render(<Component />);
+  return render(<Component />);
 };
 
 const cellTexts = () => {
@@ -84,6 +92,9 @@ const cellTexts = () => {
 const openAssignment = (index = 0) => {
   fireEvent.click(screen.getAllByTestId('data-table-row')[index]!);
 };
+
+const cancelButton = () => screen.getByTestId<HTMLButtonElement>('cancel-assignment');
+const confirmButton = () => screen.getByTestId<HTMLButtonElement>('confirm-cancel-assignment');
 
 const runGuard = () => {
   const beforeLoad = Route.options.beforeLoad as (opts: { params: { subjectId: string } }) => void;
@@ -103,6 +114,7 @@ describe('Route', () => {
     mocks.displayTimeZone = 'UTC';
     mocks.group = undefined;
     mocks.isInstrumentLoaded = true;
+    mocks.isPending = false;
     mocks.instrumentInfo = [
       { details: { title: 'Happiness Questionnaire' }, id: 'instrument-1', supportedLanguages: ['en', 'fr'] }
     ];
@@ -311,15 +323,67 @@ describe('Route', () => {
     it('should disable cancelling an assignment that is no longer outstanding', () => {
       renderAssignments([createAssignment({ status: 'EXPIRED' })]);
       openAssignment();
-      expect(screen.getByRole('button', { name: 'Cancel' }).hasAttribute('disabled')).toBe(true);
+      expect(cancelButton().disabled).toBe(true);
     });
 
-    it('should cancel the selected assignment and close the sheet when cancel is clicked', () => {
+    it('should ask for confirmation before cancelling an assignment, so closing the sheet cannot cancel it by accident', () => {
+      renderAssignments([createAssignment()]);
+      openAssignment();
+      fireEvent.click(cancelButton());
+      expect(screen.getByRole('dialog').textContent).toContain('The link will stop working');
+      expect(mocks.mutate).not.toHaveBeenCalled();
+    });
+
+    it('should return to the sheet without cancelling when the assignment is kept', () => {
+      renderAssignments([createAssignment()]);
+      openAssignment();
+      fireEvent.click(cancelButton());
+      fireEvent.click(screen.getByRole('button', { name: 'Keep Assignment' }));
+      expect(screen.queryByTestId('confirm-cancel-assignment')).toBeNull();
+      expect(screen.getByRole('dialog').textContent).toContain('Loaded Instrument');
+      expect(mocks.mutate).not.toHaveBeenCalled();
+    });
+
+    it('should cancel the selected assignment and close the sheet once it is confirmed', () => {
+      mocks.mutate.mockImplementationOnce((_, options) => options.onSuccess());
       renderAssignments([createAssignment({ id: 'assignment-7' })]);
       openAssignment();
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-      expect(mocks.mutate).toHaveBeenCalledWith({ data: { status: 'CANCELED' }, params: { id: 'assignment-7' } });
+      fireEvent.click(cancelButton());
+      fireEvent.click(confirmButton());
+      expect(mocks.mutate).toHaveBeenCalledExactlyOnceWith(
+        { data: { status: 'CANCELED' }, params: { id: 'assignment-7' } },
+        expect.anything()
+      );
       expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('should keep the confirmation open until the server answers, so an unfinished cancellation is not shown as done', () => {
+      renderAssignments([createAssignment()]);
+      openAssignment();
+      fireEvent.click(cancelButton());
+      fireEvent.click(confirmButton());
+      expect(mocks.mutate).toHaveBeenCalledOnce();
+      expect(confirmButton()).toBeTruthy();
+    });
+
+    it('should lock the confirmation while the cancellation is in flight, when the assignment can no longer be kept', () => {
+      const { rerender } = renderAssignments([createAssignment()]);
+      const Component = Route.options.component!;
+      openAssignment();
+      fireEvent.click(cancelButton());
+      mocks.isPending = true;
+      rerender(<Component />);
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      expect(confirmButton().disabled).toBe(true);
+      expect(screen.getByRole('button', { name: 'Keep Assignment' }).hasAttribute('disabled')).toBe(true);
+    });
+
+    it('should close the sheet without cancelling from its close button', () => {
+      renderAssignments([createAssignment()]);
+      openAssignment();
+      fireEvent.click(screen.getByText('Close', { selector: 'button' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(mocks.mutate).not.toHaveBeenCalled();
     });
 
     it('should close the sheet when it is dismissed', () => {
