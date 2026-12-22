@@ -2,10 +2,11 @@ import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import type { Language } from '@opendatacapture/schemas/core';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod/v4';
 
 import { captureUnhandledRejection } from '../../../__tests__/capture-unhandled-rejection';
+import { settleSubmittedForms } from '../../../__tests__/settle-submitted-forms';
 import { ScalarInstrumentRenderer } from '../ScalarInstrumentRenderer';
 
 import type { NavigationBlockerProps } from '../../NavigationBlockerDialog';
@@ -157,6 +158,8 @@ describe('ScalarInstrumentRenderer', () => {
     i18n.init({ translations: {} });
     i18n.changeLanguage('en');
   });
+
+  afterAll(settleSubmittedForms);
 
   afterEach(() => {
     cleanup();
@@ -362,6 +365,7 @@ describe('ScalarInstrumentRenderer', () => {
       return captureUnhandledRejection(() => fireEvent.submit(screen.getByTestId('form-content')));
     });
     expect(refusal).toMatchObject({ cause: [{ path: ['answer'] }] });
+    await act(settleSubmittedForms);
     expect(screen.getByLabelText<HTMLInputElement>('Answer').value).toBe('7');
     expect(onSubmit).not.toHaveBeenCalled();
   });

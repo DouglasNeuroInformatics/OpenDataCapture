@@ -56,6 +56,7 @@ export const FormContent = ({ instrument, onSubmit, submitButtonLabel }: FormCon
         An instrument therefore either has a working button or has none.
       */}
       <Form
+        suspendWhileSubmitting
         content={instrument.content}
         data-testid="form-content"
         initialValues={instrument.initialValues}

@@ -4,10 +4,11 @@ import { InstrumentInterpreter } from '@opendatacapture/instrument-interpreter';
 import type { SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { SeriesInstrumentBundleContainer } from '@opendatacapture/schemas/instrument';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod/v4';
 
 import { captureUnhandledRejection } from '../../../__tests__/capture-unhandled-rejection';
+import { settleSubmittedForms } from '../../../__tests__/settle-submitted-forms';
 import { SeriesInstrumentRenderer } from '../SeriesInstrumentRenderer';
 
 import type { NavigationBlockerProps } from '../../NavigationBlockerDialog';
@@ -256,6 +257,7 @@ async function submitRefusedItem({
   const refusal = await act(() => {
     return captureUnhandledRejection(() => fireEvent.submit(screen.getByTestId('form-content')));
   });
+  await act(settleSubmittedForms);
   return { onSubmit, refusal };
 }
 
@@ -264,6 +266,8 @@ describe('SeriesInstrumentRenderer', () => {
     i18n.init({ translations: {} });
     i18n.changeLanguage('en');
   });
+
+  afterAll(settleSubmittedForms);
 
   afterEach(() => {
     cleanup();
