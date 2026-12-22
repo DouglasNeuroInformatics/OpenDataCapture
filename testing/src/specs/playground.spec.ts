@@ -99,6 +99,38 @@ export default defineInstrument({
 `;
 }
 
+/**
+ * An interactive instrument with a button that finishes it, which leaves the preview a weak reference to
+ * an object of its own frame. The reference is made by the preview's `WeakRef`, since one made by the
+ * frame's own would keep the frame in memory.
+ */
+function finishableInstrumentSource(title: string): string {
+  return `
+import { defineInstrument } from '/runtime/v1/@opendatacapture/runtime-core';
+import { z } from '/runtime/v1/zod@3.x';
+
+export default defineInstrument({
+  kind: 'INTERACTIVE',
+  language: 'en',
+  tags: ['Memory'],
+  internal: { edition: 1, name: 'FINISHABLE' },
+  clientDetails: { estimatedDuration: 1, instructions: ['Click the button'] },
+  content: {
+    render(done) {
+      window.parent.finishedTask = new window.parent.WeakRef(done);
+      const button = document.createElement('button');
+      button.textContent = 'Finish';
+      button.addEventListener('click', () => done({}));
+      document.body.append(button);
+    }
+  },
+  details: { description: 'Finishes on a click', license: 'Apache-2.0', title: '${title}' },
+  measures: {},
+  validationSchema: z.object({})
+});
+`;
+}
+
 const JSPSYCH_EXAMPLE_DIR = path.join(
   REPO_ROOT,
   'apps/playground/src/instruments/examples/interactive/Interactive-With-JSPsych'
@@ -231,6 +263,40 @@ test.describe('playground', () => {
         timeout: PREVIEW_TIMEOUT
       })
       .toBeGreaterThan(0);
+  });
+
+  // The task ends with the preview's own document still open, as a session in `apps/web` does. Only a real
+  // browser collects the frame, and what releases it is a `pagehide` that browsers dispatch when an iframe
+  // is removed although the HTML specification does not ask them to.
+  test('should release an interactive instrument from memory once it is done', async ({ uniqueId }) => {
+    const title = `Release ${uniqueId}`;
+    await playground.goto(
+      generatePlaygroundURL({
+        baseURL: playgroundURL,
+        files: [{ content: finishableInstrumentSource(title), name: 'index.ts' }],
+        label: title
+      })
+    );
+
+    await expect(playground.preview.getByRole('heading', { name: title })).toBeVisible({ timeout: PREVIEW_TIMEOUT });
+    await playground.begin();
+
+    // Reached through the preview, because a locator into the task's frame can itself keep it in memory.
+    const task = playground.preview.locator('iframe[name="interactive-instrument"]');
+    const finish = () => {
+      return task.evaluate((iframe: HTMLIFrameElement) => iframe.contentDocument!.querySelector('button')!.click());
+    };
+    const message = await readAlert(playground.$ref, () => expect(finish).toPass({ timeout: PREVIEW_TIMEOUT }));
+    expect(message).toContain('The following data will be submitted');
+    await expect(task).toBeHidden();
+
+    const previewSession = await playground.openPreviewSession();
+    const isInMemory = async () => {
+      await previewSession.send('HeapProfiler.collectGarbage');
+      return playground.preview.locator('body').evaluate('window.finishedTask.deref() !== undefined');
+    };
+    await expect.poll(isInMemory).toBe(false);
+    await previewSession.detach();
   });
 
   // `test:e2e` builds `@opendatacapture/playground-url` first, so its CLI is in `dist`. The React

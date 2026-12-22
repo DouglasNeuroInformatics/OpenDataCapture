@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import type { FrameLocator, Locator, Page } from '@playwright/test';
+import type { CDPSession, FrameLocator, Locator, Page } from '@playwright/test';
 
 import { playgroundURL } from '../../support/env';
 
@@ -54,6 +54,13 @@ export class PlaygroundPage {
   /** The option for the instrument with this label in the header's instrument list. */
   instrumentOption(label: string): Locator {
     return this.$ref.getByRole('option', { exact: true, name: label });
+  }
+
+  /** Opens a DevTools session on the preview, which has a process and so a session of its own. */
+  async openPreviewSession(): Promise<CDPSession> {
+    const element = await this.previewFrame.elementHandle();
+    const frame = await element.contentFrame();
+    return this.$ref.context().newCDPSession(frame!);
   }
 
   /** Opens the header's instrument list and types `query` into its search box. */

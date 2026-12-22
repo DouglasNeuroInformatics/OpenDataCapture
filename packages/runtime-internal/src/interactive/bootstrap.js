@@ -7,31 +7,30 @@ function done(data) {
   window.parent.document.dispatchEvent(new CustomEvent('done', { detail: data }));
 }
 
-// Set the iframe theme based on parent document
-const parentTheme = parent.document.documentElement.getAttribute(THEME_ATTRIBUTE);
-if (parentTheme === 'dark' || parentTheme === 'light') {
-  document.documentElement.setAttribute(THEME_ATTRIBUTE, parentTheme);
-} else {
-  console.error(`Unexpected value for 'data-mode' attribute in parent document element: '${parentTheme}'`);
+// Synchronize the iframe theme with the parent document
+function syncTheme() {
+  const parentTheme = parent.document.documentElement.getAttribute(THEME_ATTRIBUTE);
+  if (parentTheme === 'dark' || parentTheme === 'light') {
+    document.documentElement.setAttribute(THEME_ATTRIBUTE, parentTheme);
+  } else {
+    console.error(`Unexpected value for 'data-mode' attribute in parent document element: '${parentTheme}'`);
+  }
 }
 
-// Synchronize the iframe theme with the parent document
-const observer = new MutationObserver((mutations) => {
-  mutations.forEach((mutation) => {
-    if (mutation.attributeName === THEME_ATTRIBUTE) {
-      const target = /** @type {HTMLElement} */ (mutation.target);
-      const updatedTheme = target.getAttribute(THEME_ATTRIBUTE);
-      if (updatedTheme === 'light' || updatedTheme === 'dark') {
-        document.documentElement.setAttribute(THEME_ATTRIBUTE, updatedTheme);
-      } else {
-        console.error(`Unexpected value for 'data-mode' attribute in parent document element: '${updatedTheme}'`);
-      }
-    }
-  });
-});
+syncTheme();
+
+const observer = new MutationObserver(syncTheme);
 
 observer.observe(parent.document.documentElement, {
-  attributes: true
+  attributeFilter: [THEME_ATTRIBUTE]
+});
+
+// The parent element outlives this iframe and holds on to its observers, so an observer still registered
+// when the iframe is removed keeps everything the instrument loaded in memory. A persisted page can come back.
+window.addEventListener('pagehide', (event) => {
+  if (!event.persisted) {
+    observer.disconnect();
+  }
 });
 
 // Render the instrument to the user

@@ -142,6 +142,23 @@ describe('bootstrap', () => {
       await vi.waitFor(() => expect(onParentMutation).toHaveBeenCalled());
       expect(document.documentElement.getAttribute(THEME_ATTRIBUTE)).toBe('dark');
     });
+
+    it('should stop observing the parent theme once the iframe is removed, so the parent does not keep it in memory', async () => {
+      await bootstrapAndRender({});
+      window.dispatchEvent(new Event('pagehide'));
+      const onParentMutation = vi.fn();
+      new MutationObserver(onParentMutation).observe(parentDocument.documentElement, { attributes: true });
+      parentDocument.documentElement.setAttribute(THEME_ATTRIBUTE, 'dark');
+      await vi.waitFor(() => expect(onParentMutation).toHaveBeenCalled());
+      expect(document.documentElement.getAttribute(THEME_ATTRIBUTE)).toBe('light');
+    });
+
+    it('should keep following the parent theme after a pagehide the browser can restore the page from', async () => {
+      await bootstrapAndRender({});
+      window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }));
+      parentDocument.documentElement.setAttribute(THEME_ATTRIBUTE, 'dark');
+      await vi.waitFor(() => expect(document.documentElement.getAttribute(THEME_ATTRIBUTE)).toBe('dark'));
+    });
   });
 
   describe('bundle', () => {
