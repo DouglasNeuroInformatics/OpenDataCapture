@@ -341,6 +341,31 @@ async function readText(file: File): Promise<string> {
   return new TextDecoder(detectEncoding(bytes)).decode(bytes);
 }
 
+const CSV_OPTIONS = { header: false, skipEmptyLines: true } as const;
+
+function isSampleRow(line: string[] | undefined) {
+  return line?.[0]?.trim() === INTERNAL_HEADERS_SAMPLE_DATA[0] && line?.[1]?.trim() === INTERNAL_HEADERS_SAMPLE_DATA[1];
+}
+
+/** `line` counts from zero over the header, the sample row and blank lines, none of which a user's row number counts. */
+function quotationMarkError(text: string, line: number) {
+  // Papa Parse takes a preview of 0 as no limit.
+  const linesBefore = line === 0 ? [] : parse<string[]>(text, { ...CSV_OPTIONS, preview: line }).data;
+  if (linesBefore.length === 0) {
+    return new UploadError({
+      en: 'The header contains an unclosed or misplaced quotation mark',
+      es: 'El encabezado contiene una comilla sin cerrar o mal colocada',
+      fr: "L'en-tête contient un guillemet non fermé ou mal placé"
+    });
+  }
+  const rowNumber = linesBefore.length - (isSampleRow(linesBefore[1]) ? 1 : 0);
+  return new UploadError({
+    en: `Row ${rowNumber} contains an unclosed or misplaced quotation mark`,
+    es: `La fila ${rowNumber} contiene una comilla sin cerrar o mal colocada`,
+    fr: `La ligne ${rowNumber} contient un guillemet non fermé ou mal placé`
+  });
+}
+
 /** Reads each row of a CSV against an instrument's fields, which each zod major interprets in its own way. */
 async function processRows<TField>(
   input: File,
@@ -354,10 +379,15 @@ async function processRows<TField>(
     shape: { [column: string]: TField };
   }
 ): Promise<FormTypes.Data[]> {
-  const parseResultCsv = parse<string[]>(await readText(input), {
-    header: false,
-    skipEmptyLines: true
-  });
+  const text = await readText(input);
+  const parseResultCsv = parse<string[]>(text, CSV_OPTIONS);
+
+  // `UndetectableDelimiter` is harmless: Papa Parse falls back to a comma, and a file it is wrong for
+  // has no column by the name of its header. What is left is a `Quotes` error, always reported with a row.
+  const quotingError = parseResultCsv.errors.find(({ code }) => code !== 'UndetectableDelimiter');
+  if (quotingError) {
+    throw quotationMarkError(text, quotingError.row!);
+  }
 
   const [headers, ...dataLines] = parseResultCsv.data satisfies string[][] as [string[], ...string[][]];
 
@@ -367,6 +397,25 @@ async function processRows<TField>(
       fr: 'Le fichier CSV ne contient aucune ligne de données'
     });
   }
+
+  const columnNames = headers.map((header) => header.trim());
+  const columns = columnNames.map((key, i) => {
+    const field = shape[key];
+    if (field === undefined) {
+      throw new UploadError({
+        en: `Schema value at column ${i} is not defined. Check whether the column was edited or deleted from the original template.`,
+        fr: `La valeur du schéma à la colonne ${i} n'est pas définie. Vérifiez si la colonne a été modifiée ou supprimée du modèle d'origine.`
+      });
+    }
+    if (columnNames.indexOf(key) !== i) {
+      throw new UploadError({
+        en: `Column '${key}' appears more than once in the header`,
+        es: `La columna '${key}' aparece más de una vez en el encabezado`,
+        fr: `La colonne '${key}' apparaît plus d'une fois dans l'en-tête`
+      });
+    }
+    return { field, key };
+  });
 
   let rowNumber = 1;
 
@@ -389,10 +438,7 @@ async function processRows<TField>(
   }
 
   //remove sample data if included remove any mongolian vowel separators
-  if (
-    dataLines[0][0]?.trim() === INTERNAL_HEADERS_SAMPLE_DATA[0] &&
-    dataLines[0][1]?.trim() === INTERNAL_HEADERS_SAMPLE_DATA[1]
-  ) {
+  if (isSampleRow(dataLines[0])) {
     dataLines.shift();
   }
 
@@ -400,8 +446,7 @@ async function processRows<TField>(
 
   for (const elements of dataLines) {
     const jsonLine: { [key: string]: unknown } = {};
-    for (let i = 0; i < headers.length; i++) {
-      const key = headers[i]!.trim();
+    for (const [i, { field, key }] of columns.entries()) {
       const cell = elements[i];
       const rawValue = cell === undefined ? '' : cell.trim();
 
@@ -415,13 +460,6 @@ async function processRows<TField>(
         });
       }
 
-      const field = shape[key];
-      if (field === undefined) {
-        throw new UploadError({
-          en: `Schema value at column ${i} is not defined. Check whether the column was edited or deleted from the original template.`,
-          fr: `La valeur du schéma à la colonne ${i} n'est pas définie. Vérifiez si la colonne a été modifiée ou supprimée du modèle d'origine.`
-        });
-      }
       try {
         const value = interpretCell(field, rawValue);
         if (key === 'date' && value instanceof Date && isFutureCollectionDate(value)) {

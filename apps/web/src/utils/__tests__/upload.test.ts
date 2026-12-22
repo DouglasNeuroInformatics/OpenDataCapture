@@ -1653,6 +1653,89 @@ describe('processInstrumentCSV', () => {
     ]);
   });
 
+  describe.each([
+    ['Zod 3', z3.object({ note: z3.string().optional(), score: z3.number().optional() })],
+    ['Zod 4', z4.object({ note: z4.string().optional(), score: z4.number().optional() })]
+  ])('files that would put a value in the wrong place, for a %s form', (_, schema) => {
+    const processText = (...lines: string[]) => {
+      return processInstrumentCSV(new File([lines.join('\n')], 'data.csv'), instrumentWith(schema));
+    };
+
+    it('should refuse a column that is there twice, since only one of its values could be kept', async () => {
+      await expect(processText('subjectID,date, subjectID ', 'subject1,2024-01-01,subject2')).rejects.toMatchObject({
+        description: {
+          en: "Column 'subjectID' appears more than once in the header",
+          es: "La columna 'subjectID' aparece más de una vez en el encabezado",
+          fr: "La colonne 'subjectID' apparaît plus d'une fois dans l'en-tête"
+        }
+      });
+      await expectRejection(
+        processText('subjectID,date,note,note', 'subject1,2024-01-01,a,b'),
+        "Column 'note' appears more than once in the header"
+      );
+    });
+
+    it('should refuse an unclosed quotation mark, which would hide every later row in one answer', async () => {
+      await expect(
+        processText(
+          'subjectID,date,note',
+          'subject1,2024-01-01,ok',
+          'subject2,2024-01-01,"tired',
+          'subject3,2024-01-01,ok'
+        )
+      ).rejects.toMatchObject({
+        description: {
+          en: 'Row 2 contains an unclosed or misplaced quotation mark',
+          es: 'La fila 2 contiene una comilla sin cerrar o mal colocada',
+          fr: 'La ligne 2 contient un guillemet non fermé ou mal placé'
+        }
+      });
+    });
+
+    it('should refuse text after a closing quotation mark, which can also run into later rows', async () => {
+      await expectRejection(
+        processText('subjectID,date,note', 'subject1,2024-01-01,"very" tired', 'subject2,2024-01-01,"ok"'),
+        'Row 1 contains an unclosed or misplaced quotation mark'
+      );
+    });
+
+    it("should count neither blank lines nor the template's sample row in the row of a quotation mark", async () => {
+      await expectRejection(
+        processText(
+          'subjectID,date,note',
+          'string,yyyy-mm-dd,string',
+          '',
+          'subject1,2024-01-01,ok',
+          'subject2,,"tired'
+        ),
+        'Row 2 contains an unclosed or misplaced quotation mark'
+      );
+    });
+
+    it('should say that a misplaced quotation mark is in the header', async () => {
+      await expect(processText('subjectID,date,"note', 'subject1,2024-01-01,ok')).rejects.toMatchObject({
+        description: {
+          en: 'The header contains an unclosed or misplaced quotation mark',
+          es: 'El encabezado contiene una comilla sin cerrar o mal colocada',
+          fr: "L'en-tête contient un guillemet non fermé ou mal placé"
+        }
+      });
+    });
+
+    it('should accept quoted commas, quotation marks and line breaks', async () => {
+      await expect(
+        processText('subjectID,date,note', 'subject1,2024-01-01,"a ""b"", c\nd"', 'subject2,2024-01-01,5" tall')
+      ).resolves.toMatchObject([{ note: 'a "b", c\nd' }, { note: '5" tall' }]);
+    });
+
+    it('should not take a file with a single column, whose separator cannot be detected, for a quoting error', async () => {
+      await expectRejection(
+        processText('subjectID', 'subject1'),
+        'Schema parsing failed: refer to the browser console for further details'
+      );
+    });
+  });
+
   it('should keep the values of an optional column whose header has spaces around it', async () => {
     const file = csvFile([
       ['subjectID', 'date', ' note '],
