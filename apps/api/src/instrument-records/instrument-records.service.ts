@@ -437,10 +437,6 @@ export class InstrumentRecordsService {
       where: { AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), { groupId }, { instrumentId }] }
     });
 
-    if (3 > records.length) {
-      return {};
-    }
-
     const data: { [key: string]: [x: number[], y: number[]] } = {};
     for (const record of records) {
       const numericMeasures = pickBy(record.computedMeasures, isNumber);
@@ -458,7 +454,15 @@ export class InstrumentRecordsService {
 
     const results: LinearRegressionResults = {};
     for (const measure in data) {
-      results[measure] = linearRegression(new Float64Array(data[measure]![0]), new Float64Array(data[measure]![1]));
+      const [x, y] = data[measure]!;
+      // linearRegression throws for fewer than three points, and points that share one timestamp have no slope
+      if (x.length >= 3 && new Set(x).size > 1) {
+        // Fitted from the first timestamp: in epoch milliseconds, linearRegression loses the spread of
+        // records collected close together to rounding, and returns NaN.
+        const origin = x[0]!;
+        const model = linearRegression(new Float64Array(x.map((time) => time - origin)), new Float64Array(y));
+        results[measure] = { ...model, intercept: model.intercept - model.slope * origin };
+      }
     }
     return results;
   }
