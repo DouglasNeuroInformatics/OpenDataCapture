@@ -13,7 +13,7 @@ import {
   TextArea
 } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import type { ScalarInstrumentInternal } from '@opendatacapture/runtime-core';
+import type { InstrumentKind, ScalarInstrumentInternal } from '@opendatacapture/runtime-core';
 import { $RegexString, toInstrumentAuthoringLanguage } from '@opendatacapture/schemas/core';
 import type { SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { $CreateSeriesInstrumentData } from '@opendatacapture/schemas/instrument';
@@ -68,10 +68,9 @@ type InstrumentItem = InstrumentPreviewItem & {
 
 type SeriesInstrumentItem = InstrumentItem & { seriesItems: { id: string }[] };
 
+// Keyed by kind, so that a kind added to the enum fails to compile rather than being listed nowhere.
 type CategorizedInstruments = {
-  form: InstrumentItem[];
-  interactive: InstrumentItem[];
-  series: SeriesInstrumentItem[];
+  [K in InstrumentKind]: K extends 'SERIES' ? SeriesInstrumentItem[] : InstrumentItem[];
 };
 
 const expandSelectedSeriesIds = ({
@@ -747,14 +746,11 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
 
   // The preview dialog resolves a series' item titles against the full list; a fresh array each render
   // would invalidate the memo it does that lookup in.
-  const allItems = useMemo(
-    () => [...instruments.form, ...instruments.interactive, ...instruments.series],
-    [instruments]
-  );
+  const allItems = useMemo(() => Object.values(instruments).flat(), [instruments]);
 
   // Only a form the group will be able to access may be required, so the options follow the selection.
   // The list holds the latest edition of each form, so a shared title is two forms, told apart by name.
-  const selectedForms = instruments.form.filter((item) => selectedIds.has(item.id));
+  const selectedForms = instruments.FORM.filter((item) => selectedIds.has(item.id));
   const sessionInstrumentOptions = Object.fromEntries(
     selectedForms.map((item) => {
       const isTitleShared = selectedForms.some((other) => other !== item && other.title === item.title);
@@ -771,7 +767,7 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
       {showCreateSeries && (
         <CreateSeriesInstrumentDialog
           existingTitles={existingTitles}
-          forms={[...instruments.form, ...instruments.interactive]}
+          forms={[...instruments.FORM, ...instruments.INTERACTIVE]}
           groupId={groupId}
           onClose={() => setShowCreateSeries(false)}
           onCreated={handleSelect}
@@ -800,7 +796,7 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
         />
       </div>
       <InstrumentSection
-        items={instruments.form}
+        items={instruments.FORM}
         readOnly={readOnly}
         search={search}
         selectedIds={selectedIds}
@@ -809,11 +805,20 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
         onToggle={handleToggle}
       />
       <InstrumentSection
-        items={instruments.interactive}
+        items={instruments.INTERACTIVE}
         readOnly={readOnly}
         search={search}
         selectedIds={selectedIds}
         title={t('group.manage.interactive')}
+        onPreview={setPreviewItem}
+        onToggle={handleToggle}
+      />
+      <InstrumentSection
+        items={instruments.FILE}
+        readOnly={readOnly}
+        search={search}
+        selectedIds={selectedIds}
+        title={t({ en: 'File Uploads', es: 'Carga de archivos', fr: 'Téléversement de fichiers' })}
         onPreview={setPreviewItem}
         onToggle={handleToggle}
       />
@@ -836,7 +841,7 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
         )}
       </div>
       <InstrumentSection
-        items={instruments.series}
+        items={instruments.SERIES}
         readOnly={readOnly}
         search={search}
         selectedIds={selectedIds}
@@ -1056,7 +1061,7 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
                 ...hiddenAccessibleIds.filter((id) => !pending.revoked.has(id)),
                 ...expandSelectedSeriesIds({
                   selectedIds,
-                  series: instruments.series
+                  series: instruments.SERIES
                 })
               ],
               expectedUpdatedAt,
@@ -1122,7 +1127,7 @@ const RouteComponent = () => {
     const accessibleSet = new Set(currentGroup.accessibleInstrumentIds);
     const assignedRepos = new Set(currentGroup.instrumentRepoIds);
 
-    const instruments: CategorizedInstruments = { form: [], interactive: [], series: [] };
+    const instruments: CategorizedInstruments = { FILE: [], FORM: [], INTERACTIVE: [], SERIES: [] };
     const visibleIds = new Set<string>();
 
     for (const instrument of availableInstruments) {
@@ -1164,12 +1169,10 @@ const RouteComponent = () => {
         source,
         title: instrument.details.title
       };
-      if (instrument.kind === 'FORM') {
-        instruments.form.push(item);
-      } else if (instrument.kind === 'INTERACTIVE') {
-        instruments.interactive.push(item);
-      } else if (instrument.kind === 'SERIES') {
-        instruments.series.push({ ...item, seriesItems: instrument.seriesItems });
+      if (instrument.kind === 'SERIES') {
+        instruments.SERIES.push({ ...item, seriesItems: instrument.seriesItems });
+      } else {
+        instruments[instrument.kind].push(item);
       }
     }
 
@@ -1189,9 +1192,9 @@ const RouteComponent = () => {
       subjectIdDisplayLength: settings.subjectIdDisplayLength
     };
 
-    const existingTitles = [...instruments.form, ...instruments.interactive, ...instruments.series].map(
-      (item) => item.title
-    );
+    const existingTitles = Object.values(instruments)
+      .flat()
+      .map((item) => item.title);
 
     return {
       accessibleIds,
