@@ -35,5 +35,8 @@ test.describe('error page', () => {
     // Parsed rather than matched as text: the point is that a readable report arrives, not that it
     // is serialized in any particular shape.
     expect(JSON.parse(copied)).toMatchObject({ message: expect.stringContaining('500') });
+    // The report leaves the user's hands, so whoever receives it must not be able to act as them.
+    const accessToken = await page.evaluate(() => window.__PLAYWRIGHT_ACCESS_TOKEN__!);
+    expect(copied).not.toContain(accessToken);
   });
 });

@@ -4,7 +4,8 @@ import { Button } from '@douglasneuroinformatics/libui/components';
 import { useDownload, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { isAxiosError } from 'axios';
 import { getReasonPhrase } from 'http-status-codes';
-import { serializeError } from 'serialize-error';
+
+import { toErrorReport } from '../../utils/errorReport';
 
 export type ErrorPageProps = {
   error: unknown;
@@ -19,7 +20,7 @@ export const ErrorPage = ({ error }: ErrorPageProps) => {
     console.error(error);
   }, [error]);
 
-  const report = JSON.stringify(serializeError(error), null, 2);
+  const report = JSON.stringify(toErrorReport(error), null, 2);
 
   // `navigator.clipboard` is absent outside a secure context, so an instance served over plain http
   // has no clipboard at all. Say so rather than appearing to copy nothing — the report is the only
