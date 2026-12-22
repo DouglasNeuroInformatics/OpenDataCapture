@@ -136,6 +136,17 @@ describe('DeleteRemoteAssignments', () => {
     expect(screen.getByText('2030-01-15')).toBeTruthy();
   });
 
+  it('should not format the dates of every row again when one is selected, which would slow each click', () => {
+    const assignment = makeAssignment({ id: 'a-1' });
+    const formatCreatedAt = vi.spyOn(assignment.createdAt, 'getTimezoneOffset');
+    mocks.assignments = [assignment];
+    renderComponent();
+    const callsToRender = formatCreatedAt.mock.calls.length;
+    fireEvent.click(rowCheckbox('a-1'));
+    expect(isChecked(rowCheckbox('a-1'))).toBe(true);
+    expect(formatCreatedAt).toHaveBeenCalledTimes(callsToRender);
+  });
+
   it('should list outstanding and expired assignments', () => {
     mocks.assignments = [
       makeAssignment({ id: 'a-1', status: 'OUTSTANDING' }),
