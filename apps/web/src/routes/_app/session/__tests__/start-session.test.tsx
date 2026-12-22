@@ -323,6 +323,26 @@ describe('Route', () => {
       expect(screen.getByText('Session Successfully Started')).toBeTruthy();
     });
 
+    it.each(['CUSTOM_FIELDS', 'CUSTOM_ID', 'PERSONAL_INFO'] as const)(
+      'should not carry details identified by %s to another group, where they would describe another person',
+      (defaultIdentificationMethod) => {
+        mocks.store.currentGroup = { ...group, settings: { defaultIdentificationMethod } };
+        const { rerender } = render(<StartSessionPage />);
+        const beforeSwitch = screen.getByTestId('start-session-form');
+        mocks.store.currentGroup = { ...group, id: 'group-2', settings: { defaultIdentificationMethod } };
+        rerender(<StartSessionPage />);
+        expect(screen.getByTestId('start-session-form')).not.toBe(beforeSwitch);
+      }
+    );
+
+    it('should keep the details while the group they were entered in is only refreshed', () => {
+      const { rerender } = render(<StartSessionPage />);
+      const beforeRefresh = screen.getByTestId('start-session-form');
+      mocks.store.currentGroup = { ...group, name: 'Group One, Renamed' };
+      rerender(<StartSessionPage />);
+      expect(screen.getByTestId('start-session-form')).toBe(beforeRefresh);
+    });
+
     it('should mount the form with the method of the group switched to, since the switch also ends the session', () => {
       mocks.store.currentSession = session;
       const { rerender } = render(<StartSessionPage />);
