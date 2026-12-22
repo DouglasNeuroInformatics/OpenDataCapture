@@ -1,4 +1,5 @@
 import type { Assignment } from '@opendatacapture/schemas/assignment';
+import { resolveTimeZone } from '@opendatacapture/schemas/core';
 import type { Language, LocalizedString } from '@opendatacapture/schemas/core';
 import type { MailConfig, MailEncryption, MailErrorCode } from '@opendatacapture/schemas/mail';
 
@@ -36,7 +37,7 @@ export function formatExpiryDate(
     hour: 'numeric',
     minute: '2-digit',
     month: 'long',
-    timeZone: expiryTimeZone ?? 'UTC',
+    timeZone: resolveTimeZone(expiryTimeZone),
     timeZoneName: 'short',
     year: 'numeric'
   }).format(expiresAt);

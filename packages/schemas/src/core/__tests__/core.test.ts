@@ -12,6 +12,7 @@ import {
   $UserPermission,
   isGrantablePermission,
   resolveActiveLanguage,
+  resolveTimeZone,
   toInstrumentAuthoringLanguage
 } from '../core.js';
 
@@ -47,8 +48,19 @@ describe('$DateLike', () => {
 });
 
 describe('$TimeZone', () => {
-  it.each(['America/Toronto', 'Asia/Kolkata', 'Asia/Calcutta', 'UTC'])('should accept the IANA name %s', (name) => {
+  it.each([
+    ...['America/Toronto', 'America/Argentina/Buenos_Aires', 'America/Port-au-Prince', 'Etc/GMT+5'],
+    ...['Asia/Kolkata', 'Asia/Calcutta', 'US/Eastern', 'UTC', 'GMT', 'Etc/UTC']
+  ])('should accept %s, whether it is the current name or an older one a browser still reports', (name) => {
     expect($TimeZone.parse(name)).toBe(name);
+  });
+
+  it('should accept every zone this runtime can list, so no browser is refused the zone it is in', () => {
+    expect(Intl.supportedValuesOf('timeZone').filter((name) => !$TimeZone.safeParse(name).success)).toEqual([]);
+  });
+
+  it('should accept a location it does not know, since a browser can have a newer list of zones than the server', () => {
+    expect($TimeZone.safeParse('America/Not_Created_Yet').success).toBe(true);
   });
 
   it('should describe itself in the API reference with a pattern that a real name matches', () => {
@@ -57,9 +69,32 @@ describe('$TimeZone', () => {
     expect('America/Toronto').toMatch(new RegExp(String(pattern)));
   });
 
-  it.each(['', 'Mars/Olympus', 'Etc/Unknown', '-05:00', '+0530'])('should reject %j, which names no zone', (name) => {
-    expect($TimeZone.safeParse(name).success).toBe(false);
+  it.each(['', 'Mars/Olympus', 'Etc/Unknown', '-05:00', '+00:00', 'America/'])(
+    'should reject %j, which names no zone',
+    (name) => {
+      expect($TimeZone.safeParse(name).success).toBe(false);
+    }
+  );
+
+  it.each(['BST', 'IST', 'CST', 'SystemV/EST5'])(
+    'should reject %s, which some runtimes read as another place and others refuse',
+    (name) => {
+      expect($TimeZone.safeParse(name).success).toBe(false);
+    }
+  );
+});
+
+describe('resolveTimeZone', () => {
+  it('should keep a time zone this runtime knows', () => {
+    expect(resolveTimeZone('America/Toronto')).toBe('America/Toronto');
   });
+
+  it.each([null, undefined, 'America/Not_Created_Yet'])(
+    'should read %s as UTC, so a date can still be shown',
+    (name) => {
+      expect(resolveTimeZone(name)).toBe('UTC');
+    }
+  );
 });
 
 describe('$GroupScopableSubjectName', () => {

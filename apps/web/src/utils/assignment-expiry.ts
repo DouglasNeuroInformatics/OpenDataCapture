@@ -1,17 +1,19 @@
-import type { Assignment } from '@opendatacapture/schemas/assignment';
-import { $TimeZone } from '@opendatacapture/schemas/core';
+import type { $CreateAssignmentData, Assignment } from '@opendatacapture/schemas/assignment';
+import { $TimeZone, resolveTimeZone } from '@opendatacapture/schemas/core';
 
 import { endOfDay } from './date-time';
 
-/** A time zone this browser knows, or else UTC. */
-const $KnownTimeZone = $TimeZone.catch('UTC');
+/** The API reads only years of four digits, and the last day of 9999 ends in the year 10000 west of UTC. */
+const LATEST_EXPIRY = Date.parse('9999-12-31T23:59:59.999Z');
 
 /** What is stored for an assignment set to expire on `day`: the end of that day where the browser is. */
-export const toAssignmentExpiry = (day: string): { expiresAt: Date; expiryTimeZone: string } => ({
-  expiresAt: endOfDay(day, 'local'),
-  // A browser that cannot tell where it is runs on UTC, and names its zone `Etc/Unknown` or not at all.
-  expiryTimeZone: $KnownTimeZone.parse(Intl.DateTimeFormat().resolvedOptions().timeZone)
-});
+export const toAssignmentExpiry = (day: string): Pick<$CreateAssignmentData, 'expiresAt' | 'expiryTimeZone'> => {
+  // A browser may report no zone, or only an offset. The expiry is then the end of the day in UTC, which
+  // is also where an assignment without a zone is shown.
+  const { data: expiryTimeZone } = $TimeZone.safeParse(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const end = endOfDay(day, expiryTimeZone ? 'local' : 'UTC');
+  return { expiresAt: new Date(Math.min(end.getTime(), LATEST_EXPIRY)), expiryTimeZone };
+};
 
 /**
  * The day an assignment was set to expire on, as `YYYY-MM-DD`. It is the same for every reader, so it
@@ -25,6 +27,6 @@ export const getExpiryDay = ({
   // Swedish writes a short date as `YYYY-MM-DD`.
   return new Intl.DateTimeFormat('sv-SE', {
     dateStyle: 'short',
-    timeZone: $KnownTimeZone.parse(expiryTimeZone)
+    timeZone: resolveTimeZone(expiryTimeZone)
   }).format(expiresAt);
 };

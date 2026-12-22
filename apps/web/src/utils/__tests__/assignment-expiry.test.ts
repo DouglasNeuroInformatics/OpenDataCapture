@@ -1,3 +1,4 @@
+import { $CreateAssignmentData } from '@opendatacapture/schemas/assignment';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { getExpiryDay, toAssignmentExpiry } from '../assignment-expiry';
@@ -24,13 +25,27 @@ describe('toAssignmentExpiry', () => {
     expect(getExpiryDay(toAssignmentExpiry(day))).toBe(day);
   });
 
-  it('should name UTC in a browser that cannot tell its time zone, whose clock runs on it', () => {
-    vi.stubEnv('TZ', 'Etc/Unknown');
-    expect(toAssignmentExpiry('2030-01-15')).toEqual({
-      expiresAt: new Date('2030-01-15T23:59:59.999Z'),
-      expiryTimeZone: 'UTC'
-    });
+  it.each([
+    ['no name', 'XYZ5', undefined],
+    ['an offset', 'GMT+5', '+05:00'],
+    ['an unknown zone', 'Etc/Unknown', 'Etc/Unknown']
+  ])('should end with the chosen day in UTC and store no zone where the browser reports %s', (_, host, reported) => {
+    vi.stubEnv('TZ', host);
+    expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(reported);
+    const expiry = toAssignmentExpiry('2030-01-15');
+    expect(expiry).toEqual({ expiresAt: new Date('2030-01-15T23:59:59.999Z') });
+    expect(getExpiryDay(expiry)).toBe('2030-01-15');
   });
+
+  it.each(['Etc/GMT+12', 'America/Toronto', 'UTC', 'Asia/Tokyo', 'Pacific/Kiritimati'])(
+    'should store the last day a form accepts as a date the API can read, and show it as chosen, in %s',
+    (timeZone) => {
+      vi.stubEnv('TZ', timeZone);
+      const expiry = toAssignmentExpiry('9999-12-31');
+      expect($CreateAssignmentData.shape.expiresAt.safeParse(expiry.expiresAt.toISOString()).success).toBe(true);
+      expect(getExpiryDay(expiry)).toBe('9999-12-31');
+    }
+  );
 });
 
 describe('getExpiryDay', () => {
@@ -39,7 +54,7 @@ describe('getExpiryDay', () => {
   });
 
   it('should fall back to the UTC day for a time zone this browser does not know, rather than fail the whole table', () => {
-    expect(getExpiryDay({ ...TORONTO_EXPIRY, expiryTimeZone: 'Mars/Olympus' })).toBe('2030-01-16');
+    expect(getExpiryDay({ ...TORONTO_EXPIRY, expiryTimeZone: 'America/Not_Created_Yet' })).toBe('2030-01-16');
   });
 
   it.each(READER_TIME_ZONES)('should give a reader in %s the day that was picked', (timeZone) => {

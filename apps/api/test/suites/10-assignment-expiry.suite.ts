@@ -98,13 +98,16 @@ export default defineSuite('assignment expiry', function () {
     expect(response.json()).toMatchObject({ expiresAt, expiryTimeZone: null });
   });
 
-  it('should refuse a time zone that does not exist, and create nothing', async () => {
+  it('should refuse an abbreviated time zone, and create nothing', async () => {
+    const countAssignments = () => prisma.assignment.count({ where: { subjectId } });
+    const before = await countAssignments();
     const response = await createAssignment({
       expiresAt: LAST_INSTANT_OF_JANUARY_15_IN_TORONTO,
-      expiryTimeZone: 'America/Nowhere'
+      expiryTimeZone: 'EST'
     });
     expect(response.statusCode).toBe(400);
     expect(response.body).toContain('expiryTimeZone');
+    expect(await countAssignments()).toBe(before);
     expect(createRemoteAssignment).not.toHaveBeenCalled();
   });
 });

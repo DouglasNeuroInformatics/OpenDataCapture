@@ -91,10 +91,10 @@ describe('$CreateAssignmentData', () => {
     expect(result.data).not.toHaveProperty('expiryTimeZone');
   });
 
-  it('should reject a time zone that does not exist, which no reader could show the expiry in', () => {
+  it('should reject an abbreviated time zone, which could mean more than one', () => {
     const data = { expiresAt: futureDate(), instrumentId: 'i', subjectId: 's' };
     expect($CreateAssignmentData.safeParse({ ...data, expiryTimeZone: 'America/Toronto' }).success).toBe(true);
-    expect($CreateAssignmentData.safeParse({ ...data, expiryTimeZone: 'America/Nowhere' }).success).toBe(false);
+    expect($CreateAssignmentData.safeParse({ ...data, expiryTimeZone: 'BST' }).success).toBe(false);
   });
 
   it('should reject an expiry in the past', () => {

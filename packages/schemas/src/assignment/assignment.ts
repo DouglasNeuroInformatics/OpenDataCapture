@@ -29,11 +29,8 @@ type Assignment = z.infer<typeof $Assignment>;
 const $Assignment = $BaseModel.extend({
   completedAt: $DateLike.nullable(),
   expiresAt: $DateLike,
-  /**
-   * The time zone whose calendar the expiry was picked on, and is shown on. Without one it is shown in
-   * UTC. It was checked when the assignment was created, and a reader's browser may know fewer zones.
-   */
-  expiryTimeZone: z.string().min(1).nullish(),
+  /** The time zone whose calendar the expiry was picked on, and is shown on. Without one it is shown in UTC. */
+  expiryTimeZone: $TimeZone.nullish(),
   groupId: z.string().min(1).nullish(),
   instrumentId: z.string().min(1),
   redirectUrl: $AssignmentRedirectUrl.nullish(),
