@@ -469,6 +469,16 @@ describe('InstrumentTable', () => {
       expect(mocks.preview.current?.items).toStrictEqual([]);
     });
 
+    it('should translate the open preview when the language changes, since a preview can change it', () => {
+      const table = (title: string) => (
+        <InstrumentTable rows={[row({ title })]} tableName="instruments" onOpen={vi.fn()} />
+      );
+      const { rerender } = render(table('Happiness Questionnaire'));
+      openPreview();
+      rerender(table('Questionnaire sur le bonheur'));
+      expect(mocks.preview.current?.item).toMatchObject({ title: 'Questionnaire sur le bonheur' });
+    });
+
     it('should close the preview, leaving the listing as it was', () => {
       renderTable([row()]);
       openPreview();

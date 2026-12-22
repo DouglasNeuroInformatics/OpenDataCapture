@@ -616,7 +616,7 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
   } = data;
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
-  const [previewItem, setPreviewItem] = useState<InstrumentItem | null>(null);
+  const [previewId, setPreviewId] = useState<null | string>(null);
   const [showCreateSeries, setShowCreateSeries] = useState(false);
   const [deletingItem, setDeletingItem] = useState<InstrumentItem | null>(null);
   // What the user has changed and not yet saved, as a difference against the `accessibleIds` the API
@@ -750,6 +750,8 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
     () => [...instruments.form, ...instruments.interactive, ...instruments.series],
     [instruments]
   );
+  // Looked up rather than held, so its details follow a language chosen inside the preview.
+  const previewItem = allItems.find((item) => item.id === previewId);
 
   // Only a form the group will be able to access may be required, so the options follow the selection.
   // The list holds the latest edition of each form, so a shared title is two forms, told apart by name.
@@ -765,7 +767,7 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
   return (
     <div className="mx-auto max-w-4xl">
       {previewItem && (
-        <InstrumentPreviewDialog item={previewItem} items={allItems} onClose={() => setPreviewItem(null)} />
+        <InstrumentPreviewDialog item={previewItem} items={allItems} onClose={() => setPreviewId(null)} />
       )}
       {showCreateSeries && (
         <CreateSeriesInstrumentDialog
@@ -804,7 +806,7 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
         search={search}
         selectedIds={selectedIds}
         title={t('group.manage.forms')}
-        onPreview={setPreviewItem}
+        onPreview={(item) => setPreviewId(item.id)}
         onToggle={handleToggle}
       />
       <InstrumentSection
@@ -813,7 +815,7 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
         search={search}
         selectedIds={selectedIds}
         title={t('group.manage.interactive')}
-        onPreview={setPreviewItem}
+        onPreview={(item) => setPreviewId(item.id)}
         onToggle={handleToggle}
       />
       {/* The same right padding the rows carry, so the button ends on the eye's line rather than the
@@ -841,7 +843,7 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
         selectedIds={selectedIds}
         title=""
         onDelete={setDeletingItem}
-        onPreview={setPreviewItem}
+        onPreview={(item) => setPreviewId(item.id)}
         onToggle={handleToggle}
       />
       <Form

@@ -1,12 +1,16 @@
 import type { ReactNode } from 'react';
 
+import { i18n } from '@douglasneuroinformatics/libui/i18n';
+import { bilingualFormInstrument } from '@opendatacapture/instrument-stubs/forms';
 import type { SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { Group } from '@opendatacapture/schemas/group';
 import type { CreateSeriesInstrumentResult, TranslatedInstrumentInfo } from '@opendatacapture/schemas/instrument';
 import type { SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
 import type { CustomFieldsDefinition } from '@opendatacapture/schemas/subject-identification';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import axios from 'axios';
+import { omit } from 'lodash-es';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { InstrumentPreviewItem } from '@/components/InstrumentPreviewDialog';
@@ -40,12 +44,11 @@ const mocks = vi.hoisted(() => ({
     currentUser: { ability: { rulesFor: (_action: string, _subject: string): { conditions?: object }[] => [{}] } }
   },
   useGroupQuery: vi.fn(),
+  useInstrumentInfoQuery: vi.fn(),
   useSaveGroupRevision: vi.fn()
 }));
 
-vi.mock('@/hooks/useInstrumentInfoQuery', () => ({
-  useInstrumentInfoQuery: () => ({ data: mocks.instruments })
-}));
+vi.mock('@/hooks/useInstrumentInfoQuery', () => ({ useInstrumentInfoQuery: mocks.useInstrumentInfoQuery }));
 vi.mock('@/hooks/useCreateSeriesInstrumentMutation', () => ({
   useCreateSeriesInstrumentMutation: () => ({ isPending: false, mutateAsync: mocks.createMutateAsync })
 }));
@@ -239,6 +242,7 @@ describe('Route', () => {
     mocks.store.currentGroup = makeGroup();
     mocks.store.currentUser = { ability: { rulesFor: () => [{}] } };
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mocks.useInstrumentInfoQuery.mockImplementation(() => ({ data: mocks.instruments }));
     mocks.save.mockResolvedValue({ outcome: 'saved' });
     mocks.deleteMutate.mockImplementation((_: unknown, callbacks: DeleteCallbacks) => {
       callbacks.onSuccess();
@@ -1113,6 +1117,43 @@ describe('Route', () => {
       renderPage();
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+    });
+  });
+
+  // A language chosen inside a previewed instrument changes the interface's, so these run the real query:
+  // what it returns while the language changes is what decides whether the form stays mounted.
+  describe('changing the interface language', () => {
+    beforeEach(async () => {
+      const actual = await vi.importActual<typeof import('@/hooks/useInstrumentInfoQuery')>(
+        '@/hooks/useInstrumentInfoQuery'
+      );
+      mocks.useInstrumentInfoQuery.mockImplementation(actual.useInstrumentInfoQuery);
+      vi.spyOn(axios, 'get').mockResolvedValue({
+        data: [{ ...omit(bilingualFormInstrument.instance, ['content', 'measures', 'validationSchema']), id: 'form-1' }]
+      });
+      renderPage();
+      await screen.findByTestId('instrument-checkbox-Bilingual Form');
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      i18n.changeLanguage('en');
+    });
+
+    it('should keep the preview open and translate its title', () => {
+      fireEvent.click(screen.getByTestId('instrument-preview-Bilingual Form'));
+      act(() => i18n.changeLanguage('fr'));
+      expect(screen.getByTestId('preview-dialog').dataset.title).toBe('Formulaire bilingue');
+    });
+
+    it('should keep the edits that are not saved yet', () => {
+      fireEvent.click(checkbox('Bilingual Form'));
+      fireEvent.change(screen.getByLabelText('Preferred Subject ID Display Length'), { target: { value: '7' } });
+      act(() => i18n.changeLanguage('fr'));
+      expect(isChecked('Formulaire bilingue')).toBe(false);
+      expect(
+        screen.getByLabelText<HTMLInputElement>("Longueur d'affichage préférée de l'identifiant du sujet").value
+      ).toBe('7');
     });
   });
 
