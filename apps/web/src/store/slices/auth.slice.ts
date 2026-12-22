@@ -41,7 +41,7 @@ const parseAccessToken = (accessToken: string) => {
       isRenewable: renewal !== undefined && renewal.endsAt - exp * 1000 >= END_OF_SIGN_IN_TOLERANCE,
       receivedAt
     },
-    currentGroup: groups[0],
+    currentGroup: groups[0] ?? null,
     currentUser: {
       ...rest,
       ability,
