@@ -65,6 +65,7 @@ describe('TimepointsStep', () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllEnvs();
     vi.useRealTimers();
   });
 
@@ -135,6 +136,21 @@ describe('TimepointsStep', () => {
     chooseInstrument('Happiness Questionnaire');
     fireEvent.change(expiryInput(), { target: { value } });
     expect(addButton().disabled).toBe(true);
+  });
+
+  it.each([
+    ['on an evening west of UTC, which is already on the next day', 'America/Toronto', '2026-01-16T03:00:00Z'],
+    ['on a morning east of UTC, which is still on the day before', 'Asia/Tokyo', '2026-01-14T23:00:00Z']
+  ])('should refuse today and allow tomorrow %s', (_, timeZone, now) => {
+    vi.stubEnv('TZ', timeZone);
+    vi.setSystemTime(new Date(now));
+    renderStep();
+    chooseInstrument('Happiness Questionnaire');
+    expect(expiryInput().min).toBe(TODAY);
+    fireEvent.change(expiryInput(), { target: { value: TODAY } });
+    expect(addButton().disabled).toBe(true);
+    fireEvent.change(expiryInput(), { target: { value: '2026-01-16' } });
+    expect(addButton().disabled).toBe(false);
   });
 
   it('should not offer an instrument already in the list, since the API refuses a duplicate assignment', () => {

@@ -11,6 +11,8 @@ import {
 import Papa from 'papaparse';
 import type { WorkBook } from 'xlsx';
 
+import { getExpiryDay } from './assignment-expiry';
+
 /**
  * Parsing, subject-id resolution and export for the bulk remote assignment wizard.
  *
@@ -232,6 +234,7 @@ function resultCsvFilename(now: Date): string {
 /** The fields of a created assignment that the results export and clipboard table are built from. */
 type ResultAssignment = {
   expiresAt: Date | string;
+  expiryTimeZone?: null | string;
   instrumentId: string;
   subjectId: string;
   url: string;
@@ -266,7 +269,7 @@ function buildResultRows({
     // first.
     subject: toWritableSubjectId(assignment.subjectId, { groupName }),
     ...sourceRowBySubjectId?.[assignment.subjectId],
-    expiresAt: toBasicISOString(new Date(assignment.expiresAt)),
+    expiresAt: getExpiryDay({ ...assignment, expiresAt: new Date(assignment.expiresAt) }),
     instrument: instrumentTitleById[assignment.instrumentId] ?? assignment.instrumentId,
     url: assignment.url
   }));

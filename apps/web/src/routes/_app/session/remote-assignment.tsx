@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 
+import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { Button, Dialog, Form, Heading, Input, Label, Sheet } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { CopyButton } from '@opendatacapture/react-core';
@@ -23,7 +24,9 @@ import { useInstrumentSearchFocus } from '@/hooks/useInstrumentSearchFocus';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useAppStore } from '@/store';
 import { selectRemotelyAssignableInstruments } from '@/utils/administrable-instruments';
-import { getDefaultAssignmentExpiry } from '@/utils/assignment-duration';
+import { getDefaultExpiryDay } from '@/utils/assignment-duration';
+import { toAssignmentExpiry } from '@/utils/assignment-expiry';
+import { localDayFromToday } from '@/utils/date-time';
 import { requireGroupAccess } from '@/utils/group-access';
 import { $RedirectUrl, omittedIfBlank } from '@/utils/validation';
 
@@ -199,12 +202,13 @@ const RouteComponent = () => {
                     variant: 'input'
                   }
                 }}
+                // The date field holds the day it shows as midnight UTC, whatever the browser's time zone.
                 initialValues={{
-                  expiresAt: getDefaultAssignmentExpiry(setupStateQuery.data.defaultAssignmentDurationDays)
+                  expiresAt: new Date(getDefaultExpiryDay(setupStateQuery.data.defaultAssignmentDurationDays))
                 }}
                 validationSchema={
                   z.object({
-                    expiresAt: z.date().min(new Date(), {
+                    expiresAt: z.date().refine((value) => toBasicISOString(value) > localDayFromToday(0), {
                       message: t({
                         en: 'Expiry date must be in the future',
                         es: 'La fecha de vencimiento debe ser futura',
@@ -217,7 +221,7 @@ const RouteComponent = () => {
                 onSubmit={async ({ expiresAt, redirectUrl }) => {
                   const created = await createAssignmentMutation.mutateAsync({
                     data: {
-                      expiresAt,
+                      ...toAssignmentExpiry(toBasicISOString(expiresAt)),
                       groupId: currentGroup?.id,
                       instrumentId: choice.instrument.id,
                       language: choice.language,

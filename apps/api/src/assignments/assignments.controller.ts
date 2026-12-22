@@ -125,10 +125,7 @@ export class AssignmentsController {
     const [groupId] = groupIds;
     const result = await this.mailService.sendAssignmentEmail({
       language,
-      links: assignments.map((assignment) => ({
-        expiresAt: assignment.expiresAt,
-        url: assignment.url
-      })),
+      links: assignments,
       recipient,
       template: await this.resolveTemplate(groupId ?? null, templateId, ability)
     });
@@ -151,7 +148,7 @@ export class AssignmentsController {
     const assignment = await this.assignmentsService.findById(id, { ability });
     const result = await this.mailService.sendAssignmentEmail({
       language,
-      links: [{ expiresAt: assignment.expiresAt, url: assignment.url }],
+      links: [assignment],
       recipient,
       template: await this.resolveTemplate(assignment.groupId ?? null, templateId, ability)
     });

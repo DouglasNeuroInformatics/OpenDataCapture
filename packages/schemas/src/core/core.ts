@@ -168,6 +168,23 @@ export const $AuthoredLocalizedString = $LocalizedString.refine(
  */
 export const $DateLike = z.union([z.date(), z.iso.datetime({ offset: true }).transform((value) => new Date(value))]);
 
+/** A time zone by its name in the IANA database, such as `America/Toronto`. */
+export const $TimeZone = z
+  .string()
+  // `Intl` also takes an offset like `-05:00`, which names no zone.
+  .regex(/^[A-Za-z]/)
+  .refine(
+    (name) => {
+      try {
+        new Intl.DateTimeFormat('en', { timeZone: name });
+      } catch {
+        return false;
+      }
+      return true;
+    },
+    { message: 'Invalid time zone' }
+  );
+
 /** The 24 hexadecimal characters of a MongoDB ObjectID, the only value Prisma accepts for an `@db.ObjectId` field. */
 export const $ObjectId = z.string().regex(/^[a-fA-F0-9]{24}$/, 'Invalid ObjectID');
 

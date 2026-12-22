@@ -52,6 +52,12 @@ describe('useAssignmentsQuery', () => {
     expect(result.current.data?.[0]?.expiresAt).toEqual(new Date(ASSIGNMENT.expiresAt));
   });
 
+  it('should load an assignment whose time zone this browser does not know, so it does not hide the others', async () => {
+    mockAxios.get.mockResolvedValue({ data: [ASSIGNMENT, { ...ASSIGNMENT, expiryTimeZone: 'Mars/Olympus' }] });
+    const { result } = renderAssignmentsQuery();
+    await waitFor(() => expect(result.current.data).toHaveLength(2));
+  });
+
   it('should fail rather than render an assignment the server returned malformed', async () => {
     mockAxios.get.mockResolvedValue({ data: [{ ...ASSIGNMENT, url: 'not a url' }] });
     const { result } = renderAssignmentsQuery();
