@@ -1,7 +1,10 @@
 import type { Assignment } from '@opendatacapture/schemas/assignment';
 
 /** What the results step needs from a created assignment: who it is for, and the link to hand out. */
-export type CreatedAssignment = Pick<Assignment, 'expiresAt' | 'id' | 'instrumentId' | 'subjectId' | 'url'>;
+export type CreatedAssignment = Pick<
+  Assignment,
+  'expiresAt' | 'expiryTimeZone' | 'id' | 'instrumentId' | 'subjectId' | 'url'
+>;
 
 /**
  * Which screen the wizard is on. The data behind each screen lives in the wizard rather than in the

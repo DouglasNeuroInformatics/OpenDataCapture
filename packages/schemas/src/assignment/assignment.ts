@@ -1,7 +1,7 @@
 import { $Uint8ArrayLike } from '@douglasneuroinformatics/libjs';
 import { z } from 'zod/v4';
 
-import { $BaseModel, $DateLike, $Json, $Language } from '../core/core.js';
+import { $BaseModel, $DateLike, $Json, $Language, $TimeZone } from '../core/core.js';
 import { $InstrumentBundleContainer } from '../instrument/instrument.base.js';
 const $AssignmentStatus = z.enum(['CANCELED', 'COMPLETE', 'EXPIRED', 'OUTSTANDING']);
 
@@ -29,6 +29,8 @@ type Assignment = z.infer<typeof $Assignment>;
 const $Assignment = $BaseModel.extend({
   completedAt: $DateLike.nullable(),
   expiresAt: $DateLike,
+  /** The time zone whose calendar the expiry was picked on, and is shown on. Without one it is shown in UTC. */
+  expiryTimeZone: $TimeZone.nullish(),
   groupId: z.string().min(1).nullish(),
   instrumentId: z.string().min(1),
   redirectUrl: $AssignmentRedirectUrl.nullish(),
@@ -66,6 +68,7 @@ const $UniqueStrings = z
 type $CreateAssignmentData = z.infer<typeof $CreateAssignmentData>;
 const $CreateAssignmentData = z.object({
   expiresAt: $FutureDate,
+  expiryTimeZone: $TimeZone.optional(),
   groupId: z.string().nullish(),
   instrumentId: z.string(),
   /** The language the link opens the gateway in; without one the gateway picks its own. */
@@ -81,6 +84,7 @@ const $CreateAssignmentData = z.object({
  */
 const $BulkAssignmentTimepoint = z.object({
   expiresAt: $FutureDate,
+  expiryTimeZone: $TimeZone.optional(),
   instrumentId: z.string().min(1)
 });
 

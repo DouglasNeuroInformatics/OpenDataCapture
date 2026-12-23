@@ -77,7 +77,7 @@ export class AssignmentsService {
   }
 
   async create(
-    { expiresAt, groupId, instrumentId, language, redirectUrl, subjectId }: $CreateAssignmentData,
+    { expiresAt, expiryTimeZone, groupId, instrumentId, language, redirectUrl, subjectId }: $CreateAssignmentData,
     currentUser: RequestUser
   ): Promise<Assignment> {
     if (groupId) {
@@ -95,6 +95,7 @@ export class AssignmentsService {
     }
     const { assignment, publicKey } = await this.stageAssignment({
       expiresAt,
+      expiryTimeZone,
       groupId,
       instrumentId,
       language,
@@ -127,8 +128,8 @@ export class AssignmentsService {
       // Bounded concurrency: key generation is CPU-bound, and a 500-subject batch spawning every
       // keypair at once would starve the event loop for the rest of the process.
       for (const batch of chunk(
-        timepoints.flatMap(({ expiresAt, instrumentId }) => {
-          return subjectIds.map((subjectId) => ({ expiresAt, instrumentId, subjectId }));
+        timepoints.flatMap((timepoint) => {
+          return subjectIds.map((subjectId) => ({ ...timepoint, subjectId }));
         }),
         BULK_KEYPAIR_CONCURRENCY
       )) {
@@ -371,6 +372,7 @@ export class AssignmentsService {
   /** Create the Mongo row and keypair for a single assignment. */
   private async stageAssignment({
     expiresAt,
+    expiryTimeZone,
     groupId,
     instrumentId,
     language,
@@ -378,6 +380,7 @@ export class AssignmentsService {
     subjectId
   }: {
     expiresAt: Date;
+    expiryTimeZone?: string;
     groupId?: null | string;
     instrumentId: string;
     language?: Language;
@@ -394,6 +397,7 @@ export class AssignmentsService {
           publicKey: Buffer.from(await HybridCrypto.serializePublicKey(publicKey))
         },
         expiresAt,
+        expiryTimeZone,
         group: groupId ? { connect: { id: groupId } } : undefined,
         id,
         instrument: { connect: { id: instrumentId } },

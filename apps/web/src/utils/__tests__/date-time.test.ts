@@ -1,6 +1,29 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { dateBoundary, formatISODate, formatTimestamp } from '../date-time';
+import { dateBoundary, formatISODate, formatTimestamp, localDayFromToday } from '../date-time';
+
+describe('localDayFromToday', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['America/Toronto', '2026-01-16T03:00:00Z'],
+    ['Asia/Tokyo', '2026-01-14T23:00:00Z']
+  ])('should start from the day it is in %s, not in UTC', (timeZone, now) => {
+    vi.stubEnv('TZ', timeZone);
+    vi.useFakeTimers({ now: new Date(now), toFake: ['Date'] });
+    expect([localDayFromToday(0), localDayFromToday(1)]).toEqual(['2026-01-15', '2026-01-16']);
+  });
+
+  it('should count calendar days across a daylight saving change, not periods of 24 hours', () => {
+    vi.stubEnv('TZ', 'America/Toronto');
+    // 23:30 on the evening before the clocks go forward.
+    vi.useFakeTimers({ now: new Date('2030-03-10T04:30:00Z'), toFake: ['Date'] });
+    expect(localDayFromToday(7)).toBe('2030-03-16');
+  });
+});
 
 describe('dateBoundary', () => {
   it('should include every instant on the selected day in UTC', () => {

@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { Button, Card, Checkbox, Dialog } from '@douglasneuroinformatics/libui/components';
 import { useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { Assignment } from '@opendatacapture/schemas/assignment';
@@ -15,6 +14,7 @@ import { useAssignmentsQuery } from '@/hooks/useAssignmentsQuery';
 import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useDeleteBulkAssignmentsMutation } from '@/hooks/useDeleteBulkAssignmentsMutation';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
+import { getExpiryDay } from '@/utils/assignment-expiry';
 import { resolveTheme } from '@/utils/chart-theme';
 import { getAssignmentStatusColor } from '@/utils/tag-colors';
 
@@ -59,22 +59,24 @@ export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLengt
   const instrumentInfoQuery = useInstrumentInfoQuery();
   const deleteMutation = useDeleteBulkAssignmentsMutation();
 
-  const instrumentMap = new Map<string, UnilingualInstrumentInfo>(
-    (instrumentInfoQuery.data ?? []).map((info) => [info.id, info])
-  );
-
-  const deletableAssignments = (assignmentsQuery.data ?? []).filter(
-    (a): a is Assignment & { status: 'EXPIRED' | 'OUTSTANDING' } => a.status === 'OUTSTANDING' || a.status === 'EXPIRED'
-  );
-
-  const rows: AssignmentRow[] = deletableAssignments.map((assignment) => ({
-    createdAt: formatISODate(assignment.createdAt),
-    expiresAt: toBasicISOString(assignment.expiresAt),
-    id: assignment.id,
-    instrument: instrumentMap.get(assignment.instrumentId)?.details.title ?? assignment.instrumentId,
-    status: assignment.status,
-    subject: removeSubjectIdScope(assignment.subjectId).slice(0, subjectIdDisplayLength)
-  }));
+  const rows = useMemo<AssignmentRow[]>(() => {
+    const instrumentMap = new Map<string, UnilingualInstrumentInfo>(
+      (instrumentInfoQuery.data ?? []).map((info) => [info.id, info])
+    );
+    const deletableAssignments = (assignmentsQuery.data ?? []).filter(
+      (a): a is Assignment & { status: 'EXPIRED' | 'OUTSTANDING' } => {
+        return a.status === 'OUTSTANDING' || a.status === 'EXPIRED';
+      }
+    );
+    return deletableAssignments.map((assignment) => ({
+      createdAt: formatISODate(assignment.createdAt),
+      expiresAt: getExpiryDay(assignment),
+      id: assignment.id,
+      instrument: instrumentMap.get(assignment.instrumentId)?.details.title ?? assignment.instrumentId,
+      status: assignment.status,
+      subject: removeSubjectIdScope(assignment.subjectId).slice(0, subjectIdDisplayLength)
+    }));
+  }, [assignmentsQuery.data, formatISODate, instrumentInfoQuery.data, subjectIdDisplayLength]);
 
   const toggle = (id: string) => {
     const next = new Set(selectedIds);

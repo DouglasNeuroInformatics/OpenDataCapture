@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   addNotification: vi.fn(),
@@ -44,6 +44,10 @@ const PARSED = {
 const renderWizard = () => renderHook(() => useBulkAssignmentWizard(OPTIONS));
 
 describe('useBulkAssignmentWizard', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     Object.defineProperty(globalThis.navigator, 'clipboard', {
@@ -276,7 +280,11 @@ describe('useBulkAssignmentWizard', () => {
     expect(mocks.createMutate.mock.lastCall?.[0].redirectUrl).toBeUndefined();
   });
 
-  it('should expire each timepoint at the end of its chosen day, not at midnight before it', () => {
+  it.each([
+    ['America/Toronto', '2030-01-02T04:59:59.999Z'],
+    ['Asia/Tokyo', '2030-01-01T14:59:59.999Z']
+  ])('should expire each timepoint at the end of its chosen day in %s, not in UTC', (timeZone, expiresAt) => {
+    vi.stubEnv('TZ', timeZone);
     mocks.createMutate.mockImplementation(() => undefined);
     const { result } = renderWizard();
     act(() => result.current.selectSubjects(['alice'], {}));
@@ -286,7 +294,7 @@ describe('useBulkAssignmentWizard', () => {
       allowDuplicates: true,
       groupId: 'group-1',
       subjectIds: ['alice'],
-      timepoints: [{ expiresAt: new Date('2030-01-01T23:59:59.999Z'), instrumentId: 'instrument-1' }]
+      timepoints: [{ expiresAt: new Date(expiresAt), expiryTimeZone: timeZone, instrumentId: 'instrument-1' }]
     });
   });
 

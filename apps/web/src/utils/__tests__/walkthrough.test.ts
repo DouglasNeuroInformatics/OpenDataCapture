@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { getExpiryDay } from '../assignment-expiry';
 import {
   availableWalkthroughs,
   clickThrough,
@@ -117,6 +118,11 @@ describe('clickThrough', () => {
 describe('demoAssignments', () => {
   const instruments = [{ id: 'instrument-1' }, { id: 'instrument-2' }, { id: 'instrument-3' }];
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+
   it('should build one example per status, so a new user sees what each of them looks like', () => {
     expect(demoAssignments(instruments).map(({ status }) => status)).toEqual(['OUTSTANDING', 'COMPLETE', 'EXPIRED']);
   });
@@ -140,6 +146,13 @@ describe('demoAssignments', () => {
   it('should expire only the expired example, so its status matches the date beside it', () => {
     const expiries = demoAssignments(instruments).map(({ expiresAt }) => expiresAt.getTime() < Date.now());
     expect(expiries).toEqual([false, false, true]);
+  });
+
+  it('should show the outstanding example expiring on the day the other drawn screens show', () => {
+    vi.stubEnv('TZ', 'America/Toronto');
+    vi.useFakeTimers({ now: new Date('2030-01-16T02:00:00Z'), toFake: ['Date'] });
+    expect(getExpiryDay(demoAssignments(instruments)[0]!)).toBe('2030-02-14');
+    expect(exampleExpiryDate()).toBe('2030-02-14');
   });
 
   it('should give a completion date to the complete example alone', () => {

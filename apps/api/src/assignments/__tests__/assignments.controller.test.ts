@@ -19,6 +19,7 @@ const currentUser = { ability: {} as AppAbility, id: 'user-1' } as RequestUser;
 
 const assignment = {
   expiresAt: new Date('2026-08-01T12:00:00.000Z'),
+  expiryTimeZone: 'America/Toronto',
   groupId: 'group-1',
   id: 'assignment-1',
   url: 'https://gateway.example.org/assignments/abc'
@@ -142,11 +143,11 @@ describe('AssignmentsController', () => {
 
     // Rendering is the mail service's job, so the raw date has to survive the hand-off — a
     // pre-formatted string here would be formatted twice.
-    it('forwards the raw expiry rather than a formatted date', async () => {
+    it('forwards the raw expiry and its time zone rather than a formatted date', async () => {
       assignmentsService.findById.mockResolvedValueOnce({ ...assignment, groupId: null });
       await sendEmail({ language: 'en', recipient: 'p@x.org' });
       expect(mailService.sendAssignmentEmail.mock.lastCall?.[0]).toMatchObject({
-        links: [{ expiresAt: assignment.expiresAt, url: assignment.url }]
+        links: [{ expiresAt: assignment.expiresAt, expiryTimeZone: 'America/Toronto', url: assignment.url }]
       });
     });
 
@@ -311,6 +312,7 @@ describe('AssignmentsController', () => {
   describe('sendBulkEmail', () => {
     const second = {
       expiresAt: new Date('2026-09-01T12:00:00.000Z'),
+      expiryTimeZone: 'Asia/Tokyo',
       groupId: 'group-1',
       id: 'assignment-2',
       url: 'https://gateway.example.org/assignments/def'
@@ -335,8 +337,8 @@ describe('AssignmentsController', () => {
       expect(mailService.sendAssignmentEmail).toHaveBeenCalledOnce();
       expect(mailService.sendAssignmentEmail.mock.lastCall?.[0]).toMatchObject({
         links: [
-          { expiresAt: assignment.expiresAt, url: assignment.url },
-          { expiresAt: second.expiresAt, url: second.url }
+          { expiresAt: assignment.expiresAt, expiryTimeZone: 'America/Toronto', url: assignment.url },
+          { expiresAt: second.expiresAt, expiryTimeZone: 'Asia/Tokyo', url: second.url }
         ],
         recipient: 'p@x.org'
       });

@@ -3,7 +3,6 @@
 
 import React, { useState } from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { Button, Heading, Input, Label, Sheet } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { CopyButton } from '@opendatacapture/react-core';
@@ -23,6 +22,7 @@ import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useUpdateAssignment } from '@/hooks/useUpdateAssignment';
 import { useAppStore } from '@/store';
 import { selectRemotelyAssignableInstruments } from '@/utils/administrable-instruments';
+import { getExpiryDay } from '@/utils/assignment-expiry';
 import { getLinkLanguage } from '@/utils/assignment-link';
 import { DEMO_SUBJECT_ID, demoAssignments } from '@/utils/walkthrough';
 
@@ -148,7 +148,7 @@ const AssignmentsTable: React.FC<{
         },
         {
           accessorKey: 'expiresAt',
-          cell: (ctx) => toBasicISOString(ctx.getValue<Date>()),
+          cell: (ctx) => getExpiryDay(ctx.row.original),
           header: ({ column }) => <SortableHeader column={column} label={t('assignments.expiresAt')} />
         },
         {

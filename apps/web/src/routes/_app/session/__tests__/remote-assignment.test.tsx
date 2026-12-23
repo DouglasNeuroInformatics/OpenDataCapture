@@ -136,6 +136,13 @@ const selectInstrument = () => {
   fireEvent.click(screen.getByRole('button', { name: 'Allowed' }));
 };
 
+const enterExpiry = (day: string) => {
+  const input = screen.getByTestId('date-input');
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: day } });
+  fireEvent.blur(input);
+};
+
 const submitForm = () => fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
 
 /**
@@ -163,6 +170,7 @@ const createAssignment = async () => {
 
 describe('Route', () => {
   beforeEach(() => {
+    vi.stubEnv('TZ', 'America/Toronto');
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     mocks.config.setup.isGatewayEnabled = true;
     mocks.activeLanguages = ['en', 'fr'];
@@ -180,6 +188,7 @@ describe('Route', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
     vi.useRealTimers();
   });
 
@@ -254,27 +263,56 @@ describe('Route', () => {
       expect(screen.getByTestId<HTMLInputElement>('date-input').value).toBe('2026-01-08');
     });
 
-    it('should reject an expiry in the past', async () => {
+    it('should prefill the expiry from the day it is east of UTC, which may be a day ahead', () => {
+      vi.stubEnv('TZ', 'Pacific/Auckland');
       selectInstrument();
-      const input = screen.getByTestId('date-input');
-      fireEvent.focus(input);
-      fireEvent.change(input, { target: { value: '2020-01-01' } });
-      fireEvent.blur(input);
+      expect(screen.getByTestId<HTMLInputElement>('date-input').value).toBe('2026-01-09');
+    });
+
+    it.each([
+      ['in the past', '2020-01-01'],
+      ['today', '2026-01-01']
+    ])('should reject an expiry %s', async (_, day) => {
+      selectInstrument();
+      enterExpiry(day);
       submitForm();
       expect(await screen.findByText('Expiry date must be in the future')).toBeTruthy();
       expect(mocks.mutateAsync).not.toHaveBeenCalled();
     });
 
-    it('should create the assignment, expiring on the chosen day, for the session subject in the current group', async () => {
+    it('should accept tomorrow on an evening west of UTC, where tomorrow has already begun', async () => {
+      vi.setSystemTime(new Date('2026-01-02T03:00:00Z'));
+      selectInstrument();
+      enterExpiry('2026-01-02');
+      submitForm();
+      await waitForLink();
+      expect(mocks.mutateAsync).toHaveBeenCalledWith({
+        data: expect.objectContaining({ expiresAt: new Date('2026-01-03T04:59:59.999Z') })
+      });
+    });
+
+    it('should create the assignment for the session subject in the current group', async () => {
       await createAssignment();
       expect(mocks.mutateAsync).toHaveBeenCalledWith({
-        data: {
-          expiresAt: new Date('2026-01-08'),
+        data: expect.objectContaining({
           groupId: 'group-1',
           instrumentId: 'instrument-1',
-          language: undefined,
           subjectId: 'subject-1'
-        }
+        })
+      });
+    });
+
+    it.each([
+      ['America/Toronto', '2026-07-02T03:59:59.999Z'],
+      ['Asia/Tokyo', '2026-07-01T14:59:59.999Z']
+    ])('should expire at the end of the chosen day in %s, not at its start in UTC', async (timeZone, expiresAt) => {
+      vi.stubEnv('TZ', timeZone);
+      selectInstrument();
+      enterExpiry('2026-07-01');
+      submitForm();
+      await waitForLink();
+      expect(mocks.mutateAsync).toHaveBeenCalledWith({
+        data: expect.objectContaining({ expiresAt: new Date(expiresAt), expiryTimeZone: timeZone })
       });
     });
 

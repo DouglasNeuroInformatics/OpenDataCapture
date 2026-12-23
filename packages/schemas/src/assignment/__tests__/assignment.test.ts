@@ -86,6 +86,17 @@ describe('$CreateAssignmentData', () => {
     expect($CreateAssignmentData.safeParse({ ...data, redirectUrl: 'http://example.com' }).success).toBe(false);
   });
 
+  it('should leave the time zone out when a client sends none, so a client that knows only the instant keeps working', () => {
+    const result = $CreateAssignmentData.safeParse({ expiresAt: futureDate(), instrumentId: 'i', subjectId: 's' });
+    expect(result.data).not.toHaveProperty('expiryTimeZone');
+  });
+
+  it('should reject an abbreviated time zone, which could mean more than one', () => {
+    const data = { expiresAt: futureDate(), instrumentId: 'i', subjectId: 's' };
+    expect($CreateAssignmentData.safeParse({ ...data, expiryTimeZone: 'America/Toronto' }).success).toBe(true);
+    expect($CreateAssignmentData.safeParse({ ...data, expiryTimeZone: 'BST' }).success).toBe(false);
+  });
+
   it('should reject an expiry in the past', () => {
     expect(
       $CreateAssignmentData.safeParse({
@@ -167,6 +178,17 @@ describe('$CreateBulkAssignmentsData', () => {
     expect($CreateBulkAssignmentsData.safeParse({ ...baseRequest, redirectUrl: 'http://example.com' }).success).toBe(
       false
     );
+  });
+
+  it('should hold the time zone of each timepoint to an IANA name', () => {
+    const parse = (expiryTimeZone: string) => {
+      return $CreateBulkAssignmentsData.safeParse({
+        ...baseRequest,
+        timepoints: [{ expiresAt: futureDate(), expiryTimeZone, instrumentId: 'instrument-1' }]
+      });
+    };
+    expect(parse('Asia/Tokyo').data?.timepoints).toMatchObject([{ expiryTimeZone: 'Asia/Tokyo' }]);
+    expect(parse('+09:00').success).toBe(false);
   });
 
   it('should reject a timepoint whose expiry is in the past', () => {

@@ -115,6 +115,7 @@ describe('Route', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
     vi.useRealTimers();
   });
 
@@ -243,11 +244,15 @@ describe('Route', () => {
       expect(wizardProps()).toMatchObject({ instruments: [] });
     });
 
-    it('should prefill the wizard expiry from the instance default assignment duration', () => {
+    it.each([
+      ['America/Toronto', '2026-01-07'],
+      ['Asia/Tokyo', '2026-01-08']
+    ])('should prefill the wizard expiry from the day it is in %s', (timeZone, defaultExpiresAt) => {
+      vi.stubEnv('TZ', timeZone);
       mocks.search = { mode: 'create' };
       render(<RemoteAssignmentsPage />);
       expect(wizardProps()).toMatchObject({
-        defaultExpiresAt: '2026-01-08',
+        defaultExpiresAt,
         groupId: 'group-1',
         groupName: 'Group One'
       });

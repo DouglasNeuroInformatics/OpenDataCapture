@@ -15,6 +15,7 @@ import {
   useBulkAssignmentPreflightMutation,
   useCreateBulkAssignmentsMutation
 } from '@/hooks/useBulkAssignments';
+import { toAssignmentExpiry } from '@/utils/assignment-expiry';
 import type { BulkParseResult, CanonicalField, SubjectEmails } from '@/utils/bulk-assignments';
 import { buildResultRows, toResultTsv, unavailableSubjectIds } from '@/utils/bulk-assignments';
 import { omittedIfBlank } from '@/utils/validation';
@@ -70,7 +71,7 @@ export function useBulkAssignmentWizard({
     redirectUrl: omittedIfBlank(redirectUrl),
     subjectIds: ids,
     timepoints: timepoints.map(({ expiresAt, instrumentId }) => ({
-      expiresAt: new Date(`${expiresAt}T23:59:59.999Z`),
+      ...toAssignmentExpiry(expiresAt),
       instrumentId
     }))
   });

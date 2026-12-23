@@ -72,6 +72,8 @@ model Assignment {
   id                String             @id @map("_id")
   completedAt       DateTime?
   expiresAt         DateTime
+  /// The IANA name of the time zone whose calendar the expiry was picked on
+  expiryTimeZone    String?
   group             Group?             @relation(fields: [groupId], references: [id])
   groupId           String?            @db.ObjectId
   instrument        Instrument         @relation(fields: [instrumentId], references: [id])

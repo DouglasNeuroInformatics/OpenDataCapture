@@ -1,3 +1,5 @@
+import type { Assignment } from '@opendatacapture/schemas/assignment';
+import { resolveTimeZone } from '@opendatacapture/schemas/core';
 import type { Language, LocalizedString } from '@opendatacapture/schemas/core';
 import type { MailConfig, MailEncryption, MailErrorCode } from '@opendatacapture/schemas/mail';
 
@@ -22,20 +24,23 @@ export function formatSender({ senderAddress, senderName }: Pick<MailConfig, 'se
 }
 
 /**
- * Format an assignment's expiry for a recipient. Truncating to a bare UTC date shifts the day for
- * anyone west of UTC — an assignment expiring at 02:00Z reads as the next day in Montréal, where
- * it has in fact already expired — so the time and zone are rendered rather than dropped.
+ * Format an assignment's expiry for a recipient, on the clock of whoever picked it. The recipient may
+ * be in another time zone, where the link stops on another day, so the time and zone are included.
  */
-export function formatExpiryDate(expiresAt: Date | number | string, language: Language): string {
+export function formatExpiryDate(
+  { expiresAt, expiryTimeZone }: Pick<Assignment, 'expiresAt' | 'expiryTimeZone'>,
+  language: Language
+): string {
   // Explicit components rather than dateStyle/timeStyle, which cannot be combined with timeZoneName.
   return new Intl.DateTimeFormat(language, {
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
     month: 'long',
+    timeZone: resolveTimeZone(expiryTimeZone),
     timeZoneName: 'short',
     year: 'numeric'
-  }).format(new Date(expiresAt));
+  }).format(expiresAt);
 }
 
 /**
