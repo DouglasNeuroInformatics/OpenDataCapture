@@ -225,8 +225,14 @@ model Instrument {
   archivedAt     DateTime?          @db.Date
   assignments    Assignment[]
   bundle         String
+  // A scalar instrument's `internal` name and edition, by which series items and later editions find
+  // it: its id is hashed with SECRET_KEY, so re-deriving it breaks once the key changes. Null on a
+  // series; unset only on an instrument stored before these fields existed, until startup fills it.
+  edition        Int?
   groups         Group[]            @relation(fields: [groupIds], references: [id])
   groupIds       String[]           @db.ObjectId
+  // Paired with `edition`, above.
+  name           String?
   // Explicit names disambiguate the record's administered instrument from its optional parent series.
   records        InstrumentRecord[] @relation("InstrumentRecords")
   seriesRecords  InstrumentRecord[] @relation("SeriesInstrumentRecords")
@@ -238,7 +244,12 @@ model Instrument {
   sourceRepoId   String?            @db.ObjectId
   // Denormalized repository name, kept so the source tag survives deletion of the repository.
   sourceRepoName String?
+  // A series' counterpart to `name` and `edition`: the unkeyed SHA-256 of what its id is hashed from,
+  // so a re-upload finds it after SECRET_KEY changes. Null on a scalar.
+  seriesDigest   String?
 
+  @@index([name, edition])
+  @@index([seriesDigest])
   @@map("InstrumentModel")
 }
 

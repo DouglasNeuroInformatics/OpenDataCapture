@@ -64,10 +64,15 @@ is a real URL, and in the API's Node vm, where it is not.
 2. `$AnyInstrument.safeParseAsync` — the Zod perimeter (`packages/schemas/src/instrument/`). A
    failure is a `422`, not a `500`.
 3. Derive the id, which is **content-derived, not random**: scalar `hash('<name>-<edition>')`;
-   series `'__V2__' + hash(JSON.stringify({ content, seriesGroupId, title }))`. Re-uploading the same
-   name and edition throws `ConflictException`, and `InstrumentReposService` regex-parses the id back
-   out of that message to re-associate an existing instrument with a repo, so the message format is
-   load-bearing.
+   series `'__V2__' + hash(JSON.stringify({ content, seriesGroupId, title }))`. `CryptoService.hash`
+   appends `SECRET_KEY`, so an id is derived once, at upload, and never again: a scalar is stored with
+   its `name` and `edition`, and series items, earlier editions and re-uploads are found by those
+   (`findScalarIdsByInternal`); a series is stored with `seriesDigest`, the unkeyed SHA-256 of what
+   its id is hashed from, and a re-upload is found by that. `onModuleInit` fills these fields on rows
+   stored before they existed.
+   Re-uploading the same name and edition throws `ConflictException`, and `InstrumentReposService`
+   regex-parses the id back out of that message to re-associate an existing instrument with a repo,
+   so the message format is load-bearing.
 
 **Evaluated instances are memoized** in `virtualizationService.context.instruments`, keyed by id, for
 the process lifetime. Any code path that removes or replaces an instrument must delete that entry, as
