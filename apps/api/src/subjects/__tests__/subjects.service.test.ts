@@ -486,11 +486,13 @@ describe('SubjectsService', () => {
       const error = new Error('storage failed');
       storageService.deleteObjects.mockRejectedValueOnce(error);
       await expect(subjectsService.deleteById('123', { force: true })).resolves.toEqual({ deletedRecordCount: 1 });
-      expect(loggingService.error).toHaveBeenCalledWith({
-        error,
-        files: [{ groupId: null, location: { basename: 'file', index: 0 }, recordId: 'record-1' }],
-        message: expect.stringContaining('orphaned objects require cleanup')
-      });
+      expect(loggingService.error).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cause: error,
+          details: { files: [{ groupId: null, location: { basename: 'file', index: 0 }, recordId: 'record-1' }] },
+          message: expect.stringContaining('orphaned objects require cleanup')
+        })
+      );
     });
 
     it('should refuse an inaccessible subject before reading or deleting dependent data', async () => {

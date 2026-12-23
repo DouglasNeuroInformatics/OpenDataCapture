@@ -63,20 +63,14 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
     try {
       await this.gatewayService.updateRemoteSetupState({ activeLanguages: setupState.activeLanguages });
     } catch (err) {
-      this.loggingService.error({
-        cause: err,
-        error: 'Failed to Update Remote Setup State'
-      });
+      this.loggingService.error(new Error('Failed to Update Remote Setup State', { cause: err }));
     }
 
     let remoteAssignments: RemoteAssignment[];
     try {
       remoteAssignments = await this.gatewayService.fetchRemoteAssignments();
     } catch (err) {
-      this.loggingService.error({
-        cause: err,
-        error: 'Failed to Fetch Remote Assignments'
-      });
+      this.loggingService.error(new Error('Failed to Fetch Remote Assignments', { cause: err }));
       return;
     }
 
@@ -98,10 +92,9 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
           status: assignment.status
         });
       } catch (err) {
-        this.loggingService.error({
-          cause: err,
-          error: `Failed to synchronize remote assignment with ID: ${assignment.id}`
-        });
+        this.loggingService.error(
+          new Error(`Failed to synchronize remote assignment with ID: ${assignment.id}`, { cause: err })
+        );
       }
     }
   }
@@ -124,10 +117,9 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
         await this.gatewayService.deleteRemoteAssignment(id);
         this.loggingService.log(`Deleted orphaned remote assignment with ID: ${id}`);
       } catch (err) {
-        this.loggingService.error({
-          cause: err,
-          error: `Failed to delete orphaned remote assignment with ID: ${id}`
-        });
+        this.loggingService.error(
+          new Error(`Failed to delete orphaned remote assignment with ID: ${id}`, { cause: err })
+        );
       }
     }
     return remoteAssignments.filter(({ id }) => existingIds.has(id));
@@ -136,17 +128,13 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
   private async handleAssignmentComplete(remoteAssignment: RemoteAssignment) {
     if (!remoteAssignment.encryptedData) {
       throw new Error(`Data is undefined for completed remote assignment with id '${remoteAssignment.id}'`);
-    }
-    const assignment = await this.assignmentsService.findById(remoteAssignment.id);
-
-    if (!remoteAssignment.completedAt) {
-      this.loggingService.error(`Field 'completedAt' is null for assignment '${assignment.id}'`);
-      return;
+    } else if (!remoteAssignment.completedAt) {
+      throw new Error(`Field 'completedAt' is null for completed remote assignment with id '${remoteAssignment.id}'`);
     } else if (!remoteAssignment.symmetricKey) {
-      this.loggingService.error(`Field 'symmetricKey' is null for assignment '${assignment.id}'`);
-      return;
+      throw new Error(`Field 'symmetricKey' is null for completed remote assignment with id '${remoteAssignment.id}'`);
     }
 
+    const assignment = await this.assignmentsService.findById(remoteAssignment.id);
     const instrument = await this.instrumentsService.findById(assignment.instrumentId);
 
     // Checked before anything is written: only the catch below deletes the session, so a throw
@@ -228,9 +216,10 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
         let data: Json;
         try {
           data = await $Json.parseAsync(JSON.parse(decryptedData));
-        } catch (err) {
+        } catch {
           this.loggingService.error({ instrumentId, message: 'Failed to parse decrypted data' });
-          throw err;
+          // The syntax error is left out because it quotes the text, which is the subject's answers.
+          throw new Error('Decrypted data is not valid JSON');
         }
 
         try {
@@ -277,10 +266,9 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
       await this.syncWithTimeout();
       this.loggingService.log(`Done synchronizing with gateway in ${Date.now() - startedAt}ms`);
     } catch (err) {
-      this.loggingService.error({
-        cause: err,
-        error: `Gateway synchronization failed after ${Date.now() - startedAt}ms`
-      });
+      this.loggingService.error(
+        new Error(`Gateway synchronization failed after ${Date.now() - startedAt}ms`, { cause: err })
+      );
     } finally {
       if (!this.isStopped) {
         this.scheduleNextSync();

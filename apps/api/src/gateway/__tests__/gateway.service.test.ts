@@ -169,10 +169,26 @@ describe('GatewayService', () => {
       await expect(gatewayService.fetchRemoteAssignments()).resolves.toEqual([]);
     });
 
-    it('should log a malformed payload rather than discard it silently', async () => {
-      axiosRef.get.mockResolvedValueOnce(response(200, { unexpected: true }));
+    it('should log which fields of a malformed payload are wrong, without the encrypted submission it holds', async () => {
+      axiosRef.get.mockResolvedValueOnce(
+        response(200, [
+          {
+            ...remoteAssignment,
+            completedAt: 'SECRET',
+            encryptedData: ['SECRET'],
+            status: 'SECRET',
+            symmetricKey: 'SECRET'
+          }
+        ])
+      );
       await gatewayService.fetchRemoteAssignments();
-      expect(loggingService.error).toHaveBeenCalledWith(expect.objectContaining({ data: { unexpected: true } }));
+      const [entry] = loggingService.error.mock.lastCall as [{ issues: { path: PropertyKey[] }[] }];
+      expect(entry.issues.map(({ path }) => path)).toEqual([
+        [0, 'completedAt'],
+        [0, 'status'],
+        [0, 'encryptedData']
+      ]);
+      expect(JSON.stringify(entry)).not.toContain('SECRET');
     });
 
     it('should throw a bad gateway error when the gateway responds with an unexpected status', async () => {
@@ -213,10 +229,12 @@ describe('GatewayService', () => {
       });
     });
 
-    it('should log a malformed healthcheck payload', async () => {
-      axiosRef.get.mockResolvedValueOnce(response(200, { ok: true }));
+    it('should log which fields of a malformed healthcheck payload are wrong, without its contents', async () => {
+      axiosRef.get.mockResolvedValueOnce(response(200, { ...healthyResult, uptime: 'SECRET' }));
       await gatewayService.healthcheck();
-      expect(loggingService.error).toHaveBeenCalledWith(expect.objectContaining({ data: { ok: true } }));
+      const [entry] = loggingService.error.mock.lastCall as [{ issues: { path: PropertyKey[] }[] }];
+      expect(entry.issues.map(({ path }) => path)).toEqual([['uptime']]);
+      expect(JSON.stringify(entry)).not.toContain('SECRET');
     });
   });
 

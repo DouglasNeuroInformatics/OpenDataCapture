@@ -1,8 +1,4 @@
-import { LoggingService } from '@douglasneuroinformatics/libnest';
-import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
-import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { InternalServerErrorException } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import type { InstrumentMeasures } from '@opendatacapture/runtime-core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -10,14 +6,9 @@ import { InstrumentMeasuresService } from '../instrument-measures.service';
 
 describe('InstrumentMeasuresService', () => {
   let instrumentMeasuresService: InstrumentMeasuresService;
-  let loggingService: MockedInstance<LoggingService>;
 
-  beforeEach(async () => {
-    const moduleRef = await Test.createTestingModule({
-      providers: [InstrumentMeasuresService, MockFactory.createForService(LoggingService)]
-    }).compile();
-    instrumentMeasuresService = moduleRef.get(InstrumentMeasuresService);
-    loggingService = moduleRef.get(LoggingService);
+  beforeEach(() => {
+    instrumentMeasuresService = new InstrumentMeasuresService();
   });
 
   describe('computeMeasures', () => {
@@ -44,14 +35,6 @@ describe('InstrumentMeasuresService', () => {
       expect(() => instrumentMeasuresService.computeMeasures(measures, 5)).toThrow(
         new InternalServerErrorException("Failed to compute measure 'Total Score': data must be object'")
       );
-    });
-
-    it('should log the invalid data, so the failing record can be diagnosed', () => {
-      const measures = { score: { kind: 'const', label: 'Total Score', ref: 'score' } } as const;
-      expect(() => instrumentMeasuresService.computeMeasures(measures, null)).toThrow(
-        "Failed to compute measure 'Total Score'"
-      );
-      expect(loggingService.error).toHaveBeenCalledWith({ data: null, message: 'Invalid Data' });
     });
 
     it('should name the measure by its English label when the label is translated', () => {

@@ -511,10 +511,9 @@ describe('AssignmentsService', () => {
       const rollbackFailure = new Error('database down');
       assignmentModel.deleteMany.mockRejectedValueOnce(rollbackFailure);
       await expect(assignmentsService.createBulk(request(), permissiveUser())).rejects.toThrow('gateway down');
-      expect(loggingService.error).toHaveBeenCalledExactlyOnceWith({
-        error: rollbackFailure,
-        message: 'ERROR: Failed to roll back staged bulk assignments'
-      });
+      expect(loggingService.error).toHaveBeenCalledExactlyOnceWith(
+        new Error('Failed to roll back staged bulk assignments', { cause: rollbackFailure })
+      );
     });
   });
 
@@ -565,10 +564,9 @@ describe('AssignmentsService', () => {
       assignmentModel.findMany.mockResolvedValueOnce([{ id: 'a-1', status: 'OUTSTANDING' }]);
       gatewayService.deleteRemoteAssignment.mockRejectedValueOnce(failure);
       await assignmentsService.deleteBulk(['a-1'], permissiveUser());
-      expect(loggingService.error).toHaveBeenCalledExactlyOnceWith({
-        error: failure,
-        message: 'Failed to delete assignment a-1'
-      });
+      expect(loggingService.error).toHaveBeenCalledExactlyOnceWith(
+        new Error('Failed to delete assignment a-1', { cause: failure })
+      );
     });
 
     it('should scope the assignments it deletes to the caller ability', async () => {
