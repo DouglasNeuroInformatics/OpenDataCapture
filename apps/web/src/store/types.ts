@@ -74,7 +74,12 @@ export type PreferencesSlice = {
 };
 
 /** A tutorial the user can run from the account menu. */
-export type WalkthroughName = 'BULK_REMOTE_ASSIGNMENTS' | 'MANAGE_GROUP' | 'REMOTE_ASSIGNMENT' | 'WELCOME';
+export type WalkthroughName =
+  | 'BULK_REMOTE_ASSIGNMENTS'
+  | 'EMAIL_TEMPLATES'
+  | 'MANAGE_GROUP'
+  | 'REMOTE_ASSIGNMENT'
+  | 'WELCOME';
 
 /** What the tutorial layer is showing: one walkthrough, the menu to choose one, or nothing. */
 export type ActiveWalkthrough = 'PICKER' | null | WalkthroughName;

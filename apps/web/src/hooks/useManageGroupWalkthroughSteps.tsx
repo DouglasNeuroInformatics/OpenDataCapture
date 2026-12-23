@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
-import { config } from '@/config';
+import { CreateSeriesPreview } from '@/components/CreateSeriesPreview';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import type { WalkthroughStep } from '@/utils/walkthrough';
 
@@ -11,30 +11,38 @@ const GROUP_SWITCHER = '[data-testid="group-switcher"]';
 
 const DASHBOARD_PAGE = { to: '/dashboard' };
 const MANAGE_PAGE = { to: '/group/manage' };
-const EMAIL_TEMPLATES_PAGE = { to: '/group/email-templates' };
-
-/**
- * The built-in message, which is the first row of the template list on every instance: a custom
- * template is added after it, and the rows carry one test id between them rather than one each.
- */
-const BUILT_IN_TEMPLATE_ROW = '[data-testid="template-row"]';
 
 /**
  * What a group manager can change about the group they are working in: which group that is, which
- * instruments it may administer, how it identifies its subjects, and the message it emails with a
- * remote assignment link. Nothing is submitted; every step points at a control and says what it does.
+ * instruments it may administer, and how it identifies its subjects. Nothing is submitted; every
+ * step points at a control and says what it does.
  */
 export function useManageGroupWalkthroughSteps(): WalkthroughStep[] {
   const { resolvedLanguage, t } = useTranslation();
   const { data: setupState } = useSetupStateQuery();
+  // What `/group/manage` itself computes to serve the page read-only: a deployed demo lets anyone
+  // sign in, so its groups are shown rather than opened for editing.
+  const isReadOnly = Boolean(setupState.isDemo) && import.meta.env.PROD;
 
   return useMemo<WalkthroughStep[]>(() => {
     return [
       {
         content: t({
-          en: 'The Group box at the top of the sidebar names the group you are working in. Every subject, instrument and record you see belongs to it. This tutorial shows what you can change about a group, and what each setting affects.',
-          es: 'El cuadro Grupo, en la parte superior de la barra lateral, indica el grupo en el que está trabajando. Todos los sujetos, instrumentos y registros que ve pertenecen a ese grupo. Este tutorial muestra lo que puede cambiar en un grupo y a qué afecta cada ajuste.',
-          fr: 'La case Groupe, en haut de la barre latérale, indique le groupe dans lequel vous travaillez. Tous les sujets, instruments et enregistrements que vous voyez lui appartiennent. Ce tutoriel montre ce que vous pouvez modifier dans un groupe et ce que chaque paramètre change.'
+          en: `The Group box at the top of the sidebar names the group you are working in. Every subject, instrument and record you see belongs to it. This tutorial shows what you can change about a group, and what each setting affects.${
+            isReadOnly
+              ? ' On this demo, a group is shown but cannot be changed, so some of the controls named here are disabled and others are not shown at all.'
+              : ''
+          }`,
+          es: `El cuadro Grupo, en la parte superior de la barra lateral, indica el grupo en el que está trabajando. Todos los sujetos, instrumentos y registros que ve pertenecen a ese grupo. Este tutorial muestra lo que puede cambiar en un grupo y a qué afecta cada ajuste.${
+            isReadOnly
+              ? ' En esta demostración, un grupo se muestra pero no se puede modificar, por lo que algunos de los controles que se nombran aquí están desactivados y otros no aparecen.'
+              : ''
+          }`,
+          fr: `La case Groupe, en haut de la barre latérale, indique le groupe dans lequel vous travaillez. Tous les sujets, instruments et enregistrements que vous voyez lui appartiennent. Ce tutoriel montre ce que vous pouvez modifier dans un groupe et ce que chaque paramètre change.${
+            isReadOnly
+              ? ' Dans cette démonstration, un groupe est affiché mais ne peut pas être modifié : certains des contrôles nommés ici sont désactivés et d’autres ne sont pas affichés.'
+              : ''
+          }`
         }),
         navigateOptions: DASHBOARD_PAGE,
         position: 'right-top',
@@ -47,9 +55,9 @@ export function useManageGroupWalkthroughSteps(): WalkthroughStep[] {
       },
       {
         content: t({
-          en: 'If you belong to more than one group, select the Group box and choose another group from the list. Switching ends any session in progress, because a session belongs to one group. Select the star beside the box to open that group the next time you sign in.',
-          es: 'Si pertenece a más de un grupo, seleccione el cuadro Grupo y elija otro grupo de la lista. Cambiar de grupo finaliza cualquier sesión en curso, porque una sesión pertenece a un solo grupo. Seleccione la estrella junto al cuadro para abrir ese grupo la próxima vez que inicie sesión.',
-          fr: 'Si vous appartenez à plus d’un groupe, sélectionnez la case Groupe et choisissez un autre groupe dans la liste. Le changement de groupe met fin à la session en cours, car une session appartient à un seul groupe. Sélectionnez l’étoile à côté de la case pour ouvrir ce groupe à votre prochaine connexion.'
+          en: 'If you belong to more than one group, select the Group box and choose another group from the list. Switching ends any session in progress, because a session belongs to one group. Where that list is offered, the star beside the box opens the group you choose the next time you sign in. A manager of one group is shown its name instead, with neither list nor star.',
+          es: 'Si pertenece a más de un grupo, seleccione el cuadro Grupo y elija otro grupo de la lista. Cambiar de grupo finaliza cualquier sesión en curso, porque una sesión pertenece a un solo grupo. Donde se ofrece esa lista, la estrella junto al cuadro abre el grupo que elija la próxima vez que inicie sesión. A quien gestiona un solo grupo se le muestra su nombre, sin lista ni estrella.',
+          fr: 'Si vous appartenez à plus d’un groupe, sélectionnez la case Groupe et choisissez un autre groupe dans la liste. Le changement de groupe met fin à la session en cours, car une session appartient à un seul groupe. Là où cette liste est proposée, l’étoile à côté de la case ouvre le groupe choisi à votre prochaine connexion. Le gestionnaire d’un seul groupe en voit le nom, sans liste ni étoile.'
         }),
         navigateOptions: DASHBOARD_PAGE,
         position: 'right-top',
@@ -92,17 +100,35 @@ export function useManageGroupWalkthroughSteps(): WalkthroughStep[] {
       },
       {
         content: t({
-          en: 'A series administers several instruments one after another. Choose Create Series to open a dialog, give the series a name that no other instrument uses, and select at least two instruments: the order you select them in is the order they are administered. A series your own group created can be deleted again from this list; an instrument shared across the instance cannot.',
-          es: 'Una serie administra varios instrumentos uno tras otro. Elija Crear serie para abrir un cuadro de diálogo, asigne a la serie un nombre que no use ningún otro instrumento y seleccione al menos dos instrumentos: el orden en que los seleccione es el orden en que se administran. Una serie creada por su propio grupo puede eliminarse de nuevo desde esta lista; un instrumento compartido por toda la instancia no.',
-          fr: 'Une série administre plusieurs instruments l’un après l’autre. Choisissez Créer une série pour ouvrir une boîte de dialogue, donnez à la série un nom qu’aucun autre instrument n’utilise, puis sélectionnez au moins deux instruments : l’ordre dans lequel vous les sélectionnez est celui dans lequel ils sont administrés. Une série créée par votre propre groupe peut être supprimée de cette liste ; un instrument partagé par toute l’instance ne le peut pas.'
+          en: 'A series administers several instruments one after another, so the person completing them moves straight from one to the next instead of choosing each in turn. The series your group has made are listed under this heading, and a series is an instrument like any other: tick it in Accessible Instruments and it can be administered in a session. Create Series, beside this heading, opens a pop-up.',
+          es: 'Una serie administra varios instrumentos uno tras otro, de modo que quien los completa pasa directamente de uno al siguiente en lugar de elegir cada uno. Las series creadas por su grupo aparecen debajo de este encabezado, y una serie es un instrumento como cualquier otro: márquela en Instrumentos accesibles y podrá administrarse en una sesión. Crear serie, junto a este encabezado, abre una ventana emergente.',
+          fr: 'Une série administre plusieurs instruments l’un après l’autre : la personne qui les remplit passe directement de l’un à l’autre au lieu de les choisir un à un. Les séries créées par votre groupe sont listées sous ce titre, et une série est un instrument comme les autres : cochez-la dans Instruments accessibles et elle peut être administrée au cours d’une session. Créer une série, à côté de ce titre, ouvre une fenêtre contextuelle.'
         }),
         navigateOptions: MANAGE_PAGE,
         position: 'bottom-left',
         target: '[data-testid="group-series-section"]',
         title: t({
-          en: 'Series',
-          es: 'Series',
-          fr: 'Séries'
+          en: 'Create Series',
+          es: 'Crear serie',
+          fr: 'Créer une série'
+        })
+      },
+      {
+        content: t({
+          en: 'Give the series a name that no other instrument uses, and select at least two instruments: the order you select them in is the order they are administered. A series your own group created can be deleted again from the list on this page; an instrument shared across the instance cannot. The pop-up shown here is an example, so the tutorial creates no series.',
+          es: 'Asigne a la serie un nombre que no use ningún otro instrumento y seleccione al menos dos instrumentos: el orden en que los seleccione es el orden en que se administran. Una serie creada por su propio grupo puede eliminarse de nuevo desde la lista de esta página; un instrumento compartido por toda la instancia no. La ventana emergente que se muestra aquí es un ejemplo, por lo que el tutorial no crea ninguna serie.',
+          fr: 'Donnez à la série un nom qu’aucun autre instrument n’utilise, puis sélectionnez au moins deux instruments : l’ordre dans lequel vous les sélectionnez est celui dans lequel ils sont administrés. Une série créée par votre propre groupe peut être supprimée de la liste de cette page ; un instrument partagé par toute l’instance ne le peut pas. La fenêtre contextuelle montrée ici est un exemple : le tutoriel ne crée aucune série.'
+        }),
+        navigateOptions: MANAGE_PAGE,
+        // Beside the drawing rather than over it: a card above or below the pop-up would be held
+        // inside the viewport by covering the fields it is describing.
+        position: 'left-top',
+        stage: <CreateSeriesPreview />,
+        target: '[data-testid="create-series-preview"]',
+        title: t({
+          en: 'Build the Series',
+          es: 'Crear la serie',
+          fr: 'Composer la série'
         })
       },
       {
@@ -197,9 +223,9 @@ export function useManageGroupWalkthroughSteps(): WalkthroughStep[] {
       },
       {
         content: t({
-          en: 'Nothing on this page is saved until you choose Submit, which writes the instruments, the settings and the animation together. If another manager changed the group while you were editing, your changes are kept rather than lost, and choosing Submit again applies them to the group as it now stands.',
-          es: 'Nada de esta página se guarda hasta que elija Enviar, que escribe a la vez los instrumentos, los ajustes y la animación. Si otro gestor modificó el grupo mientras usted editaba, sus cambios se conservan en lugar de perderse, y al elegir Enviar de nuevo se aplican al grupo tal como está ahora.',
-          fr: 'Rien sur cette page n’est enregistré tant que vous n’avez pas choisi Soumettre, qui écrit ensemble les instruments, les paramètres et l’animation. Si un autre gestionnaire a modifié le groupe pendant votre édition, vos modifications sont conservées plutôt que perdues, et choisir Soumettre de nouveau les applique au groupe tel qu’il est maintenant.'
+          en: 'Nothing on this page is saved until Submit is chosen, which writes the instruments, the settings and the animation together. If another manager changed the group while you were editing, your changes are kept rather than lost, and choosing Submit again applies them to the group as it now stands.',
+          es: 'Nada de esta página se guarda hasta elegir Enviar, que escribe a la vez los instrumentos, los ajustes y la animación. Si otro gestor modificó el grupo mientras usted editaba, sus cambios se conservan en lugar de perderse, y al elegir Enviar de nuevo se aplican al grupo tal como está ahora.',
+          fr: 'Rien sur cette page n’est enregistré tant que Soumettre n’est pas choisi, qui écrit ensemble les instruments, les paramètres et l’animation. Si un autre gestionnaire a modifié le groupe pendant votre édition, vos modifications sont conservées plutôt que perdues, et choisir Soumettre de nouveau les applique au groupe tel qu’il est maintenant.'
         }),
         navigateOptions: MANAGE_PAGE,
         position: 'top-left',
@@ -209,58 +235,7 @@ export function useManageGroupWalkthroughSteps(): WalkthroughStep[] {
           es: 'Guardar los cambios',
           fr: 'Enregistrer vos modifications'
         })
-      },
-      // The page these steps describe exists only where the instance can send email at all, and the
-      // assignment link they carry is served by the gateway, without which the page redirects away.
-      ...(setupState.isMailEnabled && config.setup.isGatewayEnabled
-        ? ([
-            {
-              content: t({
-                en: 'Choose Email Templates in the sidebar to open the messages your group sends with a remote assignment link. The subject receives this message when you email them an assignment.',
-                es: 'Elija Plantillas de correo en la barra lateral para abrir los mensajes que su grupo envía con el enlace de una tarea remota. El sujeto recibe este mensaje cuando le envía una tarea por correo electrónico.',
-                fr: 'Choisissez Modèles de courriel dans la barre latérale pour ouvrir les messages que votre groupe envoie avec le lien d’une tâche à distance. Le sujet reçoit ce message lorsque vous lui envoyez une tâche par courriel.'
-              }),
-              navigateOptions: EMAIL_TEMPLATES_PAGE,
-              position: 'bottom-left',
-              target: 'button[data-nav-url="/group/email-templates"]',
-              title: t({
-                en: 'Email Templates',
-                es: 'Plantillas de correo',
-                fr: 'Modèles de courriel'
-              })
-            },
-            {
-              content: t({
-                en: 'The list begins with the built-in message, followed by any template your group has written. Default marks the one a subject receives; choose Set Default beside another to send that one instead. Select the eye to read the built-in message without changing anything.',
-                es: 'La lista comienza con el mensaje integrado, seguido de las plantillas que haya escrito su grupo. Predeterminada marca la que recibe un sujeto; elija Establecer como predeterminada junto a otra para enviar esa en su lugar. Seleccione el ojo para leer el mensaje integrado sin cambiar nada.',
-                fr: 'La liste commence par le message intégré, suivi des modèles rédigés par votre groupe. Par défaut indique celui qu’un sujet reçoit ; choisissez Définir par défaut à côté d’un autre pour envoyer celui-là. Sélectionnez l’œil pour lire le message intégré sans rien changer.'
-              }),
-              navigateOptions: EMAIL_TEMPLATES_PAGE,
-              position: 'bottom-left',
-              target: BUILT_IN_TEMPLATE_ROW,
-              title: t({
-                en: 'The Default Message',
-                es: 'El mensaje predeterminado',
-                fr: 'Le message par défaut'
-              })
-            },
-            {
-              content: t({
-                en: 'To write a message of your own, give it a name, choose a language, then fill in the subject and the body for that language. Insert adds {{url}} and {{expiresAt}}, which stand for the subject’s link and the date it expires, and the body must contain both. Choose Add Template to save it. A new template is not sent to anyone until you set it as the default.',
-                es: 'Para escribir su propio mensaje, asígnele un nombre, elija un idioma y complete el asunto y el cuerpo en ese idioma. Insertar añade {{url}} y {{expiresAt}}, que representan el enlace del sujeto y la fecha en que vence, y el cuerpo debe contener ambos. Elija Agregar plantilla para guardarla. Una plantilla nueva no se envía a nadie hasta que la establezca como predeterminada.',
-                fr: 'Pour rédiger votre propre message, donnez-lui un nom, choisissez une langue, puis remplissez l’objet et le corps dans cette langue. Insérer ajoute {{url}} et {{expiresAt}}, qui représentent le lien du sujet et sa date d’expiration, et le corps doit contenir les deux. Choisissez Ajouter le modèle pour l’enregistrer. Un nouveau modèle n’est envoyé à personne tant que vous ne l’avez pas défini par défaut.'
-              }),
-              navigateOptions: EMAIL_TEMPLATES_PAGE,
-              position: 'top-left',
-              target: '[data-testid="template-create-form"]',
-              title: t({
-                en: 'A Template of Your Own',
-                es: 'Una plantilla propia',
-                fr: 'Un modèle à vous'
-              })
-            }
-          ] satisfies WalkthroughStep[])
-        : [])
+      }
     ];
-  }, [resolvedLanguage, setupState.isMailEnabled]);
+  }, [isReadOnly, resolvedLanguage]);
 }

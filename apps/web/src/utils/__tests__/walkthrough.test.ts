@@ -24,7 +24,8 @@ const permissions = {
   canReadSubjects: true,
   canStartSession: true,
   hasGroup: true,
-  isBulkRemoteAssignmentsEnabled: true
+  isBulkRemoteAssignmentsEnabled: true,
+  isGroupEmailEnabled: true
 };
 
 describe('waitForTarget', () => {
@@ -170,7 +171,8 @@ describe('availableWalkthroughs', () => {
         canReadSubjects: false,
         canStartSession: false,
         hasGroup: false,
-        isBulkRemoteAssignmentsEnabled: false
+        isBulkRemoteAssignmentsEnabled: false,
+        isGroupEmailEnabled: false
       })
     ).toEqual(['WELCOME']);
   });
@@ -180,7 +182,8 @@ describe('availableWalkthroughs', () => {
       'WELCOME',
       'REMOTE_ASSIGNMENT',
       'BULK_REMOTE_ASSIGNMENTS',
-      'MANAGE_GROUP'
+      'MANAGE_GROUP',
+      'EMAIL_TEMPLATES'
     ]);
   });
 
@@ -191,7 +194,8 @@ describe('availableWalkthroughs', () => {
   it('should withhold both assignment tutorials where assignments cannot be created at all', () => {
     expect(availableWalkthroughs({ ...permissions, canCreateRemoteAssignment: false })).toEqual([
       'WELCOME',
-      'MANAGE_GROUP'
+      'MANAGE_GROUP',
+      'EMAIL_TEMPLATES'
     ]);
   });
 
@@ -199,7 +203,8 @@ describe('availableWalkthroughs', () => {
     expect(availableWalkthroughs({ ...permissions, canStartSession: false })).toEqual([
       'WELCOME',
       'BULK_REMOTE_ASSIGNMENTS',
-      'MANAGE_GROUP'
+      'MANAGE_GROUP',
+      'EMAIL_TEMPLATES'
     ]);
   });
 
@@ -207,7 +212,8 @@ describe('availableWalkthroughs', () => {
     expect(availableWalkthroughs({ ...permissions, isBulkRemoteAssignmentsEnabled: false })).toEqual([
       'WELCOME',
       'REMOTE_ASSIGNMENT',
-      'MANAGE_GROUP'
+      'MANAGE_GROUP',
+      'EMAIL_TEMPLATES'
     ]);
   });
 
@@ -215,12 +221,22 @@ describe('availableWalkthroughs', () => {
     expect(availableWalkthroughs({ ...permissions, canReadSubjects: false })).toEqual([
       'WELCOME',
       'REMOTE_ASSIGNMENT',
-      'MANAGE_GROUP'
+      'MANAGE_GROUP',
+      'EMAIL_TEMPLATES'
     ]);
   });
 
   it('should withhold the bulk and group management tutorials while no group is being worked in', () => {
     expect(availableWalkthroughs({ ...permissions, hasGroup: false })).toEqual(['WELCOME', 'REMOTE_ASSIGNMENT']);
+  });
+
+  it('should withhold the email template tutorial where the instance cannot email a link', () => {
+    expect(availableWalkthroughs({ ...permissions, isGroupEmailEnabled: false })).toEqual([
+      'WELCOME',
+      'REMOTE_ASSIGNMENT',
+      'BULK_REMOTE_ASSIGNMENTS',
+      'MANAGE_GROUP'
+    ]);
   });
 
   it('should withhold the group management tutorial from a user who may not change the group', () => {

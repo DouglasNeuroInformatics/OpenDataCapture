@@ -83,7 +83,9 @@ export const EmailTemplateEditor = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Label htmlFor={`${idPrefix}-body`}>{t({ en: 'Body', es: 'Cuerpo', fr: 'Corps' })}</Label>
           {onChange && variables.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
+            // Named so a tutorial can point at the placeholders as one control rather than at a
+            // single button, since what the step explains is the pair of them.
+            <div className="flex flex-wrap items-center gap-1.5" data-testid={`${idPrefix}-insert`}>
               <span className="text-muted-foreground text-xs">
                 {t({ en: 'Insert:', es: 'Insertar:', fr: 'Insérer :' })}
               </span>
