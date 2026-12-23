@@ -57,4 +57,21 @@ export default defineSuite('instrument record upload', function () {
 
     expect(records.map((record) => record.subjectId).sort()).toStrictEqual([...batch].sort());
   });
+
+  it('should refuse a batch with a record dated in the future, naming its row', async () => {
+    const response = await this.app.inject({
+      headers: adminHeaders,
+      method: 'POST',
+      payload: {
+        groupId,
+        instrumentId,
+        records: [new Date(), new Date(Date.now() + 365 * 86_400_000)].map((date) => {
+          return { data: { score: 1 }, date, subjectId: `upload-future-${randomUUID()}` };
+        })
+      },
+      url: '/v1/instrument-records/upload'
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ issues: [{ path: ['records', 1, 'date'] }] });
+  });
 });

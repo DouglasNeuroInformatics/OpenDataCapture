@@ -39,7 +39,7 @@ Upload is an experimental feature. The **Upload Data** item appears in the navig
 
 6.  **Following Proper Upload Format**
 
-    In order to properly upload data to the selected instrument, the data must follow a certain format. A sample of the instrument's data format can be seen by clicking the **Template** button. Once the template is downloaded, one can fill it with external data. The template includes pre-filled columns and sample data that specify data types for each field.
+    In order to properly upload data to the selected instrument, the data must follow a certain format. A sample of the instrument's data format can be seen by clicking the **Template** button. Once the template is downloaded, one can fill it with external data. The template includes pre-filled columns and sample data that specify data types for each field. When you save the file in Excel, choose the file type **CSV UTF-8**: a file saved as plain **CSV** is refused if it contains accented letters.
 
 7.  **Uploading Using Dropzone**
 
@@ -108,7 +108,7 @@ This section will present how to properly fill in a template csv from the upload
 
 Starting with the first column we have **subjectID**, which is the subject's ID within the current group, with no `$` or whitespace. This field is required. Only custom subject IDs are supported for now: an ID generated from personal information does not match the existing subject and creates a new one.
 
-The second column contains the date of which in instrument was done by the subject, which follows _yyyy-mm-dd_ format. This field is to be filled for each row.
+The second column contains the date of which in instrument was done by the subject, which follows _yyyy-mm-dd_ format. This field is to be filled for each row. To record the time as well, add it after a `T`: `2025-01-07T14:30` is 2:30 p.m. on January 7, 2025, in the time zone of the browser that uploads the file. The date cannot be in the future.
 
 The third column is a string entry consisting of two possible options (yes/no).
 

@@ -44,8 +44,8 @@ function uploadErrorOf(fn: () => unknown) {
   throw new Error('Expected an UploadError to be thrown');
 }
 
-function expectRejection(promise: Promise<unknown>, en: string) {
-  return expect(promise).rejects.toMatchObject({ description: { en } });
+function expectRejection(promise: Promise<unknown>, en: string, es?: string) {
+  return expect(promise).rejects.toMatchObject({ description: es === undefined ? { en } : { en, es } });
 }
 
 /** A numeric enum as TypeScript compiles it: every value is also mapped back to its name. */
@@ -77,6 +77,13 @@ describe('Zod3', () => {
         isOptional: true,
         typeName: 'ZodString'
       });
+    });
+
+    it.each([
+      ['before', z3.string().optional().refine(Boolean)],
+      ['after', z3.string().refine(Boolean).optional()]
+    ])('should keep a refined field optional when it is made optional %s the refinement', (_, schema) => {
+      expect(Zod3.getZodTypeName(schema)).toStrictEqual({ isOptional: true, typeName: 'ZodString' });
     });
 
     it('should parse enum type', () => {
@@ -336,11 +343,17 @@ describe('Zod3', () => {
       });
     });
 
-    it('should currently reject a refined field, since getZodTypeName does not unwrap ZodEffects', () => {
-      const result = Zod3.getZodTypeName(z3.string().refine(Boolean));
-      expect(uploadErrorOf(() => Zod3.generateSampleData(result))).toMatchObject({
-        en: "Invalid zod schema: unexpected type name 'ZodEffects'"
-      });
+    it.each([
+      ['refined', z3.number().refine(Boolean)],
+      ['transformed', z3.number().transform(String)],
+      ['preprocessed', z3.preprocess(Number, z3.number())]
+    ])('should describe a %s field by the type a cell is read as', (_, schema) => {
+      expect(Zod3.generateSampleData(Zod3.getZodTypeName(schema))).toBe('number');
+    });
+
+    it('should describe a refined field of a record array', () => {
+      const result = Zod3.getZodTypeName(z3.array(z3.object({ age: z3.number().refine(Boolean) })));
+      expect(Zod3.generateSampleData(result)).toBe('RECORD_ARRAY( age:number;)');
     });
   });
 
@@ -432,7 +445,11 @@ describe('Zod3', () => {
     it('should reject empty CSV', async () => {
       const file = new File([''], 'data.csv', { type: 'text/csv' });
 
-      await expectRejection(Zod3.processInstrumentCSV(file, mockInstrument), 'CSV does not contain any rows of data');
+      await expectRejection(
+        Zod3.processInstrumentCSV(file, mockInstrument),
+        'CSV does not contain any rows of data',
+        'El archivo CSV no contiene ninguna fila de datos'
+      );
     });
 
     it('should handle optional fields', async () => {
@@ -456,6 +473,42 @@ describe('Zod3', () => {
         optional: undefined,
         required: 'value'
       });
+    });
+
+    it('should read a missing trailing cell as blank, so a short row is not an error', async () => {
+      const instrument = instrumentWith(z3.object({ note: z3.string().optional() }));
+      const file = new File(['subjectID,date,note\nsubject1,2024-01-01'], 'data.csv', { type: 'text/csv' });
+      await expect(processInstrumentCSV(file, instrument)).resolves.toMatchObject([{ note: undefined }]);
+    });
+
+    it('should name the column and row of a required cell missing from a short row', async () => {
+      const instrument = instrumentWith(z3.object({ score: z3.number() }));
+      const file = new File(['subjectID,date,score\nsubject1,2024-01-01'], 'data.csv', { type: 'text/csv' });
+      await expectRejection(
+        processInstrumentCSV(file, instrument),
+        "Invalid number type: '' at column name: 'score' and row number '1'"
+      );
+    });
+
+    it('should reject rather than hang when a refinement throws', async () => {
+      const failure = new Error('refinement failed');
+      const refined = z3.string().refine(() => {
+        throw failure;
+      });
+      const file = csvFile([
+        ['subjectID', 'date', 'tags'],
+        ['subject1', '2024-01-01', 'SET(a)']
+      ]);
+      await expect(processInstrumentCSV(file, instrumentWith(z3.object({ tags: z3.set(refined) })))).rejects.toBe(
+        failure
+      );
+    });
+
+    it('should reject rather than hang when the file cannot be read', async () => {
+      const file = csvFile([['subjectID', 'date', 'score', 'notes']]);
+      const failure = new DOMException('The file changed on disk', 'NotReadableError');
+      vi.spyOn(file, 'arrayBuffer').mockRejectedValue(failure);
+      await expect(processInstrumentCSV(file, mockInstrument)).rejects.toBe(failure);
     });
 
     it('should process set values', async () => {
@@ -520,7 +573,11 @@ describe('Zod3', () => {
 
     it('should reject a CSV with headers but no rows of data', async () => {
       const file = csvFile([['subjectID', 'date', 'score', 'notes']]);
-      await expectRejection(processInstrumentCSV(file, mockInstrument), 'CSV does not contain any rows of data');
+      await expectRejection(
+        processInstrumentCSV(file, mockInstrument),
+        'CSV does not contain any rows of data',
+        'El archivo CSV no contiene ninguna fila de datos'
+      );
     });
 
     it('should name the invisible character hidden in the first subject ID', async () => {
@@ -530,7 +587,8 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Subject ID at row 1 contains non-visible characters (U+200B)'
+        'Subject ID at row 1 contains non-visible characters (U+200B)',
+        'El identificador del sujeto en la fila 1 contiene caracteres no visibles (U+200B)'
       );
     });
 
@@ -541,7 +599,8 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Date at row 1 contains non-visible characters (U+200B)'
+        'Date at row 1 contains non-visible characters (U+200B)',
+        'La fecha en la fila 1 contiene caracteres no visibles (U+200B)'
       );
     });
 
@@ -553,7 +612,8 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        "Value at row 2 and column 'notes' contains non-visible characters (U+200B)"
+        "Value at row 2 and column 'notes' contains non-visible characters (U+200B)",
+        "El valor en la fila 2 y la columna 'notes' contiene caracteres no visibles (U+200B)"
       );
     });
 
@@ -573,7 +633,8 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Schema parsing failed: refer to the browser console for further details'
+        'Schema parsing failed: refer to the browser console for further details',
+        'Error al analizar el esquema: consulte la consola del navegador para obtener más detalles'
       );
     });
 
@@ -584,7 +645,8 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Schema value at column 4 is not defined. Check whether the column was edited or deleted from the original template.'
+        'Schema value at column 4 is not defined. Check whether the column was edited or deleted from the original template.',
+        'El valor del esquema en la columna 4 no está definido. Compruebe si la columna se modificó o se eliminó de la plantilla original.'
       );
     });
 
@@ -621,14 +683,45 @@ describe('Zod3', () => {
       }
     );
 
-    it('should currently reject a refined number column, since getZodTypeName does not unwrap ZodEffects', async () => {
+    it('should import a refined field', async () => {
+      const instrument = instrumentWith(
+        z3.object({
+          items: z3.array(z3.object({ name: z3.string().refine(Boolean) })),
+          score: z3.number().refine(Boolean)
+        })
+      );
+      const file = csvFile([
+        ['subjectID', 'date', 'items', 'score'],
+        ['subject1', '2024-01-01', 'RECORD_ARRAY(name:item1;)', '1']
+      ]);
+      await expect(processInstrumentCSV(file, instrument)).resolves.toMatchObject([
+        { items: [{ name: 'item1' }], score: 1 }
+      ]);
+    });
+
+    it('should leave converting a transformed or preprocessed field to the API, so it is not converted twice', async () => {
+      const instrument = instrumentWith(
+        z3.object({
+          doubled: z3.preprocess((value) => Number(value) * 2, z3.number()),
+          height: z3.number().transform((inches) => inches * 2.54)
+        })
+      );
+      const file = csvFile([
+        ['subjectID', 'date', 'doubled', 'height'],
+        ['subject1', '2024-01-01', '3', '10']
+      ]);
+      await expect(processInstrumentCSV(file, instrument)).resolves.toMatchObject([{ doubled: 3, height: 10 }]);
+    });
+
+    it('should reject a value that fails the refinement of its field', async () => {
       const file = csvFile([
         ['subjectID', 'date', 'score'],
-        ['subject1', '2024-01-01', '1']
+        ['subject1', '2024-01-01', '-1']
       ]);
       await expectRejection(
-        processInstrumentCSV(file, instrumentWith(z3.object({ score: z3.number().refine(Boolean) }))),
-        "Unsupported Zod type 'ZodEffects' at column name: 'score' and row number '1'"
+        processInstrumentCSV(file, instrumentWith(z3.object({ score: z3.number().refine((n) => n >= 0) }))),
+        'Schema parsing failed: refer to the browser console for further details',
+        'Error al analizar el esquema: consulte la consola del navegador para obtener más detalles'
       );
     });
 
@@ -707,7 +800,8 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, instrumentWith(z3.object({ unreadable }))),
-        'Could not parse the CSV file'
+        'Could not parse the CSV file',
+        'Error al analizar el archivo CSV'
       );
     });
 
@@ -718,7 +812,8 @@ describe('Zod3', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, instrumentWith(z3.object({ score: z3.number().max(10) }))),
-        'Schema parsing failed: refer to the browser console for further details'
+        'Schema parsing failed: refer to the browser console for further details',
+        'Error al analizar el esquema: consulte la consola del navegador para obtener más detalles'
       );
     });
 
@@ -1011,6 +1106,20 @@ describe('Zod4', () => {
       );
     });
 
+    it('should describe a refined, transformed or preprocessed field by the type a cell is read as', () => {
+      const schema = z4.object({
+        preprocessed: z4.preprocess(Number, z4.number()),
+        refined: z4.number().refine(Boolean),
+        transformed: z4.number().optional().transform(String)
+      });
+      expect(createUploadTemplateCSV(instrumentWith(schema)).content).toBe(
+        unparse([
+          ['subjectID', 'date', 'preprocessed', 'refined', 'transformed'],
+          ['string', 'yyyy-mm-dd', 'number', 'number', 'number (optional)']
+        ])
+      );
+    });
+
     it('should reject a record whose keys are neither an enum nor strings', () => {
       const schema = z4.object({ byIndex: z4.record(z4.number(), z4.number()) });
       expect(uploadErrorOf(() => createUploadTemplateCSV(instrumentWith(schema)))).toMatchObject({
@@ -1144,6 +1253,23 @@ describe('Zod4', () => {
       ]);
     });
 
+    it('should leave converting a transformed or preprocessed field to the API, so it is not converted twice', async () => {
+      const instrument = instrumentWith(
+        z4.object({
+          doubled: z4.preprocess((value) => Number(value) * 2, z4.number()),
+          height: z4.number().transform((inches) => inches * 2.54),
+          note: z4.string().transform(Number).optional()
+        })
+      );
+      const file = csvFile([
+        ['subjectID', 'date', 'doubled', 'height', 'note'],
+        ['subject1', '2024-01-01', '3', '10', '']
+      ]);
+      await expect(processInstrumentCSV(file, instrument)).resolves.toMatchObject([
+        { doubled: 3, height: 10, note: undefined }
+      ]);
+    });
+
     it('should reject a value outside the allowed literals, naming them with the column and row', async () => {
       const file = csvFile([
         ['subjectID', 'date', 'arena'],
@@ -1241,6 +1367,25 @@ describe('Zod4', () => {
       await expect(processInstrumentCSV(file, instrument)).resolves.toMatchObject([{ note: undefined }]);
     });
 
+    it('should reject rather than hang when a refinement throws', async () => {
+      const failure = new Error('refinement failed');
+      const refined = z4.number().refine(() => {
+        throw failure;
+      });
+      const file = csvFile([
+        ['subjectID', 'date', 'score'],
+        ['subject1', '2024-01-01', '1']
+      ]);
+      await expect(processInstrumentCSV(file, instrumentWith(z4.object({ score: refined })))).rejects.toBe(failure);
+    });
+
+    it('should reject rather than hang when the file cannot be read', async () => {
+      const file = csvFile([['subjectID', 'date', 'score', 'feedback']]);
+      const failure = new DOMException('The file changed on disk', 'NotReadableError');
+      vi.spyOn(file, 'arrayBuffer').mockRejectedValue(failure);
+      await expect(processInstrumentCSV(file, mockInstrument)).rejects.toBe(failure);
+    });
+
     it('should reject a schema that is not an object', async () => {
       const file = csvFile([['subjectID'], ['subject1']]);
       await expectRejection(
@@ -1251,7 +1396,11 @@ describe('Zod4', () => {
 
     it('should reject a CSV with headers but no rows of data', async () => {
       const file = csvFile([['subjectID', 'date', 'score', 'feedback']]);
-      await expectRejection(processInstrumentCSV(file, mockInstrument), 'CSV does not contain any rows of data');
+      await expectRejection(
+        processInstrumentCSV(file, mockInstrument),
+        'CSV does not contain any rows of data',
+        'El archivo CSV no contiene ninguna fila de datos'
+      );
     });
 
     it('should name the invisible character hidden in the first subject ID', async () => {
@@ -1261,7 +1410,8 @@ describe('Zod4', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Subject ID at row 1 contains non-visible characters (U+00AD)'
+        'Subject ID at row 1 contains non-visible characters (U+00AD)',
+        'El identificador del sujeto en la fila 1 contiene caracteres no visibles (U+00AD)'
       );
     });
 
@@ -1272,7 +1422,8 @@ describe('Zod4', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Date at row 1 contains non-visible characters (U+180E)'
+        'Date at row 1 contains non-visible characters (U+180E)',
+        'La fecha en la fila 1 contiene caracteres no visibles (U+180E)'
       );
     });
 
@@ -1283,7 +1434,8 @@ describe('Zod4', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        "Value at row 1 and column 'feedback' contains non-visible characters (U+200B)"
+        "Value at row 1 and column 'feedback' contains non-visible characters (U+200B)",
+        "El valor en la fila 1 y la columna 'feedback' contiene caracteres no visibles (U+200B)"
       );
     });
 
@@ -1307,7 +1459,8 @@ describe('Zod4', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, mockInstrument),
-        'Schema value at column 2 is not defined. Check whether the column was edited or deleted from the original template.'
+        'Schema value at column 2 is not defined. Check whether the column was edited or deleted from the original template.',
+        'El valor del esquema en la columna 2 no está definido. Compruebe si la columna se modificó o se eliminó de la plantilla original.'
       );
     });
 
@@ -1374,7 +1527,8 @@ describe('Zod4', () => {
       ]);
       await expectRejection(
         processInstrumentCSV(file, instrumentWith(z4.object({ score: z4.number().max(10) }))),
-        'Schema parsing failed: refer to the browser console for further details'
+        'Schema parsing failed: refer to the browser console for further details',
+        'Error al analizar el esquema: consulte la consola del navegador para obtener más detalles'
       );
     });
   });
@@ -1465,6 +1619,247 @@ describe('createUploadTemplateCSV', () => {
 });
 
 describe('processInstrumentCSV', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['Zod 3', z3.object({})],
+    ['Zod 4', z4.object({})]
+  ])(
+    'should read a date with a time, and one as a US spreadsheet saves it, in local time for a %s form',
+    async (_, schema) => {
+      vi.stubEnv('TZ', 'America/Toronto');
+      const file = csvFile([
+        ['subjectID', 'date'],
+        ['subject1', '2025-01-07T14:30'],
+        ['subject2', '1/15/2024']
+      ]);
+      await expect(processInstrumentCSV(file, instrumentWith(schema))).resolves.toMatchObject([
+        { date: new Date('2025-01-07T19:30:00.000Z') },
+        { date: new Date('2024-01-15T05:00:00.000Z') }
+      ]);
+    }
+  );
+
+  it.each([
+    ['Zod 3', z3.object({ due: z3.date() })],
+    ['Zod 4', z4.object({ due: z4.date() })]
+  ])("should accept a future date in a %s form's own field, such as when something is due", async (_, schema) => {
+    vi.useFakeTimers({ now: new Date('2026-06-22T12:00:00Z'), toFake: ['Date'] });
+    const file = csvFile([
+      ['subjectID', 'date', 'due'],
+      ['subject1', '2026-06-22', '2027-06-22']
+    ]);
+    await expect(processInstrumentCSV(file, instrumentWith(schema))).resolves.toMatchObject([
+      { date: new Date('2026-06-22'), due: new Date('2027-06-22') }
+    ]);
+  });
+
+  it.each([
+    ['Zod 3', z3.object({})],
+    ['Zod 4', z4.object({})]
+  ])(
+    'should quote a collection date in the future as written, with the row it is in, for a %s form',
+    async (_, schema) => {
+      vi.useFakeTimers({ now: new Date('2026-06-22T12:00:00Z'), toFake: ['Date'] });
+      const file = csvFile([
+        ['subjectID', 'date'],
+        ['string', 'yyyy-mm-dd'],
+        ['subject1', '2026-06-22'],
+        ['subject2', '6/22/27']
+      ]);
+      await expect(processInstrumentCSV(file, instrumentWith(schema))).rejects.toMatchObject({
+        description: {
+          en: "Date is in the future: '6/22/27' at column name: 'date' and row number '2'",
+          es: "La fecha está en el futuro: '6/22/27' en la columna: 'date' y el número de fila '2'",
+          fr: "La date est dans le futur : '6/22/27' au nom de colonne : 'date' et numéro de ligne '2'"
+        }
+      });
+    }
+  );
+
+  describe.each([
+    ['Zod 3', z3.object({ name: z3.string() })],
+    ['Zod 4', z4.object({ name: z4.string() })]
+  ])('files with accented letters, for a %s form', (_, schema) => {
+    const processBytes = (...parts: BlobPart[]) => {
+      return processInstrumentCSV(new File(parts, 'data.csv'), instrumentWith(schema));
+    };
+
+    it.each([
+      ['without', ''],
+      ['with', '\ufeff']
+    ])('should read UTF-8 %s a byte order mark', async (_, byteOrderMark) => {
+      await expect(processBytes(`${byteOrderMark}subjectID,date,name\nPé,2024-01-01,Zoë\n`)).resolves.toMatchObject([
+        { name: 'Zoë', subjectID: 'Pé' }
+      ]);
+    });
+
+    it('should refuse Windows-1252, the plain CSV of Excel, rather than give Pé and Pè one ID', async () => {
+      // In Windows-1252, as in Latin-1, é is the byte E9 and è the byte E8.
+      const bytes = Buffer.from('subjectID,date,name\nPé,2024-01-01,Zoe\nPè,2024-01-01,Zoe\n', 'latin1');
+      await expect(processBytes(bytes)).rejects.toMatchObject({
+        description: {
+          en: "This file has letters that could not be read. In Excel, save the original again with the file type 'CSV UTF-8', then upload the new file",
+          es: "Este archivo tiene letras que no se pudieron leer. En Excel, guarde de nuevo el original con el tipo de archivo 'CSV UTF-8' y cargue el archivo nuevo",
+          fr: "Ce fichier contient des lettres qui n'ont pas pu être lues. Dans Excel, enregistrez de nouveau l'original avec le type de fichier 'CSV UTF-8', puis téléversez le nouveau fichier"
+        }
+      });
+    });
+
+    it('should refuse a file whose letters an earlier program already replaced', async () => {
+      await expect(processBytes('subjectID,date,name\nsubject1,2024-01-01,Zo\ufffd\n')).rejects.toBeInstanceOf(
+        UploadError
+      );
+    });
+  });
+
+  it.each([
+    ['little', (text: string) => Buffer.from(`\ufeff${text}`, 'utf16le')],
+    ['big', (text: string) => Buffer.from(`\ufeff${text}`, 'utf16le').swap16()]
+  ])('should read a file saved as %s-endian UTF-16', async (_, encode) => {
+    const file = new File([encode('subjectID\tdate\tname\nsubject1\t2024-01-01\tZoë\n')], 'data.csv');
+    await expect(processInstrumentCSV(file, instrumentWith(z4.object({ name: z4.string() })))).resolves.toMatchObject([
+      { name: 'Zoë', subjectID: 'subject1' }
+    ]);
+  });
+
+  it.each([
+    ['Zod 3', z3.object({ date: z3.date().optional() })],
+    ['refined Zod 3', z3.object({ date: z3.date().optional() }).refine(Boolean)],
+    ['Zod 4', z4.object({ date: z4.date().optional() })]
+  ])(
+    'should refuse a %s form with a date field of its own, whose answers no file could tell from the collection date',
+    async (_, schema) => {
+      const instrument = instrumentWith(schema);
+      const description = {
+        en: "This instrument cannot be uploaded to, because its field 'date' has the same name as a column that every upload has",
+        es: "No se pueden cargar datos para este instrumento, porque su campo 'date' tiene el mismo nombre que una columna que toda carga incluye",
+        fr: "Il est impossible de téléverser des données pour cet instrument, car son champ 'date' porte le même nom qu'une colonne présente dans tout téléversement"
+      };
+      expect(uploadErrorOf(() => createUploadTemplateCSV(instrument))).toStrictEqual(description);
+      const file = csvFile([
+        ['subjectID', 'date'],
+        ['subject1', '2024-01-01']
+      ]);
+      await expect(processInstrumentCSV(file, instrument)).rejects.toMatchObject({ description });
+    }
+  );
+
+  describe.each([
+    ['Zod 3', z3.object({ note: z3.string().optional(), score: z3.number().optional() })],
+    ['Zod 4', z4.object({ note: z4.string().optional(), score: z4.number().optional() })]
+  ])('files that would put a value in the wrong place, for a %s form', (_, schema) => {
+    const processText = (...lines: string[]) => {
+      return processInstrumentCSV(new File([lines.join('\n')], 'data.csv'), instrumentWith(schema));
+    };
+
+    it('should refuse a column that is there twice, since only one of its values could be kept', async () => {
+      await expect(processText('subjectID,date, subjectID ', 'subject1,2024-01-01,subject2')).rejects.toMatchObject({
+        description: {
+          en: "Column 'subjectID' appears more than once in the header",
+          es: "La columna 'subjectID' aparece más de una vez en el encabezado",
+          fr: "La colonne 'subjectID' apparaît plus d'une fois dans l'en-tête"
+        }
+      });
+      await expectRejection(
+        processText('subjectID,date,note,note', 'subject1,2024-01-01,a,b'),
+        "Column 'note' appears more than once in the header"
+      );
+    });
+
+    it('should refuse an unclosed quotation mark, which would hide every later row in one answer', async () => {
+      await expect(
+        processText(
+          'subjectID,date,note',
+          'subject1,2024-01-01,ok',
+          'subject2,2024-01-01,"tired',
+          'subject3,2024-01-01,ok'
+        )
+      ).rejects.toMatchObject({
+        description: {
+          en: 'Row 2 contains an unclosed or misplaced quotation mark',
+          es: 'La fila 2 contiene una comilla sin cerrar o mal colocada',
+          fr: 'La ligne 2 contient un guillemet non fermé ou mal placé'
+        }
+      });
+    });
+
+    it('should refuse text after a closing quotation mark, which can also run into later rows', async () => {
+      await expectRejection(
+        processText('subjectID,date,note', 'subject1,2024-01-01,"very" tired', 'subject2,2024-01-01,"ok"'),
+        'Row 1 contains an unclosed or misplaced quotation mark'
+      );
+    });
+
+    it("should count neither blank lines nor the template's sample row in the row of a quotation mark", async () => {
+      await expectRejection(
+        processText(
+          'subjectID,date,note',
+          'string,yyyy-mm-dd,string',
+          '',
+          'subject1,2024-01-01,ok',
+          'subject2,,"tired'
+        ),
+        'Row 2 contains an unclosed or misplaced quotation mark'
+      );
+    });
+
+    it('should say that a misplaced quotation mark is in the header', async () => {
+      await expect(processText('subjectID,date,"note', 'subject1,2024-01-01,ok')).rejects.toMatchObject({
+        description: {
+          en: 'The header contains an unclosed or misplaced quotation mark',
+          es: 'El encabezado contiene una comilla sin cerrar o mal colocada',
+          fr: "L'en-tête contient un guillemet non fermé ou mal placé"
+        }
+      });
+    });
+
+    it('should accept quoted commas, quotation marks and line breaks', async () => {
+      await expect(
+        processText('subjectID,date,note', 'subject1,2024-01-01,"a ""b"", c\nd"', 'subject2,2024-01-01,5" tall')
+      ).resolves.toMatchObject([{ note: 'a "b", c\nd' }, { note: '5" tall' }]);
+    });
+
+    it('should not take a file with a single column, whose separator cannot be detected, for a quoting error', async () => {
+      await expectRejection(
+        processText('subjectID', 'subject1'),
+        'Schema parsing failed: refer to the browser console for further details',
+        'Error al analizar el esquema: consulte la consola del navegador para obtener más detalles'
+      );
+    });
+
+    it('should refuse a value past the last column, where an unquoted comma pushes the end of an answer', async () => {
+      await expect(
+        processText('subjectID,date,score,note', 'subject1,2024-01-01,1,ok', 'subject2,2024-01-01,1,tired, but ok')
+      ).rejects.toMatchObject({
+        description: {
+          en: "Row 2 has a value past the last column: 'but ok'. A value that contains the column separator must be in quotation marks",
+          es: "La fila 2 tiene un valor después de la última columna: 'but ok'. Un valor que contiene el separador de columnas debe ir entre comillas",
+          fr: "La ligne 2 a une valeur après la dernière colonne : 'but ok'. Une valeur qui contient le séparateur de colonnes doit être entre guillemets"
+        }
+      });
+    });
+
+    it('should accept blank cells past the last column, which a spreadsheet may add', async () => {
+      await expect(processText('subjectID,date,note', 'subject1,2024-01-01,ok,,')).resolves.toMatchObject([
+        { note: 'ok' }
+      ]);
+    });
+  });
+
+  it('should keep the values of an optional column whose header has spaces around it', async () => {
+    const file = csvFile([
+      ['subjectID', 'date', ' note '],
+      ['subject1', '2024-01-01', 'tired']
+    ]);
+    await expect(
+      processInstrumentCSV(file, instrumentWith(z4.object({ note: z4.string().optional() })))
+    ).resolves.toMatchObject([{ note: 'tired' }]);
+  });
+
   it("should import a row written for the instrument guide's comprehensive form example", async () => {
     const file = csvFile([
       guideComprehensiveFormColumns,
