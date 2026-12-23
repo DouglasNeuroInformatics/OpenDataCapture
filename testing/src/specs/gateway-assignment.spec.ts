@@ -16,6 +16,8 @@ const SERIES_INSTRUMENT_TITLE = 'Happiness Questionnaire (Repeated)';
  */
 const SYNC_TIMEOUT = 15 * gatewayRefreshInterval;
 
+const CHALLENGE_TIMEOUT = 120_000;
+
 /** Seeds a new group with one subject and an outstanding assignment for it, over the API. */
 async function seedAssignment(api: ApiClient, data: Pick<$CreateAssignmentData, 'instrumentId' | 'redirectUrl'>) {
   const group = await api.createGroup();
@@ -27,22 +29,27 @@ async function seedAssignment(api: ApiClient, data: Pick<$CreateAssignmentData, 
   });
 }
 
-/**
- * Opens the link the patient was sent in a page of its own, as they would receive it out of band,
- * and solves the Cap proof-of-work that gates submission (a custom element, which Playwright
- * reaches through its open shadow root).
- */
-async function openVerifiedAssignment(context: BrowserContext, url: string) {
+/** Opens the link the patient was sent in a page of its own, as they would receive it out of band. */
+async function openAssignment(context: BrowserContext, url: string) {
   const gatewayPage = await context.newPage();
   await gatewayPage.goto(url);
-  const capWidget = gatewayPage.locator('cap-widget');
-  await capWidget.waitFor({ state: 'visible' });
-  const gatewayInstrument = new RenderInstrumentPage(gatewayPage);
+  return { gatewayInstrument: new RenderInstrumentPage(gatewayPage), gatewayPage };
+}
+
+/**
+ * Solves the Cap proof-of-work that gates submission (a custom element, which Playwright reaches
+ * through its open shadow root).
+ */
+async function solveChallenge({ gatewayInstrument, gatewayPage }: Awaited<ReturnType<typeof openAssignment>>) {
   await expect(gatewayInstrument.beginButton).toBeDisabled();
-  await expect(gatewayPage.getByRole('button', { name: "Click to verify you're a human" })).toBeVisible();
-  await capWidget.click();
-  await expect(gatewayInstrument.beginButton).toBeEnabled({ timeout: 120_000 });
-  return { gatewayInstrument, gatewayPage };
+  await gatewayPage.getByRole('button', { name: "Click to verify you're a human" }).click();
+}
+
+async function openVerifiedAssignment(context: BrowserContext, url: string) {
+  const assignmentPage = await openAssignment(context, url);
+  await solveChallenge(assignmentPage);
+  await expect(assignmentPage.gatewayInstrument.beginButton).toBeEnabled({ timeout: CHALLENGE_TIMEOUT });
+  return assignmentPage;
 }
 
 // Each spans two origins and waits on the Cap proof-of-work, so it needs more than the default budget.
@@ -59,10 +66,18 @@ test.describe('gateway remote assignment', () => {
     const assignment = await seedAssignment(api, {
       instrumentId: await api.findInstrumentIdByName('DNP_HAPPINESS_QUESTIONNAIRE')
     });
-    const { gatewayInstrument, gatewayPage } = await openVerifiedAssignment(context, assignment.url);
+    const { gatewayInstrument, gatewayPage } = await openAssignment(context, assignment.url);
+    // The first solved challenge comes to nothing, as when the connection drops, and has to be offered again.
+    await gatewayPage.route('**/api/auth/verify', (route) => route.abort(), { times: 1 });
+    await solveChallenge({ gatewayInstrument, gatewayPage });
+    await expect(gatewayPage.getByRole('status')).toContainText('Verification failed. Try again.', {
+      timeout: CHALLENGE_TIMEOUT
+    });
+    await solveChallenge({ gatewayInstrument, gatewayPage });
+    await expect(gatewayInstrument.beginButton).toBeEnabled({ timeout: CHALLENGE_TIMEOUT });
     await gatewayInstrument.begin();
 
-    // Submitting empty first, before answering, so the one expensive Cap proof-of-work above covers
+    // Submitting empty first, before answering, so the expensive Cap proof-of-work above covers
     // this too. The gateway registers the shared zod error maps in `entry-client.tsx`; without that
     // a patient sees zod's untranslated default here regardless of the language they chose.
     await gatewayInstrument.submit();
@@ -74,6 +89,7 @@ test.describe('gateway remote assignment', () => {
 
     await gatewayInstrument.completeHappinessQuestionnaire();
     await gatewayInstrument.submit();
+    await expect(gatewayInstrument.savedNotice).toBeVisible();
     await expect(gatewayInstrument.summaryHeading).toBeVisible();
     await expect(gatewayInstrument.errorSummary).toHaveCount(0);
     // Created without a redirect URL, so the subject is left on the completion screen.
@@ -96,7 +112,7 @@ test.describe('gateway remote assignment', () => {
 });
 
 test.describe('gateway assignment records', () => {
-  test('should link every record of a remote series to its assignment, record its completion, and send the subject on to its redirect URL', async ({
+  test('should link one record of each item of a remote series to its assignment, even when one is submitted twice, record its completion, and send the subject on to its redirect URL', async ({
     api,
     context,
     uniqueId
@@ -112,10 +128,23 @@ test.describe('gateway assignment records', () => {
     await gatewayPage.route('https://redirect.example.test/**', (route) => {
       return route.fulfill({ body: '<h1>Study portal</h1>', contentType: 'text/html' });
     });
+    // The gateway stores the first item but the page never hears so, as when the connection drops.
+    await gatewayPage.route(
+      '**/api/assignments/*',
+      async (route) => {
+        await route.fetch();
+        await route.abort();
+      },
+      { times: 1 }
+    );
     await gatewayInstrument.begin();
     await gatewayInstrument.completeHappinessQuestionnaire();
     await gatewayInstrument.submit();
-    // Waits out the first item, whose answers would otherwise take the second item's keystrokes.
+    await expect(gatewayPage.getByRole('status')).toContainText('The request could not be completed.');
+    // Submitted again, it is refused, and the series resumes at the second item without another Cap challenge.
+    await gatewayInstrument.submit();
+    await expect(gatewayPage.getByTestId('series-resume-notice')).toBeVisible();
+    await gatewayInstrument.begin();
     await expect(gatewayInstrument.happinessSatisfiedRadio).not.toBeChecked();
     await gatewayInstrument.completeHappinessQuestionnaire();
     await gatewayInstrument.submit();
@@ -123,7 +152,7 @@ test.describe('gateway assignment records', () => {
 
     // The completion screen offers the redirect, so the subject sees it before leaving. Following
     // the link rather than waiting out the countdown; CompletionRedirect.test.tsx owns the timer.
-    // The submission toast sits over the link until it fades, so follow it from the keyboard.
+    // The notification of the lost first submission can still sit over the link, so follow it from the keyboard.
     await gatewayPage.getByTestId('completion-redirect-link').press('Enter');
     await gatewayPage.waitForURL(redirectUrl);
     await expect(gatewayPage.getByRole('heading', { name: 'Study portal' })).toBeVisible();
@@ -147,7 +176,7 @@ test.describe('gateway assignment records', () => {
 });
 
 test.describe('gateway subject deletion', () => {
-  test("should stop serving a subject's assignment link once the subject is force-deleted", async ({
+  test("should explain that a subject's assignment link is not active once the subject is force-deleted", async ({
     adminToken,
     api,
     apiRequestContext
@@ -164,8 +193,12 @@ test.describe('gateway subject deletion', () => {
     expect(deletion.status()).toBe(200);
 
     // The link dies only once the synchronizer's next pass sweeps the gateway's copy.
+    const openInFrench = async () => {
+      const response = await apiRequestContext.get(`${assignment.url}?lang=fr`);
+      return { body: await response.text(), status: response.status() };
+    };
     await expect
-      .poll(async () => (await apiRequestContext.get(assignment.url)).status(), { timeout: SYNC_TIMEOUT })
-      .toBe(404);
+      .poll(openInFrench, { timeout: SYNC_TIMEOUT })
+      .toEqual({ body: expect.stringContaining('Lien inactif'), status: 404 });
   });
 });

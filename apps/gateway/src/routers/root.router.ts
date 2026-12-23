@@ -1,32 +1,31 @@
 import { $InstrumentBundleContainer } from '@opendatacapture/schemas/instrument';
 import { Router } from 'express';
+import type { ErrorRequestHandler, Request, Response } from 'express';
 
-import { prisma } from '@/lib/prisma';
+import { AssignmentUnavailableException, findOutstandingAssignment } from '@/lib/outstanding-assignment';
+import { countSubmittedSeriesItems } from '@/lib/series-progress';
 import { getActiveLanguages, resolveLanguage } from '@/lib/setup-state';
 import { logger } from '@/logger';
 import type { RootProps } from '@/Root';
 import { ah } from '@/utils/async-handler';
-import { generateToken } from '@/utils/auth';
 
 const router = Router();
 
+const getBaseRootProps = (req: Request) => ({
+  activeLanguages: getActiveLanguages(),
+  language: resolveLanguage(req.query.lang, req.headers['accept-language'])
+});
+
+const sendPage = (res: Response, status: number, props: RootProps) => {
+  const html = res.locals.loadRoot(props);
+  res.status(status).set({ 'Content-Type': 'text/html', Vary: 'Accept-Language' }).end(html);
+};
+
 router.get(
   '/assignments/:id',
-  ah(async (req, res, next) => {
+  ah(async (req, res) => {
     const id = req.params.id! as string;
-    const assignment = await prisma.remoteAssignmentModel.findFirst({
-      where: { id }
-    });
-    if (!assignment) {
-      next();
-      return;
-    } else if (assignment.completedAt) {
-      res
-        .status(409)
-        .set({ 'Content-Type': 'application/json' })
-        .json({ error: 'Conflict', message: 'Assignment already completed', statusCode: 409 });
-      return;
-    }
+    const assignment = await findOutstandingAssignment(id);
 
     const targetParseResult = await $InstrumentBundleContainer.safeParseAsync(JSON.parse(assignment.targetStringified));
     if (!targetParseResult.success) {
@@ -39,33 +38,29 @@ router.get(
       return;
     }
 
-    let initialSeriesIndex: number | undefined;
-    if (assignment.encryptedData?.startsWith('$')) {
-      initialSeriesIndex = assignment.encryptedData.slice(1).split('$').length;
-    }
-
-    const token = generateToken(assignment.id);
-    const html = res.locals.loadRoot({
-      activeLanguages: getActiveLanguages(),
+    sendPage(res, 200, {
+      ...getBaseRootProps(req),
       id,
-      initialSeriesIndex,
+      initialSeriesIndex: countSubmittedSeriesItems(assignment.encryptedData),
       kind: 'assignment',
-      language: resolveLanguage(req.query.lang, req.headers['accept-language']),
       redirectUrl: assignment.redirectUrl ?? undefined,
-      target: targetParseResult.data,
-      token
-    } satisfies RootProps);
-    res.status(200).set({ 'Content-Type': 'text/html', Vary: 'Accept-Language' }).end(html);
+      target: targetParseResult.data
+    });
   })
 );
 
 router.get('/', (req, res) => {
-  const html = res.locals.loadRoot({
-    activeLanguages: getActiveLanguages(),
-    kind: 'landing',
-    language: resolveLanguage(req.query.lang, req.headers['accept-language'])
-  } satisfies RootProps);
-  res.status(200).set({ 'Content-Type': 'text/html', Vary: 'Accept-Language' }).end(html);
+  sendPage(res, 200, { ...getBaseRootProps(req), kind: 'landing' });
 });
+
+const unavailablePageMiddleware: ErrorRequestHandler = (err, req, res, next) => {
+  if (!(err instanceof AssignmentUnavailableException)) {
+    next(err);
+    return;
+  }
+  sendPage(res, err.status, { ...getBaseRootProps(req), kind: 'unavailable', reason: err.reason });
+};
+
+router.use(unavailablePageMiddleware);
 
 export { router as rootRouter };

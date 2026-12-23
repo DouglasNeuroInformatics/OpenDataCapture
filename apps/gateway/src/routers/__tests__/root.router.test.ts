@@ -5,7 +5,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { updateSetupState } from '@/lib/setup-state';
 import type { RootProps } from '@/Root';
-import { generateToken } from '@/utils/auth';
 
 import { rootRouter } from '../root.router';
 
@@ -15,7 +14,6 @@ const { loadRoot, logger, prisma } = vi.hoisted(() => ({
   prisma: { remoteAssignmentModel: { findFirst: vi.fn() } }
 }));
 
-vi.mock('@/config', () => ({ config: { apiKey: 'k'.repeat(32) } }));
 vi.mock('@/lib/prisma', () => ({ prisma }));
 vi.mock('@/logger', () => ({ logger }));
 
@@ -73,22 +71,25 @@ describe('rootRouter', () => {
   });
 
   describe('GET /assignments/:id', () => {
-    it('should fall through to not found for an unknown assignment rather than render an empty page', async () => {
+    it('should explain an unknown assignment in a page of its own, since a patient who reopens an imported one lands here', async () => {
       prisma.remoteAssignmentModel.findFirst.mockResolvedValueOnce(null);
-      const response = await fetch(`${baseUrl}/assignments/missing`);
+      const response = await fetch(`${baseUrl}/assignments/missing?lang=fr`);
       expect(response.status).toBe(404);
-      expect(loadRoot).not.toHaveBeenCalled();
+      expect(response.headers.get('Content-Type')).toMatch(/^text\/html/);
+      expect(await response.json()).toEqual({
+        activeLanguages: ['en', 'fr'],
+        kind: 'unavailable',
+        language: 'fr',
+        reason: 'ASSIGNMENT_NOT_FOUND'
+      });
     });
 
-    it('should refuse a completed assignment, so a patient cannot submit it twice', async () => {
+    it('should tell a patient who reopens a completed assignment so, rather than let them submit it twice', async () => {
       storeAssignment({ completedAt: new Date() });
       const response = await fetch(`${baseUrl}/assignments/assignment-1`);
       expect(response.status).toBe(409);
-      expect(await response.json()).toEqual({
-        error: 'Conflict',
-        message: 'Assignment already completed',
-        statusCode: 409
-      });
+      expect(response.headers.get('Content-Type')).toMatch(/^text\/html/);
+      expect(await response.json()).toMatchObject({ kind: 'unavailable', reason: 'ASSIGNMENT_COMPLETED' });
     });
 
     it('should fail with a server error when the stored instrument no longer parses, so a corrupt bundle is never rendered', async () => {
@@ -99,15 +100,22 @@ describe('rootRouter', () => {
       expect(loadRoot).not.toHaveBeenCalled();
     });
 
-    it('should render the assignment with a token scoped to it, so the page can submit only this assignment', async () => {
+    it('should not call a link inactive when the lookup itself fails, since the assignment may still be open', async () => {
+      prisma.remoteAssignmentModel.findFirst.mockRejectedValueOnce(new Error('database is locked'));
+      const response = await fetch(`${baseUrl}/assignments/assignment-1`);
+      expect(response.status).toBe(500);
+      expect(loadRoot).not.toHaveBeenCalled();
+    });
+
+    it('should render the assignment without the token that authorizes submissions, which only verification gives out', async () => {
       storeAssignment({});
       expect(await getRootProps('/assignments/assignment-1?lang=fr')).toEqual({
         activeLanguages: ['en', 'fr'],
         id: 'assignment-1',
+        initialSeriesIndex: 0,
         kind: 'assignment',
         language: 'fr',
-        target,
-        token: generateToken('assignment-1')
+        target
       });
     });
 
@@ -134,11 +142,6 @@ describe('rootRouter', () => {
     it('should resume a series after the items already submitted, so a returning patient does not repeat them', async () => {
       storeAssignment({ encryptedData: '$item-1$item-2' });
       expect(await getRootProps('/assignments/assignment-1')).toMatchObject({ initialSeriesIndex: 2 });
-    });
-
-    it('should not resume from data that was not written as a series', async () => {
-      storeAssignment({ encryptedData: 'scalar-data' });
-      expect(await getRootProps('/assignments/assignment-1')).not.toHaveProperty('initialSeriesIndex');
     });
   });
 
