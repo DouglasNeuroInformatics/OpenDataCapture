@@ -5,8 +5,11 @@ import { InfoIcon } from 'lucide-react';
 import type { Promisable } from 'type-fest';
 
 import { useFocusFirstInvalidField } from '../../hooks/useFocusFirstInvalidField';
+import { InstrumentInstructions } from '../InstrumentInstructions';
 
 import type { LocalizedText } from '../../types';
+
+const INSTRUCTIONS_LABEL: LocalizedText = { en: 'Instructions', es: 'Instrucciones', fr: 'Instructions' };
 
 export type FormContentSubmitResult = { data: FormInstrument.Data; kind: Extract<InstrumentKind, 'FORM'> };
 
@@ -28,22 +31,17 @@ export const FormContent = ({ instrument, onSubmit, submitButtonLabel }: FormCon
         <Heading variant="h4">{instrument.clientDetails?.title ?? instrument.details.title}</Heading>
         <Dialog>
           <Dialog.Trigger asChild>
-            <Button disabled={!instructions?.length} size="icon" variant="ghost">
+            <Button aria-label={t(INSTRUCTIONS_LABEL)} disabled={!instructions?.length} size="icon" variant="ghost">
               <InfoIcon />
             </Button>
           </Dialog.Trigger>
-          <Dialog.Content className="sm:max-w-106.25">
+          <Dialog.Content className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)] sm:max-w-106.25">
             <Dialog.Header>
-              <Dialog.Title>
-                {t({
-                  en: 'Instructions',
-                  es: 'Instrucciones',
-                  fr: 'Instructions'
-                })}
-              </Dialog.Title>
+              <Dialog.Title>{t(INSTRUCTIONS_LABEL)}</Dialog.Title>
             </Dialog.Header>
-            <Dialog.Body className="py-2">
-              <p className="text-muted-foreground text-sm">{instructions?.join(', ')}</p>
+            {/* The dialog keeps Tab on its focusable elements, so only focusable text can be scrolled from the keyboard. */}
+            <Dialog.Body className="overflow-y-auto py-2" tabIndex={0}>
+              <InstrumentInstructions instructions={instructions ?? []} />
             </Dialog.Body>
           </Dialog.Content>
         </Dialog>

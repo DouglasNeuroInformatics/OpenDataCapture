@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 import { generatePlaygroundURL } from '@opendatacapture/playground-url';
-import type { Page } from '@playwright/test';
+import type { FrameLocator, Locator, Page } from '@playwright/test';
 
 import { PlaygroundPage } from '../pages/playground/index.page';
 import { playgroundURL } from '../support/env';
@@ -56,6 +56,33 @@ export default defineInstrument({
   clientDetails: { estimatedDuration: 1, instructions: ['Submit the form'] },
   content: {},
   details: { description: 'Scoped subpath import', license: 'Apache-2.0', title: \`${title} \${FILE_TYPES.images[0]}\` },
+  measures: {},
+  validationSchema: z.object({})
+});
+`;
+}
+
+/** A form with too many instructions to fit the preview, the second of which spans two lines. */
+function instructionsInstrumentSource(title: string): string {
+  return `
+import { defineInstrument } from '/runtime/v1/@opendatacapture/runtime-core';
+import { z } from '/runtime/v1/zod@3.x';
+
+export default defineInstrument({
+  kind: 'FORM',
+  language: 'en',
+  tags: ['Instructions'],
+  internal: { edition: 1, name: 'INSTRUCTIONS' },
+  clientDetails: {
+    estimatedDuration: 1,
+    instructions: [
+      'Read each question.',
+      'Answer\\nhonestly.',
+      ...Array.from({ length: 50 }, (_, index) => \`Rest after question \${index + 1}.\`)
+    ]
+  },
+  content: {},
+  details: { description: 'Many instructions', license: 'Apache-2.0', title: '${title}' },
   measures: {},
   validationSchema: z.object({})
 });
@@ -278,6 +305,44 @@ test.describe('playground', () => {
     await expect(playground.preview.getByRole('heading', { name: `${title} image/png` })).toBeVisible({
       timeout: PREVIEW_TIMEOUT
     });
+  });
+
+  // happy-dom lays nothing out, so only a browser shows whether the line break within an entry is kept, and
+  // whether a dialog of long instructions fits the screen.
+  test('should show each instruction on its own, keeping its line breaks, and let long ones be scrolled in their dialog', async ({
+    uniqueId
+  }) => {
+    const title = `Instructions ${uniqueId}`;
+    await playground.goto(
+      generatePlaygroundURL({
+        baseURL: playgroundURL,
+        files: [{ content: instructionsInstrumentSource(title), name: 'index.ts' }],
+        label: title
+      })
+    );
+    await expect(playground.preview.getByRole('heading', { name: title })).toBeVisible({ timeout: PREVIEW_TIMEOUT });
+
+    const expectInstructions = async (container: FrameLocator | Locator) => {
+      // Without `exact`, an entry would also match a paragraph that holds both.
+      await expect(container.getByText('Read each question.', { exact: true })).toBeVisible();
+      // `toHaveText` ignores line breaks when given a string.
+      await expect(container.getByText('Answer honestly.', { exact: true })).toHaveText(/^Answer\nhonestly\.$/, {
+        useInnerText: true
+      });
+    };
+    await expectInstructions(playground.preview);
+
+    await playground.begin();
+    await playground.preview.getByRole('button', { name: 'Instructions' }).click();
+    const dialog = playground.preview.getByRole('dialog');
+    await expectInstructions(dialog);
+
+    const lastInstruction = dialog.getByText('Rest after question 50.', { exact: true });
+    await expect(lastInstruction).not.toBeInViewport();
+    await playground.$ref.keyboard.press('End');
+    await expect(lastInstruction).toBeInViewport();
+    await expect(dialog.getByRole('heading', { name: 'Instructions' })).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole('button')).toBeInViewport({ ratio: 1 });
   });
 
   for (const [label, title] of Object.entries(EXAMPLE_TITLES)) {

@@ -4,6 +4,8 @@ import { Button, Heading } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { AnyUnilingualInstrument } from '@opendatacapture/runtime-core';
 
+import { InstrumentInstructions } from '../InstrumentInstructions';
+
 export type InstrumentOverviewProps = {
   /** Content rendered directly above the "Begin" button (e.g., a verification gate). */
   beforeBegin?: ReactNode;
@@ -46,7 +48,7 @@ export const InstrumentOverview = ({ beforeBegin, disableBegin, instrument, onNe
             </>
           )}
         </div>
-        {Boolean(instructions?.length) && (
+        {instructions && instructions.length > 0 && (
           <div>
             <Heading variant="h5">
               {t({
@@ -55,7 +57,7 @@ export const InstrumentOverview = ({ beforeBegin, disableBegin, instrument, onNe
                 fr: 'Instructions'
               })}
             </Heading>
-            <p className="text-muted-foreground text-sm">{instructions!.join(', ')}</p>
+            <InstrumentInstructions instructions={instructions} />
           </div>
         )}
       </div>

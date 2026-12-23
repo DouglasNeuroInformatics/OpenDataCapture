@@ -32,7 +32,7 @@ const renderFormContent = (props: Partial<FormContentProps> = {}) => {
   return onSubmit;
 };
 
-const getInfoButton = () => screen.getByRole('heading').parentElement!.querySelector('button')!;
+const getInfoButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Instructions' });
 
 describe('FormContent', () => {
   beforeAll(() => {
@@ -69,7 +69,17 @@ describe('FormContent', () => {
     });
     fireEvent.click(getInfoButton());
     await waitFor(() => {
-      expect(screen.getByText('Answer honestly, Be brief')).toBeTruthy();
+      expect(screen.getByText('Answer honestly')).toBeTruthy();
+    });
+    expect(screen.getByText('Be brief')).toBeTruthy();
+    expect(screen.queryByText('Please complete all questions')).toBeNull();
+  });
+
+  it('should focus the instructions when their dialog opens, so long ones can be scrolled from the keyboard', async () => {
+    renderFormContent();
+    fireEvent.click(getInfoButton());
+    await waitFor(() => {
+      expect(document.activeElement?.textContent).toBe('Please complete all questions');
     });
   });
 
