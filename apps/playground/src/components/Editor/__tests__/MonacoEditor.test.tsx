@@ -1,13 +1,11 @@
 // @vitest-environment happy-dom
 
 import { cleanup, render } from '@testing-library/react';
-import * as monaco from 'monaco-editor';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MonacoEditor } from '../MonacoEditor';
 
 import type { MonacoEditorProps } from '../MonacoEditor';
-import type { MonacoEditorType } from '../types';
 
 type FakeModel = { dispose: () => void; language: string; uri: string; value: string };
 
@@ -16,24 +14,14 @@ const fakeMonaco = vi.hoisted(() => {
 
   const createFakeEditor = () => {
     let model: FakeModel | null = null;
-    const contentListeners = new Set<() => void>();
     return {
       dispose: vi.fn(),
       getModel: () => model,
-      getValue: () => model!.value,
-      onDidChangeModelContent: (listener: () => void) => {
-        contentListeners.add(listener);
-        return { dispose: () => contentListeners.delete(listener) };
-      },
       restoreViewState: vi.fn(),
       saveViewState: () => ({ savedFrom: model!.uri }),
       setModel: vi.fn((nextModel: FakeModel) => {
         model = nextModel;
       }),
-      type: (value: string) => {
-        model!.value = value;
-        contentListeners.forEach((listener) => listener());
-      },
       updateOptions: vi.fn()
     };
   };
@@ -62,8 +50,6 @@ type FakeEditor = ReturnType<typeof fakeMonaco.createFakeEditor>;
 const defaultProps: MonacoEditorProps = {
   defaultLanguage: 'typescript',
   defaultValue: 'export {};',
-  onChange: vi.fn(),
-  onMount: vi.fn(),
   options: { tabSize: 2 },
   path: 'index.ts',
   theme: 'odc-light'
@@ -135,22 +121,6 @@ describe('MonacoEditor', () => {
     expect(fakeMonaco.editor.setTheme).toHaveBeenLastCalledWith('odc-light');
     rerender({ theme: 'odc-dark' });
     expect(fakeMonaco.editor.setTheme).toHaveBeenLastCalledWith('odc-dark');
-  });
-
-  it('should call onMount once, with the editor already showing its model', () => {
-    const onMount = vi.fn((editor: MonacoEditorType) => expect(editor.getModel()).not.toBeNull());
-    const { editor, rerender } = renderEditor({ onMount });
-    rerender({ options: { tabSize: 4 }, path: 'other.ts' });
-    expect(onMount).toHaveBeenCalledExactlyOnceWith(editor, monaco);
-  });
-
-  it('should pass the content to the latest onChange on every edit', () => {
-    const onChange = vi.fn();
-    const { editor, rerender } = renderEditor();
-    rerender({ onChange });
-    editor.type('export const x = 1;');
-    expect(onChange).toHaveBeenCalledExactlyOnceWith('export const x = 1;');
-    expect(defaultProps.onChange).not.toHaveBeenCalled();
   });
 
   it('should dispose the editor on unmount', () => {

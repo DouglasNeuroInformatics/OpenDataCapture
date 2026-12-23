@@ -66,6 +66,14 @@ export function getImageMIMEType(filename: string) {
   }
 }
 
+/**
+ * The path that identifies a file's model to monaco. It names the instrument too, because the language
+ * worker skips a file whose path and version it has already checked, and every model starts at version 1.
+ */
+export function getModelPath(instrumentId: string, filename: string) {
+  return `${instrumentId}/${filename}`;
+}
+
 export async function hashFiles(files: EditorFile[]) {
   return sha256(files.map((file) => file.content + file.name).join());
 }

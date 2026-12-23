@@ -33,8 +33,8 @@ side effect, so it has run before any editor exists.
 `exports` map `monaco-editor` 0.56 added no longer resolves. It keeps one model per `path` and never
 disposes one: `EditorPane` is keyed by instrument and filename, so every file switch remounts the
 editor, and the surviving model is what keeps the file's content and undo history. It restores each
-model's cursor and scroll position on the way back. Only `EditorPane` disposes models: all of them,
-on an instrument switch or when it unmounts.
+model's cursor and scroll position on the way back. Only `useEditorModelSync` disposes models: a file's
+when it leaves the store, and every file's on an instrument switch or when the hook unmounts.
 
 **Deep imports go through that `exports` map**, which sends `monaco-editor/<path>` to
 `esm/vs/<path>.js`. The language workers come from
@@ -93,12 +93,13 @@ One Zustand store, slice pattern, `SliceCreator` from `src/store/types.ts` — s
 but persisted to **IndexedDB** via `idb-keyval` under the key `app`, not to `localStorage`.
 
 The custom `merge` in `src/store/index.ts` keeps only instruments whose `category === 'Saved'` from
-persisted state; examples and templates always come from the current bundle. Editing an example is
+persisted state, and `partialize` writes only those, plus the selected instrument's id, the settings and
+the token; examples and templates always come from the current bundle. Editing an example is
 therefore not persisted, and a stale IndexedDB entry can mask an instrument you just added — clear
 site data before concluding a change did not work.
 
 `Viewer.tsx` polls `hashFiles(...)` on `settings.refreshInterval` (2000 ms) and rebuilds only when the
-hash moves. There is no explicit save-and-compile path.
+hash moves. The preview has no explicit compile path; `UploadBundleDialog` compiles the editor's files itself.
 
 ## The preview runs on a second origin
 
@@ -156,9 +157,8 @@ Upload is gated on monaco's own diagnostics: `useEditorErrorSync` writes every e
 owned by the `typescript` or `javascript` language into `editorErrors`, and `UploadBundleDialog`
 refuses to post while that list is non-empty. The transpiler state is not that gate — esbuild strips
 types without checking them, so an instrument that fails `tsc` still reaches `status: 'built'`. The
-hook asks for markers file by file, because monaco also holds models for the runtime declarations,
-`globals.d.ts` and files the user has deleted (`deleteFile` never disposes a model), none of which
-should block an upload.
+hook asks for markers file by file, because monaco also holds models for the runtime declarations and
+`globals.d.ts`, neither of which should block an upload.
 
 Share links come from `@opendatacapture/playground-url`, which lz-string-compresses file contents into
 the URL fragment. A link that differs only in its fragment does not reload the page, so `IndexPage`

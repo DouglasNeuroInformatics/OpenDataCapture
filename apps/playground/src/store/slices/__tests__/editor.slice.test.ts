@@ -17,7 +17,7 @@ vi.mock('@/instruments', () => {
   return { defaultInstruments: [defaultSelectedInstrument], defaultSelectedInstrument };
 });
 
-const { addFile, closeFile, deleteFile, renameFile, setSelectedFileContent } = createEditorSlice(
+const { addFile, closeFile, deleteFile, renameFile, updateFile } = createEditorSlice(
   useAppStore.setState.bind(useAppStore),
   useAppStore.getState,
   useAppStore
@@ -74,7 +74,7 @@ describe('createEditorSlice', () => {
 
   it('should move the tab and selection of an open file to its new name, so edits after a rename reach it', () => {
     expect(renameFile('b.ts', 'c.ts')).toEqual({ status: 'ok' });
-    setSelectedFileContent('export const answer = 42;');
+    updateFile('c.ts', { content: 'export const answer = 42;' });
     const state = useAppStore.getState();
     expect(state.openFilenames).toEqual(['index.ts', 'a.ts', 'c.ts']);
     expect(state.selectedFilename).toBe('c.ts');
