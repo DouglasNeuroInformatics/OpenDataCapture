@@ -23,8 +23,10 @@ const { resolvedLanguage, t } = useTranslations(Astro.url);
   <h3 class="pb-12 text-3xl font-extrabold">{t('landing.testimonials.heading')}</h3>
   <div class="flex w-full items-center justify-center overflow-hidden" id="testimonials-container">
     <button
+      aria-label={t('common.previousTestimonial')}
       class="text-muted-foreground hidden rounded-full border border-slate-300 bg-slate-200 p-2 sm:block dark:border-slate-700 dark:bg-slate-800"
       id="left-testimonial-button"
+      type="button"
     >
       <ArrowLeftIcon />
     </button>
@@ -47,8 +49,10 @@ const { resolvedLanguage, t } = useTranslations(Astro.url);
       ))}
     </div>
     <button
+      aria-label={t('common.nextTestimonial')}
       class="text-muted-foreground hidden rounded-full border border-slate-300 bg-slate-200 p-2 sm:block dark:border-slate-700 dark:bg-slate-800"
       id="right-testimonial-button"
+      type="button"
     >
       <ArrowRightIcon />
     </button>

@@ -41,7 +41,7 @@ const navLinks = [
 
 <header class="fixed top-0 z-10 w-full bg-white/80 text-slate-700 shadow-sm backdrop-blur-lg dark:bg-slate-800/75 dark:text-slate-300">
   <div class="container flex items-center justify-between py-3 font-medium">
-    <SiteTitle className="[&>span]:hidden [&>span]:lg:block" />
+    <SiteTitle className="max-lg:[&>span]:sr-only" />
     <div class="flex">
       <div class="hidden shrink md:flex">
         <nav class="flex gap-3 overflow-hidden duration-300" id="nav-dropdown">
@@ -54,72 +54,76 @@ const navLinks = [
       <div class="flex gap-3">
         <ThemeToggle />
         <LanguageToggle altURL={altURL} />
-        <button class="flex h-10 items-center md:hidden [&>svg]:h-full [&>svg]:w-auto" id="nav-toggle" type="button">
+        <button
+          aria-haspopup="dialog"
+          aria-label={t('common.openMenu')}
+          class="flex h-10 items-center md:hidden [&>svg]:h-full [&>svg]:w-auto"
+          id="nav-toggle"
+          type="button"
+        >
           <MenuIcon />
         </button>
       </div>
     </div>
   </div>
 </header>
-<div
-  class="fixed z-20 bg-black transition-opacity duration-300"
-  id="mobile-slider-backdrop"
-  style="height: 0px; width: 0px; opacity: 0%;"
-></div>
-<div
-  class="fixed right-0 z-30 flex h-screen w-full max-w-md translate-x-112 flex-col overflow-y-scroll bg-slate-50 py-6 shadow-xl transition-transform duration-300 dark:bg-slate-800"
+<dialog
+  aria-label={t('common.navigationMenu')}
+  class="text-foreground fixed inset-y-0 z-30 ml-auto h-dvh max-h-none w-full max-w-md translate-x-full bg-slate-50 shadow-xl transition-[translate,display,overlay] transition-discrete duration-300 backdrop:bg-black/0 backdrop:transition-colors backdrop:duration-300 open:translate-x-0 open:backdrop:bg-black/50 dark:bg-slate-800 starting:open:translate-x-full starting:open:backdrop:bg-black/0"
   id="mobile-slider"
 >
-  <div class="flex items-center justify-between px-4">
-    <div class="px-2">
-      <SiteTitle />
+  <div class="flex min-h-full flex-col py-6">
+    <div class="flex items-center justify-between px-4">
+      <div class="px-2">
+        <SiteTitle />
+      </div>
+      <button
+        aria-label={t('common.closeMenu')}
+        class="rounded-lg p-2 text-slate-700 transition-colors dark:text-slate-300"
+        type="button"
+        id="close-slider-button"
+      >
+        <XMarkIcon />
+      </button>
     </div>
-    <button
-      class="rounded-lg p-2 text-slate-700 transition-colors dark:text-slate-300"
-      type="button"
-      id="close-slider-button"
-    >
-      <XMarkIcon />
-    </button>
+    <hr class="mx-4 my-4 border-slate-300 dark:border-slate-700" />
+    <nav class="flex flex-col px-4">
+      {navLinks.map((props) => (
+        <NavLink {...props} />
+      ))}
+    </nav>
   </div>
-  <hr class="mx-4 my-4 border-slate-300 dark:border-slate-700" />
-  <nav class="flex flex-col px-4">
-    {navLinks.map((props) => (
-      <NavLink {...props} />
-    ))}
-  </nav>
-</div>
+</dialog>
 <script>
-  const backdrop = document.getElementById('mobile-slider-backdrop')!;
   const close = document.getElementById('close-slider-button')!;
-  const slider = document.getElementById('mobile-slider')!;
+  const slider = document.getElementById('mobile-slider') as HTMLDialogElement;
   const toggle = document.getElementById('nav-toggle')!;
 
-  const closeSlider = () => {
-    document.body.style.overflow = 'auto';
-    backdrop.style.opacity = '0%';
-    slider.classList.add('translate-x-112');
-    setTimeout(() => {
-      backdrop.style.height = '0vh';
-      backdrop.style.width = '0vw';
-    }, 300);
-  };
-
-  const openSlider = () => {
+  toggle.addEventListener('click', () => {
     document.body.style.overflow = 'hidden';
-    backdrop.style.height = '100vh';
-    backdrop.style.width = '100vw';
-    backdrop.style.opacity = '50%';
-    slider.classList.remove('translate-x-112');
-  };
+    // Closing returns focus to what had it on opening, and Safari does not focus a button when it is clicked
+    toggle.focus({ preventScroll: true });
+    slider.showModal();
+  });
 
-  close.addEventListener('click', closeSlider);
-  toggle.addEventListener('click', openSlider);
+  close.addEventListener('click', () => slider.close());
+
+  // A click on the backdrop targets the dialog itself, and a click inside the panel targets a descendant
+  slider.addEventListener('click', (event) => {
+    if (event.target === slider) {
+      slider.close();
+    }
+  });
+
+  // Escape closes the dialog without a click on any button
+  slider.addEventListener('close', () => {
+    document.body.style.overflow = '';
+  });
 
   matchMedia('(min-width: 768px)').addEventListener('change', (event) => {
     const isDesktop = event.matches;
     if (isDesktop) {
-      closeSlider();
+      slider.close();
     }
   });
 </script>
