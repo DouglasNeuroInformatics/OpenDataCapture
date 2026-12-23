@@ -68,8 +68,7 @@ const RouteComponent = () => {
     setPendingSession(null);
   }, [currentGroup?.id]);
 
-  // Nothing disables the session instrument's submit while a start is in flight, so a second submit
-  // waits for the first instead of starting a second session.
+  // A second submit while a start is in flight waits for the first instead of starting a second session.
   const startingSessionRef = useRef<null | Promise<void>>(null);
   const createSession = (data: $StartSessionData) => {
     startingSessionRef.current ??= (async () => {

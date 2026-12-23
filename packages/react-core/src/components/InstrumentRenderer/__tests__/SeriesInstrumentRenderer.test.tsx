@@ -4,9 +4,11 @@ import { InstrumentInterpreter } from '@opendatacapture/instrument-interpreter';
 import type { SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { SeriesInstrumentBundleContainer } from '@opendatacapture/schemas/instrument';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod/v4';
 
+import { captureUnhandledRejection } from '../../../__tests__/capture-unhandled-rejection';
+import { settleSubmittedForms } from '../../../__tests__/settle-submitted-forms';
 import { SeriesInstrumentRenderer } from '../SeriesInstrumentRenderer';
 
 import type { NavigationBlockerProps } from '../../NavigationBlockerDialog';
@@ -19,6 +21,7 @@ declare global {
   var __testValidationSchema: z.ZodTypeAny;
   var __testInteractiveValidationSchema: z.ZodTypeAny;
   var __testRejectingSchema: z.ZodTypeAny;
+  var __testNonReparsableSchema: z.ZodTypeAny;
   var __testDateAndSetSchema: z.ZodTypeAny;
   var __testSeriesParams: object;
 }
@@ -26,6 +29,7 @@ declare global {
 globalThis.__testValidationSchema = z.object({ answer: z.string().min(1) });
 globalThis.__testInteractiveValidationSchema = z.object({ message: z.string() });
 globalThis.__testRejectingSchema = z.never();
+globalThis.__testNonReparsableSchema = z.object({ answer: z.string().transform(Number) });
 globalThis.__testDateAndSetSchema = z.object({ symptoms: z.set(z.string()), visitDate: z.date() });
 
 const ITEM_BUNDLE = `(async () => ({
@@ -45,6 +49,14 @@ const ITEM_BUNDLE = `(async () => ({
   measures: null,
   validationSchema: globalThis.__testValidationSchema
 }))()`;
+
+const RESETTABLE_ITEM_BUNDLE = ITEM_BUNDLE.replace('measures: null', 'measures: null, resetButton: true');
+
+/** Its form accepts an answer, but the renderer then refuses the number that the schema turned it into. */
+const REFUSED_RESETTABLE_ITEM_BUNDLE = RESETTABLE_ITEM_BUNDLE.replace(
+  '__testValidationSchema',
+  '__testNonReparsableSchema'
+);
 
 /** Its initial values answer it, so a test submits it without driving a date picker. */
 const DATE_AND_SET_BUNDLE = `(async () => ({
@@ -226,15 +238,27 @@ async function answerAndSubmit(value: string, onSubmit: ReturnType<typeof vi.fn>
   });
 }
 
-/** Submits an answer to the first item of a two-item series whose `terminate` predicate is the one given. */
-async function answerFirstItem({ terminate }: { terminate: () => boolean }) {
+/**
+ * Answers '7' to the first item of a series that administers a form twice, then submits it, expecting the
+ * renderer to refuse it.
+ */
+async function submitRefusedItem({
+  itemBundle = RESETTABLE_ITEM_BUNDLE,
+  terminate
+}: {
+  itemBundle?: string;
+  terminate?: () => boolean;
+}) {
   globalThis.__testSeriesParams = { skipProgress: true, terminate };
   const onSubmit = vi.fn();
-  render(<SeriesInstrumentRenderer target={createParamsTarget([ITEM_BUNDLE, ITEM_BUNDLE])} onSubmit={onSubmit} />);
+  render(<SeriesInstrumentRenderer target={createParamsTarget([itemBundle, itemBundle])} onSubmit={onSubmit} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Begin' }));
-  fireEvent.change(await screen.findByLabelText('Answer'), { target: { value: 'yes' } });
-  fireEvent.submit(screen.getByTestId('form-content'));
-  return { onSubmit };
+  fireEvent.change(await screen.findByLabelText('Answer'), { target: { value: '7' } });
+  const refusal = await act(() => {
+    return captureUnhandledRejection(() => fireEvent.submit(screen.getByTestId('form-content')));
+  });
+  await act(settleSubmittedForms);
+  return { onSubmit, refusal };
 }
 
 describe('SeriesInstrumentRenderer', () => {
@@ -242,6 +266,8 @@ describe('SeriesInstrumentRenderer', () => {
     i18n.init({ translations: {} });
     i18n.changeLanguage('en');
   });
+
+  afterAll(settleSubmittedForms);
 
   afterEach(() => {
     cleanup();
@@ -625,7 +651,6 @@ describe('SeriesInstrumentRenderer', () => {
   });
 
   it('should refuse an item submission its validation schema rejects, rather than pass invalid data on', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     globalThis.__testSeriesParams = { skipProgress: true };
     const onSubmit = vi.fn();
     render(
@@ -635,12 +660,17 @@ describe('SeriesInstrumentRenderer', () => {
       />
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Begin' }));
-    await finishInteractiveItem();
-    await waitFor(() => {
-      expect(useNotificationsStore.getState().notifications).toMatchObject([
-        { message: expect.stringContaining('The information submitted is invalid'), type: 'error' }
-      ]);
-    });
+    await captureUnhandledRejection(() => void finishInteractiveItem());
+    expect(useNotificationsStore.getState().notifications).toMatchObject([
+      { message: expect.stringContaining('The information submitted is invalid'), type: 'error' }
+    ]);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('should keep the answers of a resettable item when it refuses the submission', async () => {
+    const { onSubmit, refusal } = await submitRefusedItem({ itemBundle: REFUSED_RESETTABLE_ITEM_BUNDLE });
+    expect(refusal).toMatchObject({ cause: [{ path: ['answer'] }] });
+    expect(getAnswerInput().value).toBe('7');
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
@@ -700,33 +730,29 @@ describe('SeriesInstrumentRenderer', () => {
     );
   });
 
-  it('should save nothing and show an error when terminate throws, so a faulty consent rule cannot continue the series', async () => {
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('should save nothing, keep the answers and show an error when terminate throws, so a faulty consent rule cannot continue the series', async () => {
     const error = new TypeError('Cannot read properties of undefined');
-    const { onSubmit } = await answerFirstItem({
+    const { onSubmit, refusal } = await submitRefusedItem({
       terminate: () => {
         throw error;
       }
     });
-    await waitFor(() => {
-      expect(useNotificationsStore.getState().notifications).toMatchObject([
-        { message: expect.stringContaining('your answers were not saved'), type: 'error' }
-      ]);
-    });
-    expect(errorSpy).toHaveBeenCalledWith(error);
+    expect(useNotificationsStore.getState().notifications).toMatchObject([
+      { message: expect.stringContaining('your answers were not saved'), type: 'error' }
+    ]);
+    expect(refusal).toBe(error);
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByText('Instrument 1 of 2')).toBeTruthy();
+    expect(getAnswerInput().value).toBe('7');
   });
 
   it('should accept a resubmission after terminate throws, so the answers it failed on can be corrected', async () => {
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const terminate = vi
       .fn(() => true)
       .mockImplementationOnce(() => {
         throw new TypeError('Cannot read properties of undefined');
       });
-    const { onSubmit } = await answerFirstItem({ terminate });
-    await waitFor(() => expect(errorSpy).toHaveBeenCalled());
+    const { onSubmit } = await submitRefusedItem({ terminate });
     await answerAndSubmit('corrected', onSubmit);
     expect(await screen.findByText('Thank You')).toBeTruthy();
   });
