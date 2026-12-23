@@ -2,6 +2,7 @@ import type { PropsWithChildren } from 'react';
 import { createElement } from 'react';
 
 import { replacer } from '@douglasneuroinformatics/libjs';
+import type { InstrumentRecordQueryParams } from '@opendatacapture/schemas/instrument-records';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,12 +33,15 @@ function respondWithSerialized(body: unknown) {
   });
 }
 
-function renderRecords(...args: Parameters<typeof useInstrumentRecords>) {
+function renderRecords(options?: Parameters<typeof useInstrumentRecords>[0]) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: PropsWithChildren) => {
     return createElement(QueryClientProvider, { children, client: queryClient });
   };
-  return { ...renderHook(() => useInstrumentRecords(...args), { wrapper }), queryClient };
+  return {
+    ...renderHook((props) => useInstrumentRecords(props), { initialProps: options, wrapper }),
+    queryClient
+  };
 }
 
 describe('useInstrumentRecords', () => {
@@ -60,11 +64,57 @@ describe('useInstrumentRecords', () => {
   });
 
   it('should key the cache on every parameter, so a different filter does not serve stale records', async () => {
-    const { queryClient, result } = renderRecords({
-      params: { instrumentId: 'instrument-1', subjectId: 'subject-1' }
-    });
+    const params = { instrumentId: 'instrument-1', subjectId: 'subject-1' };
+    const { queryClient, result } = renderRecords({ params });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(queryClient.getQueryData(['instrument-records', 'instrument-1', 'subject-1'])).toHaveLength(1);
+    expect(queryClient.getQueryData(['instrument-records', params])).toHaveLength(1);
+  });
+
+  describe('while the next records load', () => {
+    const params = { groupId: 'group-1', instrumentId: 'instrument-1', subjectId: 'subject-1' };
+
+    const requestNext = async (changed: InstrumentRecordQueryParams) => {
+      const { rerender, result } = renderRecords({ params });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      mockAxios.get.mockReturnValue(new Promise(vi.fn()));
+      rerender({ params: { ...params, ...changed } });
+      return result.current.data;
+    };
+
+    it('should keep the records of another timeframe, so the table is not emptied in the meantime', async () => {
+      expect(await requestNext({ minDate: new Date('2025-01-01') })).toHaveLength(1);
+    });
+
+    // The cache takes both shapes for one query and keeps the key of whichever hook asked first.
+    it('should keep them although the first request left out the parameters that the next holds as undefined', async () => {
+      const { rerender, result } = renderRecords({ params: { groupId: 'group-1', instrumentId: 'instrument-1' } });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      mockAxios.get.mockReturnValue(new Promise(vi.fn()));
+      rerender({
+        params: {
+          groupId: 'group-1',
+          instrumentId: 'instrument-1',
+          kind: undefined,
+          minDate: new Date('2025-01-01'),
+          seriesInstrumentId: undefined,
+          subjectId: undefined
+        }
+      });
+      expect(result.current.data).toHaveLength(1);
+    });
+
+    it.each([
+      { groupId: 'group-2' },
+      { instrumentId: 'instrument-2' },
+      { seriesInstrumentId: 'series-1' },
+      { subjectId: 'subject-2' },
+      { subjectId: undefined }
+    ])(
+      'should not keep those from before %o was requested, which would pass for the requested ones',
+      async (changed) => {
+        expect(await requestNext(changed)).toBeUndefined();
+      }
+    );
   });
 
   it('should not request anything while disabled', () => {

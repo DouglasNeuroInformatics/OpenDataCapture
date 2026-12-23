@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { useRouter } from '@tanstack/react-router';
 import {
   BarChartBigIcon,
   CirclePlayIcon,
@@ -59,6 +60,7 @@ export function useNavItems() {
   const currentUser = useAppStore((store) => store.currentUser);
   const [navItems, setNavItems] = useState<NavItem[][]>([[], []]);
   const { resolvedLanguage, t } = useTranslation();
+  const router = useRouter();
   const setupStateQuery = useSetupStateQuery();
 
   useEffect(() => {
@@ -290,11 +292,15 @@ export function useNavItems() {
       });
     }
     if (ability?.can('read', 'Subject') && ability.can('read', 'InstrumentRecord')) {
+      const to = '/datahub/subjects/$subjectId/table';
       sessionItems.push({
         disabled: currentSession === null,
         icon: EyeIcon,
         label: t('layout.navLinks.viewCurrentSubject'),
-        url: `/datahub/subjects/${currentSession?.subjectId}/table`
+        // This is compared with the current pathname, which holds the id as the router encodes it
+        url: currentSession
+          ? router.buildLocation({ params: { subjectId: currentSession.subjectId }, to }).pathname
+          : to
       });
     }
     setNavItems([globalItems, adminItems, sessionItems].filter((arr) => arr.length));
