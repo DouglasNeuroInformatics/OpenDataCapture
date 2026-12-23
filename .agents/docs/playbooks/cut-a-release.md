@@ -24,8 +24,19 @@ them. Never hand-edit a version field.
    `gh run list --workflow=Release --limit 1` is green on `main`: nothing local builds the Docker
    images, and `build` gates both publishes.
 
-2. **Bump from a branch that contains `main`** (`git fetch origin && git merge origin/main`; done when
-   `git merge-base --is-ancestor origin/main HEAD` exits 0). The script derives the next version from
+   **For a release from `main`, clear every release blocker too.** `node scripts/check-release-blockers.ts`
+   names each open issue labelled `Release Blocker` and exits 1 while there is one. The same check fails
+   `lint-and-test` on the bump's PR and `configure` in the Release run. A blocker is cleared by closing its
+   issue once the fix is on `main`, or by removing the label once the maintainer decides the release can ship
+   without the fix.
+
+   **A fix that lands after the bump needs the bump redone.** The `CHANGELOG.md` section is written at the
+   bump, so the release would ship the fix unlisted, and the next section starts after it. On an open bump PR,
+   drop the bump commit and repeat from step 2. Re-running the failed run is enough only when the label was
+   removed without a fix.
+
+2. **Bump from a branch that contains `main`** (`git fetch upstream && git merge upstream/main`; done when
+   `git merge-base --is-ancestor upstream/main HEAD` exits 0). The script derives the next version from
    your working tree, so a branch behind `main` computes a version that is already released.
 
 3. **Run `./scripts/increment-version.ts` from the repo root** (no `pnpm` script; Node runs the path).
@@ -70,7 +81,7 @@ them. Never hand-edit a version field.
 
    | Job           | Does                                                                                                                     | Does not run when                                                                                       |
    | ------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-   | `configure`   | derives the image matrix from `docker compose config`; `release.ts` plans the run from the root version and the git tags | never; **fails** on any ref but `main` and `release/<major>`, and on a branch dispatch the plan refuses |
+   | `configure`   | derives the image matrix from `docker compose config`; `release.ts` plans the run from the root version and the git tags | never; **fails** on a ref or version the plan refuses, and on a release from `main` with a blocker open |
    | `validate`    | `pnpm lint`                                                                                                              | never                                                                                                   |
    | `build`       | buildx `linux/amd64,linux/arm64` per image, pushing the tags the plan enables onto one manifest                          | `configure` or `validate` failed                                                                        |
    | `publish-npm` | builds each publishable package and publishes each version npm lacks, over OIDC in the `release` environment             | `build` did not succeed, or the plan's `latest` is `false` (no release, or a release from a branch)     |
@@ -106,6 +117,14 @@ them. Never hand-edit a version field.
 - **`build` failed or was cancelled:** fix it and `gh run rerun <run-id>`, the whole run. The publish
   step's version guard makes a re-run safe. Never `--failed`: it skips `configure` and reuses a plan
   whose tag snapshot may be stale.
+- **`configure` failed on a release blocker:** the issue was labelled after the bump's CI ran. Until it is
+  cleared, every push to `main` fails the same way and builds no `edge`.
+  - The release can ship without the fix: remove the label and `gh run rerun <run-id>` the bump's own run. If
+    `main` has moved on, re-run its newest run afterwards, which brings `edge` back up to date.
+  - It cannot: revert the bump first, then land the fix and bump again. Closing the issue and re-running the
+    bump's run releases that commit, without the fix; merging the fix over the bump releases it unlisted.
+    Give the revert the subject `revert: release v<version>`, because `scripts/changelog.ts` cannot parse
+    git's default `Revert "…"` and fails the next bump.
 - **npm printed `Skipping` for every package on the first run after a bump, or `release` reported no
   changelog section:** the bump bypassed the script. Run it properly and merge another patch; npm
   never re-publishes a version it has.
@@ -121,7 +140,7 @@ A fix for a superseded major. The rules are `release-channels.md` §Release bran
 the steps.
 
 1. **Cut `release/<major>` from the last `v<major>.*` tag, once the next major has shipped**, and push
-   it. `configure` refuses a dispatch on it before then.
+   it to `upstream`. `configure` refuses a dispatch on it before then.
 2. **Pin the base images on the branch.** Replace `FROM node:24-bookworm` in every Dockerfile with
    `FROM node:<major>.<minor>.<patch>-bookworm` and `FROM node:24-slim` in the api and gateway
    Dockerfiles with `FROM node:<major>.<minor>.<patch>-bookworm-slim`, as a `fix:` commit; the
@@ -148,7 +167,7 @@ gh run view <run-id> --log | grep -E 'Publishing|Skipping'                  # Pu
 npm view @opendatacapture/runtime-v1 version                                # the version you just cut, on a release from main
 pnpm exec tsx scripts/changelog.ts section <version>                        # the release body's source; exit 1 if absent
 gh release view v<version> --json tagName,isLatest                          # tagged with the leading v; isLatest true from main, false from a branch
-git ls-remote origin "refs/tags/v<version>"                                 # the sha the run built
+git ls-remote upstream "refs/tags/v<version>"                               # the sha the run built
 ```
 
 The images have no read-only check: `gh api /orgs/DouglasNeuroinformatics/packages/container/...`
