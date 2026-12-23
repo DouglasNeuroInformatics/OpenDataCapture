@@ -1,5 +1,6 @@
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 
+import { Button } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { FileInstrument } from '@opendatacapture/runtime-core';
 import { BracesIcon, FileIcon, FileTextIcon, ImageIcon, SheetIcon, UploadIcon } from 'lucide-react';
@@ -8,7 +9,7 @@ import { ErrorCode, useDropzone } from 'react-dropzone';
 import type { FileRejection } from 'react-dropzone';
 
 import { ErrorBox } from './ErrorBox';
-import { useFileInstrumentContentStore } from './store';
+import { selectIsSubmitted, useFileInstrumentContentStore } from './store';
 
 const FILE_TYPE_DESCRIPTORS: {
   [K in FileInstrument.FileType]: { extensions: string[]; icon: LucideIcon; label: string };
@@ -55,14 +56,18 @@ export const Dropzone = memo<{ index: number }>(function Dropzone({ index }) {
   });
   const files = useFileInstrumentContentStore((store) => store.uploadMap[basename]!);
   const issues = useFileInstrumentContentStore((store) => store.errors[basename]);
-  const setFiles = useFileInstrumentContentStore((store) => store.actions.setFiles);
+  const isReading = useFileInstrumentContentStore((store) => store.readingGroups.includes(index));
+  const isSubmitted = useFileInstrumentContentStore(selectIsSubmitted);
+  const { setFiles, startReading } = useFileInstrumentContentStore((store) => store.actions);
   const { t } = useTranslation();
 
+  const [hasReadError, setHasReadError] = useState(false);
   const [rejectedNames, setRejectedNames] = useState<string[]>([]);
   const [overLimitSelectionCount, setOverLimitSelectionCount] = useState<null | number>(null);
 
   const handleDrop = useCallback(
     (acceptedFiles: File[], fileRejections: FileRejection[]) => {
+      setHasReadError(false);
       setRejectedNames(
         fileRejections
           .filter((rejection) => hasRejectionCode(rejection, ErrorCode.FileInvalidType))
@@ -73,7 +78,10 @@ export const Dropzone = memo<{ index: number }>(function Dropzone({ index }) {
         return;
       }
       setOverLimitSelectionCount(null);
-      setFiles(basename, acceptedFiles);
+      // Empty when every file was refused, which must not discard the files already selected.
+      if (acceptedFiles.length > 0) {
+        setFiles(basename, acceptedFiles);
+      }
     },
     [basename]
   );
@@ -85,13 +93,26 @@ export const Dropzone = memo<{ index: number }>(function Dropzone({ index }) {
     return { [type]: FILE_TYPE_DESCRIPTORS[type].extensions };
   }, [type]);
 
-  const { getInputProps, getRootProps } = useDropzone({
+  const { getInputProps, getRootProps, isProcessing } = useDropzone({
     accept: acceptConfig,
+    // Opening the file picker, or a drop without files, clears `isProcessing` while the read goes on.
+    disabled: isReading || isSubmitted,
     maxFiles: count.max,
-    onDrop: handleDrop
+    onDrop: handleDrop,
+    onError: (error) => {
+      console.error(error);
+      setHasReadError(true);
+    }
   });
 
+  // The files of a dropped folder arrive only once all of it is read, and until then an optional group
+  // looks as if it were left empty on purpose.
+  useEffect(() => (isProcessing ? startReading(index) : undefined), [isProcessing]);
+
   const displayText = useMemo(() => {
+    if (isProcessing) {
+      return t({ en: 'Reading Files…', es: 'Leyendo archivos…', fr: 'Lecture des fichiers…' });
+    }
     const filenames = files.map((file) => file.name);
     const fileCount = filenames.length;
 
@@ -113,7 +134,7 @@ export const Dropzone = memo<{ index: number }>(function Dropzone({ index }) {
       es: `${displayed}, y ${remaining} ${remaining === 1 ? 'archivo más' : 'archivos más'}`,
       fr: `${displayed} et ${remaining} ${remaining === 1 ? 'autre fichier' : 'autres fichiers'}`
     });
-  }, [files, t]);
+  }, [files, isProcessing, t]);
 
   const typeDescriptor = useMemo(() => {
     if (type === null) {
@@ -186,6 +207,31 @@ export const Dropzone = memo<{ index: number }>(function Dropzone({ index }) {
         </div>
         <input {...getInputProps()} />
       </div>
+      {hasFiles && (
+        <Button
+          className="self-start"
+          disabled={isSubmitted}
+          size="sm"
+          type="button"
+          variant="outline"
+          onClick={() => setFiles(basename, [])}
+        >
+          {t({
+            en: files.length === 1 ? 'Remove File' : 'Remove Files',
+            es: files.length === 1 ? 'Quitar archivo' : 'Quitar archivos',
+            fr: files.length === 1 ? 'Retirer le fichier' : 'Retirer les fichiers'
+          })}
+        </Button>
+      )}
+      {hasReadError && (
+        <ErrorBox
+          title={t({
+            en: 'Files Could Not Be Read',
+            es: 'No se pudieron leer los archivos',
+            fr: 'Impossible de lire les fichiers'
+          })}
+        />
+      )}
       {rejectedNames.length > 0 && (
         <ErrorBox
           issues={rejectedNames.map((name) => {

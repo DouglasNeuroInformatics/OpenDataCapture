@@ -101,4 +101,65 @@ describe('FileInstrumentContent', () => {
     expect(screen.getByRole('button', { name: 'Submit' }).hasAttribute('disabled')).toBe(false);
     errorSpy.mockRestore();
   });
+
+  it('should not let the files be changed once they are submitted, since the ones on screen would no longer be the ones saved', async () => {
+    const props = createProps({ onSubmit: () => Promise.race<void>([]) });
+    render(<FileInstrumentContent {...props} />);
+    const dropzone = screen.getByTestId('dropzone');
+    await act(async () => {
+      selectFile(dropzone, createFile('report.pdf'));
+      await Promise.resolve();
+    });
+    fireEvent.click(await screen.findByText('Submit'));
+
+    expect(screen.getByRole('button', { name: 'Remove File' }).hasAttribute('disabled')).toBe(true);
+    expect(dropzone.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => {
+      selectFile(dropzone, createFile('other.pdf'));
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(screen.getByText('report.pdf')).toBeTruthy();
+  });
+
+  it('should accept a submission only once a dropped folder has been read, so an optional group is not saved without its files', async () => {
+    let finishReading!: () => void;
+    const slowDrive = new Promise<void>((resolve) => {
+      finishReading = resolve;
+    });
+    const file = createFile('scan.pdf');
+    // A directory reader is called until it returns an empty batch.
+    const batches = [
+      [{ file: (onRead: (file: File) => void) => onRead(file), fullPath: '/folder/scan.pdf', isFile: true }],
+      []
+    ];
+    const folder = {
+      createReader: () => ({
+        readEntries: (onRead: (entries: object[]) => void) => void slowDrive.then(() => onRead(batches.shift()!))
+      }),
+      isDirectory: true
+    };
+    const props = createProps();
+    props.instrument.content.fileGroups[0]!.count.min = 0;
+    render(<FileInstrumentContent {...props} />);
+    const submitButton = screen.getByRole('button', { name: 'Submit' });
+
+    await act(async () => {
+      fireEvent.drop(screen.getByTestId('dropzone'), {
+        dataTransfer: { items: [{ kind: 'file', webkitGetAsEntry: () => folder }], types: ['Files'] }
+      });
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(screen.getByText('Reading Files…')).toBeTruthy();
+    expect(submitButton.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByTestId('dropzone'));
+    fireEvent.drop(screen.getByTestId('dropzone'), { dataTransfer: { types: ['text/plain'] } });
+    expect(submitButton.hasAttribute('disabled')).toBe(true);
+
+    await act(async () => {
+      finishReading();
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(screen.getByText('scan.pdf')).toBeTruthy();
+    expect(submitButton.hasAttribute('disabled')).toBe(false);
+  });
 });

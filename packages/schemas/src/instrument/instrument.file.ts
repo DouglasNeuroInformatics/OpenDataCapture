@@ -14,7 +14,7 @@ const $$FileGroup = <TLanguage extends InstrumentLanguage>(language?: TLanguage)
     basename: z.string(),
     count: z.object({
       max: z.int().positive(),
-      min: z.int().positive()
+      min: z.int().nonnegative()
     }),
     label: $$InstrumentUIOption(z.string(), language),
     type: $FileType.nullable()
@@ -30,4 +30,40 @@ const $$FileInstrument = <TLanguage extends InstrumentLanguage>(language?: TLang
   }) satisfies z.ZodType<FileInstrument<TLanguage>>;
 };
 
-export { $$FileInstrument };
+/**
+ * What a file instrument must also satisfy when it is first stored. Kept out of `$$FileInstrument`,
+ * which has to accept the instruments stored before these rules.
+ */
+const $NewFileInstrument = $$FileInstrument().check((ctx) => {
+  const basenames = new Set<string>();
+  ctx.value.content.fileGroups.forEach(({ basename, count }, index) => {
+    if (count.min > count.max) {
+      ctx.issues.push({
+        code: 'custom',
+        input: count.min,
+        message: `Minimum count (${count.min}) must not exceed the maximum (${count.max})`,
+        path: ['content', 'fileGroups', index, 'count', 'min']
+      });
+    }
+    // The renderer looks groups up by basename on plain objects, which inherit these names.
+    if (basename in Object.prototype) {
+      ctx.issues.push({
+        code: 'custom',
+        input: basename,
+        message: `'${basename}' is reserved and cannot be a basename`,
+        path: ['content', 'fileGroups', index, 'basename']
+      });
+    }
+    if (basenames.has(basename)) {
+      ctx.issues.push({
+        code: 'custom',
+        input: basename,
+        message: `Another file group already has the basename '${basename}'`,
+        path: ['content', 'fileGroups', index, 'basename']
+      });
+    }
+    basenames.add(basename);
+  });
+});
+
+export { $$FileInstrument, $NewFileInstrument };
