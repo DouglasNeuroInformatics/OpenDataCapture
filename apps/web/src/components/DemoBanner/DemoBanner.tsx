@@ -2,7 +2,7 @@ import { snakeToCamelCase } from '@douglasneuroinformatics/libjs';
 import { Card, Dialog, Table, Tooltip } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { DEMO_USERS } from '@opendatacapture/demo';
-import { Logo } from '@opendatacapture/react-core';
+import { Logo, useDialogFocus } from '@opendatacapture/react-core';
 import type { $LoginCredentials } from '@opendatacapture/schemas/auth';
 import { InfoIcon, LogInIcon } from 'lucide-react';
 
@@ -11,6 +11,7 @@ type DemoBannerProps = {
 };
 
 export const DemoBanner = ({ onLogin }: DemoBannerProps) => {
+  const dialogFocus = useDialogFocus();
   const { t } = useTranslation();
   return (
     <Dialog defaultOpen>
@@ -35,9 +36,7 @@ export const DemoBanner = ({ onLogin }: DemoBannerProps) => {
       <Dialog.Content
         className="w-[calc(100%-1rem)] max-w-150 px-2.5 sm:px-6"
         data-testid="demo-dialog"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-        }}
+        {...dialogFocus}
       >
         <div className="mb-4 flex h-12 items-center px-1" data-testid="demo-dialog-branding">
           <Logo className="h-full w-auto" variant="auto" />
@@ -88,7 +87,13 @@ export const DemoBanner = ({ onLogin }: DemoBannerProps) => {
                     {/* The trigger carries no handler: its click bubbles to the row, so pointer and
                         keyboard reach `onLogin` by the one path. */}
                     <Tooltip delayDuration={500}>
-                      <Tooltip.Trigger className="h-9 w-9" size="icon" type="button" variant="ghost">
+                      <Tooltip.Trigger
+                        aria-label={t('auth.demo.useCredentials')}
+                        className="h-9 w-9"
+                        size="icon"
+                        type="button"
+                        variant="ghost"
+                      >
                         <LogInIcon />
                       </Tooltip.Trigger>
                       <Tooltip.Content side="bottom">

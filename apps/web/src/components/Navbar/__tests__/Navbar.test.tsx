@@ -83,10 +83,21 @@ describe('Navbar', () => {
     expect(navButton('/datahub')).toBeTruthy();
   });
 
-  it('should open the navigation sheet from the outline button as well', () => {
+  it('should name the menu trigger, so it is announced as more than "button"', () => {
     render(<Navbar />);
-    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
-    expect(isMenuOpen()).toBe(true);
+    expect(screen.getByTestId('navbar-menu-trigger')).toBe(screen.getByRole('button', { name: 'Open Menu' }));
+  });
+
+  it('should render a single menu trigger, so no second one takes a tab stop hidden under the bar', () => {
+    render(<Navbar />);
+    expect(screen.getAllByRole('button')).toEqual([screen.getByTestId('navbar-menu-trigger')]);
+  });
+
+  it('should return focus to the menu trigger when the sheet is dismissed', async () => {
+    render(<Navbar />);
+    openMenu();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('navbar-menu-trigger')));
   });
 
   it('should close the sheet and navigate when a link is clicked', () => {

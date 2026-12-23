@@ -190,7 +190,7 @@ const RouteComponent = () => {
         ]}
         tableName="admin-users"
         togglesComponent={() => (
-          <Button variant="outline">
+          <Button asChild variant="outline">
             <Link to="/admin/users/create">
               {t({
                 en: 'Add User',

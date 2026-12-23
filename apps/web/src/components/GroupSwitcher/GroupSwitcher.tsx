@@ -104,6 +104,7 @@ export const GroupSwitcher = ({ surface }: GroupSwitcherProps) => {
             BASE_CLASSNAME,
             classes.control,
             NAV_SURFACE_CLASSES[surface].hover,
+            NAV_SURFACE_CLASSES[surface].ring,
             'min-w-0 flex-1 text-[14px] [&>svg]:opacity-100'
           )}
           data-testid="group-switcher"

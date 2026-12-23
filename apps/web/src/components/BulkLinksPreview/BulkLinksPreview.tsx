@@ -1,10 +1,12 @@
 import React from 'react';
 
-import { Button, CopyButton, Table } from '@douglasneuroinformatics/libui/components';
+import { Button, Table } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { CopyButton } from '@opendatacapture/react-core';
 
 import { StepLayout } from '@/components/BulkRemoteAssignmentWizard/StepLayout';
 import { WizardTable } from '@/components/BulkRemoteAssignmentWizard/WizardTable';
+import { COPY_LINK_LABEL } from '@/utils/assignment-link';
 
 /** Two example rows: enough to show that the screen holds one link per subject. */
 const EXAMPLE_LINKS = [
@@ -62,7 +64,7 @@ export const BulkLinksPreview = () => {
               <Table.Cell className="font-medium">{subjectId}</Table.Cell>
               <Table.Cell className="text-muted-foreground max-w-0 truncate text-xs">{url}</Table.Cell>
               <Table.Cell>
-                <CopyButton size="icon" text={url} variant="outline" />
+                <CopyButton label={COPY_LINK_LABEL} size="icon" text={url} variant="outline" />
               </Table.Cell>
             </Table.Row>
           ))}

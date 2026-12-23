@@ -31,7 +31,7 @@ export const UserDropup = ({ surface }: UserDropupProps) => {
     <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
       <DropdownMenu.Trigger
         asChild
-        className="flex items-center gap-1.5 focus-visible:ring-0"
+        className={cn('flex items-center gap-1.5', classes.ring)}
         data-testid="user-dropup-trigger"
       >
         <ArrowToggle

@@ -119,6 +119,11 @@ describe('AssignmentEmailForm', () => {
     expect(screen.queryByTestId('assignment-email-form')).toBeNull();
   });
 
+  it('names the help button beside the language, which shows only an icon', () => {
+    render(<AssignmentEmailForm assignment={assignment} />);
+    expect(screen.getByRole('button', { name: 'About the Email Language' })).toBeTruthy();
+  });
+
   it('does not query a group when mail is disabled', () => {
     mocks.isMailEnabled = false;
     render(<AssignmentEmailForm assignment={assignment} />);

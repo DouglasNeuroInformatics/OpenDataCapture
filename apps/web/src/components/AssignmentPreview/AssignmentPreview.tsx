@@ -5,6 +5,7 @@ import { CopyButton } from '@opendatacapture/react-core';
 import { match } from 'ts-pattern';
 
 import { QRCode } from '@/components/QRCode';
+import { COPY_LINK_LABEL } from '@/utils/assignment-link';
 import { exampleExpiryDate } from '@/utils/walkthrough';
 
 const EXAMPLE_URL = 'https://example.org/assignments/example?lang=en';
@@ -159,7 +160,7 @@ export const AssignmentPreview = ({ view }: AssignmentPreviewProps) => {
             </Label>
             <div className="flex gap-2">
               <Input readOnly id="preview-assignment-link" value={EXAMPLE_URL} />
-              <CopyButton size="sm" text={EXAMPLE_URL} variant="outline" />
+              <CopyButton label={COPY_LINK_LABEL} size="sm" text={EXAMPLE_URL} variant="outline" />
             </div>
             <div className="self-start" data-testid="assignment-preview-qr">
               <QRCode url={EXAMPLE_URL} />

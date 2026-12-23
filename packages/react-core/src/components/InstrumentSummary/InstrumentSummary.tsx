@@ -116,10 +116,26 @@ export const InstrumentSummary = ({
         {!disableActions && (
           <div className="hidden sm:flex sm:items-center sm:gap-1 print:hidden">
             <CopyButton text={copyText} variant="ghost" />
-            <Button size="icon" type="button" variant="ghost" onClick={handleDownload}>
+            <Button
+              aria-label={t({
+                en: 'Download Results',
+                es: 'Descargar los resultados',
+                fr: 'Télécharger les résultats'
+              })}
+              size="icon"
+              type="button"
+              variant="ghost"
+              onClick={handleDownload}
+            >
               <DownloadIcon />
             </Button>
-            <Button size="icon" type="button" variant="ghost" onClick={print}>
+            <Button
+              aria-label={t({ en: 'Print', es: 'Imprimir', fr: 'Imprimer' })}
+              size="icon"
+              type="button"
+              variant="ghost"
+              onClick={print}
+            >
               <PrinterIcon />
             </Button>
           </div>

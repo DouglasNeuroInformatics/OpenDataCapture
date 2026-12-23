@@ -43,8 +43,8 @@ keyed calls that are safe are libui's own namespace —
 
 Copy supplied by the host app arrives as a prop typed `LocalizedText` (`src/types.ts`), a total
 record keyed by `Language` — every interface language is required — that the component resolves with
-`t()`. `submitButtonLabel` is the only prop using it today; follow that shape rather than inventing a
-namespace.
+`t()`. `submitButtonLabel` and `CopyButton`'s `label` use it today; follow that shape rather than
+inventing a namespace.
 
 ## Validation messages
 

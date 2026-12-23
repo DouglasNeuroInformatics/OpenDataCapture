@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { Button, Separator, Sheet, ThemeToggle } from '@douglasneuroinformatics/libui/components';
+import { Separator, Sheet, ThemeToggle } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { Branding, LanguageToggle } from '@opendatacapture/react-core';
 import { useNavigate } from '@tanstack/react-router';
@@ -9,6 +9,7 @@ import { MenuIcon } from 'lucide-react';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useNavItems } from '@/hooks/useNavItems';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
+import { NAV_SURFACE_CLASSES } from '@/utils/nav-surface';
 
 import { CurrentSessionCard } from '../CurrentSessionCard';
 import { EndSessionButton } from '../EndSessionButton';
@@ -44,6 +45,7 @@ export const Navbar = () => {
           <div className="container flex items-center justify-between bg-inherit py-2 font-medium">
             <Branding className="[&>span]:hidden" />
             <Sheet.Trigger
+              aria-label={t({ en: 'Open Menu', es: 'Abrir el menú', fr: 'Ouvrir le menu' })}
               data-testid="navbar-menu-trigger"
               onClick={() => {
                 setIsOpen(true);
@@ -54,9 +56,6 @@ export const Navbar = () => {
           </div>
         </div>
       </div>
-      <Sheet.Trigger asChild>
-        <Button variant="outline">{t({ en: 'Open', es: 'Abrir', fr: 'Ouvrir' })}</Button>
-      </Sheet.Trigger>
       <Sheet.Content className="flex h-full flex-col">
         <Sheet.Header>
           <Branding className="h-10" fontSize="md" />
@@ -117,8 +116,12 @@ export const Navbar = () => {
           <div className="flex w-full justify-between gap-2 md:justify-end">
             <UserDropup surface="drawer" />
             <div className="flex gap-2">
-              <LanguageToggle activeLanguages={activeLanguages} variant="outline" />
-              <ThemeToggle variant="outline" />
+              <LanguageToggle
+                activeLanguages={activeLanguages}
+                triggerClassName={NAV_SURFACE_CLASSES.drawer.ring}
+                variant="outline"
+              />
+              <ThemeToggle className={NAV_SURFACE_CLASSES.drawer.ring} variant="outline" />
             </div>
           </div>
         </Sheet.Footer>

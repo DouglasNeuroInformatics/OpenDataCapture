@@ -162,6 +162,15 @@ test.describe('remote assignment', () => {
     const assignmentsPage = new SubjectAssignmentsPage(page);
     await assignmentsPage.goto('/datahub/subjects/$subjectId/assignments', { subjectId });
     await expect(assignmentsPage.assignmentRows).toHaveCount(1);
+
+    // The row itself takes no focus, so the button around the title is the keyboard route to the sheet.
+    const titleButton = assignmentsPage.assignmentRows.getByRole('button', { name: 'Happiness Questionnaire' });
+    await titleButton.press('Enter');
+    await expect(assignmentsPage.cancelButton).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(assignmentsPage.cancelButton).toBeHidden();
+    await expect(titleButton).toBeFocused();
+
     await assignmentsPage.assignmentRows.click();
     await assignmentsPage.cancelButton.click();
 
