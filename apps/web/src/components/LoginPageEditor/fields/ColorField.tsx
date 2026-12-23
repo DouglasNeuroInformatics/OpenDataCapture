@@ -4,7 +4,6 @@ import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { HEX_PATTERN } from '../constants';
 
 type ColorFieldProps = {
-  /** Used for both the `id`/`htmlFor` and the color input's `aria-label`. */
   id: string;
   label: string;
   onChange: (value: string) => void;
@@ -34,7 +33,7 @@ export const ColorField = ({
       <Label htmlFor={id}>{label}</Label>
       <div className="flex items-center gap-2">
         <input
-          aria-label={id}
+          aria-label={label}
           className="border-input h-9 w-10 shrink-0 cursor-pointer rounded-md border bg-transparent"
           type="color"
           value={HEX_PATTERN.test(value) ? value : swatchFallback}

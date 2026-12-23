@@ -11,8 +11,8 @@ function renderColorField(value: string, onChange = vi.fn()) {
   render(<ColorField id="primary" label="Primary" swatchFallback="#123456" value={value} onChange={onChange} />);
   return {
     onChange,
-    swatch: screen.getByLabelText<HTMLInputElement>('primary', { selector: 'input[type="color"]' }),
-    textInput: screen.getByLabelText<HTMLInputElement>('Primary')
+    swatch: screen.getByLabelText<HTMLInputElement>('Primary', { selector: 'input[type="color"]' }),
+    textInput: screen.getByRole<HTMLInputElement>('textbox', { name: 'Primary' })
   };
 }
 

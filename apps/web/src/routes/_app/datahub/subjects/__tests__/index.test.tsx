@@ -1,6 +1,6 @@
 import type { InstrumentRecordsExport, SubjectRecordSummary } from '@opendatacapture/schemas/instrument-records';
 import type { Subject } from '@opendatacapture/schemas/subject';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { pack } from 'msgpackr/pack';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -120,14 +120,12 @@ const reopenFilters = () => {
   openFilters();
 };
 
-const filterGroup = (index: number) => within(screen.getAllByRole('group')[index]!);
+const filterOption = (name: string) => screen.getByRole('menuitemcheckbox', { name });
 
-const sexFilter = (name: string) => filterGroup(0).getByRole('menuitemcheckbox', { name });
-
-const dateOfBirthInputs = () => {
-  const [min, max] = filterGroup(1).getAllByDisplayValue('');
-  return { max: max!, min: min! };
-};
+const dateOfBirthInputs = () => ({
+  max: screen.getByLabelText<HTMLInputElement>('Date of Birth Max:'),
+  min: screen.getByLabelText<HTMLInputElement>('Date of Birth Min:')
+});
 
 const exportAs = (option: string) => {
   fireEvent.keyDown(screen.getByRole('button', { name: 'Download' }), { key: 'Enter' });
@@ -268,22 +266,22 @@ describe('Route', () => {
     it.each([
       ['Male', ['bob', 'carol']],
       ['Female', ['alice-123', 'carol']],
-      ['Not Recorded', ['alice-123', 'bob']]
-    ])('should hide subjects whose sex is %s when that option is unchecked', (option, expected) => {
+      ['Sex at Birth Not Recorded', ['alice-123', 'bob']]
+    ])('should hide the subjects of the %s option when it is unchecked', (option, expected) => {
       renderDataHub();
       openFilters();
-      fireEvent.click(sexFilter(option));
+      fireEvent.click(filterOption(option));
       expect(listedSubjects()).toEqual(expected);
     });
 
-    it.each(['Male', 'Female', 'Not Recorded'])(
-      'should list %s subjects again when that option is rechecked',
+    it.each(['Male', 'Female', 'Sex at Birth Not Recorded'])(
+      'should list the subjects of the %s option again when it is rechecked',
       (option) => {
         renderDataHub();
         openFilters();
-        fireEvent.click(sexFilter(option));
+        fireEvent.click(filterOption(option));
         reopenFilters();
-        fireEvent.click(sexFilter(option));
+        fireEvent.click(filterOption(option));
         expect(listedSubjects()).toEqual(['alice-123', 'bob', 'carol']);
       }
     );
@@ -309,14 +307,14 @@ describe('Route', () => {
       fireEvent.change(min, { target: { value: '1980-01-01' } });
       fireEvent.change(max, { target: { value: '2010-01-01' } });
       reopenFilters();
-      expect(filterGroup(1).getByDisplayValue('1980-01-01')).toBeTruthy();
-      expect(filterGroup(1).getByDisplayValue('2010-01-01')).toBeTruthy();
+      expect(dateOfBirthInputs().min.value).toBe('1980-01-01');
+      expect(dateOfBirthInputs().max.value).toBe('2010-01-01');
     });
 
     it('should hide subjects with no date of birth when the date of birth Not Recorded option is unchecked', () => {
       renderDataHub();
       openFilters();
-      fireEvent.click(filterGroup(1).getByRole('menuitemcheckbox', { name: 'Not Recorded' }));
+      fireEvent.click(filterOption('Date of Birth Not Recorded'));
       expect(listedSubjects()).toEqual(['alice-123', 'bob']);
     });
 
@@ -341,7 +339,7 @@ describe('Route', () => {
     it('should exclude a subject whose record count falls short of the minimum', () => {
       renderDataHub();
       openFilters();
-      fireEvent.change(screen.getByTestId('datahub-filter-min-records'), { target: { value: '3' } });
+      fireEvent.change(screen.getByRole('spinbutton', { name: 'Records At Least:' }), { target: { value: '3' } });
       expect(listedSubjects()).toEqual([]);
     });
   });
