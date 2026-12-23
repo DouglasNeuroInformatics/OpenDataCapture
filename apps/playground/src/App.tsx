@@ -1,7 +1,6 @@
 import React from 'react';
 
-import { CoreProvider } from '@douglasneuroinformatics/libui/providers';
-import { ErrorPage, LoadingPage } from '@opendatacapture/react-core';
+import { ErrorPage, LoadingPage, RootProvider } from '@opendatacapture/react-core';
 import { ErrorBoundary } from 'react-error-boundary';
 
 const IndexPage = React.lazy(() => import('./pages/IndexPage'));
@@ -13,11 +12,11 @@ export const App = () => {
         <LoadingPage subtitle="Please Be Patient, This May Take a While" title="Loading Editor and Toolchain" />
       }
     >
-      <CoreProvider>
+      <RootProvider>
         <ErrorBoundary FallbackComponent={ErrorPage}>
           <IndexPage />
         </ErrorBoundary>
-      </CoreProvider>
+      </RootProvider>
     </React.Suspense>
   );
 };

@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
-import { CoreProvider } from '@douglasneuroinformatics/libui/providers';
+import { RootProvider } from '@opendatacapture/react-core';
 
 import { PreviewApp } from './PreviewApp';
 
@@ -16,8 +16,8 @@ i18n.init({
 
 ReactDOM.createRoot(root).render(
   <React.StrictMode>
-    <CoreProvider>
+    <RootProvider>
       <PreviewApp />
-    </CoreProvider>
+    </RootProvider>
   </React.StrictMode>
 );

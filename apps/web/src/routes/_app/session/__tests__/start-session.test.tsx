@@ -3,7 +3,7 @@ import type { FC } from 'react';
 import type { InstrumentSubmitHandler } from '@opendatacapture/react-core';
 import type { Group } from '@opendatacapture/schemas/group';
 import type { $CreateSessionData, Session } from '@opendatacapture/schemas/session';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Route } from '@/routes/_app/session/start-session';
@@ -71,6 +71,12 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
 }));
 vi.mock('@/components/StartSessionForm', () => ({ StartSessionForm: mocks.StartSessionForm }));
 vi.mock('@/components/SessionInstrumentStep', () => ({ SessionInstrumentStep: mocks.SessionInstrumentStep }));
+// `motion` caches the media query the first time a component reads it, so its hook is mocked instead.
+const motionMocks = vi.hoisted(() => ({ prefersReducedMotion: false }));
+vi.mock('motion/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('motion/react')>()),
+  useReducedMotion: () => motionMocks.prefersReducedMotion
+}));
 vi.mock('@/hooks/useCreateSessionMutation', () => ({
   useCreateSessionMutation: () => ({ isPending: mocks.isPending, mutateAsync: mocks.mutateAsync })
 }));
@@ -401,6 +407,33 @@ describe('Route', () => {
       mocks.store.currentGroup = { ...mocks.store.currentGroup!, id: 'group-2' };
       rerender(<StartSessionPage />);
       expect(screen.queryByTestId('session-instrument-step')).toBeNull();
+    });
+  });
+
+  describe('the confirmation, once the session has ended', () => {
+    const transformWhileLeaving = async () => {
+      mocks.store.currentSession = session;
+      const { rerender } = render(<StartSessionPage />);
+      const confirmation = screen.getByText('Session Successfully Started').closest<HTMLElement>('[style]')!;
+      await waitFor(() => expect(confirmation.style.transform).toBe('none'));
+      mocks.store.currentSession = null;
+      rerender(<StartSessionPage />);
+      await waitFor(() => expect(Number(confirmation.style.opacity)).toBeLessThan(1));
+      expect(confirmation.isConnected).toBe(true);
+      return confirmation.style.transform;
+    };
+
+    afterEach(() => {
+      motionMocks.prefersReducedMotion = false;
+    });
+
+    it('should shrink as it fades', async () => {
+      expect(await transformWhileLeaving()).toContain('scale');
+    });
+
+    it('should fade at its full size under reduced motion, which would otherwise shrink it before it had faded', async () => {
+      motionMocks.prefersReducedMotion = true;
+      expect(await transformWhileLeaving()).toBe('none');
     });
   });
 
