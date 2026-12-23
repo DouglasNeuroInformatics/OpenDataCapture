@@ -39,7 +39,10 @@ step compiles, then fails at runtime or serves the wrong cached data.
 
 9. **Mutations go in `use<X>Mutation.ts`.** `onSuccess` calls `addNotification({ type: 'success' })`
    from `useNotificationsStore`, then `void queryClient.invalidateQueries({ queryKey: [X_QUERY_KEY] })`
-   — the `void` satisfies `no-floating-promises`. See `useCreateGroupMutation.ts`.
+   — the `void` satisfies `no-floating-promises`. See `useCreateGroupMutation.ts`. A mutation that writes the
+   cache in `onMutate` invalidates in `onSettled` instead, and only for the last save in flight: otherwise
+   a failed change stays on the page, and a refetch between two saves undoes the second. See
+   `useUpdateSetupStateMutation.ts`.
 
 10. **If a rejection is an outcome the user must read**, override the app-wide `throwOnError: true`
     (`apps/web/src/services/react-query.ts`): `throwOnError: false` on the mutation _and_

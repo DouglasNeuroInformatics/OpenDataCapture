@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import compression from 'compression';
 import sirv from 'sirv';
 
 import { config } from '@/config';
@@ -14,7 +13,6 @@ const template = await fs.readFile(path.resolve(config.root, './dist/client/inde
 export class ProductionServer extends BaseServer {
   constructor() {
     super();
-    this.app.use(compression());
     this.app.use('/', sirv(path.resolve(config.root, './dist/client'), { extensions: [] }));
     this.app.use('/runtime', sirv(path.resolve(config.root, './dist/runtime'), { extensions: [] }));
   }

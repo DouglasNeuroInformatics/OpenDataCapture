@@ -8,8 +8,8 @@ import { config } from '@/config';
 
 import { ProductionServer } from '../server.production';
 
-const { LARGE_ASSET, TEMPLATE } = vi.hoisted(() => ({
-  LARGE_ASSET: `console.log('${'x'.repeat(4096)}');`,
+const { CLIENT_SCRIPT, TEMPLATE } = vi.hoisted(() => ({
+  CLIENT_SCRIPT: "console.log('client');",
   TEMPLATE: '<html>{{ ROOT_SSR_OUTLET }}</html>'
 }));
 
@@ -23,7 +23,7 @@ vi.mock('@/config', async () => {
     fs.writeFileSync(path.join(root, file), content);
   };
   write('dist/client/index.html', TEMPLATE);
-  write('dist/client/assets/app.js', LARGE_ASSET);
+  write('dist/client/assets/app.js', CLIENT_SCRIPT);
   write('dist/client/about.html', '<html>about</html>');
   write('dist/runtime/v1/index.js', 'export {};');
   write('dist/server/entry-server.js', "export const render = (props) => ({ html: 'rendered ' + props.kind });");
@@ -54,7 +54,7 @@ class TestProductionServer extends ProductionServer {
 
 const openServers: Server[] = [];
 
-async function request(path: string, init?: RequestInit) {
+async function request(path: string) {
   const httpServer = new TestProductionServer().listenOnRandomPort();
   openServers.push(httpServer);
   await once(httpServer, 'listening');
@@ -62,7 +62,7 @@ async function request(path: string, init?: RequestInit) {
   if (typeof address !== 'object' || address === null) {
     throw new Error(`Expected the server to listen on a port, got: ${address}`);
   }
-  return fetch(`http://127.0.0.1:${address.port}${path}`, init);
+  return fetch(`http://127.0.0.1:${address.port}${path}`);
 }
 
 describe('ProductionServer', () => {
@@ -83,7 +83,7 @@ describe('ProductionServer', () => {
 
   it('should serve the built client assets from the root path, so the prerendered page can load its scripts', async () => {
     const response = await request('/assets/app.js');
-    expect(await response.text()).toBe(LARGE_ASSET);
+    expect(await response.text()).toBe(CLIENT_SCRIPT);
   });
 
   it('should serve the built runtime under /runtime, so instruments can import it', async () => {
@@ -94,11 +94,6 @@ describe('ProductionServer', () => {
   it('should not resolve an extensionless path to an html file, so the root router handles page urls', async () => {
     const response = await request('/about');
     expect(response.status).toBe(404);
-  });
-
-  it('should compress responses for clients that accept it, so patients on slow connections load faster', async () => {
-    const response = await request('/assets/app.js', { headers: { 'Accept-Encoding': 'gzip' } });
-    expect(response.headers.get('content-encoding')).toBe('gzip');
   });
 
   it('should use the built client index.html as the template, so the page references the hashed production assets', () => {

@@ -1,3 +1,4 @@
+import compression from 'compression';
 import express from 'express';
 import type { Request, Response } from 'express';
 import PinoHttp from 'pino-http';
@@ -40,6 +41,7 @@ export abstract class BaseServer {
 
   constructor() {
     this.app = express();
+    this.app.use(compression());
     this.app.use(
       express.json({
         limit: '50mb'

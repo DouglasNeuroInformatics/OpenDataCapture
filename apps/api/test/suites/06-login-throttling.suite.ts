@@ -27,7 +27,8 @@ export default defineSuite('login throttling', function () {
     expect(statusCodes.at(-1)).toBe(429);
   };
 
-  describe('POST /v1/auth/login', () => {
+  // Every refused attempt costs a full key derivation, and exhausting the limit takes fifty of them.
+  describe('POST /v1/auth/login', { timeout: 30_000 }, () => {
     it.each([
       { caddy: CADDY, client: '203.0.113.1', otherClient: '198.51.100.77' },
       { caddy: 'fd00:18::5', client: '203.0.113.6', otherClient: '198.51.100.78' }

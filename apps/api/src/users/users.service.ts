@@ -67,6 +67,8 @@ type UserRow = Awaited<ReturnType<UsersService['findById']>>;
 export class UsersService {
   private readonly logger = new Logger(UsersService.name);
 
+  private unknownUserPasswordHash?: Promise<string>;
+
   constructor(
     @InjectModel('User') private readonly userModel: Model<'User'>,
     private readonly auditLogger: AuditLogger,
@@ -415,9 +417,16 @@ export class UsersService {
    * A re-hash changes how the password is stored, not the password, so it is not a password change:
    * it starts no new token generation, leaves a forced reset in place, skips the password policy and
    * writes no audit entry.
+   *
+   * `null` stands for a username no user has. It is verified against the hash of a random password, so
+   * that refusing it costs the key derivation a wrong password does.
    */
-  async verifyAndRehashPassword({ hashedPassword, id }: Pick<User, 'hashedPassword' | 'id'>, password: string) {
-    if (!(await this.cryptoService.comparePassword(password, hashedPassword))) {
+  async verifyAndRehashPassword(user: null | Pick<User, 'hashedPassword' | 'id'>, password: string) {
+    const hashedPassword = user
+      ? user.hashedPassword
+      : await (this.unknownUserPasswordHash ??= this.cryptoService.hashPassword(randomUUID()));
+    const isCorrectPassword = await this.cryptoService.comparePassword(password, hashedPassword);
+    if (!user || !isCorrectPassword) {
       return false;
     }
     if (this.cryptoService.needsRehash(hashedPassword)) {
@@ -425,7 +434,7 @@ export class UsersService {
         data: { hashedPassword: await this.cryptoService.hashPassword(password) },
         // Only while the row still holds the hash just verified, so a password changed since it was
         // read is not put back to this one.
-        where: { hashedPassword, id }
+        where: { hashedPassword, id: user.id }
       });
     }
     return true;

@@ -893,5 +893,23 @@ describe('UsersService', () => {
       await expect(usersService.verifyAndRehashPassword(user, 'secret')).rejects.toBe(failure);
       expect(userModel.updateMany).not.toHaveBeenCalled();
     });
+
+    describe('when no user has the username', () => {
+      it('should verify against a hash from hashPassword, so the refusal costs what a wrong password does', async () => {
+        await usersService.verifyAndRehashPassword(null, 'guess');
+        expect(cryptoService.comparePassword).toHaveBeenCalledExactlyOnceWith('guess', 'hashed-password');
+      });
+
+      it('should make that hash only once, so each later refusal costs one derivation and not two', async () => {
+        await usersService.verifyAndRehashPassword(null, 'guess');
+        await usersService.verifyAndRehashPassword(null, 'guess');
+        expect(cryptoService.hashPassword).toHaveBeenCalledOnce();
+      });
+
+      it('should refuse even a password that matches, since there is no user to sign in', async () => {
+        await expect(usersService.verifyAndRehashPassword(null, 'guess')).resolves.toBe(false);
+        expect(userModel.updateMany).not.toHaveBeenCalled();
+      });
+    });
   });
 });

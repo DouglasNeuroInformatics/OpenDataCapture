@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 
+import { isPlainObject } from '@douglasneuroinformatics/libjs';
 import { useDownload, useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { AnyUnilingualScalarInstrument, InstrumentKind } from '@opendatacapture/runtime-core';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
@@ -202,15 +203,20 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
       });
     };
 
-    /** A measure holding an array of objects contributes one row per nested key. */
+    /** Released names cannot change within a major version, so the values of a nested list keep their inner positions. */
     const expandMeasure = (measureKey: string, measureValue: unknown): { value: unknown; variable: string }[] => {
       if (!Array.isArray(measureValue)) {
         return [{ value: measureValue, variable: measureKey }];
       }
-      return measureValue.flatMap((arrayItem) => {
-        return Object.entries(arrayItem as object).map(([arrayKey, arrayValue]) => ({
-          value: arrayValue as unknown,
-          variable: `${measureKey}-${arrayKey}`
+      const hasNestedList = measureValue.some((item) => Array.isArray(item));
+      return measureValue.flatMap((item: unknown, index) => {
+        if (!Array.isArray(item) && !isPlainObject(item)) {
+          // Beside a nested list, a numbered name would pass for one of that list's own values.
+          return [{ value: item, variable: hasNestedList ? measureKey : `${measureKey}-${index}` }];
+        }
+        return Object.entries(item).map(([itemKey, itemValue]: [string, unknown]) => ({
+          value: itemValue,
+          variable: `${measureKey}-${itemKey}`
         }));
       });
     };
