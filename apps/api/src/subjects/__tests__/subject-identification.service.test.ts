@@ -1,13 +1,17 @@
-import type { Model } from '@douglasneuroinformatics/libnest';
-import { getModelToken } from '@douglasneuroinformatics/libnest';
+import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
+import { getModelToken, PRISMA_CLIENT_TOKEN } from '@douglasneuroinformatics/libnest';
 import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { CustomFieldsDefinitionData } from '@opendatacapture/schemas/subject-identification';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { Prisma } from '@prisma/client';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AuditLogger } from '@/audit/audit.logger';
 
 import { SubjectIdentificationService } from '../subject-identification.service';
+import { SubjectNamesService } from '../subject-names.service';
 import { SubjectsService } from '../subjects.service';
 
 const field = (label: string) => ({ label: { en: label }, pattern: '[0-9]+' });
@@ -27,12 +31,20 @@ const setupState = (customFields: null | typeof storedDefinition = null) => ({
   subjectIdentificationSettings: customFields ? { customFields } : null
 });
 
+const currentUser = { id: 'user-1' } as RequestUser;
+
 describe('SubjectIdentificationService', () => {
+  const transaction = { setupState: { update: vi.fn() } };
+
+  const $transaction = (run: (client: typeof transaction) => Promise<unknown>) => run(transaction);
+
+  let auditLogger: MockedInstance<AuditLogger>;
   let service: SubjectIdentificationService;
   let setupStateModel: MockedInstance<Model<'SetupState'>>;
+  let subjectNamesService: MockedInstance<SubjectNamesService>;
   let subjectsService: MockedInstance<SubjectsService>;
 
-  const savedSettings = () => setupStateModel.update.mock.lastCall?.[0].data.subjectIdentificationSettings.set;
+  const savedSettings = () => setupStateModel.update.mock.lastCall?.[0].data.subjectIdentificationSettings.upsert.set;
 
   const savedCustomFields = () => savedSettings().customFields;
 
@@ -40,7 +52,10 @@ describe('SubjectIdentificationService', () => {
     const moduleRef = await Test.createTestingModule({
       providers: [
         SubjectIdentificationService,
+        { provide: PRISMA_CLIENT_TOKEN, useValue: { $transaction } },
         MockFactory.createForModelToken(getModelToken('SetupState')),
+        MockFactory.createForService(AuditLogger),
+        MockFactory.createForService(SubjectNamesService),
         MockFactory.createForService(SubjectsService)
       ]
     }).compile();
@@ -48,6 +63,10 @@ describe('SubjectIdentificationService', () => {
     setupStateModel = moduleRef.get(getModelToken('SetupState'));
     subjectsService = moduleRef.get(SubjectsService);
     subjectsService.hasCustomFieldsSubjects.mockResolvedValue(false);
+    auditLogger = moduleRef.get(AuditLogger);
+    subjectNamesService = moduleRef.get(SubjectNamesService);
+    subjectNamesService.isSavingEnabled.mockResolvedValue(false);
+    transaction.setupState.update.mockReset();
   });
 
   describe('getSettings', () => {
@@ -56,8 +75,14 @@ describe('SubjectIdentificationService', () => {
       await expect(service.getSettings()).resolves.toStrictEqual({
         customFields: null,
         isCustomFieldsLocked: false,
+        isNameSavingEnabled: false,
         offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO']
       });
+    });
+
+    it('should report whether names are saved as the names service resolves it, never as a missing value', async () => {
+      subjectNamesService.isSavingEnabled.mockResolvedValueOnce(true);
+      await expect(service.getSettings()).resolves.toMatchObject({ isNameSavingEnabled: true });
     });
 
     it('should read an instance with no setup state as having no definition', async () => {
@@ -99,21 +124,27 @@ describe('SubjectIdentificationService', () => {
     it('should refuse to save before the instance is set up', async () => {
       setupStateModel.findFirst.mockResolvedValueOnce({ isSetup: false });
       await expect(
-        service.updateSettings({
-          customFields: definitionData,
-          expectedIsCustomFieldsLocked: false,
-          offeredMethods: BUILT_IN_METHODS
-        })
+        service.updateSettings(
+          {
+            customFields: definitionData,
+            expectedIsCustomFieldsLocked: false,
+            offeredMethods: BUILT_IN_METHODS
+          },
+          currentUser
+        )
       ).rejects.toBeInstanceOf(ServiceUnavailableException);
     });
 
     it('should give a first definition a random 32-byte salt and 600,000 iterations', async () => {
       setupStateModel.findFirst.mockResolvedValueOnce(setupState());
-      await service.updateSettings({
-        customFields: definitionData,
-        expectedIsCustomFieldsLocked: false,
-        offeredMethods: BUILT_IN_METHODS
-      });
+      await service.updateSettings(
+        {
+          customFields: definitionData,
+          expectedIsCustomFieldsLocked: false,
+          offeredMethods: BUILT_IN_METHODS
+        },
+        currentUser
+      );
       expect(savedCustomFields()).toStrictEqual({
         ...definitionData,
         iterations: 600_000,
@@ -123,37 +154,49 @@ describe('SubjectIdentificationService', () => {
 
     it('should give two instances different salts, so their ids are not comparable', async () => {
       setupStateModel.findFirst.mockResolvedValue(setupState());
-      await service.updateSettings({
-        customFields: definitionData,
-        expectedIsCustomFieldsLocked: false,
-        offeredMethods: BUILT_IN_METHODS
-      });
+      await service.updateSettings(
+        {
+          customFields: definitionData,
+          expectedIsCustomFieldsLocked: false,
+          offeredMethods: BUILT_IN_METHODS
+        },
+        currentUser
+      );
       const first = savedCustomFields().salt;
-      await service.updateSettings({
-        customFields: definitionData,
-        expectedIsCustomFieldsLocked: false,
-        offeredMethods: BUILT_IN_METHODS
-      });
+      await service.updateSettings(
+        {
+          customFields: definitionData,
+          expectedIsCustomFieldsLocked: false,
+          offeredMethods: BUILT_IN_METHODS
+        },
+        currentUser
+      );
       expect(savedCustomFields().salt).not.toBe(first);
     });
 
     it('should store the offered methods in one fixed order, whatever order they were sent in', async () => {
       setupStateModel.findFirst.mockResolvedValueOnce(setupState(storedDefinition));
-      await service.updateSettings({
-        customFields: definitionData,
-        expectedIsCustomFieldsLocked: false,
-        offeredMethods: ['CUSTOM_FIELDS', 'CUSTOM_ID']
-      });
+      await service.updateSettings(
+        {
+          customFields: definitionData,
+          expectedIsCustomFieldsLocked: false,
+          offeredMethods: ['CUSTOM_FIELDS', 'CUSTOM_ID']
+        },
+        currentUser
+      );
       expect(savedSettings().offeredMethods).toStrictEqual(['CUSTOM_ID', 'CUSTOM_FIELDS']);
     });
 
     it('should keep the stored salt and iteration count when the definition is saved again', async () => {
       setupStateModel.findFirst.mockResolvedValueOnce(setupState(storedDefinition));
-      await service.updateSettings({
-        customFields: { ...definitionData, label: { en: 'Mouse information' } },
-        expectedIsCustomFieldsLocked: false,
-        offeredMethods: BUILT_IN_METHODS
-      });
+      await service.updateSettings(
+        {
+          customFields: { ...definitionData, label: { en: 'Mouse information' } },
+          expectedIsCustomFieldsLocked: false,
+          offeredMethods: BUILT_IN_METHODS
+        },
+        currentUser
+      );
       expect(savedCustomFields()).toMatchObject({
         iterations: 1000,
         label: { en: 'Mouse information' },
@@ -163,21 +206,27 @@ describe('SubjectIdentificationService', () => {
 
     it('should remove the definition while no subject has been identified with it', async () => {
       setupStateModel.findFirst.mockResolvedValueOnce(setupState(storedDefinition));
-      await service.updateSettings({
-        customFields: null,
-        expectedIsCustomFieldsLocked: false,
-        offeredMethods: BUILT_IN_METHODS
-      });
+      await service.updateSettings(
+        {
+          customFields: null,
+          expectedIsCustomFieldsLocked: false,
+          offeredMethods: BUILT_IN_METHODS
+        },
+        currentUser
+      );
       expect(savedCustomFields()).toBeNull();
     });
 
     it('should let the fields be added to or removed while no subject has been identified with them', async () => {
       setupStateModel.findFirst.mockResolvedValueOnce(setupState(storedDefinition));
-      await service.updateSettings({
-        customFields: { ...definitionData, fields: [field('Animal ID')] },
-        expectedIsCustomFieldsLocked: false,
-        offeredMethods: BUILT_IN_METHODS
-      });
+      await service.updateSettings(
+        {
+          customFields: { ...definitionData, fields: [field('Animal ID')] },
+          expectedIsCustomFieldsLocked: false,
+          offeredMethods: BUILT_IN_METHODS
+        },
+        currentUser
+      );
       expect(savedCustomFields().fields).toHaveLength(1);
     });
 
@@ -189,11 +238,14 @@ describe('SubjectIdentificationService', () => {
       it('should refuse a definition read before the lock, since its fields may have been reordered since', async () => {
         setupStateModel.findFirst.mockResolvedValueOnce(setupState(storedDefinition));
         await expect(
-          service.updateSettings({
-            customFields: { ...definitionData, fields: [field('Cage'), field('Animal ID')] },
-            expectedIsCustomFieldsLocked: false,
-            offeredMethods: BUILT_IN_METHODS
-          })
+          service.updateSettings(
+            {
+              customFields: { ...definitionData, fields: [field('Cage'), field('Animal ID')] },
+              expectedIsCustomFieldsLocked: false,
+              offeredMethods: BUILT_IN_METHODS
+            },
+            currentUser
+          )
         ).rejects.toBeInstanceOf(ConflictException);
         expect(setupStateModel.update).not.toHaveBeenCalled();
       });
@@ -201,11 +253,14 @@ describe('SubjectIdentificationService', () => {
       it('should refuse to remove the definition', async () => {
         setupStateModel.findFirst.mockResolvedValueOnce(setupState(storedDefinition));
         await expect(
-          service.updateSettings({
-            customFields: null,
-            expectedIsCustomFieldsLocked: true,
-            offeredMethods: BUILT_IN_METHODS
-          })
+          service.updateSettings(
+            {
+              customFields: null,
+              expectedIsCustomFieldsLocked: true,
+              offeredMethods: BUILT_IN_METHODS
+            },
+            currentUser
+          )
         ).rejects.toBeInstanceOf(ConflictException);
         expect(setupStateModel.update).not.toHaveBeenCalled();
       });
@@ -213,11 +268,14 @@ describe('SubjectIdentificationService', () => {
       it('should refuse to change the number of fields', async () => {
         setupStateModel.findFirst.mockResolvedValueOnce(setupState(storedDefinition));
         await expect(
-          service.updateSettings({
-            customFields: { ...definitionData, fields: [field('Animal ID')] },
-            expectedIsCustomFieldsLocked: true,
-            offeredMethods: BUILT_IN_METHODS
-          })
+          service.updateSettings(
+            {
+              customFields: { ...definitionData, fields: [field('Animal ID')] },
+              expectedIsCustomFieldsLocked: true,
+              offeredMethods: BUILT_IN_METHODS
+            },
+            currentUser
+          )
         ).rejects.toBeInstanceOf(ConflictException);
         expect(setupStateModel.update).not.toHaveBeenCalled();
       });
@@ -231,33 +289,107 @@ describe('SubjectIdentificationService', () => {
           ],
           label: { en: 'Mouse' }
         };
-        await service.updateSettings({
-          customFields: corrected,
-          expectedIsCustomFieldsLocked: true,
-          offeredMethods: BUILT_IN_METHODS
-        });
+        await service.updateSettings(
+          {
+            customFields: corrected,
+            expectedIsCustomFieldsLocked: true,
+            offeredMethods: BUILT_IN_METHODS
+          },
+          currentUser
+        );
         expect(savedCustomFields()).toStrictEqual({ ...corrected, iterations: 1000, salt: 'ab'.repeat(32) });
       });
 
       it('should save a first definition despite a cf_ subject no stored definition derived, since that id has none to keep', async () => {
         setupStateModel.findFirst.mockResolvedValueOnce(setupState());
-        await service.updateSettings({
-          customFields: definitionData,
-          expectedIsCustomFieldsLocked: false,
-          offeredMethods: BUILT_IN_METHODS
-        });
+        await service.updateSettings(
+          {
+            customFields: definitionData,
+            expectedIsCustomFieldsLocked: false,
+            offeredMethods: BUILT_IN_METHODS
+          },
+          currentUser
+        );
         expect(savedCustomFields()).toMatchObject(definitionData);
+      });
+    });
+
+    describe('the saving of names', () => {
+      const updateNameSaving = (isNameSavingEnabled?: boolean) => {
+        return service.updateSettings(
+          {
+            customFields: null,
+            expectedIsCustomFieldsLocked: false,
+            isNameSavingEnabled,
+            offeredMethods: BUILT_IN_METHODS
+          },
+          currentUser
+        );
+      };
+
+      beforeEach(() => {
+        setupStateModel.findFirst.mockResolvedValue(setupState());
+        subjectNamesService.deleteAllNames.mockResolvedValue({ subjectCount: 0 });
+      });
+
+      it('should leave the stored choice and every name alone when it is not sent', async () => {
+        await updateNameSaving();
+        const { data } = setupStateModel.update.mock.lastCall![0];
+        expect(data.subjectIdentificationSettings.upsert.update.isNameSavingEnabled).toBeUndefined();
+        expect(subjectNamesService.deleteAllNames).not.toHaveBeenCalled();
+      });
+
+      it('should delete nothing when it is turned on', async () => {
+        await updateNameSaving(true);
+        expect(savedSettings().isNameSavingEnabled).toBe(true);
+        expect(subjectNamesService.deleteAllNames).not.toHaveBeenCalled();
+      });
+
+      it('should delete every name in the transaction that turns it off, so neither happens alone', async () => {
+        await updateNameSaving(false);
+        const [{ data }] = transaction.setupState.update.mock.lastCall!;
+        expect(data.subjectIdentificationSettings.upsert.update.isNameSavingEnabled).toBe(false);
+        expect(subjectNamesService.deleteAllNames).toHaveBeenCalledExactlyOnceWith(transaction);
+        expect(setupStateModel.update).not.toHaveBeenCalled();
+      });
+
+      it('should record the deletion in that transaction too, by who made it and how many subjects it changed', async () => {
+        subjectNamesService.deleteAllNames.mockResolvedValueOnce({ subjectCount: 5 });
+        await updateNameSaving(false);
+        expect(auditLogger.logUpdate).toHaveBeenCalledExactlyOnceWith(
+          'SUBJECT',
+          ['firstName', 'lastName'],
+          { groupId: null, metadata: { subjectCount: '5' }, userId: 'user-1' },
+          { transaction }
+        );
+      });
+
+      it('should record no deletion when no subject had a name', async () => {
+        await updateNameSaving(false);
+        expect(auditLogger.logUpdate).not.toHaveBeenCalled();
+      });
+
+      it('should run the whole transaction again when a session saving a name conflicts with it', async () => {
+        transaction.setupState.update.mockRejectedValueOnce(
+          new Prisma.PrismaClientKnownRequestError('Write conflict', { clientVersion: '6', code: 'P2034' })
+        );
+        await updateNameSaving(false);
+        expect(transaction.setupState.update).toHaveBeenCalledTimes(2);
+        expect(subjectNamesService.deleteAllNames).toHaveBeenCalledOnce();
       });
     });
 
     it('should return the settings as they now stand', async () => {
       setupStateModel.findFirst.mockResolvedValueOnce(setupState()).mockResolvedValueOnce(setupState(storedDefinition));
       await expect(
-        service.updateSettings({
-          customFields: definitionData,
-          expectedIsCustomFieldsLocked: false,
-          offeredMethods: BUILT_IN_METHODS
-        })
+        service.updateSettings(
+          {
+            customFields: definitionData,
+            expectedIsCustomFieldsLocked: false,
+            offeredMethods: BUILT_IN_METHODS
+          },
+          currentUser
+        )
       ).resolves.toMatchObject({
         customFields: storedDefinition
       });

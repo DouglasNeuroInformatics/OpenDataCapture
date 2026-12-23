@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   deriveCustomFieldsSubjectId,
   encodeScopedSubjectId,
+  formatSubjectFullName,
   generateSubjectHash,
   inferSubjectIdentificationMethod,
   isSubjectWithPersonalInfo,
@@ -141,7 +142,18 @@ describe('isSubjectWithPersonalInfo', () => {
       })
     ).toBe(true);
   });
-  it('should return false when a personal info field is null', () => {
+  it('should return true for a subject identified by name whose name is not saved', () => {
+    expect(
+      isSubjectWithPersonalInfo({
+        dateOfBirth: new Date('1990-01-01'),
+        firstName: null,
+        id: nameHash,
+        lastName: null,
+        sex: 'FEMALE'
+      })
+    ).toBe(true);
+  });
+  it('should return false when the date of birth is null', () => {
     expect(
       isSubjectWithPersonalInfo({
         dateOfBirth: null,
@@ -152,7 +164,10 @@ describe('isSubjectWithPersonalInfo', () => {
       })
     ).toBe(false);
   });
-  it('should return false when a personal info field is undefined', () => {
+  it('should return false when the sex is unknown', () => {
+    expect(isSubjectWithPersonalInfo({ dateOfBirth: new Date('1990-01-01'), id: nameHash })).toBe(false);
+  });
+  it('should return false for a custom id without a full name, whose date of birth and sex are optional details', () => {
     expect(
       isSubjectWithPersonalInfo({
         dateOfBirth: new Date('1990-01-01'),
@@ -162,6 +177,16 @@ describe('isSubjectWithPersonalInfo', () => {
         sex: 'FEMALE'
       })
     ).toBe(false);
+  });
+});
+
+describe('formatSubjectFullName', () => {
+  it('should join the first and last name', () => {
+    expect(formatSubjectFullName({ firstName: 'Jane', lastName: 'Doe' })).toBe('Jane Doe');
+  });
+  it('should return null when either name is not known, as when the instance saves none', () => {
+    expect(formatSubjectFullName({ firstName: null, lastName: null })).toBeNull();
+    expect(formatSubjectFullName({ firstName: 'Jane' })).toBeNull();
   });
 });
 

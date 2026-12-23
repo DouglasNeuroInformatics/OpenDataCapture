@@ -107,7 +107,12 @@ export class SetupService {
       });
     }
     await this.setupStateModel.create({
-      data: { isDemo: initDemo, isExperimentalFeaturesEnabled: enableExperimentalFeatures, isSetup: true }
+      data: {
+        isDemo: initDemo,
+        isExperimentalFeaturesEnabled: enableExperimentalFeatures,
+        isSetup: true,
+        subjectIdentificationSettings: { isNameSavingEnabled: false }
+      }
     });
     await this.seedDefaultInstrumentRepo();
     return { success: true };

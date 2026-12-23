@@ -63,7 +63,8 @@ beforehand, the subject too, or else takes back the group the session added to i
 (`SubjectsService.removeAddedGroup`). `SessionsService.createMany` rolls back the same way. `SubjectsService.hasCustomFieldsSubjects`
 (whether any id has the custom-fields shape, which locks the instance-wide definition; only a boolean
 leaves it) and `SubjectsService.countByIdentificationMethod` (every group's subjects, behind `ADMIN_ONLY`)
-read across groups on purpose.
+read across groups on purpose. So does `SubjectNamesService`, which counts and deletes the names saved in
+every group: the setting it serves covers the whole instance, and only an `ADMIN_ONLY` route changes it.
 
 ## Layer 2: row scoping
 
@@ -200,7 +201,8 @@ that a grantable pair used to reach belongs in the same predicate.
   through `AuditLogger.logUpdate`, which records the names of the changed fields, never their values,
   since every admin reads the log; an update that changed nothing writes no entry.
   `src/audit/audit.utils.ts` names them: `changedRowFields` for a model row, `changedDataFields` for
-  a record's data. Entries are written after the change, not in its transaction.
+  a record's data. Entries are written after the change, not in its transaction, except that of the
+  deletion of subject names, which must not happen unrecorded.
 - **`user.hashedPassword` and `assignment.encryptionKeyPair` are globally omitted** by the client in
   `src/core/prisma.ts`. `UsersService.findByUsername({ includeSignInFields: true })` is how login
   reads the hash; `AssignmentsService.findPrivateKeyById`, called only by the gateway synchronizer,

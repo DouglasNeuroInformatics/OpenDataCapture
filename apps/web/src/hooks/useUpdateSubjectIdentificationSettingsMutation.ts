@@ -13,7 +13,11 @@ export function useUpdateSubjectIdentificationSettingsMutation() {
   return useMutation({
     mutationFn: async (data: $UpdateSubjectIdentificationSettingsData) => {
       const response = await axios.put('/v1/subjects/identification/settings', data, {
-        meta: { disableDefaultErrorNotification: true }
+        meta: {
+          disableDefaultErrorNotification: true,
+          // Turning off the saving of names deletes one from every subject in the instance.
+          disableDefaultTimeout: data.isNameSavingEnabled === false
+        }
       });
       return $SubjectIdentificationSettings.parseAsync(response.data);
     },

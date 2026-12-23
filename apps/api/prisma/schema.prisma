@@ -569,8 +569,10 @@ type CustomFieldsDefinition {
 // An empty list of offered methods is one an administrator never chose, which offers the built-in
 // two; once chosen, at least one is offered.
 type SubjectIdentificationSettings {
-  customFields   CustomFieldsDefinition?
-  offeredMethods SubjectIdentificationMethod[]
+  customFields        CustomFieldsDefinition?
+  // Setup turns it off. Absent on an instance set up before the field existed, which saved names.
+  isNameSavingEnabled Boolean?
+  offeredMethods      SubjectIdentificationMethod[]
 }
 
 model SetupState {
@@ -585,6 +587,9 @@ model SetupState {
   isDemo                        Boolean
   isExperimentalFeaturesEnabled Boolean?
   isSetup                       Boolean
+  // Rewritten by every transaction that saves the name of a subject, so that it conflicts with one
+  // turning the saving of names off, which writes this document too.
+  latestSubjectNameWriteId      String?
   mailConfig                    MailConfig?
   newUserEmailTemplate          MailTemplate?
   seriesCompletionAnimation     SeriesCompletionAnimation?

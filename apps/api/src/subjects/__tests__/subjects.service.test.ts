@@ -4,6 +4,7 @@ import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { Prisma } from '@prisma/client';
 import type { Subject } from '@prisma/client';
 import { pick } from 'lodash-es';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,11 +14,15 @@ import { accessibleQuery, createAppAbility } from '@/auth/ability.utils';
 import type { RuntimePrismaClient } from '@/core/prisma';
 import { StorageService } from '@/storage/storage.service';
 
+import { SubjectNamesService } from '../subject-names.service';
 import { SubjectsService } from '../subjects.service';
 
 describe('SubjectsService', () => {
+  const transaction = { subject: { createMany: vi.fn() } };
+
   let storageService: MockedInstance<StorageService>;
   let loggingService: MockedInstance<LoggingService>;
+  let subjectNamesService: MockedInstance<SubjectNamesService>;
   let subjectsService: SubjectsService;
   let subjectModel: MockedInstance<Model<'Subject'>>;
   let prismaClient: MockedInstance<RuntimePrismaClient> & {
@@ -31,11 +36,19 @@ describe('SubjectsService', () => {
         SubjectsService,
         MockFactory.createForService(StorageService),
         MockFactory.createForService(LoggingService),
+        MockFactory.createForService(SubjectNamesService),
         MockFactory.createForModelToken(getModelToken('Subject')),
         {
           provide: PRISMA_CLIENT_TOKEN,
           useValue: {
-            $transaction: vi.fn().mockResolvedValue([{ count: 0 }, { count: 0 }, { count: 0 }, { count: 0 }, {}]),
+            // Given a list of queries by the deletions, and a function by whatever saves a name.
+            $transaction: vi.fn((queries: ((client: typeof transaction) => unknown) | unknown[]) => {
+              return Promise.resolve(
+                typeof queries === 'function'
+                  ? queries(transaction)
+                  : [{ count: 0 }, { count: 0 }, { count: 0 }, { count: 0 }, {}]
+              );
+            }),
             assignment: {
               deleteMany: vi.fn(),
               findMany: vi.fn().mockResolvedValue([])
@@ -62,6 +75,10 @@ describe('SubjectsService', () => {
     storageService = moduleRef.get(StorageService);
     loggingService = moduleRef.get(LoggingService);
     subjectModel = moduleRef.get(getModelToken('Subject'));
+    subjectNamesService = moduleRef.get(SubjectNamesService);
+    subjectNamesService.isSavingEnabled.mockResolvedValue(true);
+    subjectNamesService.isSavingEnabledForWrite.mockResolvedValue(true);
+    transaction.subject.createMany.mockReset();
     subjectsService = moduleRef.get(SubjectsService);
     prismaClient = moduleRef.get(PRISMA_CLIENT_TOKEN);
   });
@@ -91,13 +108,7 @@ describe('SubjectsService', () => {
 
   describe('create', () => {
     it('should call the subject model', async () => {
-      const subject = {
-        dateOfBirth: new Date(2000),
-        firstName: 'Bob',
-        id: '123',
-        lastName: 'Smith',
-        sex: 'MALE'
-      } as const;
+      const subject = { dateOfBirth: new Date(2000), id: '123', sex: 'MALE' } as const;
       await subjectsService.create(subject);
       expect(subjectModel.create.mock.lastCall?.[0]).toMatchObject({ data: pick(subject, 'dateOfBirth', 'sex') });
     });
@@ -105,13 +116,7 @@ describe('SubjectsService', () => {
     it('should throw a ConflictException if a subject with the provided id already exists', async () => {
       subjectModel.exists.mockResolvedValueOnce(true);
       await expect(
-        subjectsService.create({
-          dateOfBirth: new Date(2000),
-          firstName: 'Bob',
-          id: '123',
-          lastName: 'Smith',
-          sex: 'MALE'
-        })
+        subjectsService.create({ dateOfBirth: new Date(2000), id: '123', sex: 'MALE' })
       ).rejects.toBeInstanceOf(ConflictException);
     });
   });
@@ -133,7 +138,7 @@ describe('SubjectsService', () => {
 
       await subjectsService.createMany([row]);
 
-      expect(subjectModel.createMany.mock.lastCall?.[0].data).toStrictEqual([
+      expect(transaction.subject.createMany.mock.lastCall?.[0].data).toStrictEqual([
         {
           dateOfBirth: row.dateOfBirth,
           firstName: 'Ada',
@@ -146,6 +151,46 @@ describe('SubjectsService', () => {
     });
   });
 
+  describe('createMany (the saving of names)', () => {
+    const ada = { dateOfBirth: new Date(2000, 0, 1), firstName: 'Ada', id: 'subject-1', lastName: 'Lovelace' };
+    const withoutName = { dateOfBirth: ada.dateOfBirth, groupIds: [], id: 'subject-1', sex: undefined };
+
+    beforeEach(() => {
+      subjectModel.findMany.mockResolvedValueOnce([]);
+    });
+
+    it('should drop the names a client sends while they are not saved, keeping the rest', async () => {
+      subjectNamesService.isSavingEnabled.mockResolvedValueOnce(false);
+      await subjectsService.createMany([ada]);
+      expect(subjectModel.createMany.mock.lastCall?.[0].data).toStrictEqual([withoutName]);
+      expect(prismaClient.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('should neither read the setting nor open a transaction for a subject sent without a name', async () => {
+      await subjectsService.createMany([{ id: 'subject-1' }]);
+      expect(subjectNamesService.isSavingEnabled).not.toHaveBeenCalled();
+      expect(prismaClient.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('should save a name in the transaction that reads the setting for it, which turning it off conflicts with', async () => {
+      await subjectsService.createMany([ada]);
+      expect(subjectNamesService.isSavingEnabledForWrite).toHaveBeenCalledExactlyOnceWith(transaction);
+      expect(transaction.subject.createMany.mock.lastCall?.[0].data).toMatchObject([ada]);
+      expect(subjectModel.createMany).not.toHaveBeenCalled();
+    });
+
+    it('should save no name after a conflict with saving being turned off, by reading the setting again', async () => {
+      subjectNamesService.isSavingEnabledForWrite
+        .mockRejectedValueOnce(
+          new Prisma.PrismaClientKnownRequestError('Write conflict', { clientVersion: '6', code: 'P2034' })
+        )
+        .mockResolvedValueOnce(false);
+      await subjectsService.createMany([ada]);
+      expect(transaction.subject.createMany).toHaveBeenCalledOnce();
+      expect(transaction.subject.createMany.mock.lastCall?.[0].data).toStrictEqual([withoutName]);
+    });
+  });
+
   describe('createMany (existing and repeated subjects)', () => {
     it('should create a subject named twice in one request only once, keeping its first entry', async () => {
       subjectModel.findMany.mockResolvedValueOnce([]);
@@ -155,8 +200,8 @@ describe('SubjectsService', () => {
         { firstName: 'Second', id: 'subject-1' }
       ]);
 
-      expect(subjectModel.createMany.mock.lastCall?.[0].data).toMatchObject([{ firstName: 'First', id: 'subject-1' }]);
-      expect(subjectModel.createMany.mock.lastCall?.[0].data).toHaveLength(1);
+      const { data } = transaction.subject.createMany.mock.lastCall![0];
+      expect(data).toMatchObject([{ firstName: 'First', id: 'subject-1' }]);
     });
 
     it('should create only the subjects that do not exist yet', async () => {
@@ -563,7 +608,6 @@ describe('SubjectsService', () => {
       expect(findManyArgs().where.AND).toContainEqual({ groupIds: { has: 'group-1' } });
     });
 
-    // A subject with every field set is identified by personal information, so no clause matches it.
     it('should match a subject missing any one personal-info field, whether null or absent from the document', async () => {
       subjectModel.findMany.mockResolvedValueOnce([]);
       await subjectsService.findCustomIds('group-1');
@@ -579,6 +623,12 @@ describe('SubjectsService', () => {
           { sex: { isSet: false } }
         ]
       });
+    });
+
+    // The instance may save no names, so such a subject passes the condition above.
+    it('should leave out a subject identified by name, told by the shape of its id', async () => {
+      subjectModel.findMany.mockResolvedValueOnce([{ id: 'group$a' }, { id: 'a1'.repeat(32) }]);
+      await expect(subjectsService.findCustomIds('group-1')).resolves.toStrictEqual(['group$a']);
     });
 
     // A group named "cf lab" scopes its custom ids as `cf_lab$…`, which starts as a custom-fields id does.

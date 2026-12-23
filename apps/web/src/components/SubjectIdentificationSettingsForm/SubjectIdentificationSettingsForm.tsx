@@ -11,6 +11,7 @@ import { isAxiosError } from 'axios';
 import { isEqual } from 'lodash-es';
 import { Loader2Icon } from 'lucide-react';
 
+import { useSavedSubjectNamesQuery } from '@/hooks/useSavedSubjectNamesQuery';
 import { useSubjectIdentificationCountsQuery } from '@/hooks/useSubjectIdentificationCountsQuery';
 import { useSubjectIdentificationMethodOptions } from '@/hooks/useSubjectIdentificationMethodOptions';
 import { subjectIdentificationSettingsQueryOptions } from '@/hooks/useSubjectIdentificationSettingsQuery';
@@ -23,7 +24,9 @@ import {
 import type { SubjectIdentificationDraft } from '@/utils/subject-identification-draft';
 
 import { CustomFieldsEditor } from './CustomFieldsEditor';
+import { DeleteNamesWarning } from './DeleteNamesWarning';
 import { OfferedMethodsSection } from './OfferedMethodsSection';
+import { SubjectNamesSection } from './SubjectNamesSection';
 
 const fieldKeys = ({ customFields }: SubjectIdentificationDraft) => customFields?.fields.map(({ key }) => key) ?? [];
 
@@ -49,6 +52,13 @@ export const SubjectIdentificationSettingsForm = ({
   // The checked body awaiting confirmation, so what is confirmed is exactly what is sent.
   const [confirmingUpdate, setConfirmingUpdate] = useState<$UpdateSubjectIdentificationSettingsData | null>(null);
 
+  // A choice that matches the stored value, because it was undone or saved, or another administrator
+  // made the same one, is no longer a change. Kept, it would undo whatever anyone stores next. While a
+  // save is in flight the stored value is about to change, so what matches it may be a new choice.
+  if (!updateMutation.isPending && draft.isNameSavingEnabled === settings.isNameSavingEnabled) {
+    setDraft({ ...draft, isNameSavingEnabled: undefined });
+  }
+
   const parsedUpdateData = $UpdateSubjectIdentificationSettingsData.safeParse(
     toUpdateSubjectIdentificationSettingsData(draft)
   );
@@ -59,6 +69,13 @@ export const SubjectIdentificationSettingsForm = ({
   const countsQuery = useSubjectIdentificationCountsQuery({ isEnabled: methodsTurnedOff.length > 0 });
   const { options: methodLabels } = useSubjectIdentificationMethodOptions(settings);
   const isFirstDefinition = settings.customFields === null && draft.customFields !== null;
+  // Read off the body awaiting confirmation, so the dialog warns whenever what it sends would delete names.
+  const isTurningNamesOff = confirmingUpdate?.isNameSavingEnabled === false;
+  const savedNamesQuery = useSavedSubjectNamesQuery({ isEnabled: isTurningNamesOff });
+  // Unknown while it is read again, since names may have been saved since the dialog was last open.
+  const namedSubjectCount =
+    savedNamesQuery.isSuccess && !savedNamesQuery.isFetching ? savedNamesQuery.data.subjectCount : undefined;
+  const willDeleteNames = isTurningNamesOff && namedSubjectCount !== undefined && namedSubjectCount > 0;
 
   const save = async (updateData: $UpdateSubjectIdentificationSettingsData) => {
     const saveFailedTitle = t({ en: 'Save failed', es: 'Error al guardar', fr: "Échec de l'enregistrement" });
@@ -107,7 +124,11 @@ export const SubjectIdentificationSettingsForm = ({
   const handleSave = () => {
     if (!parsedUpdateData.success) {
       setShowErrors(true);
-    } else if (isFirstDefinition || methodsTurnedOff.length > 0) {
+    } else if (
+      isFirstDefinition ||
+      methodsTurnedOff.length > 0 ||
+      parsedUpdateData.data.isNameSavingEnabled === false
+    ) {
       setConfirmingUpdate(parsedUpdateData.data);
     } else {
       void save(parsedUpdateData.data);
@@ -120,6 +141,7 @@ export const SubjectIdentificationSettingsForm = ({
     fr: "Champs d'identification personnalisés"
   });
   const offeredMethodsTitle = t({ en: 'Offered Methods', es: 'Métodos ofrecidos', fr: 'Méthodes proposées' });
+  const subjectNamesTitle = t({ en: 'Subject Names', es: 'Nombres de los sujetos', fr: 'Noms des sujets' });
   const sections = sortByLabel([
     {
       content: (
@@ -157,6 +179,17 @@ export const SubjectIdentificationSettingsForm = ({
       ),
       key: 'offered-methods',
       label: offeredMethodsTitle
+    },
+    {
+      content: (
+        <SubjectNamesSection
+          title={subjectNamesTitle}
+          value={draft.isNameSavingEnabled ?? settings.isNameSavingEnabled}
+          onChange={(isNameSavingEnabled) => setDraft((current) => ({ ...current, isNameSavingEnabled }))}
+        />
+      ),
+      key: 'subject-names',
+      label: subjectNamesTitle
     }
   ]);
 
@@ -197,6 +230,9 @@ export const SubjectIdentificationSettingsForm = ({
                   fr: "Enregistrer les paramètres d'identification des sujets ?"
                 })}
               </Dialog.Title>
+              {isTurningNamesOff && (
+                <DeleteNamesWarning isCountFailed={savedNamesQuery.isError} subjectCount={namedSubjectCount} />
+              )}
               {methodsTurnedOff.length > 0 && (
                 <div className="flex flex-col gap-2 text-sm" data-testid="subject-identification-turn-off-warning">
                   <p>
@@ -239,14 +275,21 @@ export const SubjectIdentificationSettingsForm = ({
               </Button>
               <Button
                 data-testid="subject-identification-confirm-save"
+                disabled={isTurningNamesOff && namedSubjectCount === undefined}
                 type="button"
-                variant="primary"
+                variant={willDeleteNames ? 'danger' : 'primary'}
                 onClick={() => {
                   setConfirmingUpdate(null);
                   void save(confirmingUpdate);
                 }}
               >
-                {t('core.save')}
+                {willDeleteNames
+                  ? t({
+                      en: 'Delete Names and Save',
+                      es: 'Eliminar los nombres y guardar',
+                      fr: 'Supprimer les noms et enregistrer'
+                    })
+                  : t('core.save')}
               </Button>
             </Dialog.Footer>
           </Dialog.Content>

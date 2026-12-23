@@ -1,16 +1,16 @@
 {
   "startSession": {
     "description": {
-      "en": "Using state-of-the-art cryptographic algorithms, we compute patient identifiers based on core demographic characteristics. This innovative approach ensures zero personal data retention while enabling consistent cross-visit association.",
-      "fr": "Grâce à des algorithmes cryptographiques de pointe, nous calculons les identifiants des patients en fonction de leurs caractéristiques démographiques de base. Cette approche innovante garantit qu'aucune donnée personnelle n'est conservée tout en permettant une association cohérente entre les visites."
+      "en": "Open Data Capture can compute a patient's identifier in the browser from their name, date of birth and sex, using a standard cryptographic hash function. Entering the same details at the next visit gives the same identifier, so data from every visit stay together.",
+      "fr": "Open Data Capture peut calculer l'identifiant d'un patient dans le navigateur à partir de son nom, de sa date de naissance et de son sexe, à l'aide d'une fonction de hachage cryptographique standard. Les mêmes renseignements saisis à la visite suivante donnent le même identifiant, ce qui permet de regrouper les données de toutes les visites."
     },
     "heading": {
       "en": "Hash-Based Patient Identification",
       "fr": "Identification des patients par hachage"
     },
     "subheading": {
-      "en": "Precision in Anonymity",
-      "fr": "La précision dans l'anonymat"
+      "en": "One Identifier Across Visits",
+      "fr": "Un même identifiant à chaque visite"
     },
     "startSessionScreenshot": {
       "en": "Screenshot of the start session page",

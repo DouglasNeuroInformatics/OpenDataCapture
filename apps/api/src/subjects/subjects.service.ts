@@ -15,8 +15,11 @@ import { z } from 'zod/v4';
 import { accessibleQuery, forcedAppSubject } from '@/auth/ability.utils';
 import type { AppAbility } from '@/auth/auth.types';
 import type { RuntimePrismaClient } from '@/core/prisma';
+import { retryOnWriteConflict } from '@/core/transactions';
 import type { EntityOperationOptions } from '@/core/types';
 import { StorageService } from '@/storage/storage.service';
+
+import { SubjectNamesService } from './subject-names.service';
 
 const PERSONAL_INFO_FIELDS = ['dateOfBirth', 'firstName', 'lastName', 'sex'] as const;
 
@@ -29,7 +32,7 @@ function idsWithPrefix(prefix: string): Prisma.StringFilter {
   return { gte: prefix, lt: prefix.slice(0, -1) + String.fromCharCode(lastCharCode + 1) };
 }
 
-/** A subject identified by personal information has every one of these fields set. */
+/** Leaves out a subject with every one of these fields set, as one identified by name has if it is saved. */
 const WITHOUT_PERSONAL_INFO: Prisma.SubjectWhereInput = {
   OR: PERSONAL_INFO_FIELDS.flatMap((field) => [{ [field]: null }, { [field]: { isSet: false } }])
 };
@@ -40,7 +43,8 @@ export class SubjectsService {
     @InjectPrismaClient() private readonly prismaClient: RuntimePrismaClient,
     @InjectModel('Subject') private readonly subjectModel: Model<'Subject'>,
     private readonly loggingService: LoggingService,
-    private readonly storageService: StorageService
+    private readonly storageService: StorageService,
+    private readonly subjectNamesService: SubjectNamesService
   ) {}
 
   /**
@@ -69,8 +73,8 @@ export class SubjectsService {
 
   /**
    * How many subjects in the instance, in any group, each method identifies, read from the shape of
-   * their ids: a custom-fields subject stores no name, and a custom-id one may store every field a
-   * name hash is made from, so nothing but the id tells the three apart. Unscoped, for the
+   * their ids: a subject identified by name may have none saved, and a custom-id one may store every
+   * field a name hash is made from, so nothing but the id tells the three apart. Unscoped, for the
    * administrator turning a method off for everyone.
    */
   async countByIdentificationMethod(): Promise<SubjectIdentificationCounts> {
@@ -101,10 +105,13 @@ export class SubjectsService {
     };
   }
 
+  /** Takes no name: only `createMany` saves one, where the instance's setting decides. */
   async create({
+    createdAt,
+    dateOfBirth,
     id,
-    ...data
-  }: $CreateSubjectData & {
+    sex
+  }: Omit<$CreateSubjectData, 'firstName' | 'lastName'> & {
     /** for demo purposes need to set createdAt manually */
     createdAt?: Date;
   }) {
@@ -113,9 +120,11 @@ export class SubjectsService {
     }
     return this.subjectModel.create({
       data: {
+        createdAt,
+        dateOfBirth,
         groupIds: [],
         id,
-        ...data
+        sex
       }
     });
   }
@@ -149,18 +158,30 @@ export class SubjectsService {
     if (subjectsToCreate.length < 1) {
       return subjectsToCreate;
     }
-    return this.subjectModel.createMany({
+    const createManyArgs = ({ isNameSavingEnabled }: { isNameSavingEnabled: boolean }) => ({
       // Named explicitly rather than spread: callers hand this whole Prisma rows, and a spread would
       // carry fields that are not the caller's to set.
       data: subjectsToCreate.map(({ dateOfBirth, firstName, id, lastName, sex }) => ({
         dateOfBirth,
-        firstName,
         groupIds: [],
         id,
-        lastName,
-        sex
+        sex,
+        ...(isNameSavingEnabled && { firstName, lastName })
       })),
       ...accessibleQuery(ability, 'create', 'Subject')
+    });
+
+    const isNameSent = subjectsToCreate.some(({ firstName, lastName }) => firstName ?? lastName);
+    if (!isNameSent || !(await this.subjectNamesService.isSavingEnabled())) {
+      return this.subjectModel.createMany(createManyArgs({ isNameSavingEnabled: false }));
+    }
+    // Read again where it cannot change before the names are saved: turning saving off deletes them,
+    // and would miss one saved just after.
+    return retryOnWriteConflict(() => {
+      return this.prismaClient.$transaction(async (transaction) => {
+        const isNameSavingEnabled = await this.subjectNamesService.isSavingEnabledForWrite(transaction);
+        return transaction.subject.createMany(createManyArgs({ isNameSavingEnabled }));
+      });
     });
   }
 
@@ -275,7 +296,8 @@ export class SubjectsService {
         AND: [accessibleQuery(ability, 'read', 'Subject'), { groupIds: { has: groupId } }, WITHOUT_PERSONAL_INFO]
       }
     });
-    // A custom-fields subject stores no name either, so only the shape of its id tells it apart.
+    // A subject identified by name or by custom fields may have no name saved either, so only the
+    // shape of its id tells it apart.
     return subjects.map((subject) => subject.id).filter((id) => inferSubjectIdentificationMethod(id) === 'CUSTOM_ID');
   }
 

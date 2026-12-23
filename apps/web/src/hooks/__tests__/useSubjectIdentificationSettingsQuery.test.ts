@@ -19,6 +19,7 @@ const settings = {
     salt: 'ab'.repeat(32)
   },
   isCustomFieldsLocked: false,
+  isNameSavingEnabled: false,
   offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO']
 };
 

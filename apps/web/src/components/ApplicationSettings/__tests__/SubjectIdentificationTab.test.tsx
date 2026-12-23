@@ -16,6 +16,7 @@ const SETTINGS: SubjectIdentificationSettings = {
     salt: 'ab'.repeat(32)
   },
   isCustomFieldsLocked: true,
+  isNameSavingEnabled: false,
   offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO']
 };
 

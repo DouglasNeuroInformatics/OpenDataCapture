@@ -27,6 +27,12 @@ type SubjectIdentificationDraft = {
   customFields: CustomFieldsDraft | null;
   /** The lock the field list was read under, which the editor may have reordered within. */
   expectedIsCustomFieldsLocked: boolean;
+  /**
+   * What the administrator chose in place of the stored value, or undefined while they chose nothing.
+   * Turning it off deletes the saved names, so a value only read from the settings, which another
+   * administrator may since have changed, is never held here to be sent back.
+   */
+  isNameSavingEnabled: boolean | undefined;
   offeredMethods: SubjectIdentificationMethod[];
 };
 
@@ -58,6 +64,7 @@ const toSubjectIdentificationDraft = ({
     label: customFields.label
   },
   expectedIsCustomFieldsLocked: isCustomFieldsLocked,
+  isNameSavingEnabled: undefined,
   offeredMethods
 });
 
@@ -68,6 +75,7 @@ const omitBlankOptionalText = (value: LocalizedString | null | undefined): Local
 const toUpdateSubjectIdentificationSettingsData = ({
   customFields,
   expectedIsCustomFieldsLocked,
+  isNameSavingEnabled,
   offeredMethods
 }: SubjectIdentificationDraft): UncheckedSubjectIdentificationSettingsData => ({
   customFields: customFields && {
@@ -80,6 +88,7 @@ const toUpdateSubjectIdentificationSettingsData = ({
     label: omitBlankLanguages(customFields.label)
   },
   expectedIsCustomFieldsLocked,
+  ...(isNameSavingEnabled !== undefined && { isNameSavingEnabled }),
   offeredMethods
 });
 

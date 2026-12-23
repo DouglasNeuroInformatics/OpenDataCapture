@@ -4,6 +4,7 @@ import type { RequestUser } from '@douglasneuroinformatics/libnest';
 import { Body, Controller, Delete, Get, Param, Put, Query } from '@nestjs/common';
 import { $UpdateSubjectIdentificationSettingsData } from '@opendatacapture/schemas/subject-identification';
 import type {
+  SavedSubjectNamesSummary,
   SubjectIdentificationCounts,
   SubjectIdentificationSettings
 } from '@opendatacapture/schemas/subject-identification';
@@ -15,12 +16,14 @@ import { ADMIN_ONLY, RouteAccess } from '@/core/decorators/route-access.decorato
 import { OptionalObjectIdPipe } from '@/core/pipes/optional-object-id.pipe';
 
 import { SubjectIdentificationService } from './subject-identification.service';
+import { SubjectNamesService } from './subject-names.service';
 import { SubjectsService } from './subjects.service';
 
 @Controller('subjects')
 export class SubjectsController {
   constructor(
     private readonly subjectIdentificationService: SubjectIdentificationService,
+    private readonly subjectNamesService: SubjectNamesService,
     private readonly subjectsService: SubjectsService,
     private readonly auditLogger: AuditLogger
   ) {}
@@ -98,12 +101,27 @@ export class SubjectsController {
     return this.subjectIdentificationService.getSettings();
   }
 
-  @ApiOperation({ summary: 'Update Subject Identification Settings' })
+  @ApiOperation({
+    description: 'How many subjects have a first or last name saved, whichever method identifies them.',
+    summary: 'Count Subjects with a Saved Name'
+  })
+  @Get('identification/saved-names')
+  @RouteAccess(ADMIN_ONLY)
+  async getSavedNamesSummary(): Promise<SavedSubjectNamesSummary> {
+    return { subjectCount: await this.subjectNamesService.countSubjectsWithName() };
+  }
+
+  @ApiOperation({
+    description:
+      'Setting `isNameSavingEnabled` to false deletes data: the first and last names of every subject in every group are permanently deleted in the same request, without confirmation. Setting it back to true does not restore them. Leave it out to keep the stored setting.',
+    summary: 'Update Subject Identification Settings'
+  })
   @Put('identification/settings')
   @RouteAccess(ADMIN_ONLY)
   updateIdentificationSettings(
-    @Body() data: $UpdateSubjectIdentificationSettingsData
+    @Body() data: $UpdateSubjectIdentificationSettingsData,
+    @CurrentUser() currentUser: RequestUser
   ): Promise<SubjectIdentificationSettings> {
-    return this.subjectIdentificationService.updateSettings(data);
+    return this.subjectIdentificationService.updateSettings(data, currentUser);
   }
 }
