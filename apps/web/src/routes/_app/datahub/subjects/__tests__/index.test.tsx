@@ -320,6 +320,13 @@ describe('Route', () => {
       expect(listedSubjects()).toEqual(['alice-123', 'bob']);
     });
 
+    it('should ask for the numeric keypad on the minimum records filter', () => {
+      renderDataHub();
+      openFilters();
+      const minRecords: HTMLInputElement = screen.getByTestId('datahub-filter-min-records');
+      expect(minRecords.inputMode).toBe('numeric');
+    });
+
     // A minimum of one is what the old "with records only" checkbox meant. The count comes from the
     // per-subject summary already loaded for the column, so the filter never refetches.
     it('should list only subjects holding at least the minimum number of records', () => {

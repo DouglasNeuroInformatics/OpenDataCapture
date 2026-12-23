@@ -150,6 +150,7 @@ export const MailServerForm = ({
             autoComplete="off"
             data-testid="mail-port"
             id="mail-port"
+            inputMode="numeric"
             name="odc-smtp-port"
             placeholder={PORT_DEFAULTS[values.encryption]}
             type="number"

@@ -176,6 +176,7 @@ const Toolbar = ({
               <input
                 className="bg-popover text-foreground pointer-events-auto w-16 rounded-sm border-b pb-0.5"
                 data-testid="instrument-table-filter-min-records"
+                inputMode="numeric"
                 min={0}
                 placeholder={t({ en: 'Any', es: 'Cualquiera', fr: 'Tous' })}
                 type="number"
