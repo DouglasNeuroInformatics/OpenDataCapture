@@ -33,8 +33,8 @@ const mocks = vi.hoisted(() => ({
   instruments: undefined as TranslatedInstrumentInfo[] | undefined,
   isDemo: false,
   offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'] as [SubjectIdentificationMethod, ...SubjectIdentificationMethod[]],
-  refreshCurrentGroup: vi.fn(),
-  save: vi.fn<(data: RevisionPinnedUpdate) => Promise<SaveGroupRevisionResult>>(),
+  refreshGroup: vi.fn(),
+  save: vi.fn<(revision: { data: RevisionPinnedUpdate; groupId: string }) => Promise<SaveGroupRevisionResult>>(),
   store: {
     currentGroup: null as Group | null,
     currentUser: { ability: { rulesFor: (_action: string, _subject: string): { conditions?: object }[] => [{}] } }
@@ -78,13 +78,8 @@ vi.mock('@/hooks/useSubjectIdentificationSettingsQuery', async (importOriginal) 
 }));
 vi.mock('@/store', () => ({
   useAppStore: Object.assign(
-    (
-      selector: (store: {
-        currentGroup: Group | null;
-        refreshCurrentGroup: typeof mocks.refreshCurrentGroup;
-      }) => unknown
-    ) => {
-      return selector({ currentGroup: mocks.store.currentGroup, refreshCurrentGroup: mocks.refreshCurrentGroup });
+    (selector: (store: { currentGroup: Group | null; refreshGroup: typeof mocks.refreshGroup }) => unknown) => {
+      return selector({ currentGroup: mocks.store.currentGroup, refreshGroup: mocks.refreshGroup });
     },
     { getState: () => mocks.store }
   )
@@ -201,7 +196,8 @@ const rerenderPage = (rerender: (ui: ReactNode) => void) => rerender(withClient(
 const checkbox = (title: string) => screen.getByTestId(`instrument-checkbox-${title}`);
 const isChecked = (title: string) => checkbox(title).getAttribute('aria-checked') === 'true';
 const submitSettings = () => fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
-const savedIds = () => mocks.save.mock.lastCall?.[0].accessibleInstrumentIds;
+const savedUpdate = () => mocks.save.mock.lastCall?.[0].data;
+const savedIds = () => savedUpdate()?.accessibleInstrumentIds;
 
 const openCreateDialog = () => {
   fireEvent.click(screen.getByRole('button', { name: 'Create Series' }));
@@ -259,12 +255,12 @@ describe('Route', () => {
       expect(screen.queryByText('Accessible Instruments')).toBeNull();
     });
 
-    it('should show a loading fallback when no group is selected, since there is nothing to manage', () => {
+    it('should ask for a group when none is selected, rather than loading forever', () => {
       mocks.group = null;
       mocks.store.currentGroup = null;
       renderPage();
-      expect(screen.getByTestId('loading-fallback')).toBeTruthy();
-      expect(screen.queryByText('Accessible Instruments')).toBeNull();
+      expect(screen.getByText('Select a group to manage it.')).toBeTruthy();
+      expect(screen.queryByTestId('loading-fallback')).toBeNull();
     });
 
     it('should list manual and assigned-repo instruments, and selected ones from unassigned repos', () => {
@@ -289,10 +285,12 @@ describe('Route', () => {
       expect(screen.queryByTestId('instrument-checkbox-Old Battery')).toBeNull();
     });
 
-    it('should leave file instruments out of every section', () => {
-      mocks.instruments = [...defaultInstruments(), scalar({ id: 'file-1', kind: 'FILE', title: 'Upload Task' })];
+    it('should list file instruments in a section of their own, so a manager can grant or withdraw them', () => {
+      mocks.instruments = [scalar({ id: 'file-1', kind: 'FILE', title: 'Upload Task' })];
+      mocks.group = makeGroup({ accessibleInstrumentIds: ['file-1'] });
       renderPage();
-      expect(screen.queryByTestId('instrument-checkbox-Upload Task')).toBeNull();
+      expect(screen.getByRole('heading', { name: 'File Uploads' })).toBeTruthy();
+      expect(isChecked('Upload Task')).toBe(true);
     });
 
     it('should tag repo instruments with their repo name and manual ones as having no repo', () => {
@@ -329,13 +327,13 @@ describe('Route', () => {
 
     it('should put the group it read into the store, so the dashboard and the start-session list do not wait for the next token renewal', () => {
       renderPage();
-      expect(mocks.refreshCurrentGroup).toHaveBeenCalledWith(mocks.group);
+      expect(mocks.refreshGroup).toHaveBeenCalledWith(mocks.group);
     });
 
     it('should tell the user when a section has no instruments', () => {
       mocks.instruments = defaultInstruments().filter((instrument) => instrument.kind !== 'INTERACTIVE');
       renderPage();
-      expect(screen.getAllByText('No instruments available.')).toHaveLength(1);
+      expect(screen.getAllByText('No instruments available.')).toHaveLength(2);
     });
 
     it('should filter every section by a case-insensitive title search', () => {
@@ -453,7 +451,7 @@ describe('Route', () => {
       rerenderPage(rerender);
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ expectedUpdatedAt: new Date('2026-03-01') }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ expectedUpdatedAt: new Date('2026-03-01') }));
       expect(savedIds()).not.toContain('series-own');
     });
 
@@ -549,6 +547,20 @@ describe('Route', () => {
       fillSeries(dialog, { picks: ['Reaction Task', 'Breakfast Survey'], title: '  shared battery ' });
       expect(within(dialog).getByText('An instrument with this name already exists.')).toBeTruthy();
       expect(createButton(dialog).hasAttribute('disabled')).toBe(true);
+    });
+
+    it('should refuse the name of a file instrument, which the server would', () => {
+      mocks.instruments = [...defaultInstruments(), scalar({ id: 'file-1', kind: 'FILE', title: 'Upload Task' })];
+      renderPage();
+      const dialog = openCreateDialog();
+      fillSeries(dialog, { picks: ['Reaction Task', 'Breakfast Survey'], title: 'Upload Task' });
+      expect(within(dialog).getByText('An instrument with this name already exists.')).toBeTruthy();
+    });
+
+    it('should not offer a file instrument as a series item, since a series cannot show one', () => {
+      mocks.instruments = [...defaultInstruments(), scalar({ id: 'file-1', kind: 'FILE', title: 'Upload Task' })];
+      renderPage();
+      expect(within(openCreateDialog()).queryByText('Upload Task')).toBeNull();
     });
 
     it('should require at least two instruments before creating', () => {
@@ -721,7 +733,14 @@ describe('Route', () => {
       renderPage();
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ expectedUpdatedAt: new Date('2026-01-01') }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ expectedUpdatedAt: new Date('2026-01-01') }));
+    });
+
+    it('should save to the group the page is showing', async () => {
+      renderPage();
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ groupId: 'group-1' }));
     });
 
     it('should compose the saved list from the revision it names, so a grant another manager made is not discarded', async () => {
@@ -735,7 +754,7 @@ describe('Route', () => {
       rerenderPage(rerender);
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ expectedUpdatedAt: new Date('2026-03-01') }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ expectedUpdatedAt: new Date('2026-03-01') }));
       expect(savedIds()).toContain('interactive-1');
       expect(savedIds()).toContain('form-2');
     });
@@ -748,6 +767,16 @@ describe('Route', () => {
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
       expect(savedIds()).not.toContain('series-own');
+    });
+
+    it('should withdraw a file instrument the user took away', async () => {
+      mocks.instruments = [...defaultInstruments(), scalar({ id: 'file-1', kind: 'FILE', title: 'Upload Task' })];
+      mocks.group = makeGroup({ accessibleInstrumentIds: ['form-1', 'file-1'] });
+      renderPage();
+      fireEvent.click(checkbox('Upload Task'));
+      submitSettings();
+      await waitFor(() => expect(mocks.save).toHaveBeenCalled());
+      expect(savedIds()).toEqual(['form-1']);
     });
 
     it("should save an item of a selected series with it, whichever way the item's own row was left", async () => {
@@ -825,7 +854,7 @@ describe('Route', () => {
       renderPage();
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: undefined }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ settings: undefined }));
     });
 
     it('should save a setting the user changed, and only that one', async () => {
@@ -836,7 +865,7 @@ describe('Route', () => {
       fireEvent.change(screen.getByLabelText('Preferred Subject ID Display Length'), { target: { value: '4' } });
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { subjectIdDisplayLength: 4 } }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ settings: { subjectIdDisplayLength: 4 } }));
     });
 
     it('should ask for a cleared setting to be stored as cleared, which an omitted key would not', async () => {
@@ -847,7 +876,7 @@ describe('Route', () => {
       fireEvent.change(screen.getByLabelText('Preferred Subject ID Display Length'), { target: { value: '' } });
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { subjectIdDisplayLength: null } }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ settings: { subjectIdDisplayLength: null } }));
     });
 
     it('should stop re-sending a setting its own save stored, so a later save leaves another manager’s change to it alone', async () => {
@@ -860,7 +889,7 @@ describe('Route', () => {
       await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
-      expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({ settings: undefined }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ settings: undefined }));
     });
 
     it('should clear a minimum age the user stopped applying', async () => {
@@ -869,7 +898,7 @@ describe('Route', () => {
       fireEvent.click(within(screen.getByRole('radiogroup')).getByRole('radio', { name: 'False' }));
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { minimumAge: null } }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ settings: { minimumAge: null } }));
     });
 
     it('should require an age once the minimum age is applied', async () => {
@@ -929,7 +958,7 @@ describe('Route', () => {
       submitSettings();
       await waitFor(() => {
         // One payload carries both halves of the page, which is what the single Save means.
-        expect(mocks.save.mock.lastCall?.[0]).toMatchObject({
+        expect(savedUpdate()).toMatchObject({
           accessibleInstrumentIds: expect.any(Array),
           settings: expect.objectContaining({ seriesCompletionAnimation: 'none' })
         });
@@ -945,7 +974,7 @@ describe('Route', () => {
       fireEvent.click(screen.getByTestId('group-series-completion-animation-select-option-inherit'));
       submitSettings();
       await waitFor(() => {
-        expect(mocks.save.mock.lastCall?.[0].settings).toMatchObject({
+        expect(savedUpdate()?.settings).toMatchObject({
           seriesCompletionAnimation: null
         });
       });
@@ -1014,7 +1043,7 @@ describe('Route', () => {
       chooseDefaultMethod('CUSTOM_FIELDS');
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save.mock.lastCall?.[0].settings).toEqual({ defaultIdentificationMethod: 'CUSTOM_FIELDS' });
+      expect(savedUpdate()?.settings).toEqual({ defaultIdentificationMethod: 'CUSTOM_FIELDS' });
     });
   });
 
@@ -1032,7 +1061,7 @@ describe('Route', () => {
       renderPage();
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save.mock.lastCall?.[0].settings?.defaultIdentificationMethod).toBeUndefined();
+      expect(savedUpdate()?.settings?.defaultIdentificationMethod).toBeUndefined();
     });
   });
 
@@ -1058,7 +1087,7 @@ describe('Route', () => {
       chooseSessionInstrument('form-1');
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { sessionInstrumentId: 'form-1' } }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ settings: { sessionInstrumentId: 'form-1' } }));
     });
 
     it('should save a withdrawn session instrument as cleared, so the group stops requiring it', async () => {
@@ -1067,7 +1096,7 @@ describe('Route', () => {
       chooseSessionInstrument('NONE');
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: { sessionInstrumentId: null } }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ settings: { sessionInstrumentId: null } }));
     });
 
     it('should leave the session instrument the group requires alone when the manager did not change it', async () => {
@@ -1075,7 +1104,7 @@ describe('Route', () => {
       renderPage();
       submitSettings();
       await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-      expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ settings: undefined }));
+      expect(savedUpdate()).toEqual(expect.objectContaining({ settings: undefined }));
     });
 
     it('should offer only the forms the group has selected, since only those can be required', () => {

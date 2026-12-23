@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 
 import { groupQueryOptions } from '@/hooks/useGroupQuery';
+import { groupsQueryOptions } from '@/hooks/useGroupsQuery';
 import { useUpdateGroupMutation } from '@/hooks/useUpdateGroupMutation';
 import { useAppStore } from '@/store';
 
@@ -32,20 +33,33 @@ type RevisionPinnedUpdate = $UpdateGroupData & { expectedUpdatedAt: Date };
 export function useSaveGroupRevision({ conflictMessage }: { conflictMessage: string }) {
   const { t } = useTranslation();
   const addNotification = useNotificationsStore((store) => store.addNotification);
-  // The group the update is sent to, which is the one a conflict says has moved on.
-  const currentGroupId = useAppStore((store) => store.currentGroup?.id);
+  const refreshGroup = useAppStore((store) => store.refreshGroup);
   const queryClient = useQueryClient();
   const updateGroupMutation = useUpdateGroupMutation();
 
-  const save = async (update: RevisionPinnedUpdate): Promise<SaveGroupRevisionResult> => {
+  const save = async ({
+    data,
+    groupId
+  }: {
+    data: RevisionPinnedUpdate;
+    groupId: string;
+  }): Promise<SaveGroupRevisionResult> => {
     try {
-      const group = await updateGroupMutation.mutateAsync(update);
+      const group = await updateGroupMutation.mutateAsync({ data, groupId });
       queryClient.setQueryData(groupQueryOptions(group.id).queryKey, group);
+      // The group switcher hands out its own copies: an administrator's from the groups query, everyone
+      // else's from the store. Left as they were, switching away and back would restore the old settings.
+      // The query is not refetched, since no other group changed and a refetch that failed would replace
+      // the page, and any edit still on it, with an error.
+      refreshGroup(group);
+      queryClient.setQueryData(groupsQueryOptions().queryKey, (groups) => {
+        return groups?.map((other) => (other.id === group.id ? group : other));
+      });
       return { outcome: 'saved' };
     } catch (err) {
       const isConflict = isAxiosError(err) && err.response?.status === 409;
       if (isConflict) {
-        await queryClient.invalidateQueries({ queryKey: groupQueryOptions(currentGroupId).queryKey });
+        await queryClient.invalidateQueries({ queryKey: groupQueryOptions(groupId).queryKey });
       }
       addNotification({
         message: isConflict

@@ -88,6 +88,23 @@ describe('EmailTemplateEditor', () => {
     expect(onChange).toHaveBeenCalledWith({ ...template, body: { en: 'Hello {{name}}', es: 'Hola mundo' } });
   });
 
+  it("should append a placeholder after a language switch, since the remembered selection is of the other language's body", () => {
+    const { onChange } = renderEditor({ variables: ['name'] });
+    blurBodyWithSelection(6, 11);
+    chooseLanguage('Spanish');
+    fireEvent.click(screen.getByTestId('invite-insert-name'));
+    expect(onChange).toHaveBeenCalledWith({ ...template, body: { en: 'Hello world', es: 'Hola mundo {{name}}' } });
+  });
+
+  it('should append a placeholder when the body was replaced after the caret was recorded, as resetting a template does', () => {
+    const { onChange, rerender } = renderEditor({ variables: ['name'] });
+    blurBodyWithSelection(5, 5);
+    const replaced: MailTemplate = { ...template, body: { en: 'Goodbye everyone' } };
+    rerender(<EmailTemplateEditor idPrefix="invite" template={replaced} variables={['name']} onChange={onChange} />);
+    fireEvent.click(screen.getByTestId('invite-insert-name'));
+    expect(onChange).toHaveBeenCalledWith({ ...template, body: { en: 'Goodbye everyone {{name}}' } });
+  });
+
   it('should place a second placeholder after the first, so consecutive inserts keep their order', () => {
     const { onChange, rerender } = renderEditor({ variables: ['first', 'last'] });
     blurBodyWithSelection(6, 6);

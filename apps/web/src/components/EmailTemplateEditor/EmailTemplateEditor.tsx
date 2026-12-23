@@ -32,8 +32,9 @@ export const EmailTemplateEditor = ({
   const { resolvedLanguage, t } = useTranslation();
   const [language, setLanguage] = React.useState<Language>(resolvedLanguage);
   // Where the caret was when the body last lost focus, so an inserted placeholder lands there
-  // rather than always at the end.
-  const bodyCursorRef = React.useRef<null | { end: number; start: number }>(null);
+  // rather than always at the end. Kept with the text it was in, since the position means nothing in
+  // any other: the body of another language, or one the caller has replaced.
+  const bodyCursorRef = React.useRef<null | { body: string; end: number; start: number }>(null);
 
   const body = template.body[language] ?? '';
   const subject = template.subject[language] ?? '';
@@ -41,15 +42,14 @@ export const EmailTemplateEditor = ({
   const insertVariable = (edit: (template: MailTemplate) => void, variable: string) => {
     const tag = `{{${variable}}}`;
     const cursor = bodyCursorRef.current;
-    if (cursor === null) {
+    if (cursor?.body !== body) {
       edit({ ...template, body: { ...template.body, [language]: body ? `${body} ${tag}` : tag } });
       return;
     }
-    bodyCursorRef.current = { end: cursor.start + tag.length, start: cursor.start + tag.length };
-    edit({
-      ...template,
-      body: { ...template.body, [language]: body.slice(0, cursor.start) + tag + body.slice(cursor.end) }
-    });
+    const nextBody = body.slice(0, cursor.start) + tag + body.slice(cursor.end);
+    const caret = cursor.start + tag.length;
+    bodyCursorRef.current = { body: nextBody, end: caret, start: caret };
+    edit({ ...template, body: { ...template.body, [language]: nextBody } });
   };
 
   return (
@@ -117,6 +117,7 @@ export const EmailTemplateEditor = ({
           value={body}
           onBlur={(event: React.FocusEvent<HTMLTextAreaElement>) => {
             bodyCursorRef.current = {
+              body: event.currentTarget.value,
               end: event.currentTarget.selectionEnd,
               start: event.currentTarget.selectionStart
             };

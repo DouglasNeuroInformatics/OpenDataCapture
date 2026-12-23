@@ -16,7 +16,7 @@ const mockAxios = vi.hoisted(() => ({
   get: vi.fn<(url: string) => Promise<{ data: Group }>>(),
   patch: vi.fn<(url: string, data: $UpdateGroupData) => Promise<{ data: unknown }>>()
 }));
-const store = vi.hoisted(() => ({ currentGroup: null as null | { id: string } }));
+const store = vi.hoisted(() => ({ currentGroup: null as null | { id: string }, refreshGroup: vi.fn() }));
 
 vi.mock('axios', async (importOriginal) => ({
   ...(await importOriginal<typeof import('axios')>()),
@@ -157,6 +157,13 @@ describe('GroupEmailTemplates', () => {
       activeAssignmentEmailTemplateId: 'tpl-a',
       expectedUpdatedAt: makeGroup().updatedAt
     });
+  });
+
+  it('should save to the group whose templates are on screen', async () => {
+    await renderLoaded();
+    fireEvent.click(screen.getByTestId('template-set-active-tpl-a'));
+    await waitFor(() => expect(mockAxios.patch).toHaveBeenCalledOnce());
+    expect(mockAxios.patch.mock.lastCall?.[0]).toBe('/v1/groups/group-1');
   });
 
   it('should show the saved default from the response without waiting for a refetch', async () => {

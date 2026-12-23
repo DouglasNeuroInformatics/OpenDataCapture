@@ -1,6 +1,6 @@
 import { createMongoAbility } from '@casl/ability';
 import type { Ability } from '@casl/ability';
-import type { TokenPayload } from '@opendatacapture/schemas/auth';
+import type { TokenGroup, TokenPayload } from '@opendatacapture/schemas/auth';
 import type { AppAction, AppSubjectName } from '@opendatacapture/schemas/core';
 import { jwtDecode } from 'jwt-decode';
 import { isEqual } from 'lodash-es';
@@ -41,7 +41,7 @@ const parseAccessToken = (accessToken: string) => {
       isRenewable: renewal !== undefined && renewal.endsAt - exp * 1000 >= END_OF_SIGN_IN_TOLERANCE,
       receivedAt
     },
-    currentGroup: groups[0],
+    currentGroup: groups[0] ?? null,
     currentUser: {
       ...rest,
       ability,
@@ -131,14 +131,20 @@ export const createAuthSlice: SliceCreator<AuthSlice> = (set, get) => {
       });
       return 'accepted';
     },
-    refreshCurrentGroup: (group) => {
-      const { currentGroup } = get();
-      // Handing out the same object while nothing in it has changed keeps every effect and memo keyed
-      // on the group from re-running on each refetch, as in `reauthenticate`.
-      if (group.id !== currentGroup?.id || isEqual(group, currentGroup)) {
-        return;
+    refreshGroup: ({ id, name, settings, type }) => {
+      const { currentGroup, currentUser } = get();
+      // Only what a token carries of a group, so that the next renewed token is seen to change nothing.
+      const refreshed: TokenGroup = { id, name, settings, type };
+      // Handing out the same objects while nothing in them has changed keeps every effect and memo keyed
+      // on the user or group from re-running on each refetch, as in `reauthenticate`.
+      if (currentGroup?.id === id && !isEqual(currentGroup, refreshed)) {
+        set({ currentGroup: refreshed });
       }
-      set({ currentGroup: group });
+      const listed = currentUser?.groups.find((group) => group.id === id);
+      if (currentUser && listed && !isEqual(listed, refreshed)) {
+        const groups = currentUser.groups.map((group) => (group === listed ? refreshed : group));
+        set({ currentUser: { ...currentUser, groups: sortGroupsByName(groups) } });
+      }
     },
     requireReauthentication: () => {
       set({ isReauthenticationRequired: true });
