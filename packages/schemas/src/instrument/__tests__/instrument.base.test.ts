@@ -5,6 +5,7 @@ import { z } from 'zod/v4';
 import {
   $$BaseInstrument,
   $$InstrumentUIOption,
+  $$OwnKeyRecord,
   $$ScalarInstrument,
   $InstrumentDetails,
   $InstrumentKind,
@@ -87,6 +88,9 @@ describe('$InstrumentDetails', () => {
   });
 });
 
+// Every name on Object.prototype is read back from it wherever a value is looked up by name.
+const INHERITED_NAMES = ['constructor', 'toString', '__proto__'];
+
 describe('$$ScalarInstrument', () => {
   it('should narrow the language field to a single literal when specialized to that language', () => {
     expect($$ScalarInstrument('en').safeParse(unilingualFormInstrument.instance).success).toBe(true);
@@ -118,4 +122,37 @@ describe('$$ScalarInstrument', () => {
       expect(result.data).toHaveProperty('measures.isNegative.visibility', 'hidden');
     }
   );
+
+  describe('measures', () => {
+    it.each(INHERITED_NAMES)('should refuse a measure named %s, naming it', (name) => {
+      const result = $$ScalarInstrument().safeParse({
+        ...unilingualFormInstrument.instance,
+        measures: { [name]: unilingualFormInstrument.instance.measures?.favoriteNumber }
+      });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues).toMatchObject([{ path: ['measures', name] }]);
+    });
+  });
+});
+
+describe('$$OwnKeyRecord', () => {
+  const $Record = $$OwnKeyRecord(z.number());
+
+  it('should parse a record whose keys are its own names', () => {
+    expect($Record.parse({ a: 1, toStringValue: 2 })).toStrictEqual({ a: 1, toStringValue: 2 });
+  });
+
+  it.each(INHERITED_NAMES)('should refuse the inherited name %s, with an error that names it', (name) => {
+    const result = $Record.safeParse(JSON.parse(`{"${name}": 1, "other": 2}`));
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toMatchObject([
+      { code: 'custom', message: expect.stringContaining(`'${name}'`), path: [name] }
+    ]);
+  });
+
+  it('should still report a value that is not an object as an invalid record', () => {
+    const result = $Record.safeParse('fields');
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toMatchObject([{ code: 'invalid_type', expected: 'record' }]);
+  });
 });

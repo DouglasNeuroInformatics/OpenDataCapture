@@ -179,6 +179,53 @@ describe('$$FormInstrument', () => {
       expect(schema).toContain('"propertyNames":{"type":"string","pattern"');
     });
   });
+
+  describe('field names', () => {
+    const INHERITED_NAMES = ['constructor', 'toString', '__proto__'];
+    const stringField = { kind: 'string', label: 'Name', variant: 'input' };
+    const parseWithContent = (content: unknown) => {
+      return $$FormInstrument().safeParse({ ...unilingualFormInstrument.instance, content });
+    };
+
+    it.each(INHERITED_NAMES)('should refuse a field named %s in flat content, naming it', (name) => {
+      const result = parseWithContent({ [name]: stringField });
+      expect(result.success).toBe(false);
+      expect(JSON.stringify(result.error?.issues)).toContain(`'${name}' cannot be used as a name`);
+    });
+
+    it.each(INHERITED_NAMES)('should refuse a field named %s in a fields group, naming it', (name) => {
+      const result = parseWithContent([{ fields: { [name]: stringField } }]);
+      expect(result.success).toBe(false);
+      expect(JSON.stringify(result.error?.issues)).toContain(`'${name}' cannot be used as a name`);
+    });
+
+    it.each(INHERITED_NAMES)('should refuse a record-array fieldset key named %s, naming it', (name) => {
+      const result = parseWithContent({
+        people: { fieldset: { [name]: stringField }, kind: 'record-array', label: 'People' }
+      });
+      expect(result.success).toBe(false);
+      expect(JSON.stringify(result.error?.issues)).toContain(`'${name}' cannot be used as a name`);
+    });
+
+    it.each(INHERITED_NAMES)('should refuse a number-record item named %s, naming it', (name) => {
+      const result = parseWithContent({
+        mood: {
+          items: { [name]: { label: 'Sleep' } },
+          kind: 'number-record',
+          label: 'Mood',
+          options: { '1': 'Never', '2': 'Always' },
+          variant: 'likert'
+        }
+      });
+      expect(result.success).toBe(false);
+      expect(JSON.stringify(result.error?.issues)).toContain(`'${name}' cannot be used as a name`);
+    });
+
+    it('should still accept names that only contain an inherited name', () => {
+      const result = parseWithContent({ myConstructor: stringField, toStringValue: stringField });
+      expect(result.success).toBe(true);
+    });
+  });
 });
 
 describe('$FormInstrumentBlock', () => {
