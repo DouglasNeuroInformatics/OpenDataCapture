@@ -559,6 +559,26 @@ describe('InstrumentRecordsService', () => {
       expect(instrumentRecordModel.createMany).not.toHaveBeenCalled();
     });
 
+    it('should create no session when a measure of any record throws, so no subject is left without records', async () => {
+      const measures = { score: { kind: 'computed', label: 'Score', value: () => 1 } };
+      instrumentsService.findById.mockResolvedValue({ ...mockInstrument, measures });
+      instrumentMeasuresService.computeMeasures.mockReturnValueOnce({ score: 1 }).mockImplementationOnce(() => {
+        throw new Error('measure failed');
+      });
+
+      await expect(
+        instrumentRecordsService.upload({
+          ...baseUploadData,
+          records: [
+            { data: { answer: 1 }, date: new Date(), subjectId: 'subject-1' },
+            { data: { answer: 2 }, date: new Date(), subjectId: 'subject-2' }
+          ]
+        })
+      ).rejects.toThrow('measure failed');
+
+      expect(sessionsService.createMany).not.toHaveBeenCalled();
+    });
+
     it('should report which record failed and why, so a rejected batch can be corrected', async () => {
       const issues = [{ message: 'Required', path: ['answer'] }];
       instrumentsService.findById.mockResolvedValue({
@@ -1341,7 +1361,6 @@ describe('InstrumentRecordsService', () => {
       await instrumentRecordsService.linearModel({ groupId: 'group-1', instrumentId: 'instrument-1' }, { ability });
 
       expect(instrumentRecordModel.findMany).toHaveBeenCalledWith({
-        include: { instrument: true },
         where: {
           AND: [
             accessibleQuery(ability, 'read', 'InstrumentRecord'),
@@ -1357,6 +1376,49 @@ describe('InstrumentRecordsService', () => {
       instrumentRecordModel.findMany.mockResolvedValueOnce([recordAt(1, { score: 1 }), recordAt(2, { score: 2 })]);
 
       await expect(instrumentRecordsService.linearModel({ instrumentId: 'instrument-1' })).resolves.toStrictEqual({});
+    });
+
+    it('should skip a measure that is numeric in fewer than three records and fit the others', async () => {
+      useInstrument({ kind: 'FORM', measures });
+      instrumentRecordModel.findMany.mockResolvedValueOnce([
+        recordAt(1, { score: 2, sparse: 1 }),
+        recordAt(2, { score: 4, sparse: 2 }),
+        recordAt(3, { score: 6, sparse: null })
+      ]);
+
+      const results = await instrumentRecordsService.linearModel({ instrumentId: 'instrument-1' });
+
+      expect(Object.keys(results)).toStrictEqual(['score']);
+    });
+
+    it('should skip a measure whose values share one timestamp, which no line fits, and fit the others', async () => {
+      useInstrument({ kind: 'FORM', measures });
+      instrumentRecordModel.findMany.mockResolvedValueOnce([
+        recordAt(1, { score: 2, simultaneous: 1 }),
+        recordAt(1, { score: 4, simultaneous: 2 }),
+        recordAt(1, { score: 6, simultaneous: 3 }),
+        recordAt(2, { score: 8 })
+      ]);
+
+      const results = await instrumentRecordsService.linearModel({ instrumentId: 'instrument-1' });
+
+      expect(Object.keys(results)).toStrictEqual(['score']);
+    });
+
+    it('should fit records collected seconds apart, whose spread is lost to rounding in epoch milliseconds', async () => {
+      const start = Date.UTC(2026, 0, 1);
+      useInstrument({ kind: 'FORM', measures });
+      instrumentRecordModel.findMany.mockResolvedValueOnce([
+        recordAt(start, { score: 2 }),
+        recordAt(start + 1000, { score: 4 }),
+        recordAt(start + 2000, { score: 6 })
+      ]);
+
+      const { score } = await instrumentRecordsService.linearModel({ instrumentId: 'instrument-1' });
+
+      expect(score!.slope * 1000).toBeCloseTo(2);
+      expect(score!.intercept + score!.slope * start).toBeCloseTo(2);
+      expect(score!.stdErr).toBeCloseTo(0);
     });
 
     it('should fit each numeric measure against the record date, ignoring non-numeric measures', async () => {

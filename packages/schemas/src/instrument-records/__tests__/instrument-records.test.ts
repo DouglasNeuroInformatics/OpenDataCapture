@@ -164,6 +164,25 @@ describe('$InstrumentRecord', () => {
     ).toBe(false);
   });
 
+  it('should read a null measure as no value, since a measure that computes NaN is stored as null', () => {
+    const result = $InstrumentRecord.safeParse({
+      computedMeasures: { accuracy: null, total: 3, trials: [{ correct: true, rt: null }] },
+      createdAt: '2024-01-01T00:00:00.000Z',
+      data: { value: 1 },
+      date: '2024-01-01T00:00:00.000Z',
+      id: 'record-1',
+      instrumentId: 'instrument-1',
+      sessionId: 'session-1',
+      subjectId: 'subject-1',
+      updatedAt: '2024-01-01T00:00:00.000Z'
+    });
+    expect(result.data?.computedMeasures).toStrictEqual({
+      accuracy: undefined,
+      total: 3,
+      trials: [{ correct: true, rt: undefined }]
+    });
+  });
+
   describe('session metadata', () => {
     const base = {
       createdAt: '2024-01-01T00:00:00.000Z',

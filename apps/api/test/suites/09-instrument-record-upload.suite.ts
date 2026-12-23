@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { $InstrumentRecord } from '@opendatacapture/schemas/instrument-records';
 import { beforeAll, expect, it } from 'vitest';
 
 import { InstrumentsService } from '@/instruments/instruments.service';
@@ -13,13 +14,13 @@ export default defineSuite('instrument record upload', function () {
   let groupId: string;
   let instrumentId: string;
 
-  const upload = async (subjectIds: string[]): Promise<UploadedRecord[]> => {
+  const upload = async (subjectIds: string[], id = instrumentId): Promise<UploadedRecord[]> => {
     const response = await this.app.inject({
       headers: adminHeaders,
       method: 'POST',
       payload: {
         groupId,
-        instrumentId,
+        instrumentId: id,
         records: subjectIds.map((subjectId) => ({ data: { score: 1 }, date: new Date(), subjectId }))
       },
       url: '/v1/instrument-records/upload'
@@ -56,5 +57,26 @@ export default defineSuite('instrument record upload', function () {
     const records = await upload(batch);
 
     expect(records.map((record) => record.subjectId).sort()).toStrictEqual([...batch].sort());
+  });
+
+  // The web app parses a whole list of records at once, so one it cannot parse hides them all.
+  it('should list a record whose measure computes NaN as null, which the web app reads as no value', async () => {
+    const bundle = scoreFormBundle('RECORD_UPLOAD_NAN').replace(
+      'measures: null',
+      "measures: { ratio: { kind: 'computed', label: 'Ratio', value: () => 0 / 0 } }"
+    );
+    const { id } = await this.app.get(InstrumentsService).create({ bundle });
+    await upload([`upload-nan-${randomUUID()}`], id);
+
+    const response = await this.app.inject({
+      headers: adminHeaders,
+      method: 'GET',
+      url: `/v1/instrument-records?instrumentId=${id}`
+    });
+
+    expect(response.json()).toMatchObject([{ computedMeasures: { ratio: null } }]);
+    expect($InstrumentRecord.array().parse(response.json())).toMatchObject([
+      { computedMeasures: { ratio: undefined } }
+    ]);
   });
 });

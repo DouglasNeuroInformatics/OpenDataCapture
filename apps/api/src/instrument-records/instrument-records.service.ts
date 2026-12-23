@@ -434,13 +434,8 @@ export class InstrumentRecordsService {
     }
 
     const records = await this.instrumentRecordModel.findMany({
-      include: { instrument: true },
       where: { AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), { groupId }, { instrumentId }] }
     });
-
-    if (3 > records.length) {
-      return {};
-    }
 
     const data: { [key: string]: [x: number[], y: number[]] } = {};
     for (const record of records) {
@@ -459,7 +454,15 @@ export class InstrumentRecordsService {
 
     const results: LinearRegressionResults = {};
     for (const measure in data) {
-      results[measure] = linearRegression(new Float64Array(data[measure]![0]), new Float64Array(data[measure]![1]));
+      const [x, y] = data[measure]!;
+      // linearRegression throws for fewer than three points, and points that share one timestamp have no slope
+      if (x.length >= 3 && new Set(x).size > 1) {
+        // Fitted from the first timestamp: in epoch milliseconds, linearRegression loses the spread of
+        // records collected close together to rounding, and returns NaN.
+        const origin = x[0]!;
+        const model = linearRegression(new Float64Array(x.map((time) => time - origin)), new Float64Array(y));
+        results[measure] = { ...model, intercept: model.intercept - model.slope * origin };
+      }
     }
     return results;
   }
@@ -594,15 +597,25 @@ export class InstrumentRecordsService {
       }
     }
 
-    // Every record is validated before anything is written, so a malformed record in the middle of a
-    // batch rejects the request without first creating sessions that then have to be rolled back.
-    const validatedRecords = this.parseUploadedRecords(instrument, records);
+    // Every record is validated and its measures computed before anything is written, so a malformed
+    // record or a measure that throws rejects the request without leaving subjects or sessions behind.
+    const recordsToCreate = this.parseUploadedRecords(instrument, records).map((record) => ({
+      computedMeasures: instrument.measures
+        ? this.instrumentMeasuresService.computeMeasures(instrument.measures, record.data)
+        : null,
+      data: this.serializeData(record.data),
+      date: record.date,
+      groupId,
+      instrumentId,
+      pending: false,
+      subjectId: record.subjectId
+    }));
 
     // One batched call rather than one session creation per record, which cost several queries each.
     // Returned in input order, so each record can be paired with its session by index.
     const sessions = await this.sessionsService.createMany(
       {
-        entries: validatedRecords.map((record) => ({
+        entries: recordsToCreate.map((record) => ({
           date: record.date,
           subjectData: { id: record.subjectId }
         })),
@@ -617,18 +630,7 @@ export class InstrumentRecordsService {
     // strand the records that now reference them, so the read-back below sits outside the catch.
     try {
       await this.instrumentRecordModel.createMany({
-        data: validatedRecords.map((record, index) => ({
-          computedMeasures: instrument.measures
-            ? this.instrumentMeasuresService.computeMeasures(instrument.measures, record.data)
-            : null,
-          data: this.serializeData(record.data),
-          date: record.date,
-          groupId,
-          instrumentId,
-          pending: false,
-          sessionId: sessions[index]!.id,
-          subjectId: record.subjectId
-        }))
+        data: recordsToCreate.map((record, index) => ({ ...record, sessionId: sessions[index]!.id }))
       });
     } catch (err) {
       await this.sessionsService.deleteByIds(sessions.map((session) => session.id));

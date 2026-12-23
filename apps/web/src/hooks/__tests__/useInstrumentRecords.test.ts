@@ -59,6 +59,14 @@ describe('useInstrumentRecords', () => {
     expect(result.current.data![0]!.data).toEqual({ causes: new Set(['FRIENDS', 'MONEY']) });
   });
 
+  it('should load every record when one has a null measure, so a score of NaN does not empty the data hub', async () => {
+    respondWithSerialized([RECORD, { ...RECORD, computedMeasures: { score: null }, id: 'record-2' }]);
+    const { result } = renderRecords();
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toHaveLength(2);
+    expect(result.current.data![1]!.computedMeasures).toStrictEqual({ score: undefined });
+  });
+
   it('should key the cache on every parameter, so a different filter does not serve stale records', async () => {
     const { queryClient, result } = renderRecords({
       params: { instrumentId: 'instrument-1', subjectId: 'subject-1' }
