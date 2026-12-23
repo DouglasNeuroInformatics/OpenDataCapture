@@ -89,9 +89,9 @@ host-specific behaviour the same way, as an injected component or callback.
 `InteractiveContent` renders
 `<iframe src="/runtime/v1/@opendatacapture/runtime-internal/interactive/iframe.html">` and passes the
 bundle through the `data-bundle` attribute. The iframe talks back by dispatching `CustomEvent`s on
-`window.parent.document` — `done`, `changeLanguage`, `changeTheme`, `addNotification` — whose payload
-types are the `declare global` / `GlobalEventHandlersEventMap` block in `src/types.ts`. Adding an
-event means editing that block, or the listener will not typecheck.
+`window.parent.document` — `done`, `changeLanguage`, `changeTheme`, `addNotification`,
+`staticAssetsError` — whose payload types are the `declare global` / `GlobalEventHandlersEventMap`
+block in `src/types.ts`. Adding an event means editing that block, or the listener will not typecheck.
 
 That absolute `/runtime/v1` URL only resolves in a host that installs the runtime Vite plugin.
 Background: `.agents/docs/architecture/runtime-and-vendor.md` and

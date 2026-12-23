@@ -7,31 +7,30 @@ function done(data) {
   window.parent.document.dispatchEvent(new CustomEvent('done', { detail: data }));
 }
 
-// Set the iframe theme based on parent document
-const parentTheme = parent.document.documentElement.getAttribute(THEME_ATTRIBUTE);
-if (parentTheme === 'dark' || parentTheme === 'light') {
-  document.documentElement.setAttribute(THEME_ATTRIBUTE, parentTheme);
-} else {
-  console.error(`Unexpected value for 'data-mode' attribute in parent document element: '${parentTheme}'`);
+// Synchronize the iframe theme with the parent document
+function syncTheme() {
+  const parentTheme = parent.document.documentElement.getAttribute(THEME_ATTRIBUTE);
+  if (parentTheme === 'dark' || parentTheme === 'light') {
+    document.documentElement.setAttribute(THEME_ATTRIBUTE, parentTheme);
+  } else {
+    console.error(`Unexpected value for 'data-mode' attribute in parent document element: '${parentTheme}'`);
+  }
 }
 
-// Synchronize the iframe theme with the parent document
-const observer = new MutationObserver((mutations) => {
-  mutations.forEach((mutation) => {
-    if (mutation.attributeName === THEME_ATTRIBUTE) {
-      const target = /** @type {HTMLElement} */ (mutation.target);
-      const updatedTheme = target.getAttribute(THEME_ATTRIBUTE);
-      if (updatedTheme === 'light' || updatedTheme === 'dark') {
-        document.documentElement.setAttribute(THEME_ATTRIBUTE, updatedTheme);
-      } else {
-        console.error(`Unexpected value for 'data-mode' attribute in parent document element: '${updatedTheme}'`);
-      }
-    }
-  });
-});
+syncTheme();
+
+const observer = new MutationObserver(syncTheme);
 
 observer.observe(parent.document.documentElement, {
-  attributes: true
+  attributeFilter: [THEME_ATTRIBUTE]
+});
+
+// The parent element outlives this iframe and holds on to its observers, so an observer still registered
+// when the iframe is removed keeps everything the instrument loaded in memory. A persisted page can come back.
+window.addEventListener('pagehide', (event) => {
+  if (!event.persisted) {
+    observer.disconnect();
+  }
 });
 
 // Render the instrument to the user
@@ -46,31 +45,57 @@ if (!bundle) {
 
   /** @type {import('../../../runtime-core/src/types/instrument.interactive.js').InteractiveInstrument} */
   const instrument = await evaluateInstrument(bundle);
-  if (instrument.content.staticAssets) {
-    await navigator.serviceWorker.register('./worker.js', {
-      scope: './'
-    });
-    const registration = await navigator.serviceWorker.ready;
-    if (!navigator.serviceWorker.controller) {
-      await new Promise((resolve) => {
-        navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true });
+  let isRendered = false;
+  const { staticAssets } = instrument.content;
+  if (staticAssets) {
+    /** @param {unknown} error */
+    const handleStaticAssetsError = (error) => {
+      window.parent.document.dispatchEvent(new CustomEvent('staticAssetsError', { detail: { isRendered } }));
+      throw error;
+    };
+    const registerWorker = async () => {
+      const registration = await navigator.serviceWorker.register('./worker.js', {
+        scope: './'
       });
-    }
-    const { port1, port2 } = new MessageChannel();
-    await new Promise((resolve) => {
-      port1.onmessage = (event) => {
-        if (event.data?.type === 'STATIC_ASSETS_READY') {
-          resolve(undefined);
+      // The browser looks for a new version of the worker by itself, but only once the instrument is running.
+      // Up to version 2.7.2 the worker being replaced takes the assets with it.
+      if (registration.active) {
+        await registration.update().catch(console.error);
+      }
+      const hasReplacement = registration.installing || registration.waiting;
+      if (hasReplacement || !navigator.serviceWorker.controller) {
+        const controllerChange = new Promise((resolve) => {
+          navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true });
+        });
+        if (!hasReplacement) {
+          // A worker takes control of the open iframes when it activates, and this one opened too late for that.
+          registration.active?.postMessage({ type: 'CLAIM_CLIENTS' });
         }
-      };
-      registration.active?.postMessage(
-        {
-          staticAssets: instrument.content.staticAssets,
-          type: 'STATIC_ASSETS'
-        },
-        [port2]
-      );
+        await controllerChange;
+      }
+      return registration;
+    };
+    const registration = await registerWorker().catch(handleStaticAssetsError);
+    const storeStaticAssets = () => {
+      const { port1, port2 } = new MessageChannel();
+      return new Promise((resolve, reject) => {
+        port1.onmessage = (event) => {
+          if (event.data?.type === 'STATIC_ASSETS_READY') {
+            resolve(undefined);
+          } else if (event.data?.type === 'STATIC_ASSETS_ERROR') {
+            reject(new Error(`Failed to store static assets: ${event.data.message}`));
+          }
+        };
+        registration.active?.postMessage({ staticAssets, type: 'STATIC_ASSETS' }, [port2]);
+      }).catch(handleStaticAssetsError);
+    };
+    // While the page is in the back/forward cache, the worker takes this iframe for one that is gone.
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) {
+        void storeStaticAssets();
+      }
     });
+    await storeStaticAssets();
   }
 
   if (instrument.content.meta) {
@@ -100,5 +125,6 @@ if (!bundle) {
     document.head.appendChild(script);
   });
 
+  isRendered = true;
   await instrument.content.render(done);
 })();

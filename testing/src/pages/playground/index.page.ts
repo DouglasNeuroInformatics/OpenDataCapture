@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import type { FrameLocator, Locator, Page } from '@playwright/test';
+import type { CDPSession, FrameLocator, Locator, Page } from '@playwright/test';
 
 import { playgroundURL } from '../../support/env';
 
@@ -56,6 +56,13 @@ export class PlaygroundPage {
     return this.$ref.getByRole('option', { exact: true, name: label });
   }
 
+  /** Opens a DevTools session on the preview, which has a process and so a session of its own. */
+  async openPreviewSession(): Promise<CDPSession> {
+    const element = await this.previewFrame.elementHandle();
+    const frame = await element.contentFrame();
+    return this.$ref.context().newCDPSession(frame!);
+  }
+
   /** Opens the header's instrument list and types `query` into its search box. */
   async searchInstruments(query: string): Promise<void> {
     await this.instrumentSelector.click();
@@ -79,5 +86,21 @@ export class PlaygroundPage {
     await dialog.getByLabel('Refresh Interval').fill(String(milliseconds));
     await dialog.getByRole('button', { name: 'Save Changes' }).click();
     await expect(dialog).toBeHidden();
+  }
+
+  /** Stops the preview's service workers, as the browser does with idle ones, and waits until they have. */
+  async stopServiceWorkers(): Promise<void> {
+    const session = await this.openPreviewSession();
+    const stopped = new Promise<void>((resolve) => {
+      session.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
+        if (versions.some((version) => version.runningStatus === 'stopped')) {
+          resolve();
+        }
+      });
+    });
+    await session.send('ServiceWorker.enable');
+    await session.send('ServiceWorker.stopAllWorkers');
+    await stopped;
+    await session.detach();
   }
 }
