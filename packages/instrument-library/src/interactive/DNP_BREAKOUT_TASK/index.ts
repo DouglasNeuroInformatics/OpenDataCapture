@@ -5,6 +5,7 @@ import './styles.css';
 
 const BASE_HEIGHT = 320;
 const BASE_WIDTH = 480;
+const MIN_SCALE = 0.1;
 
 const $Data = z.object({
   livesRemaining: z.number().int(),
@@ -14,6 +15,9 @@ const $Data = z.object({
 type Data = z.infer<typeof $Data>;
 
 function getScale() {
+  if (window.innerHeight < BASE_HEIGHT || window.innerWidth < BASE_WIDTH) {
+    return Math.max(MIN_SCALE, Math.min(window.innerWidth / BASE_WIDTH, window.innerHeight / BASE_HEIGHT));
+  }
   const ratios = [1, 1.25, 1.5, 2];
   for (let i = 1; i < ratios.length; i++) {
     const multiplier = ratios[i]! + 0.25;
@@ -55,9 +59,10 @@ function runTask(root: HTMLDivElement, onComplete: (data: Data) => void) {
   const brickOffsetLeft = 30 * scale;
   const paddleHeight = 10 * scale;
   const paddleWidth = 75 * scale;
+  const paddleSpeed = 7 * scale;
 
   let x = width / 2;
-  let y = height - 30;
+  let y = height - 30 * scale;
   let dx = 2 * scale;
   let dy = -2 * scale;
   let paddleX = (width - paddleWidth) / 2;
@@ -152,15 +157,15 @@ function runTask(root: HTMLDivElement, onComplete: (data: Data) => void) {
   };
 
   const drawScore = () => {
-    ctx.font = '16px Arial';
+    ctx.font = `${16 * scale}px Arial`;
     ctx.fillStyle = '#0095DD';
-    ctx.fillText(`Score: ${score}`, 8, 20);
+    ctx.fillText(`Score: ${score}`, 8 * scale, 20 * scale);
   };
 
   const drawLives = () => {
-    ctx.font = '16px Arial';
+    ctx.font = `${16 * scale}px Arial`;
     ctx.fillStyle = '#0095DD';
-    ctx.fillText(`Lives: ${lives}`, width - 65, 20);
+    ctx.fillText(`Lives: ${lives}`, width - 65 * scale, 20 * scale);
   };
 
   const draw = () => {
@@ -189,7 +194,7 @@ function runTask(root: HTMLDivElement, onComplete: (data: Data) => void) {
           });
         } else {
           x = width / 2;
-          y = height - 30;
+          y = height - 30 * scale;
           dx = 2 * scale;
           dy = -2 * scale;
           paddleX = (width - paddleWidth) / 2;
@@ -198,9 +203,9 @@ function runTask(root: HTMLDivElement, onComplete: (data: Data) => void) {
     }
 
     if (rightPressed && paddleX < width - paddleWidth) {
-      paddleX += 7;
+      paddleX += paddleSpeed;
     } else if (leftPressed && paddleX > 0) {
-      paddleX -= 7;
+      paddleX -= paddleSpeed;
     }
 
     x += dx;
@@ -256,7 +261,7 @@ export default defineInstrument({
     title: 'Breakout Task'
   },
   internal: {
-    edition: 1,
+    edition: 2,
     name: 'DNP_BREAKOUT_TASK'
   },
   kind: 'INTERACTIVE',
