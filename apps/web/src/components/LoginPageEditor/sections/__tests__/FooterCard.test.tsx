@@ -11,7 +11,7 @@ import '@/services/i18n';
 const mocks = vi.hoisted((): { branding: BrandingConfig | null } => ({ branding: null }));
 
 vi.mock('@/hooks/useSetupStateQuery', () => ({
-  useSetupStateQuery: () => ({ data: { branding: mocks.branding } })
+  useSetupStateQuery: () => ({ data: { activeLanguages: ['en', 'fr'], branding: mocks.branding } })
 }));
 
 vi.mock('@/hooks/useUpdateSetupStateMutation', () => ({

@@ -2,8 +2,10 @@ import { Button, Card, Dialog, Heading, Input, Label } from '@douglasneuroinform
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { cn } from '@douglasneuroinformatics/libui/utils';
 import { Logo } from '@opendatacapture/react-core';
+import type { Language } from '@opendatacapture/schemas/core';
 
 import { LoginBrandingPanel } from '@/components/LoginBranding';
+import auth from '@/translations/auth.json';
 import { getRightPanelGradient } from '@/utils/branding';
 
 import type { BrandingEditor } from '../hooks';
@@ -12,7 +14,7 @@ type FullscreenPreviewDialogProps = {
   editor: BrandingEditor;
   onOpenChange: (open: boolean) => void;
   open: boolean;
-  previewLang: 'en' | 'fr';
+  previewLang: Language;
 };
 
 /**
@@ -53,7 +55,7 @@ export const FullscreenPreviewDialog = ({ editor, onOpenChange, open, previewLan
             lang={previewLang}
           />
         )}
-        {/* Right — actual login form mockup */}
+        {/* Right — login form mockup, worded from the login page's own translations: `t` reads them only in the admin's language */}
         <div
           className={cn(
             'bg-background relative flex flex-col items-center justify-center overflow-y-auto p-8',
@@ -64,19 +66,19 @@ export const FullscreenPreviewDialog = ({ editor, onOpenChange, open, previewLan
           <Card className="w-full max-w-sm border-none shadow-none">
             <Card.Header className="flex flex-col items-center justify-center pb-2">
               <Logo className="m-1.5 h-auto w-14" variant="auto" />
-              <Heading variant="h2">{previewLang === 'fr' ? 'Se connecter' : 'Sign In'}</Heading>
+              <Heading variant="h2">{auth.login[previewLang]}</Heading>
             </Card.Header>
             <Card.Content className="flex flex-col gap-3">
               <div className="flex flex-col gap-1.5">
-                <Label>{previewLang === 'fr' ? "Nom d'utilisateur" : 'Username'}</Label>
-                <Input disabled placeholder={previewLang === 'fr' ? "Nom d'utilisateur" : 'Username'} />
+                <Label>{auth.username[previewLang]}</Label>
+                <Input disabled placeholder={auth.username[previewLang]} />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label>{previewLang === 'fr' ? 'Mot de passe' : 'Password'}</Label>
+                <Label>{auth.password[previewLang]}</Label>
                 <Input disabled placeholder="••••••••" type="password" />
               </div>
               <Button disabled className="mt-1 w-full">
-                {previewLang === 'fr' ? 'Se connecter' : 'Sign In'}
+                {auth.login[previewLang]}
               </Button>
             </Card.Content>
           </Card>

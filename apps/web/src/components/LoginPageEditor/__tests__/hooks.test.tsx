@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from 'react';
 
+import { LANGUAGES } from '@opendatacapture/schemas/core';
 import type { BrandingConfig, SetupState } from '@opendatacapture/schemas/setup';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
@@ -50,9 +51,9 @@ const FULL_BRANDING: BrandingConfig = {
   customSecondaryColor: '#222222',
   detailsFontSize: 14,
   enableBranding: true,
-  instanceDetails: { en: 'Details', fr: 'Détails' },
-  instanceName: { en: 'Name', fr: 'Nom' },
-  instanceTagline: { en: 'Tagline', fr: 'Slogan' },
+  instanceDetails: { en: 'Details', es: 'Detalles', fr: 'Détails' },
+  instanceName: { en: 'Name', es: 'Nombre', fr: 'Nom' },
+  instanceTagline: { en: 'Tagline', es: 'Lema', fr: 'Slogan' },
   loginTheme: 'forest',
   logoAlignment: 'center',
   logoSize: 'large',
@@ -60,7 +61,7 @@ const FULL_BRANDING: BrandingConfig = {
   nameAlignment: 'right',
   nameFontSize: 32,
   panelTextColor: '#333333',
-  resourceLinks: [{ href: 'https://example.com', label: { en: null, fr: 'Lien' } }],
+  resourceLinks: [{ href: 'https://example.com', label: { fr: 'Lien' } }],
   resourceLinksFontSize: 12,
   rightPanelPrimaryColor: '#444444',
   rightPanelSecondaryColor: '#555555',
@@ -74,9 +75,15 @@ const FULL_BRANDING: BrandingConfig = {
   taglineFontSize: 18
 };
 
-const FULL_FORM_LINKS = [{ href: 'https://example.com', label: { en: '', fr: 'Lien' } }];
+const FULL_FORM_LINKS = [{ href: 'https://example.com', label: { en: '', es: '', fr: 'Lien' } }];
 
 const VALID_LINK = { href: 'https://example.com', label: { en: 'Docs', fr: '' } };
+
+/** An uploaded SVG is stored as it is, so two that differ in one color are as long as each other. */
+const svgLogo = (color: string) => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg"><rect fill="${color}" height="100" width="100"/></svg>`;
+  return `data:image/svg+xml;base64,${btoa(svg)}`;
+};
 
 function createSetupState(branding: BrandingConfig | null): SetupState {
   return {
@@ -155,9 +162,9 @@ describe('useBrandingForm', () => {
         customSecondaryColor: '#0c4a6e',
         detailsFontSize: null,
         enableBranding: false,
-        instanceDetails: { en: '', fr: '' },
-        instanceName: { en: '', fr: '' },
-        instanceTagline: { en: '', fr: '' },
+        instanceDetails: { en: '', es: '', fr: '' },
+        instanceName: { en: '', es: '', fr: '' },
+        instanceTagline: { en: '', es: '', fr: '' },
         loginTheme: 'slate',
         logoAlignment: 'left',
         logoSize: 'small',
@@ -195,9 +202,9 @@ describe('useBrandingForm', () => {
         customSecondaryColor: '#222222',
         detailsFontSize: 14,
         enableBranding: true,
-        instanceDetails: { en: 'Details', fr: 'Détails' },
-        instanceName: { en: 'Name', fr: 'Nom' },
-        instanceTagline: { en: 'Tagline', fr: 'Slogan' },
+        instanceDetails: { en: 'Details', es: 'Detalles', fr: 'Détails' },
+        instanceName: { en: 'Name', es: 'Nombre', fr: 'Nom' },
+        instanceTagline: { en: 'Tagline', es: 'Lema', fr: 'Slogan' },
         loginTheme: 'forest',
         logoAlignment: 'center',
         logoSize: 'large',
@@ -268,6 +275,32 @@ describe('useBrandingForm', () => {
     });
   });
 
+  describe('textLanguages', () => {
+    it('should be the languages the instance offers when no text is saved in another', () => {
+      const { result } = renderBrandingForm({ instanceName: { en: 'Clinic', fr: ' ' } });
+      expect(result.current.textLanguages).toEqual(['en']);
+    });
+
+    it.each<[string, BrandingConfig]>([
+      ['details', { instanceDetails: { fr: 'Détails' } }],
+      ['name', { instanceName: { fr: 'Nom' } }],
+      ['tagline', { instanceTagline: { fr: 'Slogan' } }],
+      ['resource link', { resourceLinks: [{ href: 'https://example.com', label: { fr: 'Lien' } }] }]
+    ])(
+      'should include a language no longer offered that has a saved %s, since the login page falls back on it',
+      (_, branding) => {
+        const { result } = renderBrandingForm(branding);
+        expect(result.current.textLanguages).toEqual(['en', 'fr']);
+      }
+    );
+
+    it('should keep that language while its text is being cleared, so the input does not vanish under the admin', () => {
+      const { result } = renderBrandingForm({ instanceName: { fr: 'Nom' } });
+      act(() => result.current.updateText('instanceName', 'fr', ''));
+      expect(result.current.textLanguages).toEqual(['en', 'fr']);
+    });
+  });
+
   describe('editing', () => {
     it('should set a single field with update', () => {
       const { result } = renderBrandingForm();
@@ -278,13 +311,13 @@ describe('useBrandingForm', () => {
     it('should change only the given language with updateText', () => {
       const { result } = renderBrandingForm({ instanceName: { en: 'Name', fr: 'Nom' } });
       act(() => result.current.updateText('instanceName', 'fr', 'Instance'));
-      expect(result.current.form.instanceName).toEqual({ en: 'Name', fr: 'Instance' });
+      expect(result.current.form.instanceName).toEqual({ en: 'Name', es: '', fr: 'Instance' });
     });
 
     it('should append a blank resource link', () => {
       const { result } = renderBrandingForm();
       act(() => result.current.addResourceLink());
-      expect(result.current.form.resourceLinks).toEqual([{ href: '', label: { en: '', fr: '' } }]);
+      expect(result.current.form.resourceLinks).toEqual([{ href: '', label: { en: '', es: '', fr: '' } }]);
     });
 
     it('should change the href of only the given resource link', () => {
@@ -301,8 +334,8 @@ describe('useBrandingForm', () => {
       act(() => result.current.addResourceLink());
       act(() => result.current.updateResourceLinkLabel(0, 'en', 'Docs'));
       expect(result.current.form.resourceLinks.map((link) => link.label)).toEqual([
-        { en: 'Docs', fr: '' },
-        { en: '', fr: '' }
+        { en: 'Docs', es: '', fr: '' },
+        { en: '', es: '', fr: '' }
       ]);
     });
 
@@ -422,6 +455,40 @@ describe('useBrandingForm', () => {
     });
   });
 
+  describe('logo URL validation', () => {
+    it.each([
+      ['has no scheme', 'www.example.org/logo.png'],
+      ['is not http(s)', 'ftp://example.org/logo.png'],
+      ['has a port that does not exist', 'https://example.org:99999/logo.png']
+    ])('should disable saving while the image URL %s, so the API never rejects the save', (_, url) => {
+      const { result } = renderBrandingForm();
+      act(() => result.current.update('customLogoUrl', url));
+      expect(result.current.isLogoUrlInvalid).toBe(true);
+      expect(result.current.isSubmitDisabled).toBe(true);
+    });
+
+    it.each([
+      ['a blank URL', '  '],
+      ['surrounding whitespace, since it is trimmed on save', ' https://example.org/logo.png '],
+      ['a host without a domain, which an intranet may use', 'http://localhost:8080/logo.png']
+    ])('should accept %s', (_, url) => {
+      const { result } = renderBrandingForm();
+      act(() => result.current.update('customLogoUrl', url));
+      expect(result.current.isLogoUrlInvalid).toBe(false);
+      expect(result.current.isSubmitDisabled).toBe(false);
+    });
+
+    it.each<[string, Parameters<BrandingEditor['update']>]>([
+      ['the uploaded image is the one in use', ['logoSource', 'upload']],
+      ['the login image is hidden', ['showLogo', false]]
+    ])('should still check the image URL while %s, since it is saved either way', (_, change) => {
+      const { result } = renderBrandingForm({ logoSource: 'url' });
+      act(() => result.current.update('customLogoUrl', 'www.example.org/logo.png'));
+      act(() => result.current.update(...change));
+      expect(result.current.isSubmitDisabled).toBe(true);
+    });
+  });
+
   describe('color validation', () => {
     it('should ignore the custom colors while a preset left theme is selected', () => {
       const { result } = renderBrandingForm({ customPrimaryColor: null, loginTheme: 'forest' });
@@ -489,9 +556,9 @@ describe('useBrandingForm', () => {
       expect(result.current.isSubmitDisabled).toBe(true);
     });
 
-    it('should accept a link labelled in French only', () => {
+    it.each(LANGUAGES)('should accept a link labelled only in %s', (language) => {
       const { result } = renderBrandingForm({
-        resourceLinks: [{ href: 'https://example.com', label: { fr: 'Lien' } }],
+        resourceLinks: [{ href: 'https://example.com', label: { [language]: 'Docs' } }],
         showResourceLinks: true
       });
       expect(result.current.isSubmitDisabled).toBe(false);
@@ -509,7 +576,7 @@ describe('useBrandingForm', () => {
       ['the custom right colors are invalid', ['rightPanelPrimaryColor', 'bad']],
       ['the panel text color is invalid', ['panelTextColor', 'bad']],
       ['the custom size is invalid', ['customLogoWidth', 'abc']],
-      ['a resource link is invalid', ['resourceLinks', [{ href: '', label: { en: '', fr: '' } }]]]
+      ['a resource link is invalid', ['resourceLinks', [{ href: '', label: { en: '', es: '', fr: '' } }]]]
     ])('should disable Save when %s', (_, [key, value]) => {
       const { result } = renderBrandingForm({
         customLogoWidth: 100,
@@ -601,6 +668,7 @@ describe('useBrandingForm', () => {
       ['the custom right colors are invalid', { rightPanelPrimaryColor: 'bad', rightPanelTheme: 'custom' }],
       ['the panel text color is invalid', { panelTextColor: 'bad' }],
       ['the custom size is invalid', { logoSize: 'custom' }],
+      ['the image URL is invalid', { customLogoUrl: 'www.example.org/logo.png' }],
       ['a resource link is invalid', { resourceLinks: [{ href: 'bad', label: {} }], showResourceLinks: true }]
     ])('should not save when %s, even if Enter bypassed the disabled button', async (_, branding) => {
       const { result } = renderBrandingForm(branding);
@@ -630,17 +698,24 @@ describe('useBrandingForm', () => {
       await waitFor(() => expect(mockAxios.patch).toHaveBeenCalledWith('/v1/setup', { branding: expect.any(Object) }));
     });
 
-    it('should trim text and save blank languages as null, so the panel falls back on its defaults', async () => {
+    it('should trim text and leave out blank languages, so the panel falls back on another language or its defaults', async () => {
       const { result } = renderBrandingForm({
         instanceDetails: { en: ' ', fr: ' Détails ' },
         instanceName: { en: ' Name ', fr: '' },
         instanceTagline: { en: '', fr: '' }
       });
-      expect(await submitAndCapture(result)).toMatchObject({
-        instanceDetails: { en: null, fr: 'Détails' },
-        instanceName: { en: 'Name', fr: null },
+      const { instanceDetails, instanceName, instanceTagline } = await submitAndCapture(result);
+      expect({ instanceDetails, instanceName, instanceTagline }).toStrictEqual({
+        instanceDetails: { fr: 'Détails' },
+        instanceName: { en: 'Name' },
         instanceTagline: null
       });
+    });
+
+    it('should keep text in a language the instance does not offer, so an edit to another field does not erase it', async () => {
+      const { result } = renderBrandingForm({ instanceName: { en: 'Clinic', es: 'Clínica', fr: 'Clinique' } });
+      act(() => result.current.updateText('instanceTagline', 'en', 'Research data'));
+      expect((await submitAndCapture(result)).instanceName).toEqual({ en: 'Clinic', es: 'Clínica', fr: 'Clinique' });
     });
 
     it('should save the logo slots trimmed, and an empty slot as null', async () => {
@@ -695,18 +770,20 @@ describe('useBrandingForm', () => {
       expect((await submitAndCapture(result)).rightPanelTheme).toBeNull();
     });
 
-    it('should save shown resource links with trimmed hrefs and blank labels as null', async () => {
+    it('should save shown resource links with trimmed hrefs and without blank labels', async () => {
       const { result } = renderBrandingForm({
         resourceLinks: [
           { href: ' https://a.com ', label: { en: 'A', fr: ' ' } },
-          { href: 'https://b.com', label: { fr: 'B' } }
+          { href: 'https://b.com', label: { fr: 'B' } },
+          { href: 'https://c.com', label: { es: 'C' } }
         ],
         showResourceLinks: true
       });
       expect(await submitAndCapture(result)).toMatchObject({
         resourceLinks: [
-          { href: 'https://a.com', label: { en: 'A', fr: null } },
-          { href: 'https://b.com', label: { en: null, fr: 'B' } }
+          { href: 'https://a.com', label: { en: 'A' } },
+          { href: 'https://b.com', label: { fr: 'B' } },
+          { href: 'https://c.com', label: { es: 'C' } }
         ],
         showResourceLinks: true
       });
@@ -765,6 +842,32 @@ describe('useBrandingForm', () => {
       act(() => resolvePatch());
       await waitFor(() => expect(result.current.isSubmitDisabled).toBe(false));
       expect(blockerOptions().shouldBlockFn()).toBe(true);
+    });
+
+    it('should keep the edits, still unsaved, when the save fails, so the user can try again', async () => {
+      const { promise, reject } = Promise.withResolvers<never>();
+      mockAxios.patch.mockReturnValue(promise);
+      const { result } = renderBrandingForm();
+      act(() => result.current.update('enableBranding', true));
+      submit(result);
+      await waitFor(() => expect(result.current.isSubmitDisabled).toBe(true));
+      act(() => reject(new Error('Request failed with status code 500')));
+      await waitFor(() => expect(result.current.isSubmitDisabled).toBe(false));
+      expect(result.current.form.enableBranding).toBe(true);
+      expect(blockerOptions().shouldBlockFn()).toBe(true);
+    });
+
+    it('should block navigation once the logo is replaced by one of the same length that differs only in a color', () => {
+      const { result } = renderBrandingForm({ customLogoSrc: svgLogo('#ff0000') });
+      act(() => result.current.update('customLogoSrc', svgLogo('#0000ff')));
+      expect(blockerOptions().shouldBlockFn()).toBe(true);
+    });
+
+    it('should keep such a logo when the server data changes, so a refetch never discards it', async () => {
+      const { queryClient, result } = renderBrandingForm({ customLogoSrc: svgLogo('#ff0000') });
+      act(() => result.current.update('customLogoSrc', svgLogo('#0000ff')));
+      await receiveServerBranding(queryClient, { customLogoSrc: svgLogo('#ff0000'), loginTheme: 'violet' });
+      expect(result.current.form.customLogoSrc).toBe(svgLogo('#0000ff'));
     });
 
     it('should reload the form from the server when it changes and nothing is edited', async () => {

@@ -1,6 +1,12 @@
+import type { Language } from '@opendatacapture/schemas/core';
 import type { LoginTheme, LogoAlignment, LogoSize, LogoSource, PanelSection } from '@opendatacapture/schemas/setup';
 
 import type { RightPanelOption } from './constants';
+
+/** Text as the editor's inputs hold it: a string for every interface language, blank where none is written. */
+export type FormText = { [L in Language]: string };
+
+export type BrandingTextField = 'instanceDetails' | 'instanceName' | 'instanceTagline';
 
 export type FormState = {
   boldDetails: boolean;
@@ -18,9 +24,9 @@ export type FormState = {
   /** Per-section font size (px), or null to use the default size */
   detailsFontSize: null | number;
   enableBranding: boolean;
-  instanceDetails: { en: string; fr: string };
-  instanceName: { en: string; fr: string };
-  instanceTagline: { en: string; fr: string };
+  instanceDetails: FormText;
+  instanceName: FormText;
+  instanceTagline: FormText;
   loginTheme: LoginTheme;
   logoAlignment: LogoAlignment;
   logoSize: LogoSize;
@@ -30,7 +36,7 @@ export type FormState = {
   nameFontSize: null | number;
   /** Hex color applied to all left-panel text (always set; seeded with the default). */
   panelTextColor: string;
-  resourceLinks: { href: string; label: { en: string; fr: string } }[];
+  resourceLinks: { href: string; label: FormText }[];
   resourceLinksFontSize: null | number;
   /** 'none' means no right-panel override; otherwise one of LoginTheme */
   rightPanelOption: RightPanelOption;

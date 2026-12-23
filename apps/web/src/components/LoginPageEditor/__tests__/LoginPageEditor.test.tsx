@@ -1,4 +1,5 @@
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
+import type { ActiveLanguages } from '@opendatacapture/schemas/core';
 import type { BrandingConfig, PanelSection } from '@opendatacapture/schemas/setup';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,12 +11,14 @@ import { LoginPageEditor } from '../LoginPageEditor';
 import '@/services/i18n';
 
 type EditorMocks = {
+  activeLanguages: ActiveLanguages;
   blocker: { status: 'blocked' | 'idle' };
   branding: BrandingConfig | null;
   mutate: Mock;
 };
 
 const mocks = vi.hoisted((): EditorMocks => ({
+  activeLanguages: ['en', 'fr'],
   blocker: { status: 'idle' },
   branding: null,
   mutate: vi.fn()
@@ -26,7 +29,7 @@ vi.mock('@/config', () => ({
 }));
 
 vi.mock('@/hooks/useSetupStateQuery', () => ({
-  useSetupStateQuery: () => ({ data: { branding: mocks.branding } })
+  useSetupStateQuery: () => ({ data: { activeLanguages: mocks.activeLanguages, branding: mocks.branding } })
 }));
 
 vi.mock('@/hooks/useUpdateSetupStateMutation', () => ({
@@ -43,6 +46,7 @@ const getInstanceNameInput = () => document.getElementById('instanceName-en')!;
 
 describe('LoginPageEditor', () => {
   beforeEach(() => {
+    mocks.activeLanguages = ['en', 'fr'];
     mocks.blocker = { status: 'idle' };
     mocks.branding = null;
     mocks.mutate.mockClear();
@@ -85,7 +89,7 @@ describe('LoginPageEditor', () => {
     fireEvent.change(getInstanceNameInput(), { target: { value: 'Acme Clinic' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(mocks.mutate).toHaveBeenCalledWith(
-      { branding: expect.objectContaining({ instanceName: { en: 'Acme Clinic', fr: null } }) },
+      { branding: expect.objectContaining({ instanceName: { en: 'Acme Clinic' } }) },
       expect.anything()
     );
   });
@@ -110,6 +114,12 @@ describe('LoginPageEditor', () => {
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'FR' }));
     fireEvent.click(screen.getByRole('button', { name: 'Fullscreen Preview' }));
     expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'Se connecter' })).toBeTruthy();
+  });
+
+  it('should preview the first language the instance offers until another is chosen', () => {
+    mocks.activeLanguages = ['es', 'fr'];
+    render(<LoginPageEditor />);
+    expect(screen.getByRole('tab', { name: 'ES' }).getAttribute('aria-selected')).toBe('true');
   });
 
   it('should close the fullscreen preview when dismissed', () => {

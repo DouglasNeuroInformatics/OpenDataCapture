@@ -1,11 +1,13 @@
 import React from 'react';
 
-import { Button, Card, Input, Label, RadioGroup, Select, TextArea } from '@douglasneuroinformatics/libui/components';
+import { Button, Card, Input, Label, RadioGroup, Select } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { cn } from '@douglasneuroinformatics/libui/utils';
 import { LOGO_ALIGNMENTS, LOGO_SIZES } from '@opendatacapture/schemas/setup';
 import type { LogoAlignment, LogoSize, LogoSource, PanelSection } from '@opendatacapture/schemas/setup';
 import { PlusIcon, TrashIcon, UploadIcon, XIcon } from 'lucide-react';
+
+import { LANGUAGE_LABELS } from '@/utils/language';
 
 import {
   ACCEPTED_LOGO_MIME_TYPES,
@@ -14,6 +16,7 @@ import {
   SECTION_TITLES,
   URL_PATTERN
 } from '../constants';
+import { BrandingTextFields } from '../fields/BrandingTextFields';
 import { FontSizeField } from '../fields/FontSizeField';
 import { SectionHeader } from '../fields/SectionHeader';
 
@@ -36,7 +39,7 @@ const CHECKERBOARD_STYLE: React.CSSProperties = {
 
 const DetailsCard = ({ editor }: CardProps) => {
   const { t } = useTranslation();
-  const { form, update, updateText } = editor;
+  const { form, update } = editor;
   return (
     <Card key="details">
       <SectionHeader
@@ -53,28 +56,7 @@ const DetailsCard = ({ editor }: CardProps) => {
       />
       {form.showDetails && (
         <Card.Content className="flex flex-col gap-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="instanceDetails-en">{t({ en: 'English', es: 'Inglés', fr: 'Anglais' })}</Label>
-              <TextArea
-                id="instanceDetails-en"
-                maxLength={300}
-                rows={3}
-                value={form.instanceDetails.en}
-                onChange={(e) => updateText('instanceDetails', 'en', e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="instanceDetails-fr">{t({ en: 'French', es: 'Francés', fr: 'Français' })}</Label>
-              <TextArea
-                id="instanceDetails-fr"
-                maxLength={300}
-                rows={3}
-                value={form.instanceDetails.fr}
-                onChange={(e) => updateText('instanceDetails', 'fr', e.target.value)}
-              />
-            </div>
-          </div>
+          <BrandingTextFields editor={editor} field="instanceDetails" maxLength={300} rows={3} />
           <FontSizeField
             id="detailsFontSize"
             value={form.detailsFontSize}
@@ -88,7 +70,16 @@ const DetailsCard = ({ editor }: CardProps) => {
 
 const LogoCard = ({ editor }: CardProps) => {
   const { t } = useTranslation();
-  const { fileInputRef, form, handleLogoFile, isCustomSizeInvalid, update } = editor;
+  const { fileInputRef, form, handleLogoFile, isCustomSizeInvalid, isLogoUrlInvalid, update } = editor;
+  const logoUrlError = isLogoUrlInvalid && (
+    <p className="text-destructive text-xs">
+      {t({
+        en: 'The image URL must be a full address that starts with http:// or https:// (e.g. https://example.org/logo.png)',
+        es: 'La URL de la imagen debe ser una dirección completa que empiece por http:// o https:// (p. ej. https://example.org/logo.png)',
+        fr: "L'URL de l'image doit être une adresse complète commençant par http:// ou https:// (ex. https://example.org/logo.png)"
+      })}
+    </p>
+  );
   return (
     <Card key="logo">
       <SectionHeader
@@ -102,6 +93,8 @@ const LogoCard = ({ editor }: CardProps) => {
         show={{ checked: form.showLogo, id: 'showLogo', onChange: (b) => update('showLogo', b) }}
         title={t(SECTION_TITLES.logo)}
       />
+      {/* An invalid URL disables Save while the section is hidden too, so the reason stays on screen. */}
+      {!form.showLogo && logoUrlError && <Card.Content>{logoUrlError}</Card.Content>}
       {form.showLogo && (
         <Card.Content className="flex flex-col gap-4">
           {/*
@@ -186,14 +179,16 @@ const LogoCard = ({ editor }: CardProps) => {
                   {t({ en: 'Image URL', es: 'URL de la imagen', fr: "URL de l'image" })}
                 </Label>
               </div>
-              <div className="pl-6">
+              <div className="flex flex-col gap-2 pl-6">
                 <Input
+                  aria-invalid={isLogoUrlInvalid}
                   aria-label={t({ en: 'Image URL', es: 'URL de la imagen', fr: "URL de l'image" })}
                   maxLength={2000}
                   placeholder="https://example.org/logo.png"
                   value={form.customLogoUrl}
                   onChange={(e) => update('customLogoUrl', e.target.value)}
                 />
+                {logoUrlError}
               </div>
             </div>
           </RadioGroup>
@@ -278,7 +273,7 @@ const LogoCard = ({ editor }: CardProps) => {
 
 const NameCard = ({ editor }: CardProps) => {
   const { t } = useTranslation();
-  const { form, update, updateText } = editor;
+  const { form, update } = editor;
   return (
     <Card key="name">
       <SectionHeader
@@ -293,28 +288,7 @@ const NameCard = ({ editor }: CardProps) => {
         title={t(SECTION_TITLES.name)}
       />
       <Card.Content className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="instanceName-en">{t({ en: 'English', es: 'Inglés', fr: 'Anglais' })}</Label>
-            <Input
-              id="instanceName-en"
-              maxLength={60}
-              placeholder="Open Data Capture"
-              value={form.instanceName.en}
-              onChange={(e) => updateText('instanceName', 'en', e.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="instanceName-fr">{t({ en: 'French', es: 'Francés', fr: 'Français' })}</Label>
-            <Input
-              id="instanceName-fr"
-              maxLength={60}
-              placeholder="Open Data Capture"
-              value={form.instanceName.fr}
-              onChange={(e) => updateText('instanceName', 'fr', e.target.value)}
-            />
-          </div>
-        </div>
+        <BrandingTextFields editor={editor} field="instanceName" maxLength={60} placeholder="Open Data Capture" />
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
             <Label htmlFor="nameAlignment">{t({ en: 'Alignment', es: 'Alineación', fr: 'Alignement' })}</Label>
@@ -342,7 +316,15 @@ const NameCard = ({ editor }: CardProps) => {
 
 const ResourcesCard = ({ editor }: CardProps) => {
   const { t } = useTranslation();
-  const { addResourceLink, form, removeResourceLink, update, updateResourceLinkHref, updateResourceLinkLabel } = editor;
+  const {
+    addResourceLink,
+    form,
+    removeResourceLink,
+    textLanguages,
+    update,
+    updateResourceLinkHref,
+    updateResourceLinkLabel
+  } = editor;
   return (
     <Card key="resources">
       <SectionHeader
@@ -395,20 +377,23 @@ const ResourcesCard = ({ editor }: CardProps) => {
                   </Button>
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  <Input
-                    aria-label={t({ en: 'Label (English)', es: 'Etiqueta (inglés)', fr: 'Libellé (anglais)' })}
-                    maxLength={120}
-                    placeholder={t({ en: 'Label (English)', es: 'Etiqueta (inglés)', fr: 'Libellé (anglais)' })}
-                    value={link.label.en}
-                    onChange={(e) => updateResourceLinkLabel(index, 'en', e.target.value)}
-                  />
-                  <Input
-                    aria-label={t({ en: 'Label (French)', es: 'Etiqueta (francés)', fr: 'Libellé (français)' })}
-                    maxLength={120}
-                    placeholder={t({ en: 'Label (French)', es: 'Etiqueta (francés)', fr: 'Libellé (français)' })}
-                    value={link.label.fr}
-                    onChange={(e) => updateResourceLinkLabel(index, 'fr', e.target.value)}
-                  />
+                  {textLanguages.map((language) => {
+                    const inputLabel = t({
+                      en: `Label (${LANGUAGE_LABELS[language].en})`,
+                      es: `Etiqueta (${LANGUAGE_LABELS[language].es.toLowerCase()})`,
+                      fr: `Libellé (${LANGUAGE_LABELS[language].fr.toLowerCase()})`
+                    });
+                    return (
+                      <Input
+                        aria-label={inputLabel}
+                        key={language}
+                        maxLength={120}
+                        placeholder={inputLabel}
+                        value={link.label[language]}
+                        onChange={(e) => updateResourceLinkLabel(index, language, e.target.value)}
+                      />
+                    );
+                  })}
                 </div>
                 <Input
                   aria-invalid={hrefInvalid}
@@ -447,7 +432,7 @@ const ResourcesCard = ({ editor }: CardProps) => {
 
 const TaglineCard = ({ editor }: CardProps) => {
   const { t } = useTranslation();
-  const { form, update, updateText } = editor;
+  const { form, update } = editor;
   return (
     <Card key="tagline">
       <SectionHeader
@@ -464,28 +449,7 @@ const TaglineCard = ({ editor }: CardProps) => {
       />
       {form.showTagline && (
         <Card.Content className="flex flex-col gap-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="instanceTagline-en">{t({ en: 'English', es: 'Inglés', fr: 'Anglais' })}</Label>
-              <TextArea
-                id="instanceTagline-en"
-                maxLength={300}
-                rows={2}
-                value={form.instanceTagline.en}
-                onChange={(e) => updateText('instanceTagline', 'en', e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="instanceTagline-fr">{t({ en: 'French', es: 'Francés', fr: 'Français' })}</Label>
-              <TextArea
-                id="instanceTagline-fr"
-                maxLength={300}
-                rows={2}
-                value={form.instanceTagline.fr}
-                onChange={(e) => updateText('instanceTagline', 'fr', e.target.value)}
-              />
-            </div>
-          </div>
+          <BrandingTextFields editor={editor} field="instanceTagline" maxLength={300} rows={2} />
           <FontSizeField
             id="taglineFontSize"
             value={form.taglineFontSize}

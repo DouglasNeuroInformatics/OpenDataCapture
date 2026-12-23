@@ -1,5 +1,6 @@
 import type React from 'react';
 
+import type { ActiveLanguages } from '@opendatacapture/schemas/core';
 import type { BrandingConfig, SetupState } from '@opendatacapture/schemas/setup';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
@@ -32,10 +33,11 @@ const EditorHost = ({ children }: { children: (editor: BrandingEditor) => React.
  */
 async function renderWithBrandingEditor(
   children: (editor: BrandingEditor) => React.ReactNode,
-  branding: BrandingConfig | null = null
+  branding: BrandingConfig | null = null,
+  activeLanguages: ActiveLanguages = ['en', 'fr']
 ) {
   const setupState: SetupState = {
-    activeLanguages: ['en', 'fr'],
+    activeLanguages,
     branding,
     displayTimeZone: 'UTC',
     isDemo: false,

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 
 import { Heading } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import type { Language } from '@opendatacapture/schemas/core';
 
 import { PageHeader } from '@/components/PageHeader';
 
@@ -27,7 +28,7 @@ export const LoginPageEditor = () => {
   const { t } = useTranslation();
   const editor = useBrandingForm();
   const [showFullscreen, setShowFullscreen] = useState(false);
-  const [previewLang, setPreviewLang] = useState<'en' | 'fr'>('en');
+  const [previewLang, setPreviewLang] = useState<Language>(editor.activeLanguages[0]);
 
   return (
     <React.Fragment>
