@@ -6,7 +6,7 @@ import type { Theme } from '@douglasneuroinformatics/libui/hooks';
 import { cn } from '@douglasneuroinformatics/libui/utils';
 import { ClipboardDocumentIcon, DocumentTextIcon, UserIcon, UsersIcon } from '@heroicons/react/24/solid';
 import type { InstrumentKind } from '@opendatacapture/runtime-core';
-import type { AppSubjectName } from '@opendatacapture/schemas/core';
+import type { AppSubjectName, Language } from '@opendatacapture/schemas/core';
 import type { Summary, SummaryTrendWindow } from '@opendatacapture/schemas/summary';
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
 import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -109,10 +109,14 @@ const ChartCard = ({
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
 /** A chart axis label: day and month within a year, month and year for a trend reaching further back. */
-const formatTrendTick = (timestamp: number, trend: Summary['trends']['records'], timeZone?: string) => {
+const formatTrendTick = (
+  timestamp: number,
+  trend: Summary['trends']['records'],
+  { language, timeZone }: { language: Language; timeZone: string | undefined }
+) => {
   const spansYears = trend[0]!.timestamp - trend.at(-1)!.timestamp > ONE_YEAR_MS;
   return new Date(timestamp).toLocaleDateString(
-    undefined,
+    language,
     spansYears ? { month: 'short', timeZone, year: 'numeric' } : { day: 'numeric', month: 'short', timeZone }
   );
 };
@@ -121,7 +125,7 @@ const RouteComponent = () => {
   const { timeZone } = useDateFormatters();
   const currentGroup = useAppStore((store) => store.currentGroup);
   const currentGroupDetails = useCurrentGroupDetails();
-  const { t } = useTranslation();
+  const { resolvedLanguage, t } = useTranslation();
   const [theme] = useTheme();
   const [recordTrendWindow, setRecordTrendWindow] = useState<SummaryTrendWindow>('default');
   const [subjectTrendWindow, setSubjectTrendWindow] = useState<SummaryTrendWindow>('default');
@@ -205,6 +209,15 @@ const RouteComponent = () => {
   const strokeColors: { [K in Theme]: string } = {
     dark: '#cbd5e1', // slate-300
     light: '#475569' // slate-600
+  };
+
+  const formatTooltipDate = (timestamp: number) => {
+    return new Date(timestamp).toLocaleDateString(resolvedLanguage, {
+      day: 'numeric',
+      month: 'long',
+      timeZone,
+      year: 'numeric'
+    });
   };
 
   const tooltipStyles: { [K in Theme]: React.CSSProperties } = {
@@ -567,7 +580,10 @@ const RouteComponent = () => {
                     stroke={strokeColors[theme]}
                     tick={{ fontSize: 12 }}
                     tickFormatter={(timestamp: number) => {
-                      return formatTrendTick(timestamp, summaryQuery.data.trends.records, timeZone);
+                      return formatTrendTick(timestamp, summaryQuery.data.trends.records, {
+                        language: resolvedLanguage,
+                        timeZone
+                      });
                     }}
                     tickLine={false}
                     type="number"
@@ -582,17 +598,9 @@ const RouteComponent = () => {
                   <Tooltip
                     content={({ active, label, payload }) => {
                       if (active && payload?.length) {
-                        const date = new Date(label as number);
                         return (
                           <div style={tooltipStyles[theme]}>
-                            <p className="mb-2 text-sm font-medium">
-                              {date.toLocaleDateString(undefined, {
-                                day: 'numeric',
-                                month: 'long',
-                                timeZone,
-                                year: 'numeric'
-                              })}
-                            </p>
+                            <p className="mb-2 text-sm font-medium">{formatTooltipDate(label as number)}</p>
                             <div className="space-y-1">
                               <p className="font-semibold text-blue-600 dark:text-blue-400">
                                 {recordsLabel}: {payload.find((p) => p.dataKey === 'records')?.value ?? 0}
@@ -683,7 +691,10 @@ const RouteComponent = () => {
                   stroke={strokeColors[theme]}
                   tick={{ fontSize: 12 }}
                   tickFormatter={(timestamp: number) => {
-                    return formatTrendTick(timestamp, summaryQuery.data.trends.subjects, timeZone);
+                    return formatTrendTick(timestamp, summaryQuery.data.trends.subjects, {
+                      language: resolvedLanguage,
+                      timeZone
+                    });
                   }}
                   tickLine={false}
                   type="number"
@@ -698,17 +709,9 @@ const RouteComponent = () => {
                 <Tooltip
                   content={({ active, label, payload }) => {
                     if (active && payload?.length) {
-                      const date = new Date(label as number);
                       return (
                         <div style={tooltipStyles[theme]}>
-                          <p className="mb-2 text-sm font-medium">
-                            {date.toLocaleDateString(undefined, {
-                              day: 'numeric',
-                              month: 'long',
-                              timeZone,
-                              year: 'numeric'
-                            })}
-                          </p>
+                          <p className="mb-2 text-sm font-medium">{formatTooltipDate(label as number)}</p>
                           <p className="font-semibold text-amber-600 dark:text-amber-400">
                             {t({
                               en: 'Subjects',

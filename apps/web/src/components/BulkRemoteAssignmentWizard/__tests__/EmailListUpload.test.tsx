@@ -1,7 +1,7 @@
 import React from 'react';
 
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { assertFileSize, parseEmailListWorkbook } from '@/utils/bulk-assignments';
@@ -294,11 +294,13 @@ describe('EmailListUpload', () => {
     expect(screen.getByTestId('email-list-upload').querySelector('input[type="file"]')).toBeTruthy();
   });
 
-  it('should show a parse error when the data is malformed', async () => {
+  it('should show a parse error in the interface language when the data is malformed', async () => {
     renderUpload();
     expand();
     dropFile('subject_id\n"001');
-    await waitFor(() => expect(screen.getByTestId('email-list-errors')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('email-list-errors').textContent).toBe('Quoted field unterminated'));
+    act(() => i18n.changeLanguage('es'));
+    expect(screen.getByTestId('email-list-errors').textContent).toBe('Falta cerrar las comillas de un campo');
   });
 
   it('should disable apply until both subject ID and email columns are mapped', async () => {

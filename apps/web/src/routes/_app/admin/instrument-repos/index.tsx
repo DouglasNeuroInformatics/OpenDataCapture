@@ -32,6 +32,7 @@ import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useDeleteInstrumentRepoMutation } from '@/hooks/useDeleteInstrumentRepoMutation';
 import { groupsQueryOptions, useGroupsQuery } from '@/hooks/useGroupsQuery';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
+import { useInstrumentKindLabels } from '@/hooks/useInstrumentKindLabels';
 import { instrumentReposQueryOptions, useInstrumentReposQuery } from '@/hooks/useInstrumentReposQuery';
 import {
   instrumentRepoSyncLogsQueryOptions,
@@ -194,6 +195,7 @@ const SyncLogTable = ({ repoId }: { repoId?: string }) => {
 
 const RouteComponent = () => {
   const { t } = useTranslation();
+  const kindLabels = useInstrumentKindLabels();
   const { formatDate } = useDateFormatters();
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const reposQuery = useInstrumentReposQuery();
@@ -680,7 +682,7 @@ const RouteComponent = () => {
                           <p className="truncate" title={instrument.details.title}>
                             {instrument.details.title}
                           </p>
-                          <p className="text-muted-foreground">{instrument.kind}</p>
+                          <p className="text-muted-foreground">{kindLabels[instrument.kind]}</p>
                           <p className="text-muted-foreground">
                             {instrument.kind === 'SERIES' ? '-' : instrument.internal.edition}
                           </p>

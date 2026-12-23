@@ -161,11 +161,11 @@ export const EmailListUpload = ({
     if (count === 0) {
       setErrors([
         {
-          message: t({
+          message: {
             en: 'No subject IDs in the file matched a subject in this group.',
             es: 'Ningún identificador de sujeto del archivo coincide con un sujeto de este grupo.',
             fr: 'Aucun identifiant de sujet du fichier ne correspond à un sujet de ce groupe.'
-          })
+          }
         }
       ]);
       return;
@@ -358,7 +358,7 @@ export const EmailListUpload = ({
             >
               <ul className="list-disc space-y-1 pl-5">
                 {errors.map((error, index) => (
-                  <li key={index}>{error.message}</li>
+                  <li key={index}>{t(error.message)}</li>
                 ))}
               </ul>
             </div>

@@ -1,19 +1,11 @@
 import { Select } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
+import { FIELD_LABELS } from '@/utils/bulk-assignments';
 import type { CanonicalField } from '@/utils/bulk-assignments';
 
 /** The value standing for "this column is ignored", which a Select cannot express as `undefined`. */
 const NOT_USED = '__not_used__';
-
-const FIELD_LABELS: { [K in CanonicalField]: { en: string; es: string; fr: string } } = {
-  dateOfBirth: { en: 'Date of Birth', es: 'Fecha de nacimiento', fr: 'Date de naissance' },
-  email: { en: 'Email', es: 'Correo electrónico', fr: 'Courriel' },
-  firstName: { en: 'First Name', es: 'Nombre', fr: 'Prénom' },
-  lastName: { en: 'Last Name', es: 'Apellido', fr: 'Nom' },
-  sex: { en: 'Sex at Birth', es: 'Sexo al nacer', fr: 'Sexe à la naissance' },
-  subjectId: { en: 'Subject ID', es: 'Identificador del sujeto', fr: 'Identifiant du sujet' }
-};
 
 type ColumnFieldSelectProps = {
   /** Fields another column already claims, which this one may not take as well. */

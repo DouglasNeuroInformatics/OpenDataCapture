@@ -37,6 +37,7 @@ function parseBooleanEntry(entry: string): boolean {
   }
   throw new UploadError({
     en: `Undecipherable boolean type: '${entry}'`,
+    es: `Tipo booleano indescifrable: '${entry}'`,
     fr: `Type booléen indéchiffrable : '${entry}'`
   });
 }
@@ -46,6 +47,7 @@ function parseDateEntry(entry: string): Date {
   if (Number.isNaN(date.getTime())) {
     throw new UploadError({
       en: `Failed to parse date: '${entry}'`,
+      es: `Error al analizar la fecha: '${entry}'`,
       fr: `Échec de l'analyse de la date : '${entry}'`
     });
   }
@@ -58,6 +60,7 @@ function parseNumberEntry(entry: string): number {
   }
   throw new UploadError({
     en: `Invalid number type: '${entry}'`,
+    es: `Tipo de número no válido: '${entry}'`,
     fr: `Type de nombre invalide : '${entry}'`
   });
 }
@@ -67,6 +70,7 @@ function parseSetEntry(entry: string): Set<string> {
   if (set.size === 0) {
     throw new UploadError({
       en: 'Empty set is not allowed',
+      es: 'No se permite un conjunto vacío',
       fr: "Un ensemble vide n'est pas autorisé"
     });
   }
@@ -217,6 +221,7 @@ function extractSetEntry(entry: string) {
   if (!result?.[1]) {
     throw new UploadError({
       en: `Failed to extract set value from entry: '${entry}'`,
+      es: `Error al extraer el valor del conjunto de la entrada: '${entry}'`,
       fr: `Échec de l'extraction de la valeur de l'ensemble de l'entrée : '${entry}'`
     });
   }
@@ -235,6 +240,7 @@ function extractRecordArrayEntry(entry: string): { [key: string]: string }[] {
   if (!entry.startsWith(opening) || !entry.endsWith(closing)) {
     throw new UploadError({
       en: `Syntax error in RECORD_ARRAY declaration: ${entry}`,
+      es: `Error de sintaxis en la declaración RECORD_ARRAY: ${entry}`,
       fr: `Erreur de syntaxe dans la déclaration RECORD_ARRAY : ${entry}`
     });
   }
@@ -254,6 +260,7 @@ function parseRecordFields(fieldList: string): { [key: string]: string } {
   if (recordsList.some((str) => str === '')) {
     throw new UploadError({
       en: `One or more of the record fields was left empty`,
+      es: `Uno o más campos del registro se dejaron vacíos`,
       fr: `Un ou plusieurs champs de l'enregistrement ont été laissés vides`
     });
   }
@@ -265,6 +272,7 @@ function parseRecordFields(fieldList: string): { [key: string]: string } {
     if (separatorIndex === -1 || !recordKey) {
       throw new UploadError({
         en: `Malformed record at index ${i}`,
+        es: `Registro mal formado en el índice ${i}`,
         fr: `Enregistrement mal formé à l'index ${i}`
       });
     }
@@ -471,6 +479,7 @@ export namespace Zod3 {
     if (listOfZodElements.length === 0) {
       throw new UploadError({
         en: 'Failure to interpret Zod Object or Array',
+        es: 'Error al interpretar el objeto o el arreglo de Zod',
         fr: "Échec de l'interprétation de l'objet ou du tableau Zod"
       });
     }
@@ -526,6 +535,7 @@ export namespace Zod3 {
       if (!isZodTypeDef(innerDef)) {
         throw new UploadError({
           en: 'Invalid inner type: ZodSet value type must have a valid type definition',
+          es: 'Tipo interno no válido: el tipo de valor de ZodSet debe tener una definición de tipo válida',
           fr: 'Type interne invalide : le type de valeur ZodSet doit avoir une définition de type valide'
         });
       }
@@ -571,6 +581,7 @@ export namespace Zod3 {
         } catch {
           throw new UploadError({
             en: `Failed to generate sample data for ZodSet`,
+            es: `Error al generar datos de ejemplo para ZodSet`,
             fr: `Échec de la génération de données d'exemple pour ZodSet`
           });
         }
@@ -584,6 +595,7 @@ export namespace Zod3 {
           if (!(multiValues && multiKeys)) {
             throw new UploadError({
               en: 'Record array is empty or does not exist',
+              es: 'El arreglo de registros está vacío o no existe',
               fr: "Le tableau d'enregistrements est vide ou n'existe pas"
             });
           }
@@ -600,6 +612,7 @@ export namespace Zod3 {
         } catch (e) {
           throw new UploadError({
             en: `Invalid record array error${e instanceof UploadError ? `: ${e.description.en}` : ''}`,
+            es: `Error de arreglo de registros no válido${e instanceof UploadError ? `: ${e.description.es}` : ''}`,
             fr: `Erreur de tableau d'enregistrements invalide${
               e instanceof UploadError ? ` : ${e.description.fr}` : ''
             }`
@@ -625,6 +638,7 @@ export namespace Zod3 {
         if (!multiKeys || !multiValues) {
           throw new UploadError({
             en: 'Record array keys or values do not exist',
+            es: 'Las claves o los valores del arreglo de registros no existen',
             fr: "Les clés ou valeurs du tableau d'enregistrements n'existent pas"
           });
         }
@@ -672,6 +686,7 @@ export namespace Zod3 {
     if (!(isZodObject(instrumentSchema) || isZodEffectsObject(instrumentSchema))) {
       throw new UploadError({
         en: 'Validation schema for this instrument is invalid',
+        es: 'El esquema de validación de este instrumento no es válido',
         fr: 'Le schéma de validation de cet instrument est invalide'
       });
     }
@@ -707,6 +722,7 @@ export namespace Zod3 {
       if (!isZodObject(instrumentSchemaDef.schema)) {
         throw new UploadError({
           en: 'Invalid instrument schema',
+          es: 'Esquema de instrumento no válido',
           fr: "Schéma d'instrument invalide"
         });
       }
@@ -1034,6 +1050,7 @@ export namespace Zod4 {
           if (convertResult.innerType.typeName !== 'object') {
             throw new UploadError({
               en: `Unsupported type for innerType of array record '${convertResult.innerType.typeName}': must be 'object'`,
+              es: `Tipo no compatible para innerType del arreglo de registros '${convertResult.innerType.typeName}': debe ser 'object'`,
               fr: `Type non pris en charge pour innerType d'enregistrement de tableau '${convertResult.innerType.typeName}' : doit être « objet »`
             });
           }
@@ -1116,6 +1133,7 @@ export namespace Zod4 {
     if (!(instrumentSchema instanceof z4.ZodObject)) {
       throw new UploadError({
         en: 'Expected schema to be instance of ZodObject',
+        es: 'Se esperaba que el esquema fuera una instancia de ZodObject',
         fr: 'Le schéma attendu doit être une instance de ZodObject'
       });
     }
@@ -1141,6 +1159,7 @@ export namespace Zod4 {
     if (!(instrument.validationSchema instanceof z4.ZodObject)) {
       throw new UploadError({
         en: 'Expected schema to be instance of ZodObject',
+        es: 'Se esperaba que el esquema fuera una instancia de ZodObject',
         fr: 'Le schéma attendu doit être une instance de ZodObject'
       });
     }

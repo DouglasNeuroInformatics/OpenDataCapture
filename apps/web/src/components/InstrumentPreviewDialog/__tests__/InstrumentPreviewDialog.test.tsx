@@ -98,9 +98,9 @@ describe('InstrumentPreviewDialog', () => {
     expect(bundle.useInstrumentBundle).toHaveBeenLastCalledWith(null);
   });
 
-  it('should show the instrument kind', () => {
+  it('should show the instrument kind as a label rather than its stored value', () => {
     renderDialog(scalarItem);
-    expect(detailText('Kind')).toBe('Kind: FORM');
+    expect(detailText('Kind')).toBe('Kind: Form');
   });
 
   it('should show the description when the instrument has one', () => {

@@ -1,3 +1,4 @@
+import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import type { Group, GroupSettings } from '@opendatacapture/schemas/group';
 import type { CustomFieldsDefinition } from '@opendatacapture/schemas/subject-identification';
@@ -158,10 +159,16 @@ describe('StartSessionForm', () => {
     cleanup();
     vi.clearAllMocks();
     get.mockResolvedValue({ data: null, status: 404 });
+    i18n.changeLanguage('en');
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('should label the identification method in the interface language', () => {
+    i18n.changeLanguage('fr');
+    expect(getByText(renderForm([]), 'Méthode')).toBeTruthy();
   });
 
   // A new subject's identifier is by definition absent from the options, so the combobox has to keep

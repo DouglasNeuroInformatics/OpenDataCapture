@@ -2,7 +2,7 @@ import React from 'react';
 
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import { generateSubjectHash } from '@opendatacapture/subject-utils';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BulkParseResult } from '@/utils/bulk-assignments';
@@ -180,6 +180,17 @@ describe('MapStep', () => {
     fireEvent.click(continueButton());
     expect((await screen.findByTestId('bulk-error-list')).textContent).toContain('Row 2: Missing subject ID');
     expect(onResolved).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['unreadable', '', 'Fila 2: Falta el identificador del sujeto'],
+    ['unknown', 'nobody', '1 fila nombra a un sujeto que este grupo no tiene:Fila 2']
+  ])('should reword a refusal of %s rows when the interface language changes', async (_, subjectId, message) => {
+    renderMapStep({ ...byId, rows: [{ first_name: 'Alice', subject_id: subjectId }] });
+    fireEvent.click(continueButton());
+    const errorList = await screen.findByTestId('bulk-error-list');
+    act(() => i18n.changeLanguage('es'));
+    expect(errorList.textContent).toContain(message);
   });
 
   it('should warn about a row naming a subject the group does not have, rather than carry a stranger forward', async () => {
