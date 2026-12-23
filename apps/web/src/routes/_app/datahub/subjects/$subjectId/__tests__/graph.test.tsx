@@ -33,8 +33,10 @@ vi.mock('@/hooks/useInstrumentVisualization', () => ({ useInstrumentVisualizatio
 vi.mock('@/hooks/useLinearModelQuery', () => ({ useLinearModelQuery: mocks.useLinearModelQuery }));
 vi.mock('@/hooks/useMeasureOptions', () => ({ useMeasureOptions: mocks.useMeasureOptions }));
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (store: { currentGroup: { id: string } }) => unknown) => {
-    return selector({ currentGroup: { id: 'group-1' } });
+  useAppStore: (
+    selector: (store: { currentGroup: { id: string; settings: { subjectIdDisplayLength: number } } }) => unknown
+  ) => {
+    return selector({ currentGroup: { id: 'group-1', settings: { subjectIdDisplayLength: 9 } } });
   }
 }));
 vi.mock('@douglasneuroinformatics/libui/hooks', async (importOriginal) => ({
@@ -219,7 +221,7 @@ describe('Route', () => {
     mocks.useGraphLines.mockReturnValue(lines);
     mocks.useLinearModelQuery.mockReturnValue({ data: models });
     mocks.useMeasureOptions.mockReturnValue(measureOptions);
-    vi.spyOn(Route, 'useParams').mockReturnValue({ subjectId: 'abcdefghijkl' });
+    vi.spyOn(Route, 'useParams').mockReturnValue({ subjectId: 'Depression_Clinic$STUDY-0001' });
     vi.spyOn(Route, 'useSearch').mockReturnValue({ palette: 'default' });
     vi.spyOn(Route, 'useNavigate').mockReturnValue(mocks.navigate);
   });
@@ -237,7 +239,7 @@ describe('Route', () => {
     it('should visualize the records of the subject in the url whatever kind collected them', () => {
       renderGraph();
       expect(mocks.useInstrumentVisualization).toHaveBeenCalledWith({
-        params: { subjectId: 'abcdefghijkl' }
+        params: { subjectId: 'Depression_Clinic$STUDY-0001' }
       });
     });
 
@@ -346,11 +348,13 @@ describe('Route', () => {
       expect(drawnImages).toBe(1);
     });
 
-    it('should save the capture as a png named after the truncated subject id', async () => {
+    // The route param is scoped by group name, so slicing it named every custom-ID subject in the
+    // group after the group; the full unscoped ID also keeps long IDs that share a prefix apart.
+    it('should name the downloaded graph after the unscoped subject id, so subjects of one group do not share a file name', async () => {
       renderGraph();
       await downloadGraph();
       const [filename, fetchData, options] = mocks.download.mock.lastCall!;
-      expect(filename).toBe('abcdefg.png');
+      expect(filename).toMatch(/^STUDY-0001_.+\.png$/);
       expect(fetchData()).toBe(pngBlob);
       expect(options).toEqual({ blobType: 'image/png' });
     });
@@ -360,7 +364,7 @@ describe('Route', () => {
       selectAllMeasures();
       await downloadGraph();
       expect(drawnText).toEqual([
-        'Unilingual Form of Subject: abcdefg',
+        'Unilingual Form of Subject: STUDY-000',
         'Score',
         'Measures: Score, Mood',
         'Timeframe: All Time'
@@ -379,14 +383,14 @@ describe('Route', () => {
     it('should leave out the measures caption when none is selected', async () => {
       renderGraph();
       await downloadGraph();
-      expect(drawnText).toEqual(['Unilingual Form of Subject: abcdefg', 'Score', 'Timeframe: All Time']);
+      expect(drawnText).toEqual(['Unilingual Form of Subject: STUDY-000', 'Score', 'Timeframe: All Time']);
     });
 
     // The catalog resolves after the first paint, so a capture taken immediately has no title to name.
     it('should caption the capture without an instrument name before the instrument is loaded', async () => {
       renderGraph({ displayedInstrument: null });
       await downloadGraph();
-      expect(drawnText[0]).toBe(' of Subject: abcdefg');
+      expect(drawnText[0]).toBe(' of Subject: STUDY-000');
     });
 
     it('should report a failure that is not an error, rather than letting it escape unreported', async () => {
