@@ -5,7 +5,7 @@ import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { BULK_ASSIGNMENT_MAX_SUBJECTS } from '@opendatacapture/schemas/assignment';
 
 import { usePluralTranslation } from '@/hooks/usePluralTranslation';
-import { BulkParseFailure, detectMode, resolveSubjectIds } from '@/utils/bulk-assignments';
+import { BulkParseFailure, detectMode, resolveSubjectIds, SUBJECT_ID_SPELLING_HINT } from '@/utils/bulk-assignments';
 import type {
   BulkParseError,
   BulkParseResult,
@@ -75,17 +75,20 @@ export const MapStep = ({ groupName, knownSubjectIds, onBack, onResolved, onStep
         items: unknownRows.map(rowLabel),
         message: tCount(unknownRows.length, {
           one: {
-            en: '{} row names a subject this group does not have:',
-            es: '{} fila nombra a un sujeto que este grupo no tiene:',
-            fr: '{} ligne nomme un sujet que ce groupe n’a pas :'
+            en: '{} row could not be matched to a subject in this group:',
+            es: 'No se pudo asociar {} fila con un sujeto de este grupo:',
+            fr: '{} ligne n’a pas pu être associée à un sujet de ce groupe :'
           },
           other: {
-            en: '{} rows name a subject this group does not have:',
-            es: '{} filas nombran a un sujeto que este grupo no tiene:',
-            fr: '{} lignes nomment un sujet que ce groupe n’a pas :'
+            en: '{} rows could not be matched to a subject in this group:',
+            es: 'No se pudieron asociar {} filas con un sujeto de este grupo:',
+            fr: '{} lignes n’ont pas pu être associées à un sujet de ce groupe :'
           }
         })
       });
+      if (mode === 'ID') {
+        warnings.push({ message: t(SUBJECT_ID_SPELLING_HINT) });
+      }
     }
     if (ambiguousRows.length > 0) {
       warnings.push({

@@ -128,7 +128,7 @@ export const BulkRemoteAssignmentWizard = ({
 }: BulkRemoteAssignmentWizardProps) => {
   const { t } = useTranslation();
   const tCount = usePluralTranslation();
-  const wizard = useBulkAssignmentWizard({ groupId, instruments, subjectIdDisplayLength });
+  const wizard = useBulkAssignmentWizard({ groupId, groupName, instruments, subjectIdDisplayLength });
   const setupStateQuery = useSetupStateQuery();
   const isMailEnabled = setupStateQuery.data.isMailEnabled;
   const hasEmails = Object.values(wizard.emails).some((address) => address.trim());

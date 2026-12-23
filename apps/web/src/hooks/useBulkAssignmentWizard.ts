@@ -23,6 +23,7 @@ type InstrumentOption = { id: string; title: string };
 
 type UseBulkAssignmentWizardOptions = {
   groupId: string;
+  groupName: string;
   instruments: InstrumentOption[];
   subjectIdDisplayLength: number;
 };
@@ -36,6 +37,7 @@ type UseBulkAssignmentWizardOptions = {
  */
 export function useBulkAssignmentWizard({
   groupId,
+  groupName,
   instruments,
   subjectIdDisplayLength
 }: UseBulkAssignmentWizardOptions) {
@@ -101,6 +103,7 @@ export function useBulkAssignmentWizard({
   const resultRows = () => {
     return buildResultRows({
       assignments,
+      groupName,
       instrumentTitleById: Object.fromEntries(instruments.map(({ id, title }) => [id, title])),
       sourceRowBySubjectId: sourceRows
     });
