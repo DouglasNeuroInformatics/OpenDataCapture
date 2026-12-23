@@ -27,7 +27,6 @@
     "lucide-react": "^1.49.0",
     "motion": "catalog:",
     "react-dropzone": "catalog:",
-    "serialize-error": "catalog:",
     "stacktrace-parser": "^0.1.11",
     "ts-pattern": "workspace:ts-pattern__5.x@*",
     "zustand": "catalog:"
