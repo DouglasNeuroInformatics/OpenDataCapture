@@ -44,13 +44,9 @@ src/<feature>/
 
 There is no repository layer and no `entity/` folder — `Model<'X'>` _is_ the repository.
 
-**A single-segment route can be shadowed by a `:param` route on the same verb.** `perfectionist/sort-classes`
-is an oxlint error, so `oxlint --fix` orders controller handlers alphabetically — a handler you wrote
-above `@Get(':id')` does not stay there. Anything that sorts below it, such as a hypothetical
-`@Get('summary')` in `users.controller.ts`, is matched by `:id` instead, and the failure is a
-confusing 404 or cast error rather than a lint or type failure. Give such a route two segments so
-matching cannot depend on declaration order at all — `@Get('/check-username/:username')` is safe for
-exactly that reason.
+**A fixed route wins over a `:param` route on the same verb, whatever order they are declared in.**
+Fastify's router matches static segments first, so `@Get('linear-model')` is reached even when
+`perfectionist/sort-classes` puts it below `@Get(':id')`.
 
 **A new module must be added to the `imports` array in `src/main.ts`** or its routes will not exist.
 Modules can be imported conditionally with `{ module: XModule, when: 'SOME_BOOLEAN_ENV_KEY' }`.
@@ -300,6 +296,6 @@ binary to `dist/` and set `ESBUILD_BINARY_PATH` via the JS banner, so the Docker
 binary staging. The binary is resolved from the application's dependency graph, not libnest's, so the
 JS/binary pair always matches even when the two resolve different esbuild versions.
 
-`#runtime/v1/*` is a Node subpath import declared in `apps/api/package.json` and mirrored in
-`apps/api/tsconfig.json` — two files that must agree. See
-`.agents/docs/architecture/runtime-and-vendor.md`.
+`#runtime/v1/*` is a Node subpath import declared in `apps/api/package.json`, and again in the
+`package.json` that `apps/api/Dockerfile` writes, whose target is the `dist/runtime/v1` copy because
+the image has no `node_modules`. See `.agents/docs/architecture/runtime-and-vendor.md`.
