@@ -7,11 +7,12 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { InstrumentTable } from '@/components/InstrumentTable';
 import type { InstrumentRow } from '@/components/InstrumentTable';
 import { PageHeader } from '@/components/PageHeader';
-import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
+import { instrumentInfoQueryOptions } from '@/hooks/useInstrumentInfoQuery';
 import {
   instrumentRecordSummaryQueryOptions,
   useInstrumentRecordSummaryQuery
 } from '@/hooks/useInstrumentRecordSummaryQuery';
+import { useSuspenseInstrumentInfoQuery } from '@/hooks/useSuspenseInstrumentInfoQuery';
 import { useAppStore } from '@/store';
 
 const RouteComponent = () => {
@@ -21,7 +22,7 @@ const RouteComponent = () => {
 
   // Every edition is its own row, so the list shows an instrument's full collection history rather
   // than only its current version.
-  const instrumentInfoQuery = useInstrumentInfoQuery({ params: { allEditions: true } });
+  const instrumentInfoQuery = useSuspenseInstrumentInfoQuery({ params: { allEditions: true } });
   const summaryQuery = useInstrumentRecordSummaryQuery({ params: { groupId: currentGroup?.id } });
   // A series holds no records of its own, so its counts come from what it orchestrated.
   const seriesSummaryQuery = useInstrumentRecordSummaryQuery({
@@ -31,7 +32,7 @@ const RouteComponent = () => {
   const data = useMemo<InstrumentRow[]>(() => {
     const summaries = new Map(summaryQuery.data.map((summary) => [summary.instrumentId, summary]));
     const seriesSummaries = new Map(seriesSummaryQuery.data.map((summary) => [summary.instrumentId, summary]));
-    return (instrumentInfoQuery.data ?? []).map((info) => {
+    return instrumentInfoQuery.data.map((info) => {
       const isSeries = info.kind === 'SERIES';
       const summary = (isSeries ? seriesSummaries : summaries).get(info.id);
       return {
@@ -78,6 +79,9 @@ export const Route = createFileRoute('/_app/datahub/instruments/')({
   loader: async ({ context }) => {
     const { currentGroup } = useAppStore.getState();
     await Promise.all([
+      context.queryClient.ensureQueryData(
+        instrumentInfoQueryOptions({ groupId: currentGroup?.id, params: { allEditions: true } })
+      ),
       context.queryClient.ensureQueryData(
         instrumentRecordSummaryQueryOptions({ params: { groupId: currentGroup?.id } })
       ),

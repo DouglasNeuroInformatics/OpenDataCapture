@@ -64,7 +64,9 @@ export const InstrumentPreviewDialog = ({ item, items, onClose }: InstrumentPrev
   // Only the rendered preview needs the bundle. Series composition comes from `item.seriesItems`, which
   // the info query already provides — fetching the bundle for it would pull down the compiled source of
   // every constituent instrument just to list their names.
-  const bundleQuery = useInstrumentBundle(showForm ? item.id : null);
+  // A failure is shown here rather than thrown, so that it leaves the page behind the dialog, and any
+  // unsaved edit on it, in place.
+  const bundleQuery = useInstrumentBundle(showForm ? item.id : null, { throwOnError: false });
   const seriesItemTitles = useMemo(() => {
     return getSeriesPreviewItemTitles({
       fallbackTitle: (index) => t({ en: `Item ${index + 1}`, es: `Elemento ${index + 1}`, fr: `Élément ${index + 1}` }),

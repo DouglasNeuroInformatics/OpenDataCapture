@@ -4,6 +4,7 @@ import { Button } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { ErrorPage } from '@opendatacapture/react-core';
 import { useQueryClient } from '@tanstack/react-query';
+import { useRouter } from '@tanstack/react-router';
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { LoaderCircle, WifiOff } from 'lucide-react';
 
@@ -19,16 +20,18 @@ import { AccessDenied } from './AccessDenied';
  * that automatically recovers when the browser comes back online — instead of the terminal `ErrorPage`,
  * which is reserved for genuine application errors.
  */
-export const AppErrorComponent = ({ error, reset }: ErrorComponentProps) => {
+export const AppErrorComponent = ({ error }: ErrorComponentProps) => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const router = useRouter();
   const isOnline = useAppStore((store) => store.isOnline);
 
   const handleRetry = useCallback(() => {
-    // Reset failed queries so they refetch, then clear the router's error boundary to re-render children.
+    // Reset failed queries so they refetch, then load the page again, which also clears its error boundary.
+    // The boundary's own `reset` would not do: the router keeps a failed loader's error, and throws it again.
     void queryClient.resetQueries();
-    reset();
-  }, [queryClient, reset]);
+    void router.invalidate();
+  }, [queryClient, router]);
 
   // Auto-recover the moment the browser reports it is back online.
   useEffect(() => {

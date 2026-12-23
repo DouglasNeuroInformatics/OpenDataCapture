@@ -1,9 +1,12 @@
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import axios from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { InstrumentTable } from '@/components/InstrumentTable/InstrumentTable';
 import type { InstrumentRow } from '@/components/InstrumentTable/InstrumentTable';
+import { instrumentInfoQueryOptions } from '@/hooks/useInstrumentInfoQuery';
 import { savedTableViews } from '@/services/table-views';
 
 import '@/services/i18n';
@@ -12,17 +15,16 @@ const mocks = vi.hoisted(() => ({
   addNotification: vi.fn(),
   download: vi.fn(),
   downloadExcel: vi.fn(),
-  instrumentInfo: [] as
-    | undefined
-    | {
-        createdAt?: Date;
-        details: { authors?: string[]; description?: string; title: string };
-        id: string;
-        internal?: { edition: number; name: string };
-        kind: string;
-        seriesItems?: { id: string }[];
-      }[],
-  preview: { current: null as null | { item: unknown; items: unknown; onClose: () => void } }
+  instrumentInfo: [] as {
+    createdAt?: Date;
+    details: { authors?: string[]; description?: string; title: string };
+    id: string;
+    internal?: { edition: number; name: string };
+    kind: string;
+    seriesItems?: { id: string }[];
+  }[],
+  preview: { current: null as null | { item: unknown; items: unknown; onClose: () => void } },
+  useSuspenseInstrumentInfoQuery: vi.fn()
 }));
 
 vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { tableColorMode: 'tags' } }) }));
@@ -42,8 +44,8 @@ vi.mock('@/components/InstrumentPreviewDialog', () => ({
   }
 }));
 // The table resolves a row's full details for the preview dialog, which a row only names by id.
-vi.mock('@/hooks/useInstrumentInfoQuery', () => ({
-  useInstrumentInfoQuery: () => ({ data: mocks.instrumentInfo })
+vi.mock('@/hooks/useSuspenseInstrumentInfoQuery', () => ({
+  useSuspenseInstrumentInfoQuery: mocks.useSuspenseInstrumentInfoQuery
 }));
 
 const row = (overrides: Partial<InstrumentRow> = {}): InstrumentRow => ({
@@ -95,10 +97,14 @@ describe('InstrumentTable', () => {
     savedTableViews.clear();
     mocks.instrumentInfo = [];
     mocks.preview.current = null;
+    mocks.useSuspenseInstrumentInfoQuery.mockImplementation(() => ({ data: mocks.instrumentInfo }));
     i18n.changeLanguage('en');
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
 
   it('should list a row per instrument it is given', () => {
     renderTable([row(), row({ id: 'stroop-1', kind: 'INTERACTIVE', title: 'Stroop Task' })]);
@@ -416,8 +422,8 @@ describe('InstrumentTable', () => {
       });
     });
 
-    // The catalog resolves after the first paint, and a row previewed meanwhile has only its own
-    // fields — which is still worth showing rather than refusing to open.
+    // A series' records can name an instrument the reader may no longer see. Its row has only its own
+    // fields, which are still worth showing rather than refusing to open.
     it('should preview a row the catalog does not hold, from the row alone', () => {
       renderTable([row()]);
       openPreview();
@@ -460,13 +466,33 @@ describe('InstrumentTable', () => {
       ]);
     });
 
-    // The catalog is a plain `useQuery`, so the first render happens before it has resolved.
-    it('should preview a row while the catalog is still loading', () => {
-      mocks.instrumentInfo = undefined;
-      renderTable([row()]);
+    it('should read the catalog the page loaded, since a second request that failed would replace the page', async () => {
+      const actual = await vi.importActual<typeof import('@/hooks/useSuspenseInstrumentInfoQuery')>(
+        '@/hooks/useSuspenseInstrumentInfoQuery'
+      );
+      mocks.useSuspenseInstrumentInfoQuery.mockImplementation(actual.useSuspenseInstrumentInfoQuery);
+      const get = vi.spyOn(axios, 'get').mockResolvedValue({ data: [] });
+      const queryClient = new QueryClient();
+      await queryClient.ensureQueryData(
+        instrumentInfoQueryOptions({ groupId: undefined, params: { allEditions: true } })
+      );
+      render(
+        <QueryClientProvider client={queryClient}>
+          <InstrumentTable rows={[row()]} tableName="instruments" onOpen={vi.fn()} />
+        </QueryClientProvider>
+      );
+      expect(screen.getByText('Happiness Questionnaire')).toBeTruthy();
+      expect(get).toHaveBeenCalledOnce();
+    });
+
+    it('should translate the open preview when the language changes, since a preview can change it', () => {
+      const table = (title: string) => (
+        <InstrumentTable rows={[row({ title })]} tableName="instruments" onOpen={vi.fn()} />
+      );
+      const { rerender } = render(table('Happiness Questionnaire'));
       openPreview();
-      expect(mocks.preview.current?.item).toMatchObject({ title: 'Happiness Questionnaire' });
-      expect(mocks.preview.current?.items).toStrictEqual([]);
+      rerender(table('Questionnaire sur le bonheur'));
+      expect(mocks.preview.current?.item).toMatchObject({ title: 'Questionnaire sur le bonheur' });
     });
 
     it('should close the preview, leaving the listing as it was', () => {

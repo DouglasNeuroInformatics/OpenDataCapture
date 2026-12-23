@@ -15,8 +15,8 @@ import type { InstrumentPreviewItem } from '@/components/InstrumentPreviewDialog
 import { SortableHeader } from '@/components/SortableHeader';
 import { TruncatedCell } from '@/components/TruncatedCell';
 import { useDateFormatters } from '@/hooks/useDateFormatters';
-import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useInstrumentKindLabels } from '@/hooks/useInstrumentKindLabels';
+import { useSuspenseInstrumentInfoQuery } from '@/hooks/useSuspenseInstrumentInfoQuery';
 import { DEFAULT_COLLECTED_FILTER, matchesCollectedFilter } from '@/utils/collected-filter';
 import type { CollectedFilter } from '@/utils/collected-filter';
 import { downloadSubjectTableExcel } from '@/utils/excel';
@@ -282,12 +282,13 @@ export const InstrumentTable = ({
   const { t } = useTranslation();
   const { formatISODate, formatTimestamp } = useDateFormatters();
   const [highlightedRowId, setHighlightedRowId] = useState<null | string>(null);
-  const [preview, setPreview] = useState<InstrumentPreviewItem | null>(null);
+  const [previewId, setPreviewId] = useState<null | string>(null);
 
   // Every edition, so a row naming an older one previews that one rather than the current version.
-  const instrumentInfoQuery = useInstrumentInfoQuery({ params: { allEditions: true } });
+  // Both pages that show this table hold the list by the time they do, so this never suspends.
+  const instrumentInfoQuery = useSuspenseInstrumentInfoQuery({ params: { allEditions: true } });
   const infoById = useMemo(
-    () => new Map((instrumentInfoQuery.data ?? []).map((info) => [info.id, info])),
+    () => new Map(instrumentInfoQuery.data.map((info) => [info.id, info])),
     [instrumentInfoQuery.data]
   );
 
@@ -308,9 +309,12 @@ export const InstrumentTable = ({
     };
   };
 
+  // Looked up rather than held, so its details follow a language chosen inside the preview.
+  const previewRow = rows.find((row) => row.id === previewId);
+
   /** Consulted only to name a series' children, which are instruments this catalog also holds. */
   const previewableItems = useMemo(
-    () => (instrumentInfoQuery.data ?? []).map((info) => ({ id: info.id, title: info.details.title })),
+    () => instrumentInfoQuery.data.map((info) => ({ id: info.id, title: info.details.title })),
     [instrumentInfoQuery.data]
   );
 
@@ -453,7 +457,7 @@ export const InstrumentTable = ({
           { label: t('common.view'), onSelect: onOpen },
           {
             label: t({ en: 'Preview', es: 'Vista previa', fr: 'Aperçu' }),
-            onSelect: (row) => setPreview(toPreviewItem(row))
+            onSelect: (row) => setPreviewId(row.id)
           }
         ]}
         tableName={tableName}
@@ -461,7 +465,13 @@ export const InstrumentTable = ({
         onRowClick={(row) => setHighlightedRowId(row.id)}
         onRowDoubleClick={onOpen}
       />
-      {preview && <InstrumentPreviewDialog item={preview} items={previewableItems} onClose={() => setPreview(null)} />}
+      {previewRow && (
+        <InstrumentPreviewDialog
+          item={toPreviewItem(previewRow)}
+          items={previewableItems}
+          onClose={() => setPreviewId(null)}
+        />
+      )}
     </div>
   );
 };
