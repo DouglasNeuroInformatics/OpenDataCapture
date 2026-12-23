@@ -18,7 +18,7 @@ other workspaces, not in this one.
 - **Creating a folder under `src/components/` publishes nothing.** It becomes importable only once
   you add an `export * from './components/X';` line to `src/index.ts`.
 - **Four components are deliberately absent from that list** — `FormContent`, `InteractiveContent`,
-  `FileInstrumentContent`, `InstrumentOverview` — along with `src/hooks/useInterpretedInstrument.ts`.
+  `FileInstrumentContent`, `InstrumentOverview`.
   They are internal parts of `InstrumentRenderer`. Do not export one unless a consumer needs it.
 - **There are no deep import paths.** The exports map is exactly `.` and `./globals.css`, so
   `@opendatacapture/react-core/components/Foo` will not resolve.

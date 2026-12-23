@@ -134,7 +134,7 @@ const RouteComponent = () => {
   const navigate = Route.useNavigate();
   const { instrumentId: seriesInstrumentId } = Route.useParams();
   const [highlightedRowId, setHighlightedRowId] = useState<null | string>(null);
-  const { dl, records } = useInstrumentHubRecords();
+  const { dl, instrument, records } = useInstrumentHubRecords();
   const { editionOptions, isSeries, seriesOptions } = useInstrumentHubFacets();
   const instrumentInfoById = useInstrumentInfoById({ allEditions: true });
   const { displayTimeZone, formatISODate, formatTimestamp } = useDateFormatters();
@@ -221,7 +221,7 @@ const RouteComponent = () => {
             <ActionDropdown
               data-spotlight-type="export-data-dropdown"
               data-testid="instrument-hub-export-dropdown"
-              disabled={records.length === 0}
+              disabled={!instrument || records.length === 0}
               options={['TSV', 'TSV Long', 'JSON', 'CSV', 'CSV Long', 'Excel', 'Excel Long']}
               title={t('core.download')}
               triggerClassName="min-w-32"

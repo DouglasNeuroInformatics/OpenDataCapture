@@ -7,7 +7,7 @@ vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data
 
 const MOCK_INSTRUMENT = { internal: { edition: 1, name: 'test' } };
 
-const mockUseInstrument = vi.hoisted(() => vi.fn<() => null | typeof MOCK_INSTRUMENT>());
+const mockUseInstrument = vi.hoisted(() => vi.fn<() => null | typeof MOCK_INSTRUMENT | { kind: 'SERIES' }>());
 
 const mockAddNotification = vi.hoisted(() => vi.fn());
 
@@ -486,6 +486,13 @@ describe('useInstrumentVisualization', () => {
       act(() => result.current.dl('CSV'));
       expect(mockAddNotification).toHaveBeenCalledWith({ message: 'errors.noInstrumentSelected', type: 'error' });
       expect(mockDownloadFn).not.toHaveBeenCalled();
+    });
+
+    // A series page asks for the series as if it were one instrument until the catalog says otherwise.
+    it('should provide no instrument for a series, so an export never reads the internal name it lacks', () => {
+      mockUseInstrument.mockReturnValue({ kind: 'SERIES' });
+      const { result } = renderHook(() => useInstrumentVisualization({ params: { instrumentId: 'series-1' } }));
+      expect(result.current.instrument).toBeNull();
     });
 
     it('should refuse to export an instrument with no records', () => {

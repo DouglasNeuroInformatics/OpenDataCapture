@@ -750,9 +750,6 @@ importers:
       '@opendatacapture/demo':
         specifier: workspace:*
         version: link:../../packages/demo
-      '@opendatacapture/instrument-interpreter':
-        specifier: workspace:*
-        version: link:../../packages/instrument-interpreter
       '@opendatacapture/instrument-stubs':
         specifier: workspace:*
         version: link:../../packages/instrument-stubs

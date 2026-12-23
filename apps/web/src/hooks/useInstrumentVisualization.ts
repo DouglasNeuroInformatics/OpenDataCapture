@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { isPlainObject } from '@douglasneuroinformatics/libjs';
 import { useDownload, useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import type { AnyUnilingualScalarInstrument, InstrumentKind } from '@opendatacapture/runtime-core';
+import type { InstrumentKind } from '@opendatacapture/runtime-core';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import type { TranslatedInstrumentInfo } from '@opendatacapture/schemas/instrument';
 import type { SessionType } from '@opendatacapture/schemas/session';
@@ -104,7 +104,8 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
     setInstrumentId(params.instrumentId ?? null);
   }, [params.instrumentId]);
 
-  const instrument = useInstrument(instrumentId) as AnyUnilingualScalarInstrument;
+  const loadedInstrument = useInstrument(instrumentId);
+  const instrument = loadedInstrument?.kind === 'SERIES' ? null : loadedInstrument;
   const seriesInfoById = useInstrumentInfoById({ kind: 'SERIES' });
   // Every edition, because a record names the exact one administered — and across a series the
   // export spans several instruments, so each row has to say which produced it.

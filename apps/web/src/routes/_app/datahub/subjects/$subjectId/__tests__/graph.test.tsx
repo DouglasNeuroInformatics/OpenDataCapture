@@ -257,17 +257,20 @@ describe('Route', () => {
       });
     });
 
-    it.each(['Measures', 'Download'])('should disable the %s control until an instrument is selected', (name) => {
-      renderGraph({ instrumentId: null });
-      expect(screen.getByRole('button', { name }).hasAttribute('disabled')).toBe(true);
-    });
+    it.each(['Measures', 'Download'])(
+      'should disable the %s control until the selected instrument has loaded',
+      (name) => {
+        renderGraph({ displayedInstrument: null });
+        expect(screen.getByRole('button', { name }).hasAttribute('disabled')).toBe(true);
+      }
+    );
 
     it('should disable the timeframe control until an instrument is selected', () => {
       renderGraph({ instrumentId: null });
       expect(screen.getByTestId('select-time').hasAttribute('disabled')).toBe(true);
     });
 
-    it('should enable the measure, timeframe and download controls once an instrument is selected', () => {
+    it('should enable the measure, timeframe and download controls once the selected instrument has loaded', () => {
       renderGraph();
       const controls = [
         screen.getByRole('button', { name: 'Measures' }),
@@ -287,6 +290,26 @@ describe('Route', () => {
       selectAllMeasures();
       expect(mocks.useGraphData).toHaveBeenLastCalledWith({ models, records, selectedMeasures: measureOptions });
       expect(lastSelectedMeasures()).toEqual({ palette: 'default', selectedMeasures: measureOptions });
+    });
+
+    it('should relabel the plotted measures in the order they were selected when the language changes', async () => {
+      const { rerender } = renderGraph();
+      selectAllMeasures();
+      mocks.useMeasureOptions.mockReturnValue([
+        { key: 'mood', label: 'Humeur' },
+        { key: 'score', label: 'Pointage' }
+      ]);
+      const Component = Route.options.component!;
+      rerender(<Component />);
+      expect(lastSelectedMeasures()).toEqual({
+        palette: 'default',
+        selectedMeasures: [
+          { key: 'score', label: 'Pointage' },
+          { key: 'mood', label: 'Humeur' }
+        ]
+      });
+      await downloadGraph();
+      expect(drawnText).toContain('Measures: Pointage, Humeur');
     });
 
     it('should plot the graph data and lines against collection time', () => {
@@ -380,13 +403,6 @@ describe('Route', () => {
       renderGraph();
       await downloadGraph();
       expect(drawnText).toEqual(['Unilingual Form of Subject: abcdefg', 'Score', 'Timeframe: All Time']);
-    });
-
-    // The catalog resolves after the first paint, so a capture taken immediately has no title to name.
-    it('should caption the capture without an instrument name before the instrument is loaded', async () => {
-      renderGraph({ displayedInstrument: null });
-      await downloadGraph();
-      expect(drawnText[0]).toBe(' of Subject: abcdefg');
     });
 
     it('should report a failure that is not an error, rather than letting it escape unreported', async () => {

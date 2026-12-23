@@ -372,13 +372,6 @@ describe('Route', () => {
       expect(mocks.renderChartPng.mock.lastCall?.[1]).toMatchObject({ headings: ['Unilingual Form', 'Score'] });
     });
 
-    // The catalog resolves after the first paint, so a capture taken immediately has no title to name.
-    it('should caption the capture generically before the instrument is named', async () => {
-      renderGraph({ displayedInstrument: null });
-      await downloadChart();
-      expect(mocks.renderChartPng.mock.lastCall?.[1]).toMatchObject({ headings: ['Instrument', 'Score'] });
-    });
-
     // Only a grouped chart carries a legend on screen, and a one-entry legend restates the heading.
     it('should include a legend in the capture only once the chart is grouped', async () => {
       renderGraph();
@@ -395,6 +388,11 @@ describe('Route', () => {
           { color: '#111111', label: 'IN_PERSON' }
         ]
       });
+    });
+
+    it('should disable the download until the instrument has loaded, so that a capture always names it', () => {
+      renderGraph({ displayedInstrument: null });
+      expect(screen.getByRole('button', { name: 'Download' }).hasAttribute('disabled')).toBe(true);
     });
 
     it('should disable the download when there are no records to capture', () => {
