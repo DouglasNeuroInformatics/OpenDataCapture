@@ -143,9 +143,36 @@ const $$ConstantInstrumentMeasure = <TLanguage extends InstrumentLanguage>(langu
   }) satisfies z.ZodType<ConstantInstrumentMeasure<any, TLanguage>>;
 };
 
+/**
+ * A record whose keys become field or measure names. A key that every JavaScript object inherits,
+ * such as `toString` or `constructor`, is read back from `Object.prototype` wherever a value is
+ * looked up by name (the form, Zod, the datahub table), so it is refused here with an error that
+ * names it. The check runs before `z.record`, which would otherwise reject `constructor` as "expected
+ * record" without naming the key, and accept `__proto__`.
+ */
+const $$OwnKeyRecord = <TValue extends z.ZodType>(value: TValue) => {
+  return z
+    .unknown()
+    .check((ctx) => {
+      if (typeof ctx.value !== 'object' || ctx.value === null) {
+        return;
+      }
+      for (const key of Object.keys(ctx.value)) {
+        if (key in Object.prototype) {
+          ctx.issues.push({
+            code: 'custom',
+            input: key,
+            message: `'${key}' cannot be used as a name: every JavaScript object already has a property called '${key}'`,
+            path: [key]
+          });
+        }
+      }
+    })
+    .pipe(z.record(z.string(), value));
+};
+
 const $$InstrumentMeasures = <TLanguage extends InstrumentLanguage>(language?: TLanguage) => {
-  return z.record(
-    z.string(),
+  return $$OwnKeyRecord(
     z.discriminatedUnion('kind', [$$ComputedInstrumentMeasure(language), $$ConstantInstrumentMeasure(language)])
   ) satisfies z.ZodType<InstrumentMeasures<any, TLanguage>>;
 };
@@ -338,6 +365,7 @@ export {
   $$BaseInstrument,
   $$InstrumentDetails,
   $$InstrumentUIOption,
+  $$OwnKeyRecord,
   $$ScalarInstrument,
   $AnyDynamicFunction,
   $CreateInstrumentData,
