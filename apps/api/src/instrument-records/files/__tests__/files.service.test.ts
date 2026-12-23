@@ -12,6 +12,7 @@ import {
 import { Test } from '@nestjs/testing';
 import type { FileInstrument } from '@opendatacapture/runtime-core';
 import type { $FileLocation, $FileMetadata } from '@opendatacapture/schemas/storage';
+import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod/v4';
 
@@ -262,8 +263,31 @@ describe('FilesService', () => {
           },
           pending: false
         },
-        where: { id: RECORD_ID }
+        where: { id: RECORD_ID, pending: true }
       });
+    });
+
+    it('should answer a repeated request that lost to the first with a conflict, so the files are stored once', async () => {
+      mockPendingRecord('group-1');
+      instrumentsService.findById.mockResolvedValueOnce(createInstrument([]));
+      instrumentRecordModel.update.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('No record was found for an update', {
+          clientVersion: '6.19.3',
+          code: 'P2025'
+        })
+      );
+      await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toThrow(
+        new ConflictException('Upload already completed')
+      );
+    });
+
+    it('should not disguise an unrelated database error as a conflict', async () => {
+      mockPendingRecord('group-1');
+      instrumentsService.findById.mockResolvedValueOnce(createInstrument([]));
+      instrumentRecordModel.update.mockRejectedValueOnce(new Error('connection lost'));
+      await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toThrow(
+        'connection lost'
+      );
     });
 
     it('should create files without a group for a record collected outside any group', async () => {

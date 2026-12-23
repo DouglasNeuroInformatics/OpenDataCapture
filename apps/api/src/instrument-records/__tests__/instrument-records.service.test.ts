@@ -29,6 +29,7 @@ import { SessionsService } from '../../sessions/sessions.service';
 import { SubjectsService } from '../../subjects/subjects.service';
 import { InstrumentMeasuresService } from '../instrument-measures.service';
 import { InstrumentRecordsService } from '../instrument-records.service';
+import { NOT_PENDING } from '../instrument-records.utils';
 
 import type { RecordType } from '../thread-types';
 
@@ -1272,16 +1273,16 @@ describe('InstrumentRecordsService', () => {
       await expect(instrumentRecordsService.count({ subjectId: 'subject-1' }, { ability })).resolves.toBe(3);
 
       expect(instrumentRecordModel.count).toHaveBeenCalledWith({
-        where: { AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), { subjectId: 'subject-1' }] }
+        where: { AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), NOT_PENDING, { subjectId: 'subject-1' }] }
       });
     });
 
-    it('should count every record when given no filter or ability', async () => {
+    it('should count every record whose upload finished when given no filter or ability, so an abandoned file upload stays out of the total', async () => {
       instrumentRecordModel.count.mockResolvedValueOnce(7);
 
       await expect(instrumentRecordsService.count()).resolves.toBe(7);
 
-      expect(instrumentRecordModel.count).toHaveBeenCalledWith({ where: { AND: [{}, {}] } });
+      expect(instrumentRecordModel.count).toHaveBeenCalledWith({ where: { AND: [{}, NOT_PENDING, {}] } });
     });
   });
 

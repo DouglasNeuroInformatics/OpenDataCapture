@@ -23,6 +23,7 @@ import { AuditLogger } from '@/audit/audit.logger';
 import { AbilityFactory } from '@/auth/ability.factory';
 import { accessibleQuery, createAppAbility } from '@/auth/ability.utils';
 import type { AppAbility } from '@/auth/auth.types';
+import { NOT_PENDING } from '@/instrument-records/instrument-records.utils';
 
 import { InstrumentsService } from '../instruments.service';
 
@@ -1296,12 +1297,20 @@ describe('InstrumentsService', () => {
       expect(instrumentRecordModel.findMany).toHaveBeenCalledWith({
         distinct: ['instrumentId'],
         select: { instrumentId: true },
-        where: { AND: [{}, { subjectId: 'subject-1' }] }
+        where: { AND: [{}, NOT_PENDING, { subjectId: 'subject-1' }] }
       });
       expect(instrumentModel.findMany.mock.lastCall?.[0]).toMatchObject({
         where: { AND: expect.arrayContaining([{ id: { in: ['id-1', 'id-2'] } }]) }
       });
       expect(JSON.stringify(instrumentModel.findMany.mock.lastCall?.[0])).not.toContain('records');
+    });
+
+    it('should ignore records whose upload never finished, so no instrument is offered with no records to show', async () => {
+      await instrumentsService.find({ subjectId: 'subject-1' });
+
+      expect(instrumentRecordModel.findMany.mock.lastCall?.[0]).toMatchObject({
+        where: { AND: expect.arrayContaining([NOT_PENDING]) }
+      });
     });
 
     it('should constrain the record lookup to what the caller may read, so the filter cannot be resolved from other groups records', async () => {
