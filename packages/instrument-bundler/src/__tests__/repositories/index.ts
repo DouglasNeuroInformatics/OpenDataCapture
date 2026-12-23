@@ -25,6 +25,7 @@ async function loadDirectory(dirname: string) {
 
 export const repositories = new Map([
   ['form', await loadDirectory(path.resolve(import.meta.dirname, 'form'))],
+  ['form-dom-guard', await loadDirectory(path.resolve(import.meta.dirname, 'form-dom-guard'))],
   ['interactive', await loadDirectory(path.resolve(import.meta.dirname, 'interactive'))],
   ['interactive-react18', await loadDirectory(path.resolve(import.meta.dirname, 'interactive-react18'))]
 ] as const);

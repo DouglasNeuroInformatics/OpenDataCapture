@@ -12,16 +12,20 @@ let inputBase: string;
 let outputBase: string;
 let exitSpy: ReturnType<typeof vi.spyOn>;
 
+function writeInstrument(dir: string) {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'index.ts'),
+    'export default { content: {}, details: {}, kind: "FORM", language: "en", measures: {} };'
+  );
+}
+
 describe('cli', () => {
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'instrument-bundler-cli-'));
     inputBase = path.join(tmpDir, 'input');
     outputBase = path.join(tmpDir, 'output');
-    fs.mkdirSync(path.join(inputBase, 'FORM_INSTRUMENT_STUB'), { recursive: true });
-    fs.writeFileSync(
-      path.join(inputBase, 'FORM_INSTRUMENT_STUB', 'index.ts'),
-      'export default { content: {}, details: {}, kind: "FORM", language: "en", measures: {} };'
-    );
+    writeInstrument(path.join(inputBase, 'FORM_INSTRUMENT_STUB'));
     exitSpy = vi.spyOn(process, 'exit').mockImplementation((code) => {
       throw new Error(`EXIT:${code}`);
     });
@@ -126,14 +130,54 @@ describe('cli', () => {
     expect(content).toContain(`data:image/png;base64,${pngBytes.toString('base64')}`);
   });
 
-  it('should skip an instrument directory whose name contains glob metacharacters, a bug: the per-directory glob does not escape the path', async () => {
-    fs.mkdirSync(path.join(inputBase, '[x]'));
-    fs.writeFileSync(path.join(inputBase, '[x]', 'index.ts'), 'export default {};');
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  it('should build an instrument directory whose name contains glob characters', async () => {
+    writeInstrument(path.join(inputBase, '[x]'));
     process.argv = ['node', 'cli.js', inputBase, '--outdir', outputBase];
     await import('../cli.js');
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to find any input files in directory'));
-    expect(fs.existsSync(path.join(outputBase, '[x].js'))).toBe(false);
+    expect(fs.existsSync(path.join(outputBase, '[x].js'))).toBe(true);
+  });
+
+  // glob reads a backslash as an escape on every platform, so a directory named with one, which POSIX
+  // allows, stands in for the separators of a Windows path.
+  it.each(['glob[1]', 'glob{a,b}', 'C:\\Users\\lib'])(
+    'should build every instrument of a target named %s, reading its path literally',
+    async (name) => {
+      const target = path.join(tmpDir, name);
+      writeInstrument(path.join(target, 'forms', 'FOO'));
+      process.argv = ['node', 'cli.js', target, '--outdir', outputBase];
+      await import('../cli.js');
+      expect(fs.existsSync(path.join(outputBase, 'forms', 'FOO.js'))).toBe(true);
+    }
+  );
+
+  it('should not build a sibling directory that the name of the target matches as a glob', async () => {
+    writeInstrument(path.join(tmpDir, 'lib*', 'FOO'));
+    writeInstrument(path.join(tmpDir, 'libX', 'BAR'));
+    process.argv = ['node', 'cli.js', path.join(tmpDir, 'lib*'), '--outdir', outputBase];
+    await import('../cli.js');
+    expect(fs.readdirSync(outputBase)).toEqual(['FOO.js']);
+    expect(fs.readdirSync(path.join(tmpDir, 'libX'))).toEqual(['BAR']);
+  });
+
+  it('should build the instruments of a symlinked directory', async () => {
+    writeInstrument(path.join(tmpDir, 'shared', 'FOO'));
+    fs.symlinkSync(path.join(tmpDir, 'shared'), path.join(inputBase, 'linked'));
+    process.argv = ['node', 'cli.js', inputBase, '--outdir', outputBase];
+    await import('../cli.js');
+    expect(fs.existsSync(path.join(outputBase, 'linked', 'FOO.js'))).toBe(true);
+  });
+
+  it('should name the directory of a file it cannot bundle, since it builds a whole tree', async () => {
+    const filepath = path.join(inputBase, 'FORM_INSTRUMENT_STUB', 'README.md');
+    fs.writeFileSync(filepath, '');
+    process.argv = ['node', 'cli.js', inputBase, '--outdir', outputBase];
+    await expect(import('../cli.js')).rejects.toThrow(filepath);
+  });
+
+  it('should write to an output directory whose name contains a replacement pattern', async () => {
+    process.argv = ['node', 'cli.js', inputBase, '--outdir', path.join(tmpDir, 'out$$')];
+    await import('../cli.js');
+    expect(fs.existsSync(path.join(tmpDir, 'out$$', 'FORM_INSTRUMENT_STUB.js'))).toBe(true);
   });
 
   it('should exit with an error when the target directory does not exist', async () => {

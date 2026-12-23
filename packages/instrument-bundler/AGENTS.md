@@ -46,8 +46,8 @@ therefore bundles against react 18 and type-checks against react 19's JSX types.
 agreement between the three.
 
 **Every js/jsx/ts/tsx input is prefixed with a line** (`plugin.ts`):
-`globalThis.__ODC_BUNDLER_ERROR_CONTEXT = "<input.name>";`. The `document` / `self` / `window` Proxies in
-the `GLOBALS` preamble of `bundle.ts` read that variable, so a bundle evaluated outside a browser (the
+`globalThis.__ODC_BUNDLER_ERROR_CONTEXT = "<input.name>";`. The `catch` that `createBundle` wraps around
+the instrument adds that variable to a `ReferenceError`, so a bundle evaluated outside a browser (the
 API evaluates bundles server-side) fails with a message naming the file that touched the DOM at module
 scope, instead of a bare `document is not defined`. Two consequences: removing the prefix silently
 degrades every such error, and **esbuild error locations are one line ahead of the author's source** —

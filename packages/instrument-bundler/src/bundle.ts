@@ -16,23 +16,6 @@ const GLOBALS = `
       throw new Error('Failed to import module: ' + moduleName, { cause: err });
     }
   };
-  const __createProxy = (name) => {
-    const formatErrorMessage = (method, propertyName, targetName) => {
-      const contextName = globalThis.__ODC_BUNDLER_ERROR_CONTEXT ?? 'UNKNOWN'
-      return "Cannot " + method + " property '" + propertyName + "' of object '" + targetName + "' in global scope of file '" + contextName + "'" 
-    }
-    return new Proxy({ name }, {
-      get(target, property) {
-        throw new Error(formatErrorMessage('get', property.toString(), target.name))
-      },
-      set(target, property) {
-        throw new Error(formatErrorMessage('set', property.toString(), target.name))
-      }
-    });
-  };
-  const document = globalThis.document ?? __createProxy('document');
-  const self = globalThis.self ?? __createProxy('self');
-  const window = globalThis.window ?? __createProxy('window');
 `;
 
 /**
@@ -51,12 +34,23 @@ export async function createBundle(output: BuildOutput, options: { minify: boole
   if (style || scripts) {
     inject = `Object.defineProperty(__exports.content, '__injectHead', { value: Object.freeze({ scripts: ${scripts}, style: ${style} }), writable: false });`;
   }
+  // The instrument keeps a function body of its own: directly in the `try` block, its functions would be
+  // block-scoped, where declaring one twice is a syntax error.
   const bundle = `(async () => {
     ${GLOBALS}
-    ${output.js}
-    ${inject}
-    return __exports;
-  } )()`;
+    try {
+      return await (async () => {
+        ${output.js}
+        ${inject}
+        return __exports;
+      })();
+    } catch (err) {
+      if (err instanceof ReferenceError) {
+        throw new ReferenceError(err.message + " in global scope of file '" + globalThis.__ODC_BUNDLER_ERROR_CONTEXT + "'", { cause: err });
+      }
+      throw err;
+    }
+  })()`;
   const result = await esbuild.transform(bundle, {
     charset: 'ascii',
     format: 'esm',
