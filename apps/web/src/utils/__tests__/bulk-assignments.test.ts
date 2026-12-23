@@ -1,6 +1,6 @@
 import { generateSubjectHash } from '@opendatacapture/subject-utils';
 import { describe, expect, it, vi } from 'vitest';
-import { read, utils, write } from 'xlsx';
+import { CFB, read, utils, write } from 'xlsx';
 
 import {
   assertFileSize,
@@ -20,8 +20,15 @@ import {
 
 import type { CanonicalField } from '../bulk-assignments';
 
-vi.mock('xlsx', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('xlsx')>();
+// Set before `xlsx` loads, which keeps the zone it started in. Paris is east of UTC, and SheetJS puts the
+// `Date` of a date cell 21 seconds before midnight there, so its local day is wrong as well.
+vi.hoisted(() => {
+  process.env.TZ = 'Europe/Paris';
+});
+
+// The build a browser loads. Node would pick the CommonJS one, whose named exports leave out `CFB`.
+vi.mock('xlsx', async () => {
+  const actual = await vi.importActual<typeof import('xlsx')>('xlsx/xlsx.mjs');
   return { ...actual, read: vi.fn(actual.read) };
 });
 
@@ -509,12 +516,30 @@ describe('assertFileSize', () => {
 
 describe('parseWorkbook', () => {
   /** A real .xlsx file whose first sheet holds the given rows, the first of which is the header. */
-  const workbookFile = (rows: unknown[][]) => {
+  const workbookFile = (
+    rows: unknown[][],
+    { cellDates, date1904 }: { cellDates?: boolean; date1904?: boolean } = {}
+  ) => {
     const workbook = utils.book_new();
-    utils.book_append_sheet(workbook, utils.aoa_to_sheet(rows, { cellDates: true }), 'Subjects');
-    const bytes: ArrayBuffer = write(workbook, { bookType: 'xlsx', type: 'array' });
+    workbook.Workbook = { WBProps: { date1904 } };
+    utils.book_append_sheet(workbook, utils.aoa_to_sheet(rows, { cellDates }), 'Subjects');
+    const bytes: ArrayBuffer = write(workbook, { bookType: 'xlsx', cellDates, type: 'array' });
     return new File([bytes], 'subjects.xlsx');
   };
+
+  /** The same file with the XML of one of its parts changed, for what SheetJS itself never writes. */
+  const editPart = async (file: File, path: string, edit: (xml: string) => string) => {
+    const archive = CFB.read(new Uint8Array(await file.arrayBuffer()), { type: 'array' });
+    const part = CFB.find(archive, path);
+    part.content = Buffer.from(edit(Buffer.from(part.content).toString()));
+    const bytes: ArrayBuffer = CFB.write(archive, { fileType: 'zip', type: 'array' });
+    return new File([bytes], file.name);
+  };
+
+  const subjectBornOn = (dateOfBirth: unknown) => [
+    ['firstName', 'lastName', 'dateOfBirth', 'sex'],
+    ['Jean', 'Tremblay', dateOfBirth, 'M']
+  ];
 
   it('should parse the first sheet of a workbook', async () => {
     const result = await parseWorkbook(workbookFile([['subjectId'], ['subject-1'], ['subject-2']]));
@@ -528,15 +553,56 @@ describe('parseWorkbook', () => {
     expect(result.rows).toEqual([{ 'Subject ID': 'subject-1' }]);
   });
 
-  it('should write a date cell as an ISO date, so it passes the date of birth validation', async () => {
+  it('should read a date cell as the day it shows east of UTC, so the subject hash does not change with the browser', async () => {
+    const result = await parseWorkbook(workbookFile(subjectBornOn({ t: 'n', v: 30024, z: 'm/d/yyyy' })));
+    expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
+  });
+
+  it('should count from 1904 in a workbook that does, so its dates are not read four years early', async () => {
+    const file = workbookFile(subjectBornOn({ t: 'n', v: 28562, z: 'm/d/yyyy' }), { date1904: true });
+    const result = await parseWorkbook(file);
+    expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
+  });
+
+  it('should keep the day of a time just before midnight, rather than round it to the next one', async () => {
+    const file = workbookFile(subjectBornOn({ t: 'n', v: 30025 - 1e-10, z: 'm/d/yyyy h:mm' }));
+    const result = await parseWorkbook(file);
+    expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
+  });
+
+  it('should read a date stored as ISO text as the day it names, wherever the workbook counts from', async () => {
+    const file = workbookFile(subjectBornOn(new Date(1982, 2, 14)), { cellDates: true, date1904: true });
+    const result = await parseWorkbook(file);
+    expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
+  });
+
+  it.each([" t='d'", ' t = "d"'])('should read a date stored as ISO text whose type is written as%s', async (type) => {
+    const file = workbookFile(subjectBornOn(new Date(1982, 2, 14)), { cellDates: true, date1904: true });
     const result = await parseWorkbook(
-      workbookFile([
-        ['firstName', 'lastName', 'dateOfBirth', 'sex'],
-        ['Jean', 'Tremblay', new Date(Date.UTC(1982, 2, 14)), 'M']
-      ])
+      await editPart(file, '/xl/worksheets/sheet1.xml', (xml) => xml.replace(' t="d"', type))
     );
     expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
   });
+
+  it('should recognize a date in a format Excel leaves out of the file, as it does for East Asian ones', async () => {
+    const file = workbookFile(subjectBornOn({ t: 'n', v: 30024, z: 'm/d/yy' }));
+    const result = await parseWorkbook(
+      await editPart(file, '/xl/styles.xml', (xml) => xml.replace('numFmtId="14"', 'numFmtId="31"'))
+    );
+    expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
+  });
+
+  it.each([
+    [2_958_465, '9999-12-31'],
+    [2_958_466, '2958466'],
+    [987_654_321, '987654321']
+  ])(
+    'should read %d formatted as a date as %s, so an identifier too large to be a date still works',
+    async (v, text) => {
+      const result = await parseWorkbook(workbookFile([['subjectId'], [{ t: 'n', v, z: 'm/d/yyyy' }]]));
+      expect(result.rows).toEqual([{ subjectId: text }]);
+    }
+  );
 
   it('should stringify number and boolean cells', async () => {
     const result = await parseWorkbook(
@@ -575,6 +641,13 @@ describe('parseWorkbook', () => {
     vi.mocked(read).mockReturnValueOnce({ SheetNames: [], Sheets: {} });
     const errors = await failureOf(() => parseWorkbook(workbookFile([['subjectId'], ['subject-1']])));
     expect(errors[0]?.message).toBe('The workbook contains no sheets.');
+  });
+
+  it('should reject a workbook whose first sheet is damaged, which SheetJS names but does not return', async () => {
+    const damaged = { SheetNames: ['Subjects'], Sheets: {} };
+    vi.mocked(read).mockReturnValueOnce(damaged).mockReturnValueOnce(damaged);
+    const errors = await failureOf(() => parseWorkbook(workbookFile([['subjectId'], ['subject-1']])));
+    expect(errors[0]?.message).toContain('No columns were found');
   });
 
   it('should refuse an oversized file without reading it', async () => {
@@ -759,21 +832,18 @@ describe('parseEmailListWorkbook', () => {
     });
 
     it('should read a date cell as a basic ISO date, so an ISO check can be applied to it', async () => {
-      // A date is why `cellDates` is set: a locale-formatted "3/14/1982" would fail that check.
       const result = await parseEmailListWorkbook(
         workbookOf([
           ['subject_id', 'dob'],
-          ['alice', new Date('1982-03-14T00:00:00.000Z')]
+          ['alice', { t: 'n', v: 30024, z: 'm/d/yyyy' }]
         ])
       );
       expect(result.rows[0]?.dob).toBe('1982-03-14');
     });
 
     it('should read a cell of an unsupported type as empty, rather than as the word for it', async () => {
-      vi.mocked(read).mockReturnValueOnce({
-        SheetNames: ['Sheet1'],
-        Sheets: { Sheet1: utils.aoa_to_sheet([['subject_id', 'odd']]) }
-      });
+      const workbook = { SheetNames: ['Sheet1'], Sheets: { Sheet1: utils.aoa_to_sheet([['subject_id', 'odd']]) } };
+      vi.mocked(read).mockReturnValueOnce(workbook).mockReturnValueOnce(workbook);
       vi.spyOn(utils, 'sheet_to_json').mockReturnValueOnce([{ odd: { nested: true }, subject_id: 'alice' }]);
       const result = await parseEmailListWorkbook(new File([new Uint8Array(10)], 'odd.xlsx'));
       expect(result.rows[0]).toEqual({ odd: '', subject_id: 'alice' });

@@ -3,6 +3,7 @@ import type { BulkAssignmentFailure } from '@opendatacapture/schemas/assignment'
 import { $Sex } from '@opendatacapture/schemas/subject';
 import { generateSubjectHash, removeSubjectIdScope, toStoredSubjectId } from '@opendatacapture/subject-utils';
 import Papa from 'papaparse';
+import type { WorkBook } from 'xlsx';
 
 /**
  * Parsing, subject-id resolution and export for the bulk remote assignment wizard.
@@ -297,25 +298,62 @@ function parseDelimitedText(input: string): BulkParseResult {
 
 /** A spreadsheet cell as the rest of this module wants it: trimmed text, or nothing. */
 function cellToString(value: unknown): string {
-  if (value instanceof Date) {
-    return toBasicISOString(value);
-  }
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
     return String(value).trim();
   }
   return '';
 }
 
+type ZipArchive = { FileIndex: { content: Uint8Array }[] };
+
+/** `xlsx` with its archive reader typed, since its own types declare that as `any`. */
+type SpreadsheetModule = Omit<typeof import('xlsx'), 'CFB'> & {
+  CFB: {
+    read: (bytes: Uint8Array, options: { type: 'array' }) => ZipArchive;
+    write: (archive: ZipArchive, options: { fileType: 'zip'; type: 'array' }) => Uint8Array;
+  };
+};
+
+/** The start of a cell that stores a date as ISO text, such as `<c r="C2" t="d">`. */
+const ISO_DATE_CELL = /(<(?:\w+:)?c\b[^>]*\bt\s*=\s*)(["'])d\2/g;
+
+/**
+ * Mark each date an .xlsx file stores as ISO text as plain text. SheetJS would convert it through the
+ * browser's time zone, after which nothing tells it from a date stored as a count of days.
+ */
+function markIsoDatesAsText(bytes: Uint8Array, CFB: SpreadsheetModule['CFB']): Uint8Array {
+  if (new TextDecoder().decode(bytes.subarray(0, 4)) !== 'PK\u0003\u0004') {
+    return bytes;
+  }
+  const archive = CFB.read(bytes, { type: 'array' });
+  let hasIsoDates = false;
+  for (const file of archive.FileIndex) {
+    const xml = new TextDecoder().decode(file.content);
+    const markedXml = xml.replaceAll(ISO_DATE_CELL, '$1$2str$2');
+    if (markedXml !== xml) {
+      file.content = new TextEncoder().encode(markedXml);
+      hasIsoDates = true;
+    }
+  }
+  return hasIsoDates ? CFB.write(archive, { fileType: 'zip', type: 'array' }) : bytes;
+}
+
 /**
  * Read the first sheet of a spreadsheet into headers and rows. `xlsx` is imported here rather than
  * at module scope so its cost is paid only by a user who actually selects a workbook.
+ *
+ * A date cell counts days or holds ISO text, both of which name the same day in every time zone. The
+ * `Date` that `cellDates` makes of them does not, so that read only tells which cells are dates.
  */
 async function readWorkbook(file: File): Promise<SourceTable> {
   assertFileSize(file);
-  const { read, utils } = await import('xlsx');
-  let workbook: ReturnType<typeof read>;
+  const xlsx: SpreadsheetModule = await import('xlsx');
+  let workbook: WorkBook;
+  let workbookWithDates: WorkBook;
   try {
-    workbook = read(await file.arrayBuffer(), { cellDates: true, type: 'array' });
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    workbook = xlsx.read(markIsoDatesAsText(bytes, xlsx.CFB), { type: 'array' });
+    workbookWithDates = xlsx.read(bytes, { cellDates: true, type: 'array' });
   } catch {
     throw new BulkParseFailure([
       { message: 'The file could not be read as a workbook. It may be corrupt or unsupported.' }
@@ -325,16 +363,33 @@ async function readWorkbook(file: File): Promise<SourceTable> {
   if (!sheetName) {
     throw new BulkParseFailure([{ message: 'The workbook contains no sheets.' }]);
   }
-  // `raw: true` preserves typed values so Date cells arrive as JS Dates rather than locale-
-  // formatted strings like "3/14/1982", which would fail ISO validation in `resolveSubjectIds`.
-  const rows = utils.sheet_to_json<{ [key: string]: unknown }>(workbook.Sheets[sheetName]!, {
-    defval: '',
-    raw: true
-  });
+  const date1904 = workbook.Workbook?.WBProps?.date1904;
+  const dateToString = (value: unknown) => {
+    if (typeof value !== 'number') {
+      return cellToString(value).slice(0, 'yyyy-mm-dd'.length);
+    }
+    // Excel also counts a 29 February 1900 that never was, so its earlier dates come out a day early here,
+    // as they do in LibreOffice and Google Sheets.
+    const dayCount = Math.floor(value);
+    const date = new Date(date1904 ? Date.UTC(1904, 0, 1 + dayCount) : Date.UTC(1899, 11, 30 + dayCount));
+    // A number past the last date a workbook can hold is something else, such as an identifier.
+    return date.getTime() <= Date.UTC(9999, 11, 31) ? toBasicISOString(date) : cellToString(value);
+  };
+  // `raw: true` keeps a number as it is stored, rather than as its cell displays it, like "1,001".
+  const toRows = ({ Sheets }: WorkBook) => {
+    return xlsx.utils.sheet_to_json<{ [key: string]: unknown }>(Sheets[sheetName]!, { defval: '', raw: true });
+  };
+  const rows = toRows(workbook);
+  const rowsWithDates = toRows(workbookWithDates);
   return {
     headers: Object.keys(rows[0] ?? {}).map((header) => header.trim()),
-    rows: rows.map((row) => {
-      return Object.fromEntries(Object.entries(row).map(([key, value]) => [key.trim(), cellToString(value)]));
+    rows: rows.map((row, index) => {
+      return Object.fromEntries(
+        Object.entries(row).map(([key, value]) => {
+          const isDate = rowsWithDates[index]?.[key] instanceof Date;
+          return [key.trim(), isDate ? dateToString(value) : cellToString(value)];
+        })
+      );
     })
   };
 }
