@@ -25,7 +25,13 @@ const sleep = async (duration: number) => {
 };
 
 /** Where the card sits relative to its target: the side of it the card is on, then the edge they share. */
-type WalkthroughStepPosition = 'bottom-center' | 'bottom-left' | 'bottom-right' | 'left-top' | 'right-top' | 'top-left';
+export type WalkthroughStepPosition =
+  | 'bottom-center'
+  | 'bottom-left'
+  | 'bottom-right'
+  | 'left-top'
+  | 'right-top'
+  | 'top-left';
 
 /** One stop of a walkthrough: the page it is on, the element it points at, and what it says there. */
 export type WalkthroughStep = {
@@ -187,24 +193,32 @@ export const clickThrough = async ({
  * have switched off, and for which a user may hold no permission, and their first navigation would
  * otherwise land back on the dashboard. Each of their pages reads the current group from the API,
  * which refuses a user whose rules do not cover it, so a tutorial of theirs would walk into the
- * Access Denied notice `requireGroupAccess` throws.
+ * Access Denied notice `requireGroupAccess` throws. The group management and email template
+ * tutorials visit pages a group manager and an administrator hold between them, which is what
+ * managing a group is.
  */
 export const availableWalkthroughs = ({
   canCreateRemoteAssignment,
+  canManageGroup,
   canReadCurrentGroup,
   canReadSubjects,
   canStartSession,
   hasGroup,
-  isBulkRemoteAssignmentsEnabled
+  isBulkRemoteAssignmentsEnabled,
+  isGroupEmailEnabled
 }: {
   /** Whether this instance serves assignments at all, and the user may create and read them. */
   canCreateRemoteAssignment: boolean;
+  /** Whether the user may change the group they are working in, as a group manager or an admin may. */
+  canManageGroup: boolean;
   /** Whether the pages both assignment tutorials visit are open to this user for the current group. */
   canReadCurrentGroup: boolean;
   canReadSubjects: boolean;
   canStartSession: boolean;
   hasGroup: boolean;
   isBulkRemoteAssignmentsEnabled: boolean;
+  /** Whether this instance emails assignment links at all, which is all the templates are for. */
+  isGroupEmailEnabled: boolean;
 }): WalkthroughName[] => {
   const names: WalkthroughName[] = ['WELCOME'];
   if (!canReadCurrentGroup) {
@@ -215,6 +229,16 @@ export const availableWalkthroughs = ({
   }
   if (canCreateRemoteAssignment && canReadSubjects && hasGroup && isBulkRemoteAssignmentsEnabled) {
     names.push('BULK_REMOTE_ASSIGNMENTS');
+  }
+  // Every page it visits is a group's own, so there is nothing for it to show a user working in none.
+  if (canManageGroup && hasGroup) {
+    names.push('MANAGE_GROUP');
+    // The templates page exists only where the instance can send email and a gateway serves the
+    // links the messages carry: without both the sidebar has no item, and without the gateway the
+    // route redirects away.
+    if (isGroupEmailEnabled) {
+      names.push('EMAIL_TEMPLATES');
+    }
   }
   return names;
 };

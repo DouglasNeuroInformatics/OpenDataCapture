@@ -59,7 +59,7 @@ const mocks = vi.hoisted(() => {
     isDesktop: true,
     navigate: vi.fn(),
     rulesFor,
-    setupState: { isBulkRemoteAssignmentsEnabled: true, isMailEnabled: false },
+    setupState: { isBulkRemoteAssignmentsEnabled: true, isDemo: false, isMailEnabled: false },
     store
   };
 });
@@ -117,6 +117,24 @@ const addTarget = (html: string, rect: Rect = { bottom: 0, left: 0, right: 0, to
 const stubPopoverSize = (width: number, height: number) => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(height);
+};
+
+/**
+ * A target inside a scrolling container, as an app page's content is: the layout scrolls, not the
+ * document, and happy-dom reports neither a scroll range nor a layout of its own.
+ */
+const addTargetInScroller = (html: string, rect: Rect) => {
+  const scroller = document.createElement('div');
+  scroller.style.overflowY = 'auto';
+  Object.defineProperty(scroller, 'scrollHeight', { value: 2000 });
+  Object.defineProperty(scroller, 'clientHeight', { value: 500 });
+  document.body.append(scroller);
+  const { target } = addTarget(html);
+  vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(
+    DOMRect.fromRect({ height: rect.bottom - rect.top, width: rect.right - rect.left, x: rect.left, y: rect.top })
+  );
+  scroller.append(target);
+  return { scroller, target };
 };
 
 const clickNext = (times = 1) => {
@@ -209,7 +227,8 @@ describe('WalkthroughProvider', () => {
   describe.each([
     ['WELCOME', 16],
     ['REMOTE_ASSIGNMENT', 9],
-    ['BULK_REMOTE_ASSIGNMENTS', 10]
+    ['BULK_REMOTE_ASSIGNMENTS', 10],
+    ['MANAGE_GROUP', 13]
   ] as const)('%s keyboard focus', (name, stepCount) => {
     it('should focus the forward action on opening, returning to a step and completing the tutorial', async () => {
       mocks.store.activeWalkthrough = name;
@@ -232,6 +251,7 @@ describe('WalkthroughProvider', () => {
     mocks.config.setup.isGatewayEnabled = false;
     mocks.isDesktop = true;
     mocks.setupState.isBulkRemoteAssignmentsEnabled = true;
+    mocks.setupState.isDemo = false;
     mocks.setupState.isMailEnabled = false;
     mocks.store.activeWalkthrough = 'WELCOME';
     mocks.store.currentGroup = { id: 'group-1' };
@@ -318,13 +338,33 @@ describe('WalkthroughProvider', () => {
       expect(screen.queryByTestId('walkthrough-picker')).toBeNull();
     });
 
-    it('should offer every tutorial to a user who may create assignments in a group', () => {
+    it('should offer every tutorial to a group manager who may create assignments in a group', () => {
       renderProvider();
       expect([...walkthroughOptions()].map((option) => option.getAttribute('data-testid'))).toEqual([
         'walkthrough-option-WELCOME',
         'walkthrough-option-REMOTE_ASSIGNMENT',
-        'walkthrough-option-BULK_REMOTE_ASSIGNMENTS'
+        'walkthrough-option-BULK_REMOTE_ASSIGNMENTS',
+        'walkthrough-option-MANAGE_GROUP'
       ]);
+    });
+
+    it('should offer the email template tutorial where the instance can email an assignment link', () => {
+      mocks.setupState.isMailEnabled = true;
+      mocks.config.setup.isGatewayEnabled = true;
+      renderProvider();
+      expect(screen.getByTestId('walkthrough-option-EMAIL_TEMPLATES')).toBeTruthy();
+    });
+
+    it('should withhold the email template tutorial where the instance cannot send email', () => {
+      mocks.config.setup.isGatewayEnabled = true;
+      renderProvider();
+      expect(screen.queryByTestId('walkthrough-option-EMAIL_TEMPLATES')).toBeNull();
+    });
+
+    it('should withhold the group management tutorial from a user working in no group', () => {
+      mocks.store.currentGroup = null;
+      renderProvider();
+      expect(screen.queryByTestId('walkthrough-option-MANAGE_GROUP')).toBeNull();
     });
 
     it('should offer only the welcome tutorial where assignments are not served, whose pages would redirect', () => {
@@ -498,6 +538,58 @@ describe('WalkthroughProvider', () => {
       renderProvider();
       await waitFor(() => {
         expect(popoverPosition('Welcome to Open Data Capture 👋')).toEqual({ x: 100, y: window.innerHeight - 76 });
+      });
+    });
+
+    it('should scroll its target up to where the card has room below it, rather than over it', async () => {
+      stubPopoverSize(120, 60);
+      // The foot of the page: the card below it would otherwise be held in the viewport on top of it.
+      const { scroller } = addTargetInScroller('<div id="sidebar-branding-container"></div>', {
+        bottom: 760,
+        left: 100,
+        right: 300,
+        top: 700
+      });
+      renderProvider();
+      // The room the card needs under the target: its own height, the gap above it, and the margin.
+      await waitFor(() => expect(scroller.scrollTop).toBe(700 - (window.innerHeight - 96 - 60)));
+    });
+
+    it('should leave the page where it is when the card already has room on the side it asked for', async () => {
+      stubPopoverSize(120, 60);
+      const { scroller } = addTargetInScroller('<div id="sidebar-branding-container"></div>', {
+        bottom: 80,
+        left: 100,
+        right: 300,
+        top: 50
+      });
+      renderProvider();
+      await waitFor(() => expect(popoverPosition('Welcome to Open Data Capture 👋')).toEqual({ x: 100, y: 100 }));
+      expect(scroller.scrollTop).toBe(0);
+    });
+
+    it('should move the card above a target the viewport would otherwise push it back over', async () => {
+      stubPopoverSize(120, 60);
+      // Below the fold on a page that cannot scroll, which is where the sidebar's own items sit.
+      addTarget('<div id="sidebar-branding-container"></div>', { bottom: 760, left: 100, right: 300, top: 700 });
+      renderProvider();
+      await waitFor(() => {
+        expect(popoverPosition('Welcome to Open Data Capture 👋')).toEqual({ x: 100, y: 700 - 60 - 20 });
+      });
+    });
+
+    it('should keep the side the step asked for when no other side clears the target either', async () => {
+      stubPopoverSize(120, 60);
+      // Taller and wider than the viewport can hold beside a card: every side is over it.
+      addTarget('<div id="sidebar-branding-container"></div>', {
+        bottom: window.innerHeight,
+        left: 0,
+        right: window.innerWidth,
+        top: 0
+      });
+      renderProvider();
+      await waitFor(() => {
+        expect(popoverPosition('Welcome to Open Data Capture 👋')).toEqual({ x: 16, y: window.innerHeight - 76 });
       });
     });
 
@@ -1041,6 +1133,149 @@ describe('WalkthroughProvider', () => {
       clickNext(9);
       expect(screen.getByText('Share Assignment Links')).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy();
+    });
+  });
+
+  describe('Manage group walkthrough', () => {
+    beforeEach(() => {
+      mocks.store.activeWalkthrough = 'MANAGE_GROUP';
+    });
+
+    it('should start on the dashboard, where the group being worked in is named', async () => {
+      addTarget('<div data-testid="group-switcher"></div>');
+      renderProvider();
+      await waitFor(() => expect(isSpotlit('[data-testid="group-switcher"]')).toBe(true));
+      expect(screen.getByText('Your Group')).toBeTruthy();
+      expect(mocks.navigate).toHaveBeenCalledWith({ search: undefined, state: undefined, to: '/dashboard' });
+    });
+
+    it('should say that a deployed demo shows a group rather than opening it for editing', () => {
+      mocks.setupState.isDemo = true;
+      vi.stubEnv('PROD', true);
+      renderProvider();
+      expect(screen.getByText(/cannot be changed/)).toBeTruthy();
+    });
+
+    it('should not mention a demo on an instance that is not one', () => {
+      renderProvider();
+      expect(screen.queryByText(/cannot be changed/)).toBeNull();
+    });
+
+    it('should open the page the group is managed from before describing its settings', async () => {
+      renderProvider();
+      clickNext(2);
+      await waitFor(() => {
+        expect(mocks.navigate).toHaveBeenLastCalledWith({
+          search: undefined,
+          state: undefined,
+          to: '/group/manage'
+        });
+      });
+      expect(screen.getByText('Manage Group')).toBeTruthy();
+    });
+
+    it('should draw the Create Series pop-up rather than opening the real one', async () => {
+      renderProvider();
+      clickNext(5);
+      await waitFor(() => expect(isSpotlit('[data-testid="create-series-preview"]')).toBe(true));
+      expect(screen.getByTestId('walkthrough-stage').contains(screen.getByTestId('create-series-preview'))).toBe(true);
+      expect(screen.getByText('Build the Series')).toBeTruthy();
+    });
+
+    it('should spotlight the submit button that writes every change on the page at once', async () => {
+      addTarget('<form data-testid="group-settings-form"><button type="submit"></button></form>');
+      renderProvider();
+      clickNext(12);
+      await waitFor(() => {
+        expect(isSpotlit('[data-testid="group-settings-form"] button[type="submit"]')).toBe(true);
+      });
+      expect(screen.getByText('Saving Your Changes')).toBeTruthy();
+    });
+
+    it('should end on the card about saving, since the templates it used to reach are their own tutorial', () => {
+      mocks.setupState.isMailEnabled = true;
+      mocks.config.setup.isGatewayEnabled = true;
+      renderProvider();
+      clickNext(13);
+      expect(screen.queryByText('Email Templates')).toBeNull();
+      expect(screen.getByTestId('walkthrough-completion')).toBeTruthy();
+    });
+
+    it('should name itself in the thanks on its closing card', () => {
+      renderProvider();
+      clickNext(13);
+      expect(screen.getByTestId('walkthrough-completion').textContent).toContain(
+        'Thanks for completing the Managing Your Group tutorial.'
+      );
+    });
+  });
+
+  describe('Email templates walkthrough', () => {
+    beforeEach(() => {
+      mocks.store.activeWalkthrough = 'EMAIL_TEMPLATES';
+      mocks.setupState.isMailEnabled = true;
+      mocks.config.setup.isGatewayEnabled = true;
+    });
+
+    it('should open the templates page from the sidebar item that reaches it', async () => {
+      addTarget('<button data-nav-url="/group/email-templates"></button>');
+      renderProvider();
+      await waitFor(() => expect(isSpotlit('button[data-nav-url="/group/email-templates"]')).toBe(true));
+      expect(screen.getByText('Email Templates')).toBeTruthy();
+      expect(mocks.navigate).toHaveBeenCalledWith({
+        search: undefined,
+        state: undefined,
+        to: '/group/email-templates'
+      });
+    });
+
+    it('should describe the message a subject receives, then the form a group writes its own in', async () => {
+      addTarget('<div data-testid="template-row"></div>');
+      addTarget('<form data-testid="template-create-form"></form>');
+      renderProvider();
+      clickNext();
+      await waitFor(() => expect(isSpotlit('[data-testid="template-row"]')).toBe(true));
+      expect(screen.getByText('The Default Message')).toBeTruthy();
+      clickNext();
+      await waitFor(() => expect(isSpotlit('[data-testid="template-create-form"]')).toBe(true));
+      expect(screen.getByText('A Template of Your Own')).toBeTruthy();
+    });
+
+    it('should point at the placeholders and the button that saves, each on a card of its own', async () => {
+      addTarget('<div data-testid="template-create-insert"></div>');
+      addTarget('<button data-testid="template-create-submit"></button>');
+      renderProvider();
+      clickNext(3);
+      await waitFor(() => expect(isSpotlit('[data-testid="template-create-insert"]')).toBe(true));
+      expect(screen.getByText('The Link and Its Expiry')).toBeTruthy();
+      clickNext();
+      await waitFor(() => expect(isSpotlit('[data-testid="template-create-submit"]')).toBe(true));
+      expect(screen.getByText('Add the Template')).toBeTruthy();
+    });
+
+    it('should draw the row and the dialog a group with its own template would have', async () => {
+      renderProvider();
+      clickNext(5);
+      await waitFor(() => expect(isSpotlit('[data-testid="template-preview-edit"]')).toBe(true));
+      expect(screen.getByTestId('walkthrough-stage').contains(screen.getByTestId('template-preview-row'))).toBe(true);
+      clickNext();
+      await waitFor(() => expect(isSpotlit('[data-testid="template-preview-edit-dialog"]')).toBe(true));
+      expect(screen.getByText('Editing the Message')).toBeTruthy();
+    });
+
+    it('should end on the trash can, which deletes a template once it is confirmed', async () => {
+      renderProvider();
+      clickNext(7);
+      await waitFor(() => expect(isSpotlit('[data-testid="template-preview-delete"]')).toBe(true));
+      expect(screen.getByText('Deleting a Template')).toBeTruthy();
+    });
+
+    it('should name itself in the thanks on its closing card', () => {
+      renderProvider();
+      clickNext(8);
+      expect(screen.getByTestId('walkthrough-completion').textContent).toContain(
+        'Thanks for completing the Group Email Templates tutorial.'
+      );
     });
   });
 });

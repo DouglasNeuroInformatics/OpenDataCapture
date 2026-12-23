@@ -17,6 +17,30 @@ const WALKTHROUGH_LABELS = {
       fr: 'Tâches à distance pour un groupe'
     }
   },
+  EMAIL_TEMPLATES: {
+    description: {
+      en: 'How to see which message a subject receives with their link, and write one of your own.',
+      es: 'Cómo ver qué mensaje recibe un sujeto con su enlace y escribir uno propio.',
+      fr: 'Comment voir quel message un sujet reçoit avec son lien et en rédiger un vous-même.'
+    },
+    label: {
+      en: 'Group Email Templates',
+      es: 'Plantillas de correo del grupo',
+      fr: 'Modèles de courriel du groupe'
+    }
+  },
+  MANAGE_GROUP: {
+    description: {
+      en: 'How to switch groups, choose the instruments your group uses and set how it identifies subjects.',
+      es: 'Cómo cambiar de grupo, elegir los instrumentos que usa su grupo y definir cómo identifica a los sujetos.',
+      fr: 'Comment changer de groupe, choisir les instruments de votre groupe et définir comment il identifie les sujets.'
+    },
+    label: {
+      en: 'Managing Your Group',
+      es: 'Gestión de su grupo',
+      fr: 'Gestion de votre groupe'
+    }
+  },
   REMOTE_ASSIGNMENT: {
     description: {
       en: 'How to create a link for one subject to complete an instrument at home.',

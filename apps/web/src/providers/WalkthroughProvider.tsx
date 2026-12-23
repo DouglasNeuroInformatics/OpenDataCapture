@@ -4,7 +4,7 @@ import { Button, Card } from '@douglasneuroinformatics/libui/components';
 import { useEventListener, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { Language } from '@opendatacapture/schemas/core';
 import { useNavigate } from '@tanstack/react-router';
-import { mean } from 'lodash-es';
+import { clamp, mean } from 'lodash-es';
 import { XIcon } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { match } from 'ts-pattern';
@@ -12,7 +12,9 @@ import { match } from 'ts-pattern';
 import { WalkthroughPicker } from '@/components/WalkthroughPicker';
 import { config } from '@/config';
 import { useBulkRemoteAssignmentsWalkthroughSteps } from '@/hooks/useBulkRemoteAssignmentsWalkthroughSteps';
+import { useEmailTemplatesWalkthroughSteps } from '@/hooks/useEmailTemplatesWalkthroughSteps';
 import { useIsDesktop } from '@/hooks/useIsDesktop';
+import { useManageGroupWalkthroughSteps } from '@/hooks/useManageGroupWalkthroughSteps';
 import { useRemoteAssignmentWalkthroughSteps } from '@/hooks/useRemoteAssignmentWalkthroughSteps';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useWelcomeWalkthroughSteps } from '@/hooks/useWelcomeWalkthroughSteps';
@@ -20,7 +22,7 @@ import { useAppStore } from '@/store';
 import type { WalkthroughName } from '@/store/types';
 import { canReadCurrentGroup } from '@/utils/group-access';
 import { availableWalkthroughs, waitForTarget } from '@/utils/walkthrough';
-import type { WalkthroughStep } from '@/utils/walkthrough';
+import type { WalkthroughStep, WalkthroughStepPosition } from '@/utils/walkthrough';
 
 /** The least room left between the tutorial card and the edge of the viewport */
 const POPOVER_VIEWPORT_MARGIN = 16;
@@ -48,6 +50,16 @@ const COMPLETION_MESSAGES = {
     es: 'Gracias por completar el tutorial de tareas remotas para un grupo.',
     fr: "Merci d'avoir terminé le tutoriel des tâches à distance pour un groupe."
   },
+  EMAIL_TEMPLATES: {
+    en: 'Thanks for completing the Group Email Templates tutorial.',
+    es: 'Gracias por completar el tutorial de plantillas de correo del grupo.',
+    fr: 'Merci d’avoir terminé le tutoriel des modèles de courriel du groupe.'
+  },
+  MANAGE_GROUP: {
+    en: 'Thanks for completing the Managing Your Group tutorial.',
+    es: 'Gracias por completar el tutorial de gestión de su grupo.',
+    fr: 'Merci d’avoir terminé le tutoriel de gestion de votre groupe.'
+  },
   REMOTE_ASSIGNMENT: {
     en: 'Thanks for completing the Remote Assignment for One Subject tutorial.',
     es: 'Gracias por completar el tutorial de tareas remotas para un sujeto.',
@@ -72,6 +84,55 @@ const isAtStepLocation = ({ search = {}, to }: WalkthroughStep['navigateOptions'
   const params = new URLSearchParams(window.location.search);
   const keys = new Set([...params.keys(), ...Object.keys(search)]);
   return [...keys].every((key) => params.get(key) === (search[key] ?? null));
+};
+
+/** Where the card is drawn, as the viewport measures it. */
+type CardPlacement = { x: number; y: number };
+
+/**
+ * The ancestor a step's target scrolls inside. An app page's content scrolls in the layout's own
+ * scroller rather than the document's, and that is the element that has to move to bring a target
+ * to where the card has room beside it.
+ */
+const scrollParentOf = (element: HTMLElement): Element => {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const { overflowY } = window.getComputedStyle(node);
+    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) {
+      return node;
+    }
+  }
+  return document.documentElement;
+};
+
+/**
+ * Brings `target` to where the card fits on the side the step asks for. `scrollIntoView` alone
+ * brings a target below the fold only just inside it, leaving no room under it for the card, which
+ * the viewport then holds in by pushing it back over the very element the step is describing.
+ */
+const scrollTargetIntoView = ({
+  cardHeight,
+  position,
+  target
+}: {
+  cardHeight: number;
+  position: WalkthroughStepPosition;
+  target: HTMLElement;
+}) => {
+  target.scrollIntoView({ block: 'nearest' });
+  const rect = target.getBoundingClientRect();
+  const room = cardHeight + POPOVER_TARGET_GAP + POPOVER_VIEWPORT_MARGIN;
+  // Each arm decides where the target has to sit for its own side of it to have room, and the page
+  // is only ever scrolled towards that: a target already clear of the card stays where the page has
+  // it, and one too tall for both keeps its own top in view.
+  const preferredTop = match(position)
+    .with('bottom-center', 'bottom-left', 'bottom-right', () => {
+      return Math.min(rect.top, window.innerHeight - room - rect.height);
+    })
+    .with('top-left', () => Math.max(rect.top, room))
+    .otherwise(() => rect.top);
+  const lowestTop = window.innerHeight - POPOVER_VIEWPORT_MARGIN - rect.height;
+  const desiredTop = clamp(preferredTop, POPOVER_VIEWPORT_MARGIN, Math.max(POPOVER_VIEWPORT_MARGIN, lowestTop));
+  scrollParentOf(target).scrollTop += rect.top - desiredTop;
 };
 
 type WalkthroughProps = {
@@ -220,17 +281,15 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
       const popover = popoverRef.current!;
       const popoverHeight = popover.clientHeight;
       const popoverWidth = popover.clientWidth;
-      // Aligned to the target, then held inside the viewport: a target near an edge would otherwise
-      // push the card, and its close button, off the screen.
+      // A target near an edge would otherwise push the card, and its close button, off the screen.
+      const holdInViewport = ({ x, y }: CardPlacement): CardPlacement => ({
+        x: clamp(x, POPOVER_VIEWPORT_MARGIN, window.innerWidth - popoverWidth - POPOVER_VIEWPORT_MARGIN),
+        y: clamp(y, POPOVER_VIEWPORT_MARGIN, window.innerHeight - popoverHeight - POPOVER_VIEWPORT_MARGIN)
+      });
       const placeAt = (x: number, y: number) => {
         // Navigation and a dialog opened by this step may have moved focus since it began.
         forwardButtonRef.current?.focus({ preventScroll: true });
-        const maxX = window.innerWidth - popoverWidth - POPOVER_VIEWPORT_MARGIN;
-        const maxY = window.innerHeight - popoverHeight - POPOVER_VIEWPORT_MARGIN;
-        setPopoverPosition({
-          x: Math.max(POPOVER_VIEWPORT_MARGIN, Math.min(x, maxX)),
-          y: Math.max(POPOVER_VIEWPORT_MARGIN, Math.min(y, maxY))
-        });
+        setPopoverPosition(holdInViewport({ x, y }));
       };
       /**
        * Where a card goes when it points at nothing: the closing card, and a step whose target never
@@ -257,19 +316,56 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
       // keyboard and assistive technology with it. Without it the create dialog this walkthrough
       // opens keeps focus on its own submit button, where Enter would send the example assignment.
       target.setAttribute('inert', '');
-      // A target below the fold would otherwise be spotlighted where the user cannot see it.
-      target.scrollIntoView({ block: 'nearest' });
+      // A target below the fold would otherwise be spotlighted where the user cannot see it, and one
+      // at the very bottom of the page leaves the card nowhere to go but over it.
+      scrollTargetIntoView({ cardHeight: popoverHeight, position: currentStep.position, target });
       const rect = target.getBoundingClientRect();
-      match(currentStep.position)
-        .with('bottom-left', () => placeAt(rect.left, rect.bottom + POPOVER_TARGET_GAP))
-        .with('bottom-right', () => placeAt(rect.right - popoverWidth, rect.bottom + POPOVER_TARGET_GAP))
-        .with('bottom-center', () => {
-          placeAt(mean([rect.left, rect.right]) - popoverWidth / 2, rect.bottom + POPOVER_TARGET_GAP);
-        })
-        .with('left-top', () => placeAt(rect.left - popoverWidth - POPOVER_TARGET_GAP, rect.top))
-        .with('right-top', () => placeAt(rect.right + POPOVER_TARGET_GAP, rect.top))
-        .with('top-left', () => placeAt(rect.left, rect.top - popoverHeight - POPOVER_TARGET_GAP))
-        .exhaustive();
+      const placementFor = (position: WalkthroughStepPosition): CardPlacement => {
+        return match(position)
+          .with('bottom-left', () => ({ x: rect.left, y: rect.bottom + POPOVER_TARGET_GAP }))
+          .with('bottom-right', () => ({ x: rect.right - popoverWidth, y: rect.bottom + POPOVER_TARGET_GAP }))
+          .with('bottom-center', () => ({
+            x: mean([rect.left, rect.right]) - popoverWidth / 2,
+            y: rect.bottom + POPOVER_TARGET_GAP
+          }))
+          .with('left-top', () => ({ x: rect.left - popoverWidth - POPOVER_TARGET_GAP, y: rect.top }))
+          .with('right-top', () => ({ x: rect.right + POPOVER_TARGET_GAP, y: rect.top }))
+          .with('top-left', () => ({ x: rect.left, y: rect.top - popoverHeight - POPOVER_TARGET_GAP }))
+          .exhaustive();
+      };
+      /** Whether the card drawn at `placement` would cover any part of the element it points at. */
+      const covers = ({ x, y }: CardPlacement) => {
+        return x < rect.right && x + popoverWidth > rect.left && y < rect.bottom && y + popoverHeight > rect.top;
+      };
+      const preferred = holdInViewport(placementFor(currentStep.position));
+      /**
+       * Where else the card can go when the side the step asked for ends up over the target anyway,
+       * which is what a page that cannot scroll - the sidebar, a target as tall as the viewport -
+       * leaves it. Each keeps the edge the step aligned the card to and takes whichever side of the
+       * target has the room, since the side the card was pushed off is the one that has none.
+       */
+      const otherSides: CardPlacement[] = [
+        {
+          x: preferred.x,
+          y:
+            window.innerHeight - rect.bottom >= popoverHeight + POPOVER_TARGET_GAP + POPOVER_VIEWPORT_MARGIN
+              ? rect.bottom + POPOVER_TARGET_GAP
+              : rect.top - popoverHeight - POPOVER_TARGET_GAP
+        },
+        {
+          x:
+            window.innerWidth - rect.right >= popoverWidth + POPOVER_TARGET_GAP + POPOVER_VIEWPORT_MARGIN
+              ? rect.right + POPOVER_TARGET_GAP
+              : rect.left - popoverWidth - POPOVER_TARGET_GAP,
+          y: preferred.y
+        }
+      ];
+      forwardButtonRef.current?.focus({ preventScroll: true });
+      setPopoverPosition(
+        covers(preferred)
+          ? (otherSides.map(holdInViewport).find((placement) => !covers(placement)) ?? preferred)
+          : preferred
+      );
     })();
     return () => {
       controller.abort();
@@ -398,6 +494,8 @@ export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = (
   const setupStateQuery = useSetupStateQuery();
   const isDesktop = useIsDesktop();
   const bulkRemoteAssignmentsSteps = useBulkRemoteAssignmentsWalkthroughSteps();
+  const emailTemplatesSteps = useEmailTemplatesWalkthroughSteps();
+  const manageGroupSteps = useManageGroupWalkthroughSteps();
   const remoteAssignmentSteps = useRemoteAssignmentWalkthroughSteps();
   const welcomeSteps = useWelcomeWalkthroughSteps();
 
@@ -418,14 +516,18 @@ export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = (
       config.setup.isGatewayEnabled &&
       Boolean(ability?.can('create', 'Assignment')) &&
       Boolean(ability?.can('read', 'Assignment')),
+    canManageGroup: Boolean(ability?.can('manage', 'Group')),
     canReadCurrentGroup: canReadCurrentGroup({ currentGroup, currentUser }),
     canReadSubjects: Boolean(ability?.can('read', 'Subject')),
     canStartSession: Boolean(ability?.can('create', 'Session')),
     hasGroup: currentGroup !== null,
-    isBulkRemoteAssignmentsEnabled: Boolean(setupStateQuery.data.isBulkRemoteAssignmentsEnabled)
+    isBulkRemoteAssignmentsEnabled: Boolean(setupStateQuery.data.isBulkRemoteAssignmentsEnabled),
+    isGroupEmailEnabled: Boolean(setupStateQuery.data.isMailEnabled) && config.setup.isGatewayEnabled
   });
   const steps: { [K in WalkthroughName]: WalkthroughStep[] } = {
     BULK_REMOTE_ASSIGNMENTS: bulkRemoteAssignmentsSteps,
+    EMAIL_TEMPLATES: emailTemplatesSteps,
+    MANAGE_GROUP: manageGroupSteps,
     REMOTE_ASSIGNMENT: remoteAssignmentSteps,
     WELCOME: welcomeSteps
   };

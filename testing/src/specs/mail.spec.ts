@@ -99,6 +99,44 @@ test.describe('mail delivery', () => {
     await page.getByTestId('walkthrough-close').click();
   });
 
+  // The email template tutorial is offered only where mail is on, so this is the one block that can
+  // walk it.
+  test('should walk the email template tutorial, which only an instance that sends mail offers', async ({
+    isolatedGroupManager,
+    page
+  }) => {
+    await isolatedGroupManager();
+    await page.goto('/dashboard');
+    await page.getByTestId('sidebar').getByTestId('user-dropup-trigger').click();
+    await page.getByTestId('user-dropup-tutorial').click();
+    await page.getByTestId('walkthrough-option-EMAIL_TEMPLATES').click();
+    await expect(page.getByTestId('walkthrough-picker')).toBeHidden();
+    await page.getByTestId('walkthrough-next').click();
+    // The first row of the list is the built-in message, which is what the step points at.
+    const builtInRow = page.getByTestId('template-row').first();
+    await expect(builtInRow).toHaveAttribute('data-spotlight', 'true');
+    await expect(builtInRow).toContainText('Built-In');
+    await expect(page.getByTestId('walkthrough-card')).toContainText('Set Default');
+    await page.getByTestId('walkthrough-next').click();
+    await expect(page.getByTestId('template-create-form')).toHaveAttribute('data-spotlight', 'true');
+    await page.getByTestId('walkthrough-next').click();
+    await expect(page.getByTestId('template-create-insert')).toHaveAttribute('data-spotlight', 'true');
+    await expect(page.getByTestId('walkthrough-card')).toContainText('{{expiresAt}}');
+    await page.getByTestId('walkthrough-next').click();
+    await expect(page.getByTestId('template-create-submit')).toHaveAttribute('data-spotlight', 'true');
+    // A group that has written no template of its own has neither row nor pencil, so the steps that
+    // describe changing and deleting one are drawn rather than shown.
+    await page.getByTestId('walkthrough-next').click();
+    await expect(page.getByTestId('template-preview-edit')).toHaveAttribute('data-spotlight', 'true');
+    await page.getByTestId('walkthrough-next').click();
+    await expect(page.getByTestId('template-preview-edit-dialog')).toHaveAttribute('data-spotlight', 'true');
+    await page.getByTestId('walkthrough-next').click();
+    await expect(page.getByTestId('template-preview-delete')).toHaveAttribute('data-spotlight', 'true');
+    await expect(page.getByTestId('walkthrough-card')).toContainText('Deleting a Template');
+    await page.getByTestId('walkthrough-close').click();
+    await expect(page.getByTestId('walkthrough-card')).toBeHidden();
+  });
+
   test('should show the single assignment result and email panels without submitting an assignment', async ({
     isolatedGroupManager,
     page

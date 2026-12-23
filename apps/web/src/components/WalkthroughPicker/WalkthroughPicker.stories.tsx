@@ -13,7 +13,7 @@ export default {
     isOpen: true,
     onDismiss: noop,
     onSelect: noop,
-    walkthroughs: ['WELCOME', 'REMOTE_ASSIGNMENT', 'BULK_REMOTE_ASSIGNMENTS']
+    walkthroughs: ['WELCOME', 'REMOTE_ASSIGNMENT', 'BULK_REMOTE_ASSIGNMENTS', 'MANAGE_GROUP', 'EMAIL_TEMPLATES']
   },
   component: WalkthroughPicker,
   decorators: [withAppFrame('Dashboard')],
@@ -22,7 +22,7 @@ export default {
   }
 } as Meta<typeof WalkthroughPicker>;
 
-/** Every tutorial, as a group manager of an instance with remote assignments switched on sees them. */
+/** Every tutorial, as a group manager of an instance with remote assignments and email on sees them. */
 export const Default: Story = {};
 
 /** An instance that serves no assignments, where only the tour of the platform can be run. */

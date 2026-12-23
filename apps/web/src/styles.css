@@ -47,7 +47,13 @@
 [data-testid='bulk-redirect-url-field'][data-spotlight='true'],
 [data-testid='bulk-source-mode'][data-spotlight='true'],
 [data-testid='bulk-subject-picker'][data-spotlight='true'],
-[data-testid='email-list-upload'][data-spotlight='true'] {
+[data-testid='email-list-upload'][data-spotlight='true'],
+[data-testid='group-accessible-instruments'][data-spotlight='true'],
+[data-testid='group-series-completion-animation-select'][data-spotlight='true'],
+[data-testid='group-series-section'][data-spotlight='true'],
+[data-testid='template-create-form'][data-spotlight='true'],
+[data-testid='template-create-insert'][data-spotlight='true'],
+[data-testid='template-row'][data-spotlight='true'] {
   @apply bg-background;
 }
 
