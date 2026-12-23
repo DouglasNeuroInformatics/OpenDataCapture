@@ -1,3 +1,4 @@
+import { ok } from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
@@ -295,6 +296,69 @@ test.describe('playground', () => {
       expect(message).toContain('"message": "Hello"');
     });
   }
+
+  test('should move the Interactive With Vanilla paddle during a touch drag', async () => {
+    await playground.selectInstrument('Interactive With Vanilla');
+    await expect(playground.preview.getByRole('heading', { name: 'Breakout Task' })).toBeVisible({
+      timeout: PREVIEW_TIMEOUT
+    });
+    await playground.begin();
+
+    const task = playground.preview.frameLocator('iframe[name="interactive-instrument"]');
+    const canvas = task.locator('canvas');
+    await expect(canvas).toBeVisible({ timeout: PREVIEW_TIMEOUT });
+    const bounds = await canvas.boundingBox();
+    ok(bounds, 'The instrument canvas has visible bounds');
+
+    const targetX = Math.round(bounds.width / 4);
+    const startX = Math.round(bounds.x + bounds.width / 3);
+    const endX = Math.round(bounds.x + targetX);
+    // The preview iframe can clip the lower portion of the canvas.
+    const y = Math.round(bounds.y + Math.min(90, bounds.height / 3));
+    const paddleReachedTarget = () => {
+      return canvas.evaluate((element: HTMLCanvasElement, x) => {
+        const pixels = element.getContext('2d')?.getImageData(x - 25, element.height - 5, 51, 1).data;
+        return pixels?.[3] === 255 && pixels[203] === 255;
+      }, targetX);
+    };
+    await playground.$ref.mouse.move(startX, y);
+    // Wait for the nested preview to receive input rather than its parent frame.
+    await expect.poll(() => canvas.evaluate((element) => element.matches(':hover'))).toBe(true);
+    expect(await paddleReachedTarget()).toBe(false);
+
+    const touch = await playground.$ref.context().newCDPSession(playground.$ref);
+    try {
+      await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+      await touch.send('Input.dispatchTouchEvent', {
+        touchPoints: [{ x: startX, y }],
+        type: 'touchStart'
+      });
+      await touch.send('Input.dispatchTouchEvent', {
+        touchPoints: [{ x: Math.round((startX + endX) / 2), y }],
+        type: 'touchMove'
+      });
+      await touch.send('Input.dispatchTouchEvent', {
+        touchPoints: [{ x: endX, y }],
+        type: 'touchMove'
+      });
+      // A lost life resets the paddle, so refresh its position while waiting for it to draw.
+      let offset = 1;
+      await expect
+        .poll(async () => {
+          await touch.send('Input.dispatchTouchEvent', {
+            touchPoints: [{ x: endX + offset, y }],
+            type: 'touchMove'
+          });
+          offset = 1 - offset;
+          return paddleReachedTarget();
+        })
+        .toBe(true);
+    } finally {
+      await touch.send('Input.dispatchTouchEvent', { touchPoints: [], type: 'touchEnd' });
+      await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+      await touch.detach();
+    }
+  });
 
   // The task only submits once the respondent has pressed through every trial, and the preview
   // reports a submission only if it passes the example's own schema, an array of trials.
