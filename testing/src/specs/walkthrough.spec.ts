@@ -69,6 +69,21 @@ test.describe('walkthrough', () => {
         });
         expect(style.zIndex).toBeGreaterThan(OVERLAY_Z_INDEX);
         expect(style.position).not.toBe('static');
+        // The card never hides the whole of the element its step is describing. A target at the
+        // foot of a long page used to end up under it: the card is placed below the target, and
+        // the viewport, which the card is held inside, pushed it straight back over it. Polled,
+        // because the card animates from wherever the step before it left it, and on the way it
+        // passes over the page.
+        await expect(async () => {
+          const cardBox = (await card.boundingBox())!;
+          const targetBox = (await spotlit.boundingBox())!;
+          const hidesTarget =
+            cardBox.x <= targetBox.x &&
+            cardBox.y <= targetBox.y &&
+            cardBox.x + cardBox.width >= targetBox.x + targetBox.width &&
+            cardBox.y + cardBox.height >= targetBox.y + targetBox.height;
+          expect(hidesTarget, `${walkthrough} step ${steps + 1}`).toBe(false);
+        }).toPass({ timeout: 5000 });
         await expect(next).toBeFocused();
         await page.keyboard.press('Enter');
         steps++;
