@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { i18n } from '@douglasneuroinformatics/libui/i18n';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { InstrumentRepository } from '@/models/instrument-repository.model';
 
@@ -43,6 +44,10 @@ function openAndSearch(query: string) {
 }
 
 describe('InstrumentSelector', () => {
+  beforeAll(() => {
+    i18n.init({ translations: {} });
+  });
+
   beforeEach(() => {
     store.state.setSelectedInstrument = vi.fn();
     render(<InstrumentSelector />);
@@ -50,6 +55,7 @@ describe('InstrumentSelector', () => {
 
   afterEach(() => {
     cleanup();
+    i18n.changeLanguage('en');
   });
 
   it('should list an instrument whose label matches the search', () => {
@@ -68,5 +74,13 @@ describe('InstrumentSelector', () => {
     openAndSearch('Form Reference');
     fireEvent.click(screen.getByRole('option', { name: 'Form Reference' }));
     expect(store.state.setSelectedInstrument).toHaveBeenCalledExactlyOnceWith('0b5d1c2e-7f3a-4c1d-9e8f-2a6b7c8d9e0f');
+  });
+
+  it('should show its search box and the names of the categories in French', () => {
+    act(() => i18n.changeLanguage('fr'));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Charger un instrument...' }));
+    expect(screen.getByPlaceholderText('Rechercher...')).toBeDefined();
+    expect(screen.getByText('Exemples')).toBeDefined();
+    expect(screen.getByText('Modèles')).toBeDefined();
   });
 });

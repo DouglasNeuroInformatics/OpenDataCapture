@@ -170,9 +170,10 @@ export default defineConfig({
       }
     },
     {
-      // Story fixtures are authored for developers and never reach a user.
-      excludeFiles: ['**/*.stories.tsx'],
-      files: ['apps/web/src/**/*.tsx', 'packages/react-core/src/**/*.tsx'],
+      // Story fixtures are authored for developers and never reach a user. The playground's instruments are
+      // the code its users edit, not its interface.
+      excludeFiles: ['**/*.stories.tsx', 'apps/playground/src/instruments/**'],
+      files: ['apps/{playground,web}/src/**/*.tsx', 'packages/react-core/src/**/*.tsx'],
       rules: {
         'react/jsx-no-literals': [
           'error',
@@ -193,6 +194,7 @@ export default defineConfig({
               'Douglas Neuroinformatics Platform',
               'EN',
               'FR',
+              'GitHub',
               'Open Data Capture',
               'SSL/TLS',
               'STARTTLS',

@@ -13,6 +13,7 @@ export const ActionButton = ({ disabled, icon, onClick, tooltip }: ActionButtonP
   <div className="relative">
     <Tooltip>
       <Tooltip.Trigger
+        aria-label={tooltip}
         className="h-9 w-9"
         disabled={disabled}
         size="icon"

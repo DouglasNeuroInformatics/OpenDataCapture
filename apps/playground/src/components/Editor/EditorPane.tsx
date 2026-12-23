@@ -115,7 +115,7 @@ export const EditorPane = () => {
       return (
         <div className="flex h-full w-full items-center justify-center">
           <img
-            alt={`Rendering of ${defaultFile.name}`}
+            alt={t({ en: `Rendering of ${defaultFile.name}`, fr: `Rendu de ${defaultFile.name}` })}
             className="h-auto max-w-96"
             src={`data:${getImageMIMEType(defaultFile.name)};base64,${defaultFile.content}`}
           />

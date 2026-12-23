@@ -15,6 +15,7 @@ export const StorageUsageDialog = ({ isOpen, setIsOpen }: StorageUsageDialogProp
   const [storageEstimate, setStorageEstimate] = useState<null | StorageEstimate>(null);
   const [updateKey, setUpdateKey] = useState(0);
   const { t } = useTranslation();
+  const notAvailable = t({ en: 'N/A', fr: 'S.O.' });
   const [message, setMessage] = useState<null | string>(t({ en: 'Loading...', fr: 'Chargement...' }));
 
   const updateStorage = async () => {
@@ -52,11 +53,11 @@ export const StorageUsageDialog = ({ isOpen, setIsOpen }: StorageUsageDialogProp
             <>
               <p>
                 {t({ en: 'Usage: ', fr: 'Utilisation : ' })}
-                {storageEstimate?.usage ? formatByteSize(storageEstimate.usage, true) : 'N/A'}
+                {storageEstimate?.usage ? formatByteSize(storageEstimate.usage, true) : notAvailable}
               </p>
               <p>
                 {t({ en: 'Quota: ', fr: 'Quota : ' })}
-                {storageEstimate?.quota ? formatByteSize(storageEstimate.quota, true) : 'N/A'}{' '}
+                {storageEstimate?.quota ? formatByteSize(storageEstimate.quota, true) : notAvailable}{' '}
               </p>
             </>
           )}

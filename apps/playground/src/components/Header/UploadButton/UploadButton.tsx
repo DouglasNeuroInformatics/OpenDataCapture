@@ -24,16 +24,14 @@ export const UploadButton = () => {
     try {
       const zip = new JSZip() as JSZip & { comment?: unknown };
       await zip.loadAsync(files[0]!);
-      let label: string;
+      let label = t({ en: 'Unlabeled', fr: 'Sans nom' });
       try {
         const comment = JSON.parse(String(zip.comment)) as unknown;
         if (isPlainObject(comment) && typeof comment.label === 'string') {
           label = comment.label;
-        } else {
-          label = 'Unlabeled';
         }
       } catch {
-        label = 'Unlabeled';
+        // The comment of an archive made elsewhere need not be JSON
       }
       let suffixNumber = 1;
       let uniqueLabel = label;
