@@ -3,8 +3,7 @@ import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { $CreateGroupData, $UpdateGroupData } from '@opendatacapture/schemas/group';
 import type { GroupEmailTemplate } from '@opendatacapture/schemas/group';
-import type { Prisma } from '@prisma/client';
-import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
+import { Prisma } from '@prisma/client';
 
 import { AuditLogger } from '@/audit/audit.logger';
 import { changedRowFields } from '@/audit/audit.utils';
@@ -161,11 +160,17 @@ export class GroupsService {
         },
         where: { AND: [accessibleQuery(ability, 'update', 'Group')], id, ...revisionGuard }
       })
-      .catch((err: unknown) => {
-        // P2025 is "no record matched the where clause". The findFirst above already matched on id
-        // and ability, so the revision guard is the only filter that can have started failing —
-        // i.e. a concurrent edit. Anything else is a real fault and has to surface.
-        if (revisionGuard.updatedAt && err instanceof PrismaClientKnownRequestError && err.code === 'P2025') {
+      .catch(async (err: unknown) => {
+        // P2025 is "no record matched the where clause", which here means a concurrent edit: the
+        // findFirst above already matched on id and ability, so only the revision guard can have
+        // started failing. It is also what naming a related record that does not exist raises, and
+        // that leaves the revision as it was. Anything but a concurrent edit has to surface.
+        if (
+          revisionGuard.updatedAt &&
+          err instanceof Prisma.PrismaClientKnownRequestError &&
+          err.code === 'P2025' &&
+          !(await this.groupModel.exists({ ...where, ...revisionGuard }))
+        ) {
           throw new ConflictException(`Group with ID '${id}' has been modified since it was loaded`);
         }
         throw err;
