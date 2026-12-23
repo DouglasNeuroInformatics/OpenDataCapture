@@ -25,6 +25,30 @@ const $AnyDynamicFunction: z.ZodType<(...args: any[]) => any> = z
   .any()
   .refine((arg) => typeof arg === 'function', 'must be function');
 
+// Data is read by name from plain objects, so a name that every object inherits finds the inherited
+// property even when there is no value. This is piped into z.record, not set as its key type, because
+// z.record rejects an object with an own `constructor` before it looks at the keys, and never passes
+// `__proto__` to the key type.
+const $WithoutInheritedNames = z.any().superRefine((arg: unknown, ctx) => {
+  if (typeof arg !== 'object' || arg === null) {
+    return;
+  }
+  for (const name of Object.keys(arg)) {
+    if (name in Object.prototype) {
+      ctx.addIssue({
+        code: 'custom',
+        continue: false,
+        message: `The name '${name}' cannot be used, because every JavaScript object inherits a property with this name`,
+        path: [name]
+      });
+    }
+  }
+});
+
+const $$RecordByName = <TValue extends z.ZodType>($Value: TValue) => {
+  return $WithoutInheritedNames.pipe(z.record(z.string(), $Value));
+};
+
 const $InstrumentKind = z.enum(['FILE', 'FORM', 'INTERACTIVE', 'SERIES']) satisfies z.ZodType<InstrumentKind>;
 
 const $$InstrumentLanguage = <const TLanguage extends InstrumentLanguage>(language?: TLanguage) => {
@@ -144,8 +168,7 @@ const $$ConstantInstrumentMeasure = <TLanguage extends InstrumentLanguage>(langu
 };
 
 const $$InstrumentMeasures = <TLanguage extends InstrumentLanguage>(language?: TLanguage) => {
-  return z.record(
-    z.string(),
+  return $$RecordByName(
     z.discriminatedUnion('kind', [$$ComputedInstrumentMeasure(language), $$ConstantInstrumentMeasure(language)])
   ) satisfies z.ZodType<InstrumentMeasures<any, TLanguage>>;
 };
@@ -338,6 +361,7 @@ export {
   $$BaseInstrument,
   $$InstrumentDetails,
   $$InstrumentUIOption,
+  $$RecordByName,
   $$ScalarInstrument,
   $AnyDynamicFunction,
   $CreateInstrumentData,

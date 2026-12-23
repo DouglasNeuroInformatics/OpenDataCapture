@@ -3,6 +3,7 @@ import { z } from 'zod/v4';
 
 import {
   $$InstrumentUIOption,
+  $$RecordByName,
   $$ScalarInstrument,
   $AnyDynamicFunction,
   $InstrumentValidationSchema
@@ -119,8 +120,7 @@ const $FormInstrumentDynamicFieldsetField = z.object({
 }) satisfies z.ZodType<FormInstrument.DynamicFieldsetField>;
 
 const $$FormInstrumentFieldset = <TLanguage extends InstrumentLanguage>(language?: TLanguage) => {
-  return z.record(
-    z.string(),
+  return $$RecordByName(
     z.discriminatedUnion('kind', [$FormInstrumentDynamicFieldsetField, $$FormInstrumentScalarField(language)])
   ) satisfies z.ZodType<FormInstrument.Fieldset<TLanguage>>;
 };
@@ -136,8 +136,7 @@ const $$FormInstrumentRecordArrayField = <TLanguage extends InstrumentLanguage>(
 const $$FormInstrumentNumberRecordField = <TLanguage extends InstrumentLanguage>(language?: TLanguage) => {
   return $$FormInstrumentBaseField(language).extend({
     disableAutoPrefix: z.boolean().optional(),
-    items: z.record(
-      z.string(),
+    items: $$RecordByName(
       z.object({
         description: $$InstrumentUIOption(z.string(), language).optional(),
         label: $$InstrumentUIOption(z.string(), language)
@@ -175,7 +174,7 @@ const $$FormInstrumentUnknownField = <TLanguage extends InstrumentLanguage>(lang
 };
 
 const $$FormInstrumentFields = <TLanguage extends InstrumentLanguage>(language?: TLanguage) => {
-  return z.record(z.string(), $$FormInstrumentUnknownField(language)) satisfies z.ZodType<
+  return $$RecordByName($$FormInstrumentUnknownField(language)) satisfies z.ZodType<
     FormInstrument.Fields<FormInstrument.Data, TLanguage>
   >;
 };
