@@ -24,8 +24,6 @@ export function decodeBase64ToUnicode(s) {
 
 /** @type {typeof import('./types.d.ts').removeSubjectIdScope} */
 export function removeSubjectIdScope(id) {
-  if (id.includes('$')) {
-    return /** @type {string} */ (id.split('$')[1]);
-  }
-  return id;
+  // the scope is a group name, which may itself contain a $
+  return id.slice(id.lastIndexOf('$') + 1);
 }

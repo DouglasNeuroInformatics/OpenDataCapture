@@ -1,8 +1,10 @@
 import { InjectModel } from '@douglasneuroinformatics/libnest';
 import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import { $CreateGroupData, $UpdateGroupData } from '@opendatacapture/schemas/group';
 import type { GroupEmailTemplate } from '@opendatacapture/schemas/group';
+import { encodeScopedSubjectId } from '@opendatacapture/subject-utils';
 import type { Prisma } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 
@@ -26,9 +28,17 @@ export class GroupsService {
   }
 
   async create({ name, settings, type, ...data }: $CreateGroupData) {
-    const exists = await this.groupModel.exists({ name });
-    if (exists) {
-      throw new ConflictException(`Group with name '${name}' already exists!`);
+    // Two groups whose names scope custom subject ids alike would share a subject for each id used in
+    // both, merging two people's records. Ids entered with no group are scoped to the default name.
+    const subjectIdScope = encodeScopedSubjectId('', { groupName: name });
+    const groups = await this.groupModel.findMany({ select: { name: true } });
+    const conflictingName = [DEFAULT_GROUP_NAME, ...groups.map((group) => group.name)].find((groupName) => {
+      return encodeScopedSubjectId('', { groupName }) === subjectIdScope;
+    });
+    if (conflictingName) {
+      throw new ConflictException(
+        `The group name '${conflictingName}' is already in use! A space and an underscore count as the same character.`
+      );
     }
     // Connect only instruments that did not come from an instrument repository. Repo-sourced
     // instruments are opt-in: a group manager must select them manually after a repo is assigned.
