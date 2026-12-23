@@ -34,8 +34,14 @@ const other: InstrumentRepository = {
   label: 'Other'
 };
 
-const { addInstrument, removeInstrument, resetInstruments, setSelectedInstrument, updateSelectedInstrument } =
-  createInstrumentSlice(useAppStore.setState.bind(useAppStore), useAppStore.getState, useAppStore);
+const {
+  addInstrument,
+  importSharedInstrument,
+  removeInstrument,
+  resetInstruments,
+  setSelectedInstrument,
+  updateSelectedInstrument
+} = createInstrumentSlice(useAppStore.setState.bind(useAppStore), useAppStore.getState, useAppStore);
 
 describe('createInstrumentSlice', () => {
   beforeEach(() => {
@@ -61,6 +67,76 @@ describe('createInstrumentSlice', () => {
     expect(state.instruments.map(({ id }) => id)).toEqual(['default', 'mine']);
     expect(state.selectedInstrument.id).toBe(mine.id);
     expect(state.files).toEqual(mine.files);
+  });
+
+  describe('importSharedInstrument', () => {
+    const link = {
+      files: [{ content: 'export default "shared";', name: 'index.ts' }],
+      isFullscreen: false,
+      label: 'Shared',
+      shareKey: 'link'
+    };
+    const editedFiles = [{ content: 'export default "edited";', name: 'index.ts' }];
+
+    const getLabels = () => useAppStore.getState().instruments.map(({ label }) => label);
+
+    it('should add the instrument of a link that has not been opened before, and select it', () => {
+      importSharedInstrument(link);
+      const state = useAppStore.getState();
+      expect(getLabels()).toEqual(['Unilingual Form', 'Mine', 'Other', 'Shared']);
+      expect(state.selectedInstrument).toMatchObject({ category: 'Saved', files: link.files, label: 'Shared' });
+      expect(state.files).toEqual(link.files);
+    });
+
+    it("should select the instrument a link already created instead of adding a copy, so opening the link again keeps the user's edits", () => {
+      importSharedInstrument(link);
+      updateSelectedInstrument({ files: editedFiles });
+      setSelectedInstrument(mine.id);
+      importSharedInstrument(link);
+      expect(getLabels()).toEqual(['Unilingual Form', 'Mine', 'Other', 'Shared']);
+      expect(useAppStore.getState()).toMatchObject({ files: editedFiles, selectedInstrument: { label: 'Shared' } });
+    });
+
+    it('should import a link whose label a template uses under a suffixed label, and select that copy the next time', () => {
+      const templateLink = { ...link, label: 'Unilingual Form' };
+      importSharedInstrument(templateLink);
+      importSharedInstrument(templateLink);
+      expect(getLabels()).toEqual(['Unilingual Form', 'Mine', 'Other', 'Unilingual Form (1)']);
+      expect(useAppStore.getState().selectedInstrument.label).toBe('Unilingual Form (1)');
+    });
+
+    it('should select an instrument with the label and files of the link, so an unedited template or an import from an earlier version is not copied', () => {
+      importSharedInstrument({ ...link, files: other.files, label: other.label });
+      expect(getLabels()).toEqual(['Unilingual Form', 'Mine', 'Other']);
+      expect(useAppStore.getState().selectedInstrument.id).toBe(other.id);
+    });
+
+    it("should open the link's own files in a preview, which has no editor to show that the instrument was edited", () => {
+      importSharedInstrument(link);
+      updateSelectedInstrument({ files: editedFiles });
+      importSharedInstrument({ ...link, isFullscreen: true });
+      importSharedInstrument({ ...link, isFullscreen: true });
+      expect(getLabels()).toEqual(['Unilingual Form', 'Mine', 'Other', 'Shared', 'Shared (1)']);
+      expect(useAppStore.getState()).toMatchObject({ files: link.files, selectedInstrument: { label: 'Shared (1)' } });
+    });
+
+    it('should keep unsaved edits when the link opens the instrument already in the editor', () => {
+      importSharedInstrument(link);
+      useAppStore.getState().setSelectedFileContent('unsaved');
+      importSharedInstrument(link);
+      expect(useAppStore.getState().files).toEqual([{ content: 'unsaved', name: 'index.ts' }]);
+    });
+
+    it('should recognize every link that opened an instrument, so sharing an edited import does not detach it from its first link', () => {
+      importSharedInstrument(link);
+      updateSelectedInstrument({ files: editedFiles });
+      const linkToEdits = { ...link, files: editedFiles, shareKey: 'link to edits' };
+      importSharedInstrument(linkToEdits);
+      updateSelectedInstrument({ files: [] });
+      importSharedInstrument(link);
+      importSharedInstrument(linkToEdits);
+      expect(getLabels()).toEqual(['Unilingual Form', 'Mine', 'Other', 'Shared']);
+    });
   });
 
   it('should save exactly the files it is given, so a file deleted in the editor neither returns nor leaves a duplicate', () => {
