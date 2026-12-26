@@ -3,7 +3,6 @@ import { ConfigService, LoggingService } from '@douglasneuroinformatics/libnest'
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import type { OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { getSeriesInstrumentItems } from '@opendatacapture/instrument-utils';
-import type { ScalarInstrumentInternal } from '@opendatacapture/runtime-core';
 import type { RemoteAssignment } from '@opendatacapture/schemas/assignment';
 import { $Json } from '@opendatacapture/schemas/core';
 import type { Json } from '@opendatacapture/schemas/core';
@@ -153,7 +152,7 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
     // between creating it and that try would leave one behind on every synchronization pass.
     const cipherTexts: string[] = [];
     const symmetricKeys: string[] = [];
-    let seriesItems: ScalarInstrumentInternal[] | undefined;
+    const instrumentIds: string[] = [];
 
     if (instrument.kind === 'SERIES') {
       if (!(remoteAssignment.encryptedData.startsWith('$') && remoteAssignment.symmetricKey.startsWith('$'))) {
@@ -161,7 +160,7 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
       }
       cipherTexts.push(...remoteAssignment.encryptedData.slice(1).split('$'));
       symmetricKeys.push(...remoteAssignment.symmetricKey.slice(1).split('$'));
-      seriesItems = getSeriesInstrumentItems(instrument.content);
+      const seriesItems = getSeriesInstrumentItems(instrument.content);
       // A series may end early (e.g. via `terminate`), so the submitted items are a non-empty
       // prefix of the series content: fewer records than items is valid, more is malformed.
       if (cipherTexts.length !== symmetricKeys.length) {
@@ -173,11 +172,23 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
           `Expected number of submitted series items '${cipherTexts.length}' to be between 1 and the series instrument content length '${seriesItems.length}'`
         );
       }
+      const submittedItems = seriesItems.slice(0, cipherTexts.length);
+      const itemIds = await this.instrumentsService.findScalarIdsByInternal(submittedItems);
+      for (const [index, { edition, name }] of submittedItems.entries()) {
+        const itemId = itemIds[index];
+        if (!itemId) {
+          throw new InternalServerErrorException(
+            `Cannot find item '${name}' (edition ${edition}) of series instrument '${instrument.id}'`
+          );
+        }
+        instrumentIds.push(itemId);
+      }
     } else if (remoteAssignment.encryptedData.includes('$') || remoteAssignment.symmetricKey.includes('$')) {
       throw new InternalServerErrorException('Malformed remote assignment for scalar instrument');
     } else {
       cipherTexts.push(remoteAssignment.encryptedData);
       symmetricKeys.push(remoteAssignment.symmetricKey);
+      instrumentIds.push(instrument.id);
     }
 
     // Creating the session enrols the subject in its group, so the group must never be the gateway's
@@ -207,10 +218,7 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
       for (let i = 0; i < cipherTexts.length; i++) {
         const cipherText = cipherTexts[i]!;
         const symmetricKey = symmetricKeys[i]!;
-        const instrumentId =
-          instrument.kind === 'SERIES'
-            ? this.instrumentsService.generateScalarInstrumentId({ internal: seriesItems![i]! })
-            : instrument.id;
+        const instrumentId = instrumentIds[i]!;
         let decryptedData: string;
         try {
           decryptedData = await HybridCrypto.decrypt({
