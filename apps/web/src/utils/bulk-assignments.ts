@@ -1,7 +1,13 @@
 import { toBasicISOString, toLocalISOString } from '@douglasneuroinformatics/libjs';
+import type { LocalizedText } from '@opendatacapture/react-core';
 import type { BulkAssignmentFailure } from '@opendatacapture/schemas/assignment';
 import { $Sex } from '@opendatacapture/schemas/subject';
-import { generateSubjectHash, removeSubjectIdScope, toStoredSubjectId } from '@opendatacapture/subject-utils';
+import {
+  generateSubjectHash,
+  inferSubjectIdentificationMethod,
+  removeSubjectIdScope,
+  toStoredSubjectId
+} from '@opendatacapture/subject-utils';
 import Papa from 'papaparse';
 
 /**
@@ -55,25 +61,51 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 type SubjectIdMatch = { id: string; kind: 'MATCH' } | { kind: 'AMBIGUOUS' } | { kind: 'UNKNOWN' };
 
 /**
- * Match a resolved subject ID against known subjects, handling truncated identifiers.
- *
- * The datahub shows identifiers truncated to `subjectIdDisplayLength` characters. A user who copies
- * one of those and pastes it into a bulk file would never match the full stored ID. When exactly one
- * known subject starts with the supplied value, that is unambiguous and the full ID is returned.
+ * How much of a hash a file has to give, in place of all of it: as much as the app displays by default.
+ * A group can display less, but fewer characters can match a hash by chance: among 1,000 hashes, about
+ * 1 in 66 unrelated four-digit numbers is the start of one.
  */
-function matchKnownSubjectId(value: string, knownSubjectIds: string[]): SubjectIdMatch {
-  const exact = knownSubjectIds.find((id) => id === value);
-  if (exact) {
-    return { id: exact, kind: 'MATCH' };
+const MIN_HASH_PREFIX_LENGTH = 9;
+
+/** What a file has to write for its identifiers to match, for a user whose rows did not. */
+const SUBJECT_ID_SPELLING_HINT: LocalizedText = {
+  en: `Write a custom identifier in full, with its prefix if it comes from another group, such as root$P10. Write at least the first ${MIN_HASH_PREFIX_LENGTH} characters of any other identifier.`,
+  es: `Escriba completo un identificador personalizado, con su prefijo si procede de otro grupo, como root$P10. De cualquier otro identificador, escriba al menos los primeros ${MIN_HASH_PREFIX_LENGTH} caracteres.`,
+  fr: `Écrivez un identifiant personnalisé en entier, avec son préfixe s'il provient d'un autre groupe, comme root$P10. Pour tout autre identifiant, écrivez au moins les ${MIN_HASH_PREFIX_LENGTH} premiers caractères.`
+};
+
+/**
+ * Match an identifier written in a file to one of the group's subjects.
+ *
+ * A custom identifier has to match in full, because nothing tells the start of one from another that
+ * is complete: `P1` may be a subject of its own beside `P10`. A hash can match by its start, because
+ * the app displays it shortened and a user copies it from there.
+ */
+function matchKnownSubjectId(
+  value: string,
+  { groupName, knownSubjectIds }: { groupName: string; knownSubjectIds: string[] }
+): SubjectIdMatch {
+  const stored = toStoredSubjectId(value, { groupName });
+  // The value itself too, for a custom identifier the API stored without a scope.
+  let matches = knownSubjectIds.filter((id) => id === stored || id === value);
+  if (matches.length === 0 && value.length >= MIN_HASH_PREFIX_LENGTH) {
+    matches = knownSubjectIds.filter((id) => {
+      return inferSubjectIdentificationMethod(id) !== 'CUSTOM_ID' && id.startsWith(value);
+    });
   }
-  const unscopedValue = removeSubjectIdScope(value);
-  const prefixMatches = knownSubjectIds.filter(
-    (id) => removeSubjectIdScope(id).startsWith(unscopedValue) || id.startsWith(value)
-  );
-  if (prefixMatches.length === 1) {
-    return { id: prefixMatches[0]!, kind: 'MATCH' };
+  if (matches.length > 1) {
+    return { kind: 'AMBIGUOUS' };
   }
-  return prefixMatches.length > 1 ? { kind: 'AMBIGUOUS' } : { kind: 'UNKNOWN' };
+  return matches[0] ? { id: matches[0], kind: 'MATCH' } : { kind: 'UNKNOWN' };
+}
+
+/**
+ * A subject's identifier as a file should write it to be matched back to that subject: as the app
+ * shows it, unless its scope is not this group's, such as one from a session started without a group.
+ */
+function toWritableSubjectId(subjectId: string, { groupName }: { groupName: string }): string {
+  const unscopedId = removeSubjectIdScope(subjectId);
+  return toStoredSubjectId(unscopedId, { groupName }) === subjectId ? unscopedId : subjectId;
 }
 
 type BulkParseError = {
@@ -217,19 +249,21 @@ type ResultAssignment = {
  */
 function buildResultRows({
   assignments,
+  groupName,
   instrumentTitleById,
   sourceRowBySubjectId
 }: {
   assignments: ResultAssignment[];
+  groupName: string;
   instrumentTitleById: { [instrumentId: string]: string };
   sourceRowBySubjectId?: { [subjectId: string]: { [column: string]: string } };
 }): { [key: string]: string }[] {
   return assignments.map((assignment) => ({
     // Subject leads the row: it is what a reader scans down, and it sat buried between the
-    // uploaded columns. Scope removed so it reads the way the app talks about a subject, but not
-    // truncated, since this is the value pasted back in to assign again. A spread separates the
-    // sorted groups, so this stays first.
-    subject: removeSubjectIdScope(assignment.subjectId),
+    // uploaded columns. Not truncated, and written to be matched to the same subject, since this is
+    // the value pasted back in to assign again. A spread separates the sorted groups, so this stays
+    // first.
+    subject: toWritableSubjectId(assignment.subjectId, { groupName }),
     ...sourceRowBySubjectId?.[assignment.subjectId],
     expiresAt: toBasicISOString(new Date(assignment.expiresAt)),
     instrument: instrumentTitleById[assignment.instrumentId] ?? assignment.instrumentId,
@@ -410,12 +444,11 @@ async function resolveSubjectIds(
         errors.push({ message: 'Missing subject ID', row: rowNumber });
         continue;
       }
-      const stored = toStoredSubjectId(value, { groupName });
       if (!knownSubjectIds) {
-        resolved.push({ id: stored, rowNumber });
+        resolved.push({ id: toStoredSubjectId(value, { groupName }), rowNumber });
         continue;
       }
-      const match = matchKnownSubjectId(stored, knownSubjectIds);
+      const match = matchKnownSubjectId(value, { groupName, knownSubjectIds });
       if (match.kind === 'MATCH') {
         resolved.push({ id: match.id, rowNumber });
       } else if (match.kind === 'AMBIGUOUS') {
@@ -548,8 +581,7 @@ function resolveEmailList(
     if (!rawId) {
       continue;
     }
-    const stored = toStoredSubjectId(rawId, { groupName });
-    const match = matchKnownSubjectId(stored, knownSubjectIds);
+    const match = matchKnownSubjectId(rawId, { groupName, knownSubjectIds });
     // An ambiguous identifier names nobody in particular, which is as unusable here as one naming
     // nobody at all, and the file spelled both the same way.
     if (match.kind !== 'MATCH') {
@@ -618,8 +650,10 @@ export {
   resolveEmailList,
   resolveSubjectIds,
   resultCsvFilename,
+  SUBJECT_ID_SPELLING_HINT,
   toResultCsv,
   toResultTsv,
+  toWritableSubjectId,
   unavailableSubjectIds
 };
 

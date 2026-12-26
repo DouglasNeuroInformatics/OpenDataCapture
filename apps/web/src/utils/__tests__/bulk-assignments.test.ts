@@ -15,7 +15,8 @@ import {
   resolveSubjectIds,
   resultCsvFilename,
   toResultCsv,
-  toResultTsv
+  toResultTsv,
+  toWritableSubjectId
 } from '../bulk-assignments';
 
 import type { CanonicalField } from '../bulk-assignments';
@@ -279,6 +280,45 @@ describe('resolveSubjectIds', () => {
       ).resolves.toEqual([fullId]);
     });
 
+    it('should match a custom-fields identifier shortened to the length the app displays', async () => {
+      const id = `cf_${'3f'.repeat(32)}`;
+      await expect(
+        resolvedIds(idCsv('cf_3f3f3f'), { groupName: 'Clinic', knownSubjectIds: [id], maxSubjects: 10 })
+      ).resolves.toEqual([id]);
+    });
+
+    it.each([
+      ['the start of another custom identifier', 'P1', 'Clinic$P10'],
+      ['a custom identifier shortened as the app displays it', 'PATIENT-0', 'Clinic$PATIENT-00123'],
+      ['a custom identifier scoped to another group', 'Other$P10', 'Clinic$P10'],
+      ['the start of a scoped identifier', 'Clinic$P1', 'Clinic$P10'],
+      ['a custom identifier another group scopes the same way', 'P10', 'Other$P10'],
+      ['fewer than nine characters of a hash', '3f3f3f3f', '3f'.repeat(32)],
+      ['fewer than nine characters of a custom-fields identifier', 'cf_3f3f3', `cf_${'3f'.repeat(32)}`]
+    ])('should not match %s, which could name somebody else', async (_, value, knownSubjectId) => {
+      const resolution = await resolveSubjectIds(idCsv(value), {
+        groupName: 'Clinic',
+        knownSubjectIds: [knownSubjectId],
+        maxSubjects: 10
+      });
+      expect(resolution).toEqual({ ambiguousRows: [], matched: [], unknownRows: [2] });
+    });
+
+    it('should match an identifier stored without a scope, which no other spelling could reach', async () => {
+      await expect(
+        resolvedIds(idCsv('P10'), { groupName: 'Clinic', knownSubjectIds: ['P10', 'Clinic$P1'], maxSubjects: 10 })
+      ).resolves.toEqual(['P10']);
+    });
+
+    it('should report an identifier stored both with and without the scope as ambiguous', async () => {
+      const resolution = await resolveSubjectIds(idCsv('P10'), {
+        groupName: 'Clinic',
+        knownSubjectIds: ['P10', 'Clinic$P10'],
+        maxSubjects: 10
+      });
+      expect(resolution).toEqual({ ambiguousRows: [2], matched: [], unknownRows: [] });
+    });
+
     it('should report an ambiguous truncated identifier as ambiguous, rather than guess one of the subjects', async () => {
       const id1 = 'a'.repeat(64);
       const id2 = `${'a'.repeat(63)}b`;
@@ -373,26 +413,36 @@ describe('buildResultRows', () => {
   };
 
   it('should render the expiry as a plain date rather than a timestamp', () => {
-    const [row] = buildResultRows({ assignments: [assignment], instrumentTitleById: {} });
+    const [row] = buildResultRows({
+      assignments: [assignment],
+      groupName: 'Depression Clinic',
+      instrumentTitleById: {}
+    });
     expect(row?.expiresAt).toBe('2027-09-10');
   });
 
   it('should name the instrument rather than exporting its id, which reads as noise', () => {
     const [row] = buildResultRows({
       assignments: [assignment],
+      groupName: 'Depression Clinic',
       instrumentTitleById: { __V2__0c5b9177a7df14b3: 'Happiness Questionnaire' }
     });
     expect(row?.instrument).toBe('Happiness Questionnaire');
   });
 
   it('should fall back to the id when the instrument is not among those offered', () => {
-    const [row] = buildResultRows({ assignments: [assignment], instrumentTitleById: {} });
+    const [row] = buildResultRows({
+      assignments: [assignment],
+      groupName: 'Depression Clinic',
+      instrumentTitleById: {}
+    });
     expect(row?.instrument).toBe('__V2__0c5b9177a7df14b3');
   });
 
   it('should echo back the uploaded row, so a hashed identifier can be traced to a person', () => {
     const [row] = buildResultRows({
       assignments: [assignment],
+      groupName: 'Depression Clinic',
       instrumentTitleById: {},
       sourceRowBySubjectId: { 'subject-1': { dateOfBirth: '1982-03-14', firstName: 'Marie', lastName: 'Belanger' } }
     });
@@ -407,6 +457,7 @@ describe('buildResultRows', () => {
   it('should emit one row per assignment, so a subject appears once per instrument', () => {
     const rows = buildResultRows({
       assignments: [assignment, { ...assignment, instrumentId: 'other', url: 'http://x/a2' }],
+      groupName: 'Depression Clinic',
       instrumentTitleById: {}
     });
     expect(rows).toHaveLength(2);
@@ -423,6 +474,7 @@ describe('buildResultRows', () => {
             url: 'http://x/a1'
           }
         ],
+        groupName: 'Depression Clinic',
         instrumentTitleById: {}
       });
       expect(row?.subject).toBe('a'.repeat(64));
@@ -433,15 +485,26 @@ describe('buildResultRows', () => {
         assignments: [
           { expiresAt: '2027-01-01', instrumentId: 'i1', subjectId: 'Depression_Clinic$ex_111', url: 'http://x/a1' }
         ],
+        groupName: 'Depression Clinic',
         instrumentTitleById: {}
       });
       expect(row?.subject).toBe('ex_111');
+    });
+
+    it('should keep a scope that is not the group’s own, so the identifier still names the same subject', () => {
+      const [row] = buildResultRows({
+        assignments: [{ expiresAt: '2027-01-01', instrumentId: 'i1', subjectId: 'root$P10', url: 'http://x/a1' }],
+        groupName: 'Depression Clinic',
+        instrumentTitleById: {}
+      });
+      expect(row?.subject).toBe('root$P10');
     });
 
     describe('result column order', () => {
       it('should lead every row with the subject, ahead of the uploaded columns', () => {
         const [row] = buildResultRows({
           assignments: [{ expiresAt: '2027-01-01', instrumentId: 'i1', subjectId: 'subject-1', url: 'http://x/a1' }],
+          groupName: 'Depression Clinic',
           instrumentTitleById: {},
           sourceRowBySubjectId: { 'subject-1': { firstName: 'Marie', lastName: 'Belanger' } }
         });
@@ -452,6 +515,7 @@ describe('buildResultRows', () => {
       it('should put the subject first in the clipboard table too', () => {
         const rows = buildResultRows({
           assignments: [{ expiresAt: '2027-01-01', instrumentId: 'i1', subjectId: 'subject-1', url: 'http://x/a1' }],
+          groupName: 'Depression Clinic',
           instrumentTitleById: {},
           sourceRowBySubjectId: { 'subject-1': { firstName: 'Marie' } }
         });
@@ -472,6 +536,7 @@ describe('toResultTsv', () => {
           url: 'http://x/a1'
         }
       ],
+      groupName: 'Depression Clinic',
       instrumentTitleById: { i1: 'Happiness Questionnaire' },
       sourceRowBySubjectId: { Depression_Clinic$ex_111: { firstName: 'Marie', lastName: 'Belanger' } }
     });
@@ -489,6 +554,7 @@ describe('toResultTsv', () => {
   it('should no longer carry the full identifier, only the displayed one', () => {
     const rows = buildResultRows({
       assignments: [{ expiresAt: '2027-01-01', instrumentId: 'i1', subjectId: 'a'.repeat(64), url: 'http://x/a1' }],
+      groupName: 'Depression Clinic',
       instrumentTitleById: {}
     });
     expect(Object.keys(rows[0]!)).not.toContain('subjectId');
@@ -667,10 +733,36 @@ describe('resolveEmailList', () => {
     expect(result.unmatched).toEqual(['nobody']);
   });
 
-  it('should match truncated subject IDs via prefix matching', () => {
-    const rows = [{ email: 'alice@example.com', subject_id: 'alice' }];
-    const result = resolveEmailList(rows, mapping, { groupName: 'GroupA', knownSubjectIds });
-    expect(result.emails).toEqual({ GroupA$alice123: 'alice@example.com' });
+  it('should never give an address to a subject whose ID only starts with the one in the file', () => {
+    const rows = [
+      { email: 'p10@example.com', subject_id: 'P10' },
+      { email: 'p1@example.com', subject_id: 'P1' }
+    ];
+    const result = resolveEmailList(rows, mapping, { groupName: 'GroupA', knownSubjectIds: ['GroupA$P10'] });
+    expect(result).toEqual({ emails: { GroupA$P10: 'p10@example.com' }, missingEmail: [], unmatched: ['P1'] });
+  });
+
+  it('should match a hash shortened to the length the app displays', () => {
+    const digest = '3f'.repeat(32);
+    const rows = [{ email: 'alice@example.com', subject_id: digest.slice(0, 9) }];
+    const result = resolveEmailList(rows, mapping, { groupName: 'GroupA', knownSubjectIds: [digest] });
+    expect(result.emails).toEqual({ [digest]: 'alice@example.com' });
+  });
+});
+
+describe('toWritableSubjectId', () => {
+  it.each([
+    ['Clinic$P10', 'P10'],
+    ['3f'.repeat(32), '3f'.repeat(32)],
+    [`cf_${'3f'.repeat(32)}`, `cf_${'3f'.repeat(32)}`],
+    ['root$P10', 'root$P10'],
+    ['P10', 'P10']
+  ])('should write %s as %s, which is matched back to the same subject', async (id, written) => {
+    expect(toWritableSubjectId(id, { groupName: 'Clinic' })).toBe(written);
+    const parsed = parseDelimitedText(`subjectId\n${written}`);
+    await expect(resolvedIds(parsed, { groupName: 'Clinic', knownSubjectIds: [id], maxSubjects: 10 })).resolves.toEqual(
+      [id]
+    );
   });
 });
 

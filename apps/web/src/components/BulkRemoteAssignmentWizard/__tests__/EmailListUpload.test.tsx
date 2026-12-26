@@ -102,6 +102,28 @@ describe('EmailListUpload', () => {
     });
   });
 
+  it('should say how to write the IDs when none matched, since a file of shortened ones fails as a whole', async () => {
+    const { onEmailsMerged } = renderUpload();
+    expand();
+    dropFile('subject_id,email\nalice,alice@example.com');
+    await waitFor(() => expect(screen.getByTestId('email-list-apply')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('email-list-apply'));
+    expect(screen.getByTestId('email-list-errors').textContent).toContain('Write a custom identifier in full');
+    expect(onEmailsMerged).not.toHaveBeenCalled();
+  });
+
+  it('should not repeat how to write the IDs beside an error in the next file', async () => {
+    renderUpload();
+    expand();
+    dropFile('subject_id,email\nalice,alice@example.com');
+    await waitFor(() => expect(screen.getByTestId('email-list-apply')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('email-list-apply'));
+    fireEvent.click(screen.getByTestId('email-list-cancel'));
+    dropFile('subject_id,email\n');
+    await waitFor(() => expect(screen.getByTestId('email-list-errors').textContent).toContain('no data rows'));
+    expect(screen.getByTestId('email-list-errors').textContent).not.toContain('custom identifier');
+  });
+
   it('should show an error when no subjects match', async () => {
     renderUpload();
     expand();
@@ -151,8 +173,8 @@ describe('EmailListUpload', () => {
     await waitFor(() => expect(screen.getByTestId('email-list-apply')).toBeTruthy());
     fireEvent.click(screen.getByTestId('email-list-apply'));
     expect(screen.getByTestId('email-list-matched').textContent).toBe('1 email matched to selected subjects.');
-    expect(screen.getByTestId('email-list-unmatched').textContent).toBe(
-      '2 subjects in the file do not exist in this group.'
+    expect(screen.getByTestId('email-list-unmatched').textContent).toContain(
+      '2 subject IDs in the file could not be matched to a subject in this group. Write a custom identifier in full'
     );
   });
 
@@ -177,8 +199,8 @@ describe('EmailListUpload', () => {
     expect(screen.getByTestId('email-list-no-email').textContent).toBe(
       'Warning: 1 subject was found in the file but is missing an email address.'
     );
-    expect(screen.getByTestId('email-list-unmatched').textContent).toBe(
-      '1 subject in the file does not exist in this group.'
+    expect(screen.getByTestId('email-list-unmatched').textContent).toContain(
+      '1 subject ID in the file could not be matched to a subject in this group. Write a custom identifier in full'
     );
   });
 
@@ -337,6 +359,17 @@ describe('EmailListUpload', () => {
     const blob = createObjectURL.mock.lastCall![0] as Blob;
     expect(await blob.text()).toBe('subject_id,email\r\nalice123,\r\nbob456,');
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:template');
+  });
+
+  it('should write an ID scoped to another group in full, so the completed template is matched to the same subject', async () => {
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:template');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue(undefined);
+    renderUpload({ selectedIds: ['GroupA$alice123', 'root$alice123'] });
+    expand();
+    fireEvent.click(screen.getByTestId('email-list-download-template'));
+    const blob = createObjectURL.mock.lastCall![0] as Blob;
+    expect(await blob.text()).toBe('subject_id,email\r\nalice123,\r\nroot$alice123,');
   });
 
   it('should show the count of selected subjects on the download button', () => {
