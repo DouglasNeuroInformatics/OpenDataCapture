@@ -4,7 +4,7 @@ import { Heading } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { ChevronLeftIcon } from '@heroicons/react/24/solid';
 import { removeSubjectIdScope } from '@opendatacapture/subject-utils';
-import { createFileRoute, Link, Outlet } from '@tanstack/react-router';
+import { createFileRoute, Link, Outlet, useRouter } from '@tanstack/react-router';
 import { z } from 'zod/v4';
 
 import { LoadingFallback } from '@/components/LoadingFallback';
@@ -15,10 +15,12 @@ import { useAppStore } from '@/store';
 
 const RouteComponent = () => {
   const params = Route.useParams();
+  const router = useRouter();
   const search = Route.useSearch();
   const { t } = useTranslation('datahub');
   const subjectId = params.subjectId;
-  const basePathname = `/datahub/subjects/${subjectId}`;
+  // The tabs compare this with the current pathname, which holds the id as the router encodes it
+  const basePathname = router.buildLocation({ params: { subjectId }, to: '/datahub/subjects/$subjectId' }).pathname;
   const subjectIdDisplaySetting = useAppStore((store) => store.currentGroup?.settings.subjectIdDisplayLength);
 
   return (
@@ -61,7 +63,9 @@ const RouteComponent = () => {
         )}
       </div>
       <React.Suspense fallback={<LoadingFallback />}>
-        <Outlet />
+        {/* Keyed so that every subject starts over: what was chosen or loaded for one must never be shown,
+            or downloaded, under the heading of another. */}
+        <Outlet key={subjectId} />
       </React.Suspense>
     </React.Fragment>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { isPlainObject } from '@douglasneuroinformatics/libjs';
 import { useDownload, useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
@@ -83,26 +83,13 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
   const notifications = useNotificationsStore();
   const { t } = useTranslation('common');
 
-  const [allRecords, setRecords] = useState<InstrumentVisualizationRecord[]>([]);
   const [selectedMinDate, setMinDate] = useState<Date | null>(null);
-  const [instrumentId, setInstrumentId] = useState<null | string>(params.instrumentId ?? null);
+  const [selectedInstrumentId, setInstrumentId] = useState<null | string>(null);
 
-  // A caller holding the date in the URL owns it outright; everyone else drives it with setMinDate.
+  // A caller holding the date or the instrument in the URL owns it outright; everyone else drives it
+  // with setMinDate or setInstrumentId.
   const minDate = params.minDate ?? selectedMinDate;
-
-  const filterRecord = params.filterRecord;
-  const records = useMemo(
-    () => (filterRecord ? allRecords.filter(filterRecord) : allRecords),
-    [allRecords, filterRecord]
-  );
-
-  // The per-instrument view takes its instrument from the route, so a navigation between editions
-  // changes it underneath this hook rather than through setInstrumentId. A series page carries no
-  // instrumentId, so clear the state when the caller switches to one — otherwise the member's id
-  // survives the navigation and every download throws on the stale instrument.
-  useEffect(() => {
-    setInstrumentId(params.instrumentId ?? null);
-  }, [params.instrumentId]);
+  const instrumentId = params.instrumentId ?? selectedInstrumentId;
 
   const instrument = useInstrument(instrumentId) as AnyUnilingualScalarInstrument;
   const seriesInfoById = useInstrumentInfoById({ kind: 'SERIES' });
@@ -124,6 +111,35 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
       subjectId: params.subjectId
     }
   });
+
+  // Derived rather than copied into state, so the records of one subject or instrument never outlive
+  // the request for another's: they would be listed, plotted and downloaded under the wrong name.
+  const allRecords = useMemo(() => {
+    return (recordsQuery.data ?? []).map((record): InstrumentVisualizationRecord => {
+      const props = record.data && typeof record.data === 'object' ? record.data : {};
+      const seriesId = record.seriesInstrumentId ?? null;
+      return {
+        __date__: record.date,
+        __groupId__: record.groupId ?? null,
+        __id__: record.id,
+        __instrumentId__: record.instrumentId,
+        __method__: record.session?.type ?? null,
+        __seriesId__: seriesId,
+        __seriesName__: seriesId ? (seriesInfoById[seriesId]?.title ?? null) : null,
+        __subjectId__: record.subjectId,
+        __time__: record.date.getTime(),
+        username: record.session?.user?.username ?? 'N/A',
+        ...record.computedMeasures,
+        ...props
+      };
+    });
+  }, [recordsQuery.data, seriesInfoById]);
+
+  const filterRecord = params.filterRecord;
+  const records = useMemo(
+    () => (filterRecord ? allRecords.filter(filterRecord) : allRecords),
+    [allRecords, filterRecord]
+  );
 
   const dl = (option: 'CSV' | 'CSV Long' | 'Excel' | 'Excel Long' | 'JSON' | 'TSV' | 'TSV Long') => {
     if (!instrument && !params.seriesInstrumentId) {
@@ -301,44 +317,6 @@ export function useInstrumentVisualization({ params }: UseInstrumentVisualizatio
         break;
     }
   };
-
-  useEffect(() => {
-    try {
-      if (recordsQuery.data) {
-        const records: InstrumentVisualizationRecord[] = recordsQuery.data.map((record) => {
-          const props = record.data && typeof record.data === 'object' ? record.data : {};
-          const seriesId = record.seriesInstrumentId ?? null;
-
-          return {
-            __date__: record.date,
-            __groupId__: record.groupId ?? null,
-            __id__: record.id,
-            __instrumentId__: record.instrumentId,
-            __method__: record.session?.type ?? null,
-            __seriesId__: seriesId,
-            __seriesName__: seriesId ? (seriesInfoById[seriesId]?.title ?? null) : null,
-            __subjectId__: record.subjectId,
-            __time__: record.date.getTime(),
-            username: record.session?.user?.username ?? 'N/A',
-            ...record.computedMeasures,
-            ...props
-          };
-        });
-
-        setRecords(records);
-      }
-    } catch (error) {
-      console.error(error);
-      notifications.addNotification({
-        message: t({
-          en: 'Could not load the records.',
-          es: 'No se pudieron cargar los registros.',
-          fr: 'Impossible de charger les enregistrements.'
-        }),
-        type: 'error'
-      });
-    }
-  }, [recordsQuery.data, seriesInfoById]);
 
   const instrumentOptions: { [key: string]: string } = useMemo(() => {
     // only show the latest edition of each instrument; older editions are selectable via editionOptions

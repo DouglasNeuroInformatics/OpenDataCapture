@@ -55,7 +55,7 @@ vi.mock('@douglasneuroinformatics/libui/hooks', async (importOriginal) => ({
 vi.mock('axios', () => ({ default: mocks.axios }));
 vi.mock('@/components/IdentificationForm', () => ({
   IdentificationForm: ({ onSubmit }: { onSubmit: (data: { id: string }) => void }) => (
-    <button data-testid="identification-form-submit" type="button" onClick={() => onSubmit({ id: 'lookup-id' })} />
+    <button data-testid="identification-form-submit" type="button" onClick={() => onSubmit({ id: 'ROOT$2024/001' })} />
   )
 }));
 vi.mock('@/hooks/useSubjectsQuery', () => ({
@@ -109,6 +109,9 @@ const renderDataHub = () => {
   const Component = Route.options.component!;
   render(<Component />);
 };
+
+/** The id goes to the router as a param, which it encodes, rather than pasted into the path, which it parses. */
+const subjectTable = (subjectId: string) => ({ params: { subjectId }, to: '/datahub/subjects/$subjectId/table' });
 
 const listedSubjects = () => screen.queryAllByTestId('data-table-row').map((row) => row.firstElementChild!.textContent);
 
@@ -191,14 +194,14 @@ describe('Route', () => {
     it('should open the subject table when a row is double-clicked', () => {
       renderDataHub();
       fireEvent.doubleClick(screen.getAllByTestId('data-table-row')[1]!);
-      expect(mocks.navigate).toHaveBeenCalledWith({ to: './ROOT$bob/table' });
+      expect(mocks.navigate).toHaveBeenCalledWith(subjectTable('ROOT$bob'));
     });
 
     it('should open the subject table from the view row action', () => {
       renderDataHub();
       fireEvent.keyDown(screen.getAllByTestId('row-actions-trigger')[0]!, { key: 'Enter' });
       fireEvent.click(screen.getByRole('menuitem', { name: 'View' }));
-      expect(mocks.navigate).toHaveBeenCalledWith({ to: './ROOT$alice-1234567890/table' });
+      expect(mocks.navigate).toHaveBeenCalledWith(subjectTable('ROOT$alice-1234567890'));
     });
 
     it('should mark a clicked row as selected', () => {
@@ -448,11 +451,11 @@ describe('Route', () => {
     });
 
     it('should open the subject table of a subject that is found', async () => {
-      mocks.axios.get.mockResolvedValue({ data: { id: 'ROOT$bob' }, status: 200 });
+      mocks.axios.get.mockResolvedValue({ status: 200 });
       renderDataHub();
       lookUp();
-      await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: './ROOT$bob/table' }));
-      expect(mocks.axios.get).toHaveBeenCalledWith('/v1/subjects/lookup-id', expect.anything());
+      await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith(subjectTable('ROOT$2024/001')));
+      expect(mocks.axios.get).toHaveBeenCalledWith('/v1/subjects/ROOT%242024%2F001', expect.anything());
       expect(mocks.addNotification).toHaveBeenCalledWith({ type: 'success' });
     });
   });

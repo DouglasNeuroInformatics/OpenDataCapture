@@ -1,4 +1,5 @@
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
+import { createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -28,6 +29,19 @@ const mocks = vi.hoisted(() => {
     store
   };
 });
+
+const rootRoute = createRootRoute();
+const router = createRouter({
+  history: createMemoryHistory(),
+  routeTree: rootRoute.addChildren([
+    createRoute({ getParentRoute: () => rootRoute, path: '/datahub/subjects/$subjectId/table' })
+  ])
+});
+
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  useRouter: () => router
+}));
 
 vi.mock('@/config', () => ({ config: mocks.config }));
 
@@ -346,4 +360,15 @@ describe('useNavItems', () => {
     expect(navItemAt('/instruments/accessible-instruments')?.disabled).toBe(false);
     expect(navItemAt('/datahub/subjects/subject-1/table')?.disabled).toBe(false);
   });
+
+  it.each(['PEPP$2024/001', 'PEPP$P#12', 'PEPP$12?', 'PEPP$A%41', '$Lab$001', 'Équipe$001'])(
+    'should link to subject %s at the pathname the router then reports, so the item reads as active there',
+    async (subjectId) => {
+      mocks.store.currentSession = { subjectId };
+      const url = navUrls().find((url) => url?.endsWith('/table'));
+      await router.navigate({ to: url });
+      expect(router.state.location.pathname).toBe(url);
+      expect(router.state.matches.at(-1)?.params).toEqual({ subjectId });
+    }
+  );
 });

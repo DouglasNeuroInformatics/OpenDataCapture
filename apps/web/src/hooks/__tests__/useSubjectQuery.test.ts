@@ -41,7 +41,13 @@ describe('useSubjectQuery', () => {
   it('should request the subject by its id', async () => {
     const { result } = renderSubjectQuery('subject-1');
     await waitFor(() => expect(result.current?.data).toBeTruthy());
-    expect(mockAxios.get).toHaveBeenCalledWith('/v1/subjects/subject-1', { params: { id: 'subject-1' } });
+    expect(mockAxios.get).toHaveBeenCalledWith('/v1/subjects/subject-1');
+  });
+
+  it('should encode the id in the request path, so one containing URL syntax still reaches the subject', async () => {
+    const { result } = renderSubjectQuery('PEPP$2024/001#a?b%41');
+    await waitFor(() => expect(result.current?.data).toBeTruthy());
+    expect(mockAxios.get).toHaveBeenCalledWith('/v1/subjects/PEPP%242024%2F001%23a%3Fb%2541');
   });
 
   it('should parse the date of birth into a date, so the page can compute the subject age', async () => {

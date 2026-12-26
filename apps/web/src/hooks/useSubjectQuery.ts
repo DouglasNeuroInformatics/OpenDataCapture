@@ -9,7 +9,7 @@ type SubjectQueryParams = {
 export const subjectQueryOptions = ({ params }: { params: SubjectQueryParams }) => {
   return queryOptions({
     queryFn: async () => {
-      const response = await axios.get(`/v1/subjects/${params.id}`, { params });
+      const response = await axios.get(`/v1/subjects/${encodeURIComponent(params.id)}`);
       return $Subject.parseAsync(response.data);
     },
     queryKey: ['subjects', `id-${params.id}`]

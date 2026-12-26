@@ -220,7 +220,7 @@ const Toggles: React.FC<{
   const [isLookupOpen, setIsLookupOpen] = useState(false);
 
   const lookupSubject = async ({ id }: { id: string }) => {
-    const response = await axios.get<Subject>(`/v1/subjects/${id}`, {
+    const response = await axios.get(`/v1/subjects/${encodeURIComponent(id)}`, {
       validateStatus: (status) => status === 200 || status === 404
     });
     if (response.status === 404) {
@@ -228,7 +228,7 @@ const Toggles: React.FC<{
       setIsLookupOpen(false);
     } else {
       addNotification({ type: 'success' });
-      await navigate({ to: `./${response.data.id}/table` });
+      await navigate({ params: { subjectId: id }, to: '/datahub/subjects/$subjectId/table' });
     }
   };
 
@@ -590,10 +590,10 @@ const RouteComponent = () => {
         <MasterDataTable
           data={data}
           onRowDoubleClick={(subject) => {
-            void navigate({ to: `./${subject.id}/table` });
+            void navigate({ params: { subjectId: subject.id }, to: '/datahub/subjects/$subjectId/table' });
           }}
           onSelect={(subject) => {
-            void navigate({ to: `./${subject.id}/table` });
+            void navigate({ params: { subjectId: subject.id }, to: '/datahub/subjects/$subjectId/table' });
           }}
         />
       </div>

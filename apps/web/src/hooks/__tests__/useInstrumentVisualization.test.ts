@@ -53,9 +53,15 @@ const createMockRecords = (data: { [key: string]: unknown }) => [
     subjectId: 'group-1$subject-1'
   }
 ];
-const mockInstrumentRecords: { data?: { [key: string]: unknown }[] } = {
+type MockRecordsQuery = { data?: { [key: string]: unknown }[] };
+
+const mockInstrumentRecords: MockRecordsQuery = {
   data: createMockRecords({ someValue: 'abc' })
 };
+
+const mockUseInstrumentRecords = vi.hoisted(() => {
+  return vi.fn<(options: { params: { instrumentId?: string } }) => MockRecordsQuery>();
+});
 
 vi.mock('@/hooks/useInstrument', () => ({
   useInstrument: mockUseInstrument
@@ -80,7 +86,7 @@ vi.mock('@/utils/excel', () => ({
 }));
 
 vi.mock('@/hooks/useInstrumentRecords', () => ({
-  useInstrumentRecords: () => mockInstrumentRecords
+  useInstrumentRecords: mockUseInstrumentRecords
 }));
 
 describe('useInstrumentVisualization', () => {
@@ -90,6 +96,7 @@ describe('useInstrumentVisualization', () => {
     mockStore.currentGroup = { id: 'testGroupId' };
     mockInfoQuery.data = [];
     mockInstrumentRecords.data = createMockRecords({ someValue: 'abc' });
+    mockUseInstrumentRecords.mockReturnValue(mockInstrumentRecords);
   });
 
   afterEach(() => {
@@ -731,16 +738,6 @@ describe('useInstrumentVisualization', () => {
       ]);
     });
 
-    it('should notify the user when the records cannot be read', async () => {
-      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      mockInstrumentRecords.data = [{ data: {}, date: '2025-04-30', id: 'record-1' }];
-      renderHook(() => useInstrumentVisualization({ params: { subjectId: 'testId' } }));
-      await waitFor(() => {
-        expect(mockAddNotification).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
-      });
-      expect(consoleError).toHaveBeenCalled();
-    });
-
     it('should show no records until they have loaded, without reporting an error', () => {
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       mockInstrumentRecords.data = undefined;
@@ -748,6 +745,39 @@ describe('useInstrumentVisualization', () => {
       expect(result.current.records).toEqual([]);
       expect(mockAddNotification).not.toHaveBeenCalled();
       expect(consoleError).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('showing another instrument', () => {
+    beforeEach(() => {
+      // Only the records of hq-1 have arrived, so any shown for another instrument are left over from it.
+      mockUseInstrumentRecords.mockImplementation(({ params }) => {
+        return params.instrumentId === 'hq-1' ? mockInstrumentRecords : { data: undefined };
+      });
+    });
+
+    it('should neither list nor download the records of the instrument chosen before', () => {
+      const { result } = renderHook(() => useInstrumentVisualization({ params: { subjectId: 'testId' } }));
+      act(() => result.current.setInstrumentId('hq-1'));
+      expect(result.current.records).toHaveLength(1);
+      act(() => result.current.setInstrumentId('hq-2'));
+      expect(result.current.records).toEqual([]);
+      act(() => result.current.dl('CSV'));
+      expect(mockDownloadFn).not.toHaveBeenCalled();
+    });
+
+    it('should not pair the records of one instrument with the route of another, not even for one render', () => {
+      const renders: { recordCount: number; routeInstrumentId: string }[] = [];
+      const { rerender } = renderHook(
+        ({ instrumentId }: { instrumentId: string }) => {
+          const { records } = useInstrumentVisualization({ params: { instrumentId } });
+          renders.push({ recordCount: records.length, routeInstrumentId: instrumentId });
+        },
+        { initialProps: { instrumentId: 'hq-1' } }
+      );
+      rerender({ instrumentId: 'hq-2' });
+      expect(renders).toContainEqual({ recordCount: 1, routeInstrumentId: 'hq-1' });
+      expect(renders).not.toContainEqual({ recordCount: 1, routeInstrumentId: 'hq-2' });
     });
   });
 
