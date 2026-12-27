@@ -1881,6 +1881,28 @@ describe('processInstrumentCSV', () => {
     ).resolves.toMatchObject([{ note: 'tired' }]);
   });
 
+  const moveToNextDay = (value: unknown) => {
+    (value as Date).setUTCDate((value as Date).getUTCDate() + 1);
+    return value;
+  };
+
+  it.each([
+    ['Zod 3', z3.object({ due: z3.preprocess(moveToNextDay, z3.date()) })],
+    ['Zod 4', z4.object({ due: z4.preprocess(moveToNextDay, z4.date()) })]
+  ])(
+    'should send an answer as written when a preprocessor of a %s form changes the date it is given',
+    async (_, schema) => {
+      const file = csvFile([
+        ['subjectID', 'date', 'due'],
+        ['subject1', '2024-01-01', '2024-01-02']
+      ]);
+      const [row] = await processInstrumentCSV(file, instrumentWith(schema));
+      expect(row).toMatchObject({ due: new Date('2024-01-02') });
+      // The API parses what it is sent, once.
+      expect(schema.parse(row)).toStrictEqual({ due: new Date('2024-01-03') });
+    }
+  );
+
   it("should import a row written for the instrument guide's comprehensive form example", async () => {
     const file = csvFile([
       guideComprehensiveFormColumns,

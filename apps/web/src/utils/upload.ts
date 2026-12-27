@@ -512,7 +512,8 @@ async function processRows<TField>(
         });
       }
     }
-    const zodCheck = schema.safeParse(jsonLine);
+    // A preprocessor may change the value it is given, so it is given a copy of what is sent.
+    const zodCheck = schema.safeParse(structuredClone(jsonLine));
     if (!zodCheck.success) {
       console.error(zodCheck.error.issues);
       console.error(`Failed to parse data: ${JSON.stringify(jsonLine)}`);
