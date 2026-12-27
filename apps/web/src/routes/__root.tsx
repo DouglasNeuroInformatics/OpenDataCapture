@@ -1,4 +1,4 @@
-import { CoreProvider } from '@douglasneuroinformatics/libui/providers';
+import { RootProvider } from '@opendatacapture/react-core';
 import type { QueryClient } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { createRootRouteWithContext, Outlet } from '@tanstack/react-router';
@@ -21,13 +21,13 @@ type RouterContext = {
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: () => (
-    <CoreProvider>
+    <RootProvider>
       <ConnectivityBanner />
       <InactivityWarning />
       <ReauthenticationDialog />
       <Outlet />
       <ReactQueryDevtools buttonPosition="bottom-right" position="left" />
       <TanStackRouterDevtools />
-    </CoreProvider>
+    </RootProvider>
   )
 });
