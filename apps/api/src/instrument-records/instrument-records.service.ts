@@ -2,7 +2,7 @@ import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 
-import { replacer, reviver } from '@douglasneuroinformatics/libjs';
+import { replacer, reviver, RuntimeException } from '@douglasneuroinformatics/libjs';
 import { InjectModel, InjectPrismaClient, LoggingService } from '@douglasneuroinformatics/libnest';
 import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import { linearRegression } from '@douglasneuroinformatics/libstats';
@@ -224,11 +224,12 @@ export class InstrumentRecordsService {
     try {
       await this.storageService.deleteObjects(storageFiles);
     } catch (error) {
-      this.loggingService.error({
-        error,
-        files: storageFiles,
-        message: `Failed to delete storage objects after deleting record '${id}'; orphaned objects require cleanup`
-      });
+      this.loggingService.error(
+        new RuntimeException(
+          `Failed to delete storage objects after deleting record '${id}'; orphaned objects require cleanup`,
+          { cause: error, details: { files: storageFiles } }
+        )
+      );
     }
     return deletedRecord;
   }

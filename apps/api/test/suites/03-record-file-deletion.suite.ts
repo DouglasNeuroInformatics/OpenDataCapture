@@ -290,7 +290,7 @@ export default defineSuite('record file deletion', function () {
     expect(response.statusCode).toBe(204);
     expect(await prisma.instrumentRecord.findUnique({ where: { id: record!.id } })).toBeNull();
     expect(await prisma.instrumentRecordFile.count({ where: { recordId: record!.id } })).toBe(0);
-    expect(log.mock.lastCall?.[0]).toMatchObject({ error });
+    expect(log.mock.lastCall?.[0]).toHaveProperty('cause', error);
     expect(log.mock.lastCall?.[0]).toHaveProperty(
       'message',
       expect.stringContaining('orphaned objects require cleanup')

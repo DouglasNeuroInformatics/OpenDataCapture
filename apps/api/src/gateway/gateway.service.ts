@@ -104,8 +104,7 @@ export class GatewayService {
     const result = await $RemoteAssignment.array().safeParseAsync(response.data);
     if (!result.success) {
       this.loggingService.error({
-        data: response.data as unknown,
-        error: result.error.format(),
+        issues: result.error.issues,
         message: 'ERROR: Remote assignments received from gateway do not match expected structure'
       });
       return [];
@@ -126,8 +125,7 @@ export class GatewayService {
     if (!result.success) {
       const statusText = 'Healthcheck data received from gateway do not match expected structure';
       this.loggingService.error({
-        data: response.data as unknown,
-        error: result.error.format(),
+        issues: result.error.issues,
         message: `ERROR: ${statusText}`
       });
       return {

@@ -189,7 +189,8 @@ defines no `db:push` script; the only workspace that owns one is `apps/gateway`,
 SQLite. The Dockerfile only builds.
 
 **Indexes are created at startup instead**, by `ensureDatabaseIndexes` in `src/core/prisma.ts`,
-which the client factory awaits after `$connect()`. MongoDB creates a collection on first insert
+which the client factory awaits after `$connect()`, and `SetupService` after it drops the database.
+MongoDB creates a collection on first insert
 with only its `_id_` index, so without that step a deployed instance scans whole collections and
 enforces none of the schema's unique constraints. Adding an index means editing **both**
 `schema.prisma` and `DATABASE_INDEXES`, which

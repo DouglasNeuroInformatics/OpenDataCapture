@@ -17,6 +17,7 @@ import type {
   SetupState
 } from '@opendatacapture/schemas/setup';
 
+import { ensureDatabaseIndexes } from '@/core/prisma';
 import type { RuntimePrismaClient } from '@/core/prisma';
 import { DemoService } from '@/demo/demo.service';
 import { InstrumentReposService } from '@/instrument-repos/instrument-repos.service';
@@ -47,7 +48,7 @@ export class SetupService {
     if (!isTest) {
       throw new ForbiddenException('Cannot access outside of test');
     }
-    await this.dropDatabase();
+    await this.resetDatabase();
   }
 
   async getState() {
@@ -98,7 +99,7 @@ export class SetupService {
     if (savedOptions?.isSetup && !isDev) {
       throw new ForbiddenException();
     }
-    await this.dropDatabase();
+    await this.resetDatabase();
     await this.createAdmin(admin);
     if (initDemo) {
       await this.demoService.init({
@@ -134,17 +135,19 @@ export class SetupService {
     return this.getState();
   }
 
-  private async dropDatabase(): Promise<void> {
+  private async getSavedOptions() {
+    return await this.setupStateModel.findFirst();
+  }
+
+  private async resetDatabase(): Promise<void> {
     const result = await this.prismaClient.$runCommandRaw({ dropDatabase: 1 });
     if (!isPlainObject(result) || result.ok !== 1) {
       throw new InternalServerErrorException('Failed to drop database: raw mongodb command returned unexpected value', {
         cause: result
       });
     }
-  }
-
-  private async getSavedOptions() {
-    return await this.setupStateModel.findFirst();
+    // MongoDB drops the indexes built at startup along with the collections they are on.
+    await ensureDatabaseIndexes(this.prismaClient);
   }
 
   /**
