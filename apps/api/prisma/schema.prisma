@@ -591,5 +591,9 @@ model SetupState {
   subjectIdentificationSettings SubjectIdentificationSettings?
   tableColorMode                TableColorMode?
 
+  // Rewritten by every transaction that creates a group, so that two at once conflict and the second
+  // sees the name of the first.
+  latestGroupCreateId String?
+
   @@map("SetupStateModel")
 }

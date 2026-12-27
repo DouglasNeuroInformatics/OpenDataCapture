@@ -1,4 +1,6 @@
-import { InjectModel } from '@douglasneuroinformatics/libnest';
+import { randomUUID } from 'node:crypto';
+
+import { InjectModel, InjectPrismaClient } from '@douglasneuroinformatics/libnest';
 import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
@@ -11,12 +13,15 @@ import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { AuditLogger } from '@/audit/audit.logger';
 import { changedRowFields } from '@/audit/audit.utils';
 import { accessibleQuery } from '@/auth/ability.utils';
+import type { RuntimePrismaClient } from '@/core/prisma';
+import { retryOnWriteConflict } from '@/core/transactions';
 import type { EntityOperationOptions } from '@/core/types';
 import { InstrumentsService } from '@/instruments/instruments.service';
 
 @Injectable()
 export class GroupsService {
   constructor(
+    @InjectPrismaClient() private readonly prismaClient: RuntimePrismaClient,
     @InjectModel('Group') private readonly groupModel: Model<'Group'>,
     @InjectModel('Instrument') private readonly instrumentModel: Model<'Instrument'>,
     private readonly auditLogger: AuditLogger,
@@ -28,18 +33,6 @@ export class GroupsService {
   }
 
   async create({ name, settings, type, ...data }: $CreateGroupData) {
-    // Two groups whose names scope custom subject ids alike would share a subject for each id used in
-    // both, merging two people's records. Ids entered with no group are scoped to the default name.
-    const subjectIdScope = encodeScopedSubjectId('', { groupName: name });
-    const groups = await this.groupModel.findMany({ select: { name: true } });
-    const conflictingName = [DEFAULT_GROUP_NAME, ...groups.map((group) => group.name)].find((groupName) => {
-      return encodeScopedSubjectId('', { groupName }) === subjectIdScope;
-    });
-    if (conflictingName) {
-      throw new ConflictException(
-        `The group name '${conflictingName}' is already in use! A space and an underscore count as the same character.`
-      );
-    }
     // Connect only instruments that did not come from an instrument repository. Repo-sourced
     // instruments are opt-in: a group manager must select them manually after a repo is assigned.
     //
@@ -54,19 +47,39 @@ export class GroupsService {
         ]
       }
     });
-    return this.groupModel.create({
-      data: {
-        accessibleInstruments: {
-          connect: nonRepoInstruments.map(({ id }) => ({ id }))
-        },
-        name,
-        settings: {
-          defaultIdentificationMethod: type === 'CLINICAL' ? 'PERSONAL_INFO' : 'CUSTOM_ID',
-          ...settings
-        },
-        type,
-        ...data
-      }
+    const subjectIdScope = encodeScopedSubjectId('', { groupName: name });
+    return retryOnWriteConflict(() => {
+      return this.prismaClient.$transaction(async (transaction) => {
+        // MongoDB aborts a transaction for a document another one wrote, not for one it only read. So
+        // every create writes the setup document, a new value each time since rewriting the stored one
+        // is no write, and two at once cannot both miss the name of the other.
+        await transaction.setupState.updateMany({ data: { latestGroupCreateId: randomUUID() } });
+        // Two groups whose names scope custom subject ids alike would share a subject for each id used
+        // in both, merging two people's records. Ids entered with no group are scoped to the default name.
+        const groups = await transaction.group.findMany({ select: { name: true } });
+        const conflictingName = [DEFAULT_GROUP_NAME, ...groups.map((group) => group.name)].find((groupName) => {
+          return encodeScopedSubjectId('', { groupName }) === subjectIdScope;
+        });
+        if (conflictingName) {
+          throw new ConflictException(
+            `The group name '${conflictingName}' is already in use! A space and an underscore count as the same character.`
+          );
+        }
+        return transaction.group.create({
+          data: {
+            accessibleInstruments: {
+              connect: nonRepoInstruments.map(({ id }) => ({ id }))
+            },
+            name,
+            settings: {
+              defaultIdentificationMethod: type === 'CLINICAL' ? 'PERSONAL_INFO' : 'CUSTOM_ID',
+              ...settings
+            },
+            type,
+            ...data
+          }
+        });
+      });
     });
   }
 

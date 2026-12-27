@@ -1,12 +1,12 @@
 import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
-import { getModelToken } from '@douglasneuroinformatics/libnest';
+import { getModelToken, PRISMA_CLIENT_TOKEN } from '@douglasneuroinformatics/libnest';
 import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditLogger } from '@/audit/audit.logger';
 import { createAppAbility } from '@/auth/ability.utils';
@@ -35,9 +35,17 @@ describe('GroupsService', () => {
   let instrumentsService: MockedInstance<InstrumentsService>;
 
   beforeEach(async () => {
+    const setupState = { updateMany: vi.fn() };
     const moduleRef = await Test.createTestingModule({
       providers: [
         GroupsService,
+        {
+          inject: [getModelToken('Group')],
+          provide: PRISMA_CLIENT_TOKEN,
+          useFactory: (group: Model<'Group'>) => ({
+            $transaction: (run: (transaction: unknown) => Promise<unknown>) => run({ group, setupState })
+          })
+        },
         MockFactory.createForModelToken(getModelToken('Group')),
         MockFactory.createForModelToken(getModelToken('Instrument')),
         MockFactory.createForService(AuditLogger),

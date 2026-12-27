@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
+import { getModelToken } from '@douglasneuroinformatics/libnest';
+import type { Model } from '@douglasneuroinformatics/libnest';
 import type { $CreateSubjectData } from '@opendatacapture/schemas/subject';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { defineSuite } from '../helpers';
 
@@ -9,6 +11,9 @@ const PASSWORD = 'DataCapture2025_Test';
 
 /** Logins come from an address of their own, so they spend none of the default address's throttle budget. */
 const LOGIN_ADDRESS = '192.0.2.72';
+
+/** Groups created all at once come from another, for the same reason. */
+const GROUP_CREATION_ADDRESS = '192.0.2.73';
 
 /**
  * The start-session form fills its identifier combobox from these routes. Their queries lean on
@@ -112,6 +117,38 @@ export default defineSuite('subject custom id suggestions', function () {
       await createSession(groupId, { id: `private-${randomUUID()}` });
 
       expect(await findCustomIds(`/v1/subjects/groups/${groupId}/custom-ids`, outsiderHeaders)).toStrictEqual([]);
+    });
+  });
+
+  describe('POST /v1/groups', () => {
+    const createGroupsAtOnce = async (names: string[]) => {
+      // A create also writes each instrument it connects, which would make two conflict on its own.
+      const instrumentModel = this.app.get<Model<'Instrument'>>(getModelToken('Instrument'));
+      const findInstruments = vi.spyOn(instrumentModel, 'findMany').mockResolvedValue([]);
+      onTestFinished(() => findInstruments.mockRestore());
+      const responses = await Promise.all(
+        names.map((name) => {
+          return this.app.inject({
+            headers: adminHeaders,
+            method: 'POST',
+            payload: { name, type: 'RESEARCH' },
+            remoteAddress: GROUP_CREATION_ADDRESS,
+            url: '/v1/groups'
+          });
+        })
+      );
+      return responses.map((response) => response.statusCode).toSorted();
+    };
+
+    it('should create one group and refuse the others when names that share an id scope are sent at once', async () => {
+      const id = randomUUID();
+      const names = [`Same Id ${id}`, `Same Id_${id}`, `Same_Id ${id}`, `Same_Id_${id}`];
+      await expect(createGroupsAtOnce(names)).resolves.toStrictEqual([201, 409, 409, 409]);
+    });
+
+    it('should create every group when names that share no id scope are sent at once', async () => {
+      const names = Array.from({ length: 4 }, () => `Distinct ${randomUUID()}`);
+      await expect(createGroupsAtOnce(names)).resolves.toStrictEqual([201, 201, 201, 201]);
     });
   });
 
