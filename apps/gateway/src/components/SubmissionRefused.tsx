@@ -48,7 +48,7 @@ const COPY = {
 
 /** Takes the place of the instrument once a submission was refused and nothing more should be submitted. */
 const SubmissionRefused: React.FC<{ reason: AssignmentRefusal['code'] }> = ({ reason }) => (
-  <PageMessage data-testid="submission-refused" {...COPY[reason]} />
+  <PageMessage data-testid="submission-refused" role="alert" {...COPY[reason]} />
 );
 
 export default SubmissionRefused;

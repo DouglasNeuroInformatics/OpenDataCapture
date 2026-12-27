@@ -8,6 +8,8 @@ type PageMessageProps = {
   'data-testid': string;
   heading: LocalizedText;
   message: LocalizedText;
+  /** Set where the message takes the place of something else, so that a screen reader announces it. */
+  role?: 'alert';
 };
 
 /** Fills the page with one message, where there is no instrument to show. */

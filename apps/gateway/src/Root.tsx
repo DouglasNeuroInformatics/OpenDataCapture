@@ -18,10 +18,9 @@ import SeriesResumeNotice from './components/SeriesResumeNotice';
 import SubmissionRefused from './components/SubmissionRefused';
 import Unavailable from './components/Unavailable';
 import { getAssignmentRefusal } from './services/axios';
+import { i18n } from './services/i18n';
 
 import type { UnavailableReason } from './components/Unavailable';
-
-import './services/i18n';
 
 type BaseRootProps = {
   activeLanguages: ActiveLanguages;
@@ -63,7 +62,7 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target }: AssignmentP
     } catch (error) {
       if (getAssignmentRefusal(error)) {
         // Nothing has been filled in yet, and the server has a page that says why the link is inactive.
-        window.location.reload();
+        window.location.replace(`?lang=${i18n.resolvedLanguage}`);
         return;
       }
       setFailedVerificationCount((count) => count + 1);
@@ -186,9 +185,9 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target }: AssignmentP
       {isComplete && redirectUrl && <CompletionRedirect url={redirectUrl} />}
       {/* libui draws a notification without announcing it, so a screen reader is told here. */}
       <div className="sr-only" role="status">
-        {notifications.notifications.map(({ id, message, title }) => (
+        {notifications.notifications.map(({ id, message, title, type }) => (
           <p key={id}>
-            {title} {message}
+            {title ?? t(`libui.notifications.types.${type}`)} {message}
           </p>
         ))}
       </div>

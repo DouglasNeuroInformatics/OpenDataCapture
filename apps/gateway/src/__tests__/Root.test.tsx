@@ -234,6 +234,12 @@ describe('Root', () => {
     expect(notifications()).toMatchObject([{ title: 'New High Score' }]);
   });
 
+  it('should announce the kind of a notification that has no title, as libui draws it', () => {
+    renderAssignment();
+    act(() => useNotificationsStore.getState().addNotification({ type: 'warning' }));
+    expect(screen.getByRole('status').textContent).toContain('Warning');
+  });
+
   it('should name the position of the series item it submits, so the server stores it against no other', async () => {
     renderAssignment(seriesTarget);
     await solveChallenge();
@@ -326,13 +332,14 @@ describe('Root', () => {
       });
     }
 
-    it('should load the page again when verification finds the link inactive, so the server says why', async () => {
-      const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => undefined);
+    it('should load the page again when verification finds the link inactive, in the language the patient picked', async () => {
+      const replace = vi.spyOn(window.location, 'replace').mockImplementation(() => undefined);
       post.mockRestore();
       failRequests({ code: 'ASSIGNMENT_COMPLETED' });
       renderAssignment();
+      act(() => i18n.changeLanguage('fr'));
       await solveChallenge();
-      await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+      await vi.waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('?lang=fr'));
       expect(notifications()).toEqual([]);
     });
 
@@ -400,9 +407,7 @@ describe('Root', () => {
       renderAssignment();
       await solveChallenge();
       await submitInVain(formResult, { code: 'ASSIGNMENT_NOT_FOUND' });
-      expect(screen.getByTestId('submission-refused').textContent).toContain(
-        'the answers you just sent were not saved'
-      );
+      expect(screen.getByRole('alert').textContent).toContain('the answers you just sent were not saved');
       expect(notifications()).toEqual([]);
     });
   });
