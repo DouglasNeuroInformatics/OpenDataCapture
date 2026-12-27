@@ -28,7 +28,8 @@ const isNotInFuture = (date: Date) => date <= new Date();
 
 type StartSessionFormValues = FormTypes.PartialData<StartSessionFormData>;
 
-type AutofilledDemographics = Pick<StartSessionFormValues, 'subjectDateOfBirth' | 'subjectSex'>;
+/** The details filled in for an existing subject, and the identity they belong to. */
+type AutofilledDemographics = Pick<StartSessionFormValues, 'subjectDateOfBirth' | 'subjectSex'> & { identity: string };
 
 type StartSessionFormData = CustomFieldsFormData & {
   sessionDate?: Date;
@@ -64,7 +65,7 @@ export const StartSessionForm = ({
 }: StartSessionFormProps) => {
   const { resolvedLanguage, t } = useTranslation();
   const lookupDemographics = useSubjectDemographicsLookup();
-  const [autofilled, setAutofilled] = useState<AutofilledDemographics>({});
+  const [autofilled, setAutofilled] = useState<AutofilledDemographics>({ identity: '' });
   const latestIdentity = useRef('');
   const untouchedValues = useRef<null | string>(null);
   const customFields = useCustomIdentificationFields(subjectIdentificationSettings.customFields);
@@ -99,12 +100,21 @@ export const StartSessionForm = ({
     return values.subjectId && customSubjectIds.includes(values.subjectId) ? scopeCustomId(values.subjectId) : null;
   };
 
+  const clearAutofilled = <T extends StartSessionFormValues>(values: T): T => ({
+    ...values,
+    subjectDateOfBirth: autofilled.subjectDateOfBirth ? undefined : values.subjectDateOfBirth,
+    subjectSex: autofilled.subjectSex ? undefined : values.subjectSex
+  });
+
   const autofillExistingSubject = async (
     values: StartSessionFormValues,
     setValues: Dispatch<SetStateAction<StartSessionFormValues>>
   ) => {
     const identity = selectIdentity(values);
     latestIdentity.current = identity;
+    // At once, not when the lookup answers: until then they would describe the previous subject.
+    setValues(clearAutofilled);
+    setAutofilled({ identity });
     const subjectId = identity ? await findExistingSubjectId(values) : null;
     const demographics = subjectId ? await lookupDemographics(subjectId) : null;
     // A slower lookup for an identifier the user has since moved on from must not overwrite the newer one.
@@ -112,14 +122,14 @@ export const StartSessionForm = ({
       return;
     }
     const next: AutofilledDemographics = {
+      identity,
       subjectDateOfBirth: demographics?.dateOfBirth ?? undefined,
       subjectSex: demographics?.sex ?? undefined
     };
     setValues((current) => ({
       ...current,
-      subjectDateOfBirth:
-        next.subjectDateOfBirth ?? (autofilled.subjectDateOfBirth ? undefined : current.subjectDateOfBirth),
-      subjectSex: next.subjectSex ?? (autofilled.subjectSex ? undefined : current.subjectSex)
+      subjectDateOfBirth: next.subjectDateOfBirth ?? current.subjectDateOfBirth,
+      subjectSex: next.subjectSex ?? current.subjectSex
     }));
     setAutofilled(next);
   };
@@ -376,7 +386,10 @@ export const StartSessionForm = ({
           }
         })}
       onSubmit={async (values) => {
-        const { sessionType, sessionDate, subjectFirstName, subjectLastName, subjectDateOfBirth, subjectSex } = values;
+        const { sessionType, sessionDate, subjectFirstName, subjectLastName, subjectDateOfBirth, subjectSex } =
+          // The details of the previous subject are cleared in a render after the one that changes the
+          // identifier, so a submission must not depend on it having happened.
+          selectIdentity(values) === autofilled.identity ? values : clearAutofilled(values);
         let { subjectId } = values;
         if (values.subjectIdentificationMethod === 'CUSTOM_FIELDS') {
           subjectId = await customFields.deriveSubjectId(values);

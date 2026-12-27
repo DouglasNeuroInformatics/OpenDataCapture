@@ -1,3 +1,5 @@
+import type { ComponentProps } from 'react';
+
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import type { Group, GroupSettings } from '@opendatacapture/schemas/group';
@@ -12,7 +14,21 @@ import { StartSessionForm } from '@/components/StartSessionForm/StartSessionForm
 
 import '@/services/i18n';
 
+type FormProps = ComponentProps<typeof import('@douglasneuroinformatics/libui/components').Form>;
+
+const mocks = vi.hoisted(() => ({ handleFormSubmit: undefined as FormProps['onSubmit'] | undefined }));
+
 vi.mock('axios');
+vi.mock('@douglasneuroinformatics/libui/components', async (importOriginal) => {
+  const components = await importOriginal<typeof import('@douglasneuroinformatics/libui/components')>();
+  return {
+    ...components,
+    Form: (props: FormProps) => {
+      mocks.handleFormSubmit = props.onSubmit;
+      return <components.Form {...props} />;
+    }
+  };
+});
 
 // eslint-disable-next-line @typescript-eslint/unbound-method -- a vitest mock, never invoked as a method
 const get = vi.mocked(axios).get;
@@ -346,6 +362,65 @@ describe('StartSessionForm', () => {
     });
   });
 
+  describe('when the identifier changes from an existing subject to another', () => {
+    /** The lookup of the second subject never answers. */
+    const chooseFirstSubject = async () => {
+      existingSubject({ dateOfBirth: '1990-06-15', sex: 'FEMALE' });
+      const form = renderForm(['P1', 'P10']);
+      pickIdentifier('P1');
+      await waitFor(() => expect(dateOfBirthInput().value).toBe('1990-06-15'));
+      get.mockReturnValue(Promise.withResolvers().promise);
+      return form;
+    };
+
+    it('should clear and unlock the details at once, not when the lookup answers', async () => {
+      await chooseFirstSubject();
+      pickIdentifier('P10');
+      expect(dateOfBirthInput().value).toBe('');
+      expect(dateOfBirthInput().disabled).toBe(false);
+      expect(sexTrigger().disabled).toBe(false);
+    });
+
+    it('should submit without the details of the first, whether or not the lookup ever answers', async () => {
+      const form = await chooseFirstSubject();
+      pickIdentifier('P10');
+      await submitAndSettle(form);
+      expect(onSubmit.mock.lastCall?.[0].subjectData).toMatchObject({
+        dateOfBirth: undefined,
+        id: `${DEFAULT_GROUP_NAME}$P10`,
+        sex: undefined
+      });
+    });
+
+    // One press of Enter commits the identifier and submits the form, and nothing in React says that what
+    // the first sets is rendered before the second.
+    it('should do so even if it is submitted before the form has rendered that they were cleared', async () => {
+      await chooseFirstSubject();
+      await act(async () => {
+        await mocks.handleFormSubmit!({
+          sessionType: 'IN_PERSON',
+          subjectDateOfBirth: new Date('1990-06-15'),
+          subjectId: 'P10',
+          subjectIdentificationMethod: 'CUSTOM_ID',
+          subjectSex: 'FEMALE'
+        });
+      });
+      expect(onSubmit.mock.lastCall?.[0].subjectData).toMatchObject({
+        dateOfBirth: undefined,
+        id: `${DEFAULT_GROUP_NAME}$P10`,
+        sex: undefined
+      });
+    });
+
+    it('should submit the details entered for the second', async () => {
+      const form = await chooseFirstSubject();
+      pickIdentifier('P10');
+      enterDateOfBirth('1971-03-04');
+      await submitAndSettle(form);
+      expect(onSubmit.mock.lastCall?.[0].subjectData).toMatchObject({ dateOfBirth: new Date('1971-03-04') });
+    });
+  });
+
   describe('with a custom identifier', () => {
     it('should attribute the session to the current group, so it is filed where the clinician is working', async () => {
       const form = renderForm([], groupWithSettings({}));
@@ -540,6 +615,17 @@ describe('StartSessionForm', () => {
       await waitFor(() => expect(dateOfBirthInput().disabled).toBe(true));
       expect(get).toHaveBeenCalledWith(`/v1/subjects/${await derivedId()}`, expect.anything());
       expect(sexTrigger().disabled).toBe(true);
+    });
+
+    it('should submit without the details of a subject the fields no longer name, even before the next lookup answers', async () => {
+      existingSubject({ dateOfBirth: '1990-06-15', sex: 'FEMALE' });
+      const form = renderWithCustomFields();
+      fillCustomFields(form, ['ab12', '7']);
+      await waitFor(() => expect(dateOfBirthInput().value).toBe('1990-06-15'));
+      get.mockReturnValue(Promise.withResolvers().promise);
+      fillCustomFields(form, ['ab12', '78']);
+      await submitAndSettle(form);
+      expect(onSubmit.mock.lastCall?.[0].subjectData).toMatchObject({ dateOfBirth: undefined, sex: undefined });
     });
 
     it('should not look anyone up while a field is still invalid', async () => {
