@@ -92,9 +92,11 @@ rows already on deployed volumes.
 **The production image starts as root on purpose, and `scripts/run.sh` drops to `node`.** Compose
 bind-mounts `./sqlite`, which Docker creates as root on a new install, and earlier images wrote
 `gateway.db` in it as root, so a `USER node` in the `Dockerfile` would leave the server unable to
-write. While still root, `run.sh` gives the database directory, the only path the server writes, to
-`node` and re-executes itself through `setpriv`, so `prisma db push` and the server both run as
-`node`. `docker compose exec gateway id` therefore still prints root; read the server's uid with
+write. While still root, `run.sh` gives `/app/sqlite` and the database files in it to `node`, then
+re-executes itself through `setpriv`, so `prisma db push` and the server both run as `node`. A
+`GATEWAY_DATABASE_URL` pointing anywhere else changes no ownership, because `file:/app/gateway.db`
+would hand over the application itself; the container stops unless `node` can already write there.
+`docker compose exec gateway id` still prints root; read the server's uid with
 `docker compose exec gateway grep ^Uid /proc/1/status`.
 
 ## Build and dev
