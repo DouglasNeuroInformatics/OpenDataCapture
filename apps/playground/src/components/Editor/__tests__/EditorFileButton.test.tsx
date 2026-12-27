@@ -47,8 +47,9 @@ describe('EditorFileButton', () => {
     document.head.replaceChildren();
   });
 
-  it('should focus the name although the mouse moved over the closing menu, so a new one can be typed', () => {
-    expect(document.activeElement).toBe(screen.getByRole('textbox'));
+  it('should focus the name although the mouse moved over the closing menu, so a new one can be typed', async () => {
+    // React may run the effect that focuses the name after the render that makes it editable.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox')));
   });
 
   it.each([
