@@ -16,13 +16,15 @@ const url = generatePlaygroundURL({
 // => https://playground.opendatacapture.org/#files=...&label=...
 ```
 
-| Export                           | Description                                                 |
-| -------------------------------- | ----------------------------------------------------------- |
-| `generatePlaygroundURL(options)` | Returns the share link as a string.                         |
-| `encodeShareURL(options)`        | Returns a `URL` annotated with the encoded `size` in bytes. |
-| `decodeShareURL(url)`            | Decodes an instrument from a share URL (or `null`).         |
-| `isFullscreenShareURL(url)`      | Whether the link opens the read-only fullscreen preview.    |
-| `DEFAULT_PLAYGROUND_URL`         | Origin of the hosted playground.                            |
+| Export                           | Description                                                                             |
+| -------------------------------- | --------------------------------------------------------------------------------------- |
+| `generatePlaygroundURL(options)` | Returns the share link as a string.                                                     |
+| `encodeShareURL(options)`        | Returns a `URL` annotated with the encoded `size` in bytes.                             |
+| `decodeShareURL(url)`            | Decodes an instrument from a share URL (or `null` when its files or label are missing). |
+| `InvalidShareURLError`           | Thrown by `decodeShareURL` when the files or the label cannot be read.                  |
+| `isShareURL(url)`                | Whether the URL is a share link, even one that has lost its label.                      |
+| `isFullscreenShareURL(url)`      | Whether the link opens the read-only fullscreen preview.                                |
+| `DEFAULT_PLAYGROUND_URL`         | Origin of the hosted playground.                                                        |
 
 Options: `files`, `label`, optional `fullscreen` (read-only preview) and `baseURL` (defaults to the hosted playground).
 

@@ -5,6 +5,7 @@ import type { StateCreator } from 'zustand';
 import type { EditorFile } from '@/models/editor-file.model';
 import type { InstrumentRepository } from '@/models/instrument-repository.model';
 import type { Settings } from '@/models/settings.model';
+import type { SharedInstrument } from '@/utils/share';
 
 type TranspilerBuiltState = {
   bundle: string;
@@ -76,9 +77,9 @@ export type EditorSlice = Simplify<EditorActions & EditorState>;
 
 export type InstrumentSlice = {
   addInstrument: (item: InstrumentRepository) => void;
+  importSharedInstrument: (sharedInstrument: SharedInstrument) => void;
   instruments: InstrumentRepository[];
   removeInstrument: (id: string) => void;
-  resetInstruments: () => void;
   selectedInstrument: InstrumentRepository;
   setSelectedInstrument: (id: string) => void;
   updateSelectedInstrument: (update: Pick<InstrumentRepository, 'files'>) => void;

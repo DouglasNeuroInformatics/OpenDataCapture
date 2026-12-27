@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppStore } from '@/store';
+import { loadDefaultInstruments } from '@/store/slices/instrument.slice';
 
 import { Editor } from '../Editor';
 
@@ -25,7 +26,7 @@ vi.mock('@/instruments', () => {
   return { defaultInstruments: [defaultSelectedInstrument], defaultSelectedInstrument };
 });
 
-const { addFile, resetInstruments } = useAppStore.getState();
+const { addFile } = useAppStore.getState();
 
 const closeTab = (filename: string) => fireEvent.click(screen.getByRole('button', { name: `Close ${filename}` }));
 
@@ -38,7 +39,7 @@ describe('Editor', () => {
   });
 
   beforeEach(() => {
-    resetInstruments();
+    useAppStore.setState(loadDefaultInstruments);
     addFile({ content: '', name: 'a.ts' });
     addFile({ content: '', name: 'b.ts' });
     render(<Editor />);

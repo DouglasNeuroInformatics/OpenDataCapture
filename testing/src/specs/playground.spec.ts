@@ -263,6 +263,58 @@ test.describe('playground', () => {
     await expect(playground.$ref.locator('body')).not.toHaveAttribute('data-probe', /./);
   });
 
+  test('should open the instrument a share link already added when the page is reloaded, rather than add another', async ({
+    uniqueId
+  }) => {
+    const title = `Reload ${uniqueId}`;
+    const preview = playground.preview.getByRole('heading', { name: title });
+    // Sharing an edited template gives the link the template's label, so its instrument is added under another one
+    await playground.goto(
+      generatePlaygroundURL({
+        baseURL: playgroundURL,
+        files: [{ content: probeInstrumentSource(title), name: 'index.ts' }],
+        label: 'Unilingual Form'
+      })
+    );
+    await expect(preview).toBeVisible({ timeout: PREVIEW_TIMEOUT });
+    await expect(playground.instrumentSelector).toHaveText('Unilingual Form (1)');
+
+    await playground.$ref.reload();
+    await expect(preview).toBeVisible({ timeout: PREVIEW_TIMEOUT });
+    await expect(playground.instrumentSelector).toHaveText('Unilingual Form (1)');
+    await playground.searchInstruments('Unilingual Form');
+    await expect(playground.instrumentOption('Unilingual Form (1)')).toBeVisible();
+    await expect(playground.instrumentOption('Unilingual Form (2)')).toHaveCount(0);
+    await playground.$ref.keyboard.press('Escape');
+  });
+
+  test("should run a preview link's own code and return to the instrument that the editor holds", async ({
+    uniqueId
+  }) => {
+    const [editorTitle, previewTitle] = [`Editor ${uniqueId}`, `Preview ${uniqueId}`];
+    const createLink = (title: string, options?: { fullscreen: boolean }) => {
+      return generatePlaygroundURL({
+        ...options,
+        baseURL: playgroundURL,
+        files: [{ content: probeInstrumentSource(title), name: 'index.ts' }],
+        label: title
+      });
+    };
+    await playground.goto(createLink(editorTitle));
+    await expect(playground.instrumentSelector).toHaveText(editorTitle);
+
+    await playground.goto(createLink(previewTitle, { fullscreen: true }));
+    await expect(playground.preview.getByRole('heading', { name: previewTitle })).toBeVisible({
+      timeout: PREVIEW_TIMEOUT
+    });
+
+    await playground.$ref.goBack();
+    await expect(playground.instrumentSelector).toHaveText(editorTitle);
+    await expect(playground.preview.getByRole('heading', { name: editorTitle })).toBeVisible({
+      timeout: PREVIEW_TIMEOUT
+    });
+  });
+
   test('should serve an SVG static asset through the service worker, so the image in its HTML loads', async ({
     uniqueId
   }) => {
