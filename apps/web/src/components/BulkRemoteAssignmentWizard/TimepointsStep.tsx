@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { Button, Input, Select } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { PlusIcon } from 'lucide-react';
 
 import { usePluralTranslation } from '@/hooks/usePluralTranslation';
+import { localDayFromToday } from '@/utils/date-time';
 import { findRedirectUrlError } from '@/utils/validation';
 
 import { StepLayout } from './StepLayout';
@@ -63,7 +63,7 @@ export const TimepointsStep = ({
     (instrument) => !timepoints.some((timepoint) => timepoint.instrumentId === instrument.id)
   );
 
-  const todayISO = toBasicISOString(new Date());
+  const todayISO = localDayFromToday(0);
 
   const handleAddTimepoint = () => {
     const instrument = instruments.find(({ id }) => id === instrumentId);

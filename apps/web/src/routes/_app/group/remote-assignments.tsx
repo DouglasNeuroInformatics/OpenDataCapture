@@ -1,6 +1,5 @@
 import React from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { Card, Heading } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
@@ -16,7 +15,7 @@ import { setupStateQueryOptions, useSetupStateQuery } from '@/hooks/useSetupStat
 import { subjectsQueryOptions, useSubjectsQuery } from '@/hooks/useSubjectsQuery';
 import { useAppStore } from '@/store';
 import { selectRemotelyAssignableInstruments } from '@/utils/administrable-instruments';
-import { getDefaultAssignmentExpiry } from '@/utils/assignment-duration';
+import { getDefaultExpiryDay } from '@/utils/assignment-duration';
 import { requireGroupAccess } from '@/utils/group-access';
 
 type Mode = 'CREATE' | 'DELETE' | 'LANDING';
@@ -132,9 +131,7 @@ const RouteComponent = () => {
 
       {mode === 'CREATE' && (
         <BulkRemoteAssignmentWizard
-          defaultExpiresAt={toBasicISOString(
-            getDefaultAssignmentExpiry(setupStateQuery.data.defaultAssignmentDurationDays)
-          )}
+          defaultExpiresAt={getDefaultExpiryDay(setupStateQuery.data.defaultAssignmentDurationDays)}
           groupId={currentGroup.id}
           groupName={currentGroup.name}
           instruments={instruments}

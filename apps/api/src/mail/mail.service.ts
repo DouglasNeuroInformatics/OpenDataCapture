@@ -6,6 +6,7 @@ import {
   InternalServerErrorException,
   ServiceUnavailableException
 } from '@nestjs/common';
+import type { Assignment } from '@opendatacapture/schemas/assignment';
 import type { Language } from '@opendatacapture/schemas/core';
 import {
   $MailConfig,
@@ -93,16 +94,13 @@ export class MailService {
     template
   }: {
     language: Language;
-    links: { expiresAt: Date | number | string; url: string }[];
+    links: Pick<Assignment, 'expiresAt' | 'expiryTimeZone' | 'url'>[];
     recipient: string;
     template: MailTemplate;
   }): Promise<EmailDeliveryResult> {
     const url = links.map((link) => link.url).join('\n');
-    const soonestExpiry = links.reduce(
-      (soonest, link) => (new Date(link.expiresAt) < new Date(soonest) ? link.expiresAt : soonest),
-      links[0]!.expiresAt
-    );
-    const variables = { expiresAt: formatExpiryDate(soonestExpiry, language), url };
+    const soonestLink = links.reduce((soonest, link) => (link.expiresAt < soonest.expiresAt ? link : soonest));
+    const variables = { expiresAt: formatExpiryDate(soonestLink, language), url };
     const rendered = renderTemplate(pickLocale(template.body, language), variables);
     return this.deliver(await this.readState(), {
       // The assignment links are the whole point of this email, so if a custom template omits the
