@@ -24,20 +24,9 @@ type UpdateSetupStateMutationOptions = {
     message: string;
     title: string;
   };
-  /**
-   * Whether a failure replaces the page with the router error boundary, as the app does by default.
-   * Set `false` where the save is autosaved rather than submitted: the user did not ask for the
-   * navigation, so the failure belongs beside the control they changed.
-   */
-  throwOnError?: boolean;
 };
 
-// Defaulted here rather than left undefined: `useMutation` spreads these over the query client's
-// defaults, so an absent key would read as `false` and silently opt every caller out.
-export function useUpdateSetupStateMutation({
-  successNotification,
-  throwOnError = true
-}: UpdateSetupStateMutationOptions = {}) {
+export function useUpdateSetupStateMutation({ successNotification }: UpdateSetupStateMutationOptions = {}) {
   const queryClient = useQueryClient();
   const addNotification = useNotificationsStore((store) => store.addNotification);
   // While saves are in flight, the cache holds changes that may yet fail. This holds only what is stored.
@@ -79,6 +68,7 @@ export function useUpdateSetupStateMutation({
     },
     // The API replaces a setting whole, so saves run one at a time, in the order they were made.
     scope: { id: SETUP_STATE_QUERY_KEY },
-    throwOnError
+    // The page a save fails on may hold edits that exist nowhere else, which the error page would discard.
+    throwOnError: false
   });
 }

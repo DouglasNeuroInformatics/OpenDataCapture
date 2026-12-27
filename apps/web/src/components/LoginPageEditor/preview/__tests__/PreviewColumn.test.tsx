@@ -1,6 +1,7 @@
 import type React from 'react';
 
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
+import type { ActiveLanguages } from '@opendatacapture/schemas/core';
 import type { BrandingConfig } from '@opendatacapture/schemas/setup';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,17 +12,20 @@ import { PreviewColumn } from '../PreviewColumn';
 
 import '@/services/i18n';
 
-const mocks = vi.hoisted((): { branding: BrandingConfig | null; isPending: boolean } => ({
-  branding: null,
-  isPending: false
-}));
+const mocks = vi.hoisted(
+  (): { activeLanguages: ActiveLanguages; branding: BrandingConfig | null; isPending: boolean } => ({
+    activeLanguages: ['en', 'fr'],
+    branding: null,
+    isPending: false
+  })
+);
 
 vi.mock('@/config', () => ({
   config: { meta: { docsUrl: 'https://docs.example.org', githubRepoUrl: 'https://github.com/example/odc' } }
 }));
 
 vi.mock('@/hooks/useSetupStateQuery', () => ({
-  useSetupStateQuery: () => ({ data: { branding: mocks.branding } })
+  useSetupStateQuery: () => ({ data: { activeLanguages: mocks.activeLanguages, branding: mocks.branding } })
 }));
 
 vi.mock('@/hooks/useUpdateSetupStateMutation', () => ({
@@ -58,6 +62,7 @@ const getLoginFormMock = (container: HTMLElement) => {
 
 describe('PreviewColumn', () => {
   beforeEach(() => {
+    mocks.activeLanguages = ['en', 'fr'];
     mocks.branding = null;
     mocks.isPending = false;
     i18n.changeLanguage('en');
@@ -77,6 +82,12 @@ describe('PreviewColumn', () => {
     render(<PreviewColumnHarness onPreviewLangChange={onPreviewLangChange} />);
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'FR' }));
     expect(onPreviewLangChange).toHaveBeenCalledWith('fr');
+  });
+
+  it('should offer a tab for each language the login page is offered in, and no other', () => {
+    mocks.activeLanguages = ['es', 'fr'];
+    render(<PreviewColumnHarness previewLang="es" />);
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['ES', 'FR']);
   });
 
   it('should mark the tab of the current preview language as selected', () => {

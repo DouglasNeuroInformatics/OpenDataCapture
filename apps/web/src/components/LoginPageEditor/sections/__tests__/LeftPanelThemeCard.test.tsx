@@ -1,4 +1,5 @@
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
+import type { ActiveLanguages } from '@opendatacapture/schemas/core';
 import { LOGIN_THEMES } from '@opendatacapture/schemas/setup';
 import type { BrandingConfig } from '@opendatacapture/schemas/setup';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -12,10 +13,13 @@ import { LeftPanelThemeCard } from '../LeftPanelThemeCard';
 
 import '@/services/i18n';
 
-const mocks = vi.hoisted((): { branding: BrandingConfig | null } => ({ branding: null }));
+const mocks = vi.hoisted((): { activeLanguages: ActiveLanguages; branding: BrandingConfig | null } => ({
+  activeLanguages: ['en', 'fr'],
+  branding: null
+}));
 
 vi.mock('@/hooks/useSetupStateQuery', () => ({
-  useSetupStateQuery: () => ({ data: { branding: mocks.branding } })
+  useSetupStateQuery: () => ({ data: { activeLanguages: mocks.activeLanguages, branding: mocks.branding } })
 }));
 
 vi.mock('@/hooks/useUpdateSetupStateMutation', () => ({
