@@ -1,40 +1,36 @@
-import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import { translateInstrumentInfo } from '@opendatacapture/instrument-utils';
 import type { InstrumentKind } from '@opendatacapture/runtime-core';
 import { $InstrumentInfo } from '@opendatacapture/schemas/instrument';
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 
 import { useAppStore } from '@/store';
 
-type UseInstrumentInfoQueryOptions<TKind extends InstrumentKind> = {
-  params?: {
-    allEditions?: boolean;
-    kind?: TKind;
-    subjectId?: string;
-  };
+import { useInstrumentInfoTranslator } from './useInstrumentInfoTranslator';
+
+export type InstrumentInfoQueryParams = {
+  allEditions?: boolean;
+  kind?: InstrumentKind;
+  subjectId?: string;
 };
 
-export function useInstrumentInfoQuery<TKind extends InstrumentKind>({
+export const instrumentInfoQueryOptions = ({
+  groupId,
   params
-}: UseInstrumentInfoQueryOptions<TKind> = {}) {
-  const { resolvedLanguage } = useTranslation();
-  const currentGroupId = useAppStore((store) => store.currentGroup?.id);
-  return useQuery({
+}: {
+  groupId: string | undefined;
+  params?: InstrumentInfoQueryParams;
+}) => {
+  return queryOptions({
     queryFn: async () => {
-      const response = await axios.get('/v1/instruments/info', {
-        params: { ...params, groupId: currentGroupId }
-      });
-      const infos = await $InstrumentInfo.array().parseAsync(response.data);
-      return infos.map((instrument) => translateInstrumentInfo(instrument, resolvedLanguage ?? 'en'));
+      const response = await axios.get('/v1/instruments/info', { params: { ...params, groupId } });
+      return $InstrumentInfo.array().parseAsync(response.data);
     },
-    queryKey: [
-      'instrument-info',
-      currentGroupId,
-      params?.kind,
-      params?.subjectId,
-      params?.allEditions,
-      resolvedLanguage
-    ]
+    queryKey: ['instrument-info', groupId, params?.kind, params?.subjectId, params?.allEditions]
   });
+};
+
+export function useInstrumentInfoQuery({ params }: { params?: InstrumentInfoQueryParams } = {}) {
+  const groupId = useAppStore((store) => store.currentGroup?.id);
+  const select = useInstrumentInfoTranslator();
+  return useQuery({ ...instrumentInfoQueryOptions({ groupId, params }), select });
 }

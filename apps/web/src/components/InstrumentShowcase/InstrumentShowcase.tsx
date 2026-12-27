@@ -38,7 +38,21 @@ export const InstrumentShowcase: React.FC<{
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [chosenLanguages, setChosenLanguages] = useState<{ [instrumentId: string]: Language }>({});
   const listRef = useRef<HTMLUListElement>(null);
-  const isFiltered = searchTerm !== '' || selectedKinds.length + selectedLanguages.length + selectedTags.length > 0;
+
+  const tagOptions = useMemo<ListboxDropdownOption[]>(() => {
+    return Array.from(new Set(availableInstruments.flatMap((item) => item.tags)))
+      .map((item) => ({
+        key: item,
+        label: item
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [availableInstruments]);
+  // Tags are in the interface language, so one selected before a switch may be absent from the menu, where
+  // it could not be deselected. Only what the menu offers filters the list.
+  const activeTags = useMemo(() => {
+    return selectedTags.filter((selected) => tagOptions.some((option) => option.key === selected.key));
+  }, [selectedTags, tagOptions]);
+  const isFiltered = searchTerm !== '' || selectedKinds.length + selectedLanguages.length + activeTags.length > 0;
 
   const handleClearFilters = () => {
     setSearchTerm('');
@@ -67,7 +81,7 @@ export const InstrumentShowcase: React.FC<{
         return false;
       } else if (selectedLanguages.length && !selectedLanguages.some(({ key }) => supportedLanguages.includes(key))) {
         return false;
-      } else if (selectedTags.length && !selectedTags.some(({ key }) => tags.includes(key))) {
+      } else if (activeTags.length && !activeTags.some(({ key }) => tags.includes(key))) {
         return false;
       }
       return (
@@ -77,16 +91,7 @@ export const InstrumentShowcase: React.FC<{
     });
     setFilteredInstruments(sortInstrumentsByTitle(updatedFilteredInstruments));
     setHighlightedIndex(0);
-  }, [availableInstruments, selectedKinds, selectedLanguages, selectedTags, searchTerm]);
-
-  const tagOptions = useMemo<ListboxDropdownOption[]>(() => {
-    return Array.from(new Set(availableInstruments.flatMap((item) => item.tags)))
-      .map((item) => ({
-        key: item,
-        label: item
-      }))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  }, [availableInstruments]);
+  }, [activeTags, availableInstruments, selectedKinds, selectedLanguages, searchTerm]);
 
   useEffect(() => {
     const items = listRef.current?.querySelectorAll<HTMLElement>('[data-instrument-index]');
@@ -143,7 +148,7 @@ export const InstrumentShowcase: React.FC<{
               // room below the button, scrolling past that: there can be dozens of tags.
               contentClassName="max-h-(--radix-dropdown-menu-content-available-height) min-w-(--radix-dropdown-menu-trigger-width) overflow-y-auto"
               options={tagOptions}
-              selected={selectedTags}
+              selected={activeTags}
               setSelected={setSelectedTags}
               title={t('core.tags')}
             />

@@ -16,7 +16,8 @@ type InstrumentInfo = {
 };
 
 const mocks = vi.hoisted(() => ({
-  infos: undefined as InstrumentInfo[] | undefined,
+  infos: [] as InstrumentInfo[],
+  instrumentInfoQueryOptions: vi.fn((options: object) => ({ options, queryKey: ['instrument-info'] })),
   instrumentRecordSummaryQueryOptions: vi.fn((options: object) => ({
     options,
     queryKey: ['instrument-record-summary']
@@ -24,7 +25,8 @@ const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   seriesSummaries: [] as InstrumentRecordSummary[],
   store: { currentGroup: null as null | { id: string } },
-  summaries: [] as InstrumentRecordSummary[]
+  summaries: [] as InstrumentRecordSummary[],
+  useSuspenseInstrumentInfoQuery: vi.fn()
 }));
 
 vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { tableColorMode: 'tags' } }) }));
@@ -32,7 +34,13 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
   useNavigate: () => mocks.navigate
 }));
-vi.mock('@/hooks/useInstrumentInfoQuery', () => ({ useInstrumentInfoQuery: () => ({ data: mocks.infos }) }));
+vi.mock('@/hooks/useInstrumentInfoQuery', () => ({ instrumentInfoQueryOptions: mocks.instrumentInfoQueryOptions }));
+vi.mock('@/hooks/useSuspenseInstrumentInfoQuery', () => ({
+  useSuspenseInstrumentInfoQuery: (options: unknown) => {
+    mocks.useSuspenseInstrumentInfoQuery(options);
+    return { data: mocks.infos };
+  }
+}));
 vi.mock('@/hooks/useInstrumentRecordSummaryQuery', () => ({
   instrumentRecordSummaryQueryOptions: mocks.instrumentRecordSummaryQueryOptions,
   useInstrumentRecordSummaryQuery: ({ params }: { params?: { bySeries?: boolean } } = {}) => ({
@@ -130,12 +138,6 @@ describe('Route', () => {
     expect(rowFor('hq-1').source).toBeNull();
   });
 
-  it('should list nothing while the catalog is still loading', () => {
-    mocks.infos = undefined;
-    renderHub();
-    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
-  });
-
   it('should open the record table of the instrument that was clicked', () => {
     renderHub();
     fireEvent.click(screen.getByTestId('row-hq-1'));
@@ -145,7 +147,12 @@ describe('Route', () => {
     });
   });
 
-  it('should prefetch both summaries, so the listing never renders a row without its counts', async () => {
+  it('should read the instruments its loader prefetches, so the listing is never empty while they load', () => {
+    renderHub();
+    expect(mocks.useSuspenseInstrumentInfoQuery).toHaveBeenCalledWith({ params: { allEditions: true } });
+  });
+
+  it('should prefetch the instruments and both summaries, so the listing never renders empty or without its counts', async () => {
     mocks.store.currentGroup = { id: 'group-1' };
     const loader = Route.options.loader as (opts: {
       context: { queryClient: { ensureQueryData: (options: unknown) => Promise<unknown> } };
@@ -154,10 +161,14 @@ describe('Route', () => {
 
     await loader({ context: { queryClient: { ensureQueryData } } });
 
+    expect(mocks.instrumentInfoQueryOptions).toHaveBeenCalledWith({
+      groupId: 'group-1',
+      params: { allEditions: true }
+    });
     expect(mocks.instrumentRecordSummaryQueryOptions).toHaveBeenCalledWith({ params: { groupId: 'group-1' } });
     expect(mocks.instrumentRecordSummaryQueryOptions).toHaveBeenCalledWith({
       params: { bySeries: true, groupId: 'group-1' }
     });
-    expect(ensureQueryData).toHaveBeenCalledTimes(2);
+    expect(ensureQueryData).toHaveBeenCalledTimes(3);
   });
 });

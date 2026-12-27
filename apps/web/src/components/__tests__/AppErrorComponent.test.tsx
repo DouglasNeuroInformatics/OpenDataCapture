@@ -1,5 +1,16 @@
+import type { ReactNode } from 'react';
+
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery, useSuspenseQuery } from '@tanstack/react-query';
+import type { UseSuspenseQueryOptions } from '@tanstack/react-query';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider
+} from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AxiosError } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,17 +31,31 @@ vi.mock('@/config', () => ({
 
 const networkError = new AxiosError('Network Error', AxiosError.ERR_NETWORK);
 
-const renderErrorComponent = (error: Error) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const resetQueries = vi.spyOn(queryClient, 'resetQueries');
-  const reset = vi.fn();
-  const result = render(
+type PageOptions = { component?: () => ReactNode; loader?: () => Promise<unknown> };
+
+/** Opens a page of a real router, since it is the router that decides what a failed page recovers from. */
+const renderPage = async (toOptions: (queryClient: QueryClient) => PageOptions) => {
+  // The app's own defaults, under which a failed query throws while its component renders.
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, throwOnError: true } } });
+  const rootRoute = createRootRoute({ component: Outlet });
+  const pageRoute = createRoute({ getParentRoute: () => rootRoute, path: '/', ...toOptions(queryClient) });
+  const router = createRouter({
+    defaultErrorComponent: AppErrorComponent,
+    history: createMemoryHistory(),
+    routeTree: rootRoute.addChildren([pageRoute])
+  });
+  await act(async () => {
+    await router.load();
+  });
+  const { unmount } = render(
     <QueryClientProvider client={queryClient}>
-      <AppErrorComponent error={error} reset={reset} />
+      <RouterProvider router={router} />
     </QueryClientProvider>
   );
-  return { ...result, reset, resetQueries };
+  return { router, unmount };
 };
+
+const renderFailedPage = (error: Error) => renderPage(() => ({ loader: () => Promise.reject(error) }));
 
 describe('AppErrorComponent', () => {
   beforeEach(() => {
@@ -43,52 +68,91 @@ describe('AppErrorComponent', () => {
     vi.restoreAllMocks();
   });
 
-  it('should show the terminal error page for a genuine application error', () => {
+  it('should show the terminal error page for a genuine application error', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    renderErrorComponent(new Error('Cannot read properties of undefined'));
+    await renderFailedPage(new Error('Cannot read properties of undefined'));
     expect(screen.getByTestId('error-page')).toBeTruthy();
   });
 
-  it('should tell a user denied a page why, rather than show an error report, so the navigation around it stays of use', () => {
-    renderErrorComponent(new GroupAccessDeniedError());
+  it('should tell a user denied a page why, rather than show an error report, so the navigation around it stays of use', async () => {
+    await renderFailedPage(new GroupAccessDeniedError());
     expect(screen.queryByTestId('error-page')).toBeNull();
     expect(screen.getByTestId('access-denied')).toBeTruthy();
   });
 
-  it('should show a connection problem rather than the error page for a transient network failure', () => {
-    renderErrorComponent(networkError);
+  it('should show a connection problem rather than the error page for a transient network failure', async () => {
+    await renderFailedPage(networkError);
     expect(screen.queryByTestId('error-page')).toBeNull();
     expect(screen.getByRole('heading', { name: 'Connection Problem' })).toBeTruthy();
   });
 
-  it('should describe an unreachable server when the browser is online', () => {
-    renderErrorComponent(networkError);
+  it('should describe an unreachable server when the browser is online', async () => {
+    await renderFailedPage(networkError);
     expect(screen.getByText(/We couldn't reach the server/)).toBeTruthy();
   });
 
-  it('should promise automatic reconnection when the browser is offline', () => {
+  it('should promise automatic reconnection when the browser is offline', async () => {
     useAppStore.setState({ isOnline: false });
-    renderErrorComponent(networkError);
+    await renderFailedPage(networkError);
     expect(screen.getByText(/You appear to be offline/)).toBeTruthy();
   });
 
-  it('should reset the failed queries and the error boundary when retried, so the page refetches its data', () => {
-    const { reset, resetQueries } = renderErrorComponent(networkError);
-    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
-    expect(resetQueries).toHaveBeenCalledOnce();
-    expect(reset).toHaveBeenCalledOnce();
-  });
+  describe('retrying', () => {
+    const request = vi.fn<() => Promise<string>>();
+    const pageQuery = { queryFn: request, queryKey: ['page'] } satisfies UseSuspenseQueryOptions<string>;
 
-  it('should retry automatically when the browser comes back online', () => {
-    const { reset } = renderErrorComponent(networkError);
-    act(() => void window.dispatchEvent(new Event('online')));
-    expect(reset).toHaveBeenCalledOnce();
-  });
+    const failures = [
+      {
+        failure: 'loader',
+        toOptions: (queryClient: QueryClient): PageOptions => ({
+          component: () => <p>{useSuspenseQuery(pageQuery).data}</p>,
+          loader: () => queryClient.ensureQueryData(pageQuery)
+        })
+      },
+      { failure: 'component', toOptions: (): PageOptions => ({ component: () => <p>{useQuery(pageQuery).data}</p> }) }
+    ];
+    const triggers = [
+      { retry: () => fireEvent.click(screen.getByRole('button', { name: 'Try Again' })), trigger: 'the button' },
+      { retry: () => act(() => void window.dispatchEvent(new Event('online'))), trigger: 'the browser coming online' }
+    ];
+    const cases = failures.flatMap((failure) => triggers.map((trigger) => ({ ...failure, ...trigger })));
 
-  it('should stop listening for the browser coming online once unmounted', () => {
-    const { reset, unmount } = renderErrorComponent(networkError);
-    unmount();
-    window.dispatchEvent(new Event('online'));
-    expect(reset).not.toHaveBeenCalled();
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      request.mockReset().mockRejectedValueOnce(networkError).mockResolvedValue('Page content');
+    });
+
+    it.each(cases)(
+      'should show the page whose $failure failed once $trigger retries it',
+      async ({ retry, toOptions }) => {
+        await renderPage(toOptions);
+        await screen.findByRole('heading', { name: 'Connection Problem' });
+        retry();
+        expect(await screen.findByText('Page content')).toBeTruthy();
+        expect(screen.queryByRole('heading', { name: 'Connection Problem' })).toBeNull();
+      }
+    );
+
+    it.each(cases)(
+      'should offer another try when $trigger retries a page whose $failure fails again',
+      async ({ retry, toOptions }) => {
+        request.mockRejectedValueOnce(networkError);
+        await renderPage(toOptions);
+        await screen.findByRole('heading', { name: 'Connection Problem' });
+        retry();
+        await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+        fireEvent.click(await screen.findByRole('button', { name: 'Try Again' }));
+        expect(await screen.findByText('Page content')).toBeTruthy();
+      }
+    );
+
+    it('should stop listening for the browser coming online once unmounted', async () => {
+      const { router, unmount } = await renderFailedPage(networkError);
+      const invalidate = vi.spyOn(router, 'invalidate');
+      unmount();
+      window.dispatchEvent(new Event('online'));
+      expect(invalidate).not.toHaveBeenCalled();
+    });
   });
 });
