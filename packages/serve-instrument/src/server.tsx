@@ -32,9 +32,16 @@ function logError(message: string): void {
   console.error(`${timestamp()} ${message}`);
 }
 
+function logFailure(err: unknown, summary: string): void {
+  const formattedError = err instanceof Error ? formatError(err) : err;
+  logError(`${chalk.dim(String(formattedError))}\n`);
+  logError(chalk.red('✘') + chalk.bold.red(` Error: ${summary}`));
+}
+
 class InstrumentLoader {
   private encodedBundle: null | string;
-  private readonly watcher: fs.FSWatcher;
+  private pendingBuild: null | Promise<void>;
+  private watcher: fs.FSWatcher;
 
   constructor(
     private readonly target: string,
@@ -42,10 +49,12 @@ class InstrumentLoader {
     private readonly verbose: boolean
   ) {
     this.encodedBundle = null;
-    this.watcher = fs.watch(target, { recursive: false }, () => {
-      log(chalk.yellow('↺') + chalk.dim(` [${this.label}] File changed, rebuilding...`));
-      void this.updateEncodedBundle();
-    });
+    this.pendingBuild = null;
+    this.watcher = this.watch();
+  }
+
+  private get displayName(): string {
+    return this.label || 'instrument';
   }
 
   close(): void {
@@ -53,40 +62,77 @@ class InstrumentLoader {
   }
 
   async getEncodedBundle(): Promise<null | string> {
-    if (!this.encodedBundle) {
-      await this.updateEncodedBundle();
+    if (!this.encodedBundle && !this.pendingBuild) {
+      this.updateEncodedBundle({ rewatch: true });
+    }
+    while (this.pendingBuild) {
+      await this.pendingBuild;
     }
     return this.encodedBundle;
   }
 
-  private async updateEncodedBundle(): Promise<void> {
-    const inputs: BundlerInput[] = [];
-    const filepaths = await fs.promises
-      .readdir(this.target, 'utf-8')
-      .then((filenames) => filenames.filter((filename) => BUNDLER_FILE_EXT_REGEX.test(filename)))
-      .then((filenames) => filenames.map((filename) => path.resolve(this.target, filename)));
-
-    for (const filepath of filepaths) {
-      const loader = inferLoader(filepath);
-      const content: string | Uint8Array = await fs.promises.readFile(filepath, loader === 'dataurl' ? null : 'utf-8');
-      inputs.push({
-        content: content instanceof Uint8Array ? new Uint8Array(content) : content,
-        name: path.basename(filepath)
-      });
-    }
-    const start = Date.now();
+  private async build({ rewatch }: { rewatch: boolean }): Promise<null | string> {
     try {
-      this.encodedBundle = encodeUnicodeToBase64(await bundle({ inputs }));
+      if (rewatch) {
+        // On Linux a watcher stays with the directory it was opened on, so it never reports a change to
+        // one that was deleted and then recreated at the same path.
+        this.watcher.close();
+        this.watcher = this.watch();
+      }
+      const inputs: BundlerInput[] = [];
+      const filepaths = await fs.promises
+        .readdir(this.target, 'utf-8')
+        .then((filenames) => filenames.filter((filename) => BUNDLER_FILE_EXT_REGEX.test(filename)))
+        .then((filenames) => filenames.map((filename) => path.resolve(this.target, filename)));
+
+      for (const filepath of filepaths) {
+        const loader = inferLoader(filepath);
+        const content: string | Uint8Array = await fs.promises.readFile(
+          filepath,
+          loader === 'dataurl' ? null : 'utf-8'
+        );
+        inputs.push({
+          content: content instanceof Uint8Array ? new Uint8Array(content) : content,
+          name: path.basename(filepath)
+        });
+      }
+      const start = Date.now();
+      const encodedBundle = encodeUnicodeToBase64(await bundle({ inputs }));
       const elapsed = Date.now() - start;
       const timing = this.verbose ? chalk.dim(` (${elapsed}ms)`) : '';
       const labelPart = this.label ? chalk.dim(` [${this.label}]`) : '';
       log(chalk.green('✓') + labelPart + chalk.dim(' Bundle ready') + timing);
+      return encodedBundle;
     } catch (err) {
-      const formattedError = err instanceof Error ? formatError(err) : err;
-      logError(`${chalk.dim(String(formattedError))}\n`);
-      const labelPart = this.label ? ` ${this.label}` : ' instrument';
-      logError(chalk.red('✘') + chalk.bold.red(` Error: Failed to compile${labelPart}`));
+      logFailure(err, `Failed to compile ${this.displayName}`);
+      return null;
     }
+  }
+
+  private updateEncodedBundle({ rewatch }: { rewatch: boolean }): void {
+    const build = this.build({ rewatch }).then((encodedBundle) => {
+      // Replaced by a newer build, or cleared because the watcher failed: this one may hold an old source.
+      if (this.pendingBuild !== build) {
+        return;
+      }
+      this.encodedBundle = encodedBundle;
+      this.pendingBuild = null;
+    });
+    this.pendingBuild = build;
+  }
+
+  private watch(): fs.FSWatcher {
+    const watcher = fs.watch(this.target, { recursive: false }, (_eventType, filename) => {
+      log(chalk.yellow('↺') + chalk.dim(` [${this.label}] File changed, rebuilding...`));
+      // The directory's own name means that it was deleted, moved or replaced.
+      this.updateEncodedBundle({ rewatch: filename === path.basename(this.target) });
+    });
+    watcher.on('error', (err) => {
+      this.encodedBundle = null;
+      this.pendingBuild = null;
+      logFailure(err, `Stopped watching ${this.displayName} for changes until its page is next requested`);
+    });
+    return watcher;
   }
 }
 
@@ -160,8 +206,9 @@ class SingleModeHandler {
     } else if (req.url === '/') {
       const encodedBundle = await this.instrumentLoader.getEncodedBundle();
       if (encodedBundle) {
+        const html = await this.renderPage({ encodedBundle, page: 'single' });
         res.writeHead(200, { 'Content-Type': 'text/html' });
-        res.end(`<!DOCTYPE html>${await this.renderPage({ encodedBundle, page: 'single' })}`);
+        res.end(`<!DOCTYPE html>${html}`);
       } else {
         res.writeHead(503, { 'Content-Type': 'text/plain' });
         res.end('Bundle Loading or Error (See Console)');
@@ -234,9 +281,9 @@ class AllModeHandler {
     }
 
     if (req.url === '/') {
-      const props: RootProps = { instruments: this.loaderMap.getInstrumentList(), page: 'index' };
+      const html = await this.renderPage({ instruments: this.loaderMap.getInstrumentList(), page: 'index' });
       res.writeHead(200, { 'Content-Type': 'text/html' });
-      res.end(`<!DOCTYPE html>${await this.renderPage(props)}`);
+      res.end(`<!DOCTYPE html>${html}`);
       return;
     }
 
@@ -247,17 +294,17 @@ class AllModeHandler {
       const encodedBundle = await this.loaderMap.getEncodedBundle(type!, decodedName);
       if (!encodedBundle) {
         res.writeHead(404, { 'Content-Type': 'text/plain' });
-        res.end('Instrument Not Found');
+        res.end('Instrument Not Found or Failed to Compile (See Console)');
         return;
       }
-      const props: RootProps = {
+      const html = await this.renderPage({
         encodedBundle,
         instrumentName: decodedName,
         instrumentType: type!,
         page: 'instrument'
-      };
+      });
       res.writeHead(200, { 'Content-Type': 'text/html' });
-      res.end(`<!DOCTYPE html>${await this.renderPage(props)}`);
+      res.end(`<!DOCTYPE html>${html}`);
       return;
     }
 
@@ -309,7 +356,14 @@ export class Server {
   private constructor(params: { handler: AllModeHandler | SingleModeHandler; port: number }) {
     this.handler = params.handler;
     this.port = params.port;
-    this.server = http.createServer((...args) => void this.handler.handle(...args));
+    this.server = http.createServer((req, res) => {
+      this.handler.handle(req, res).catch((err: unknown) => {
+        logFailure(err, `Failed to handle ${req.method} ${req.url}`);
+        // Never too late to send: both handlers finish every `await` before they write a head.
+        res.writeHead(500, { 'Content-Type': 'text/plain' });
+        res.end('Internal Server Error');
+      });
+    });
   }
 
   static async create({
