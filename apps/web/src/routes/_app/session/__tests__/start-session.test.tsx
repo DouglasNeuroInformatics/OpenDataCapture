@@ -497,22 +497,6 @@ describe('Route', () => {
       expect(mocks.mutateAsync.mock.lastCall?.[0].subjectData).toStrictEqual({ id: 'subject-2' });
     });
 
-    it('should start one session however often the instrument is submitted while it starts', async () => {
-      let resolveStart!: (created: Session) => void;
-      mocks.mutateAsync.mockReturnValueOnce(
-        new Promise<Session>((resolve) => {
-          resolveStart = resolve;
-        })
-      );
-      render(<StartSessionPage />);
-      await submitDetails();
-      const first = stepProps().onSubmit(answers);
-      const second = stepProps().onSubmit(answers);
-      resolveStart(session);
-      await act(() => Promise.all([first, second]));
-      expect(mocks.mutateAsync).toHaveBeenCalledOnce();
-    });
-
     it('should start the session with the answers once the instrument is submitted', async () => {
       render(<StartSessionPage />);
       await submitDetails({ ...details, type: 'RETROSPECTIVE' });

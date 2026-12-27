@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import { Card, Heading } from '@douglasneuroinformatics/libui/components';
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
@@ -76,49 +76,42 @@ const RouteComponent = () => {
     setPendingSession(null);
   }, [currentGroup?.id]);
 
-  // A second submit while a start is in flight waits for the first instead of starting a second session.
-  const startingSessionRef = useRef<null | Promise<void>>(null);
-  const createSession = (data: $StartSessionData) => {
-    startingSessionRef.current ??= (async () => {
-      const { firstName, lastName } = data.subjectData;
-      const session = await createSessionMutation.mutateAsync(
-        subjectIdentificationSettingsQuery.data.isNameSavingEnabled
-          ? data
-          : { ...data, subjectData: omit(data.subjectData, ['firstName', 'lastName']) }
-      );
-      // Records are filed under the current group, so another group's session must never be the current one.
-      if (!isCurrentGroup(data.groupId)) {
-        addNotification({
-          message: t({
-            en: 'The session was started in the group you were in before, so it is not in progress here.',
-            es: 'La sesión se inició en el grupo en el que estaba antes, por lo que no está en curso aquí.',
-            fr: 'La session a été démarrée dans le groupe où vous étiez auparavant, elle n’est donc pas en cours ici.'
-          }),
-          title: t({
-            en: 'Session Started in Another Group',
-            es: 'Sesión iniciada en otro grupo',
-            fr: 'Session démarrée dans un autre groupe'
-          }),
-          type: 'warning'
-        });
-        return;
-      }
-      setPendingSession(null);
-      startSession({
-        ...session,
-        // The name typed stands in for one that is not saved, so staff can check they have the right
-        // person. A name saved only in part is replaced whole, since a mixture could name someone else.
-        // The store keeps the session in memory only.
-        subject:
-          session.subject && formatSubjectFullName(session.subject) === null
-            ? { ...session.subject, ...(firstName && lastName && { firstName, lastName }) }
-            : session.subject,
-        type: data.type
+  const createSession = async (data: $StartSessionData) => {
+    const { firstName, lastName } = data.subjectData;
+    const session = await createSessionMutation.mutateAsync(
+      subjectIdentificationSettingsQuery.data.isNameSavingEnabled
+        ? data
+        : { ...data, subjectData: omit(data.subjectData, ['firstName', 'lastName']) }
+    );
+    // Records are filed under the current group, so another group's session must never be the current one.
+    if (!isCurrentGroup(data.groupId)) {
+      addNotification({
+        message: t({
+          en: 'The session was started in the group you were in before, so it is not in progress here.',
+          es: 'La sesión se inició en el grupo en el que estaba antes, por lo que no está en curso aquí.',
+          fr: 'La session a été démarrée dans le groupe où vous étiez auparavant, elle n’est donc pas en cours ici.'
+        }),
+        title: t({
+          en: 'Session Started in Another Group',
+          es: 'Sesión iniciada en otro grupo',
+          fr: 'Session démarrée dans un autre groupe'
+        }),
+        type: 'warning'
       });
-    })().finally(() => {
-      startingSessionRef.current = null;
+      return;
+    }
+    setPendingSession(null);
+    startSession({
+      ...session,
+      // The name typed stands in for one that is not saved, so staff can check they have the right
+      // person. A name saved only in part is replaced whole, since a mixture could name someone else.
+      // The store keeps the session in memory only.
+      subject:
+        session.subject && formatSubjectFullName(session.subject) === null
+          ? { ...session.subject, ...(firstName && lastName && { firstName, lastName }) }
+          : session.subject,
+      type: data.type
     });
-    return startingSessionRef.current;
   };
 
   return (
