@@ -32,8 +32,8 @@ them. Never hand-edit a version field.
 
    **A fix that lands after the bump needs the bump redone.** The `CHANGELOG.md` section is written at the
    bump, so the release would ship the fix unlisted, and the next section starts after it. On an open bump PR,
-   drop the bump commit and repeat from step 2. Re-running the failed run is enough only when the label was
-   removed without a fix.
+   drop the bump commit and repeat from step 2. A bump already on `main` is reverted before the fix lands
+   (§Recover). Re-running the failed run is enough only when the label was removed without a fix.
 
 2. **Bump from a branch that contains `main`** (`git fetch upstream && git merge upstream/main`; done when
    `git merge-base --is-ancestor upstream/main HEAD` exits 0). The script derives the next version from

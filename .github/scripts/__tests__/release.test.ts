@@ -117,14 +117,15 @@ describe('checkReleaseBlockers', () => {
     }
   });
 
-  it('should name every blocker of a planned release, and re-run it only when no fix is needed', () => {
+  it('should say to revert a merged bump before the fix lands, so the fix does not release it unlisted', () => {
     expect(checkReleaseBlockers({ readBlockersJson, version: '2.6.0' })).toEqual({
       passed: false,
       report: [
         '::error::2.6.0 is blocked by #12 Lost record',
         '::error::2.6.0 is blocked by #34 Wrong total',
-        'If the release can ship without a fix, remove the Release Blocker label and re-run this workflow run.',
-        'If it needs a fix, redo the version bump once the fix is on main, or the changelog leaves the fix out.',
+        "If the release can ship without a fix, remove the Release Blocker label and re-run the bump's own Release run.",
+        'If it needs a fix and the version bump is on main, revert the bump before the fix lands, then bump again.',
+        'Landing the fix first can release this version with a changelog that leaves the fix out.',
         'See .agents/docs/playbooks/cut-a-release.md.\n'
       ].join('\n')
     });
@@ -148,8 +149,17 @@ describe('checkReleaseBlockers', () => {
     );
   });
 
-  it('should fail a pull request that raises the version, so a blocked bump cannot merge', () => {
-    expect(checkReleaseBlockers({ baseVersion: '2.9.0', readBlockersJson, version: '2.10.0' }).passed).toBe(false);
+  it('should fail a pull request that raises the version, and say to redo its open bump after the fix', () => {
+    expect(checkReleaseBlockers({ baseVersion: '2.9.0', readBlockersJson, version: '2.10.0' })).toEqual({
+      passed: false,
+      report: [
+        '::error::2.10.0 is blocked by #12 Lost record',
+        '::error::2.10.0 is blocked by #34 Wrong total',
+        'If the release can ship without a fix, remove the Release Blocker label and re-run this workflow run.',
+        'If it needs a fix, redo the version bump once the fix is on main, or the changelog leaves the fix out.',
+        'See .agents/docs/playbooks/cut-a-release.md.\n'
+      ].join('\n')
+    });
   });
 
   it('should pass a pull request without a bump unread, so neither a blocker nor an outage can stop its fix', () => {

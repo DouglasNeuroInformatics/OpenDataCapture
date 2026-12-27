@@ -157,7 +157,7 @@ function readBlockers(blockersJson: string): string[] {
 
 // A pull request is checked only when it raises its base's version. Asking `planRelease` instead would, while
 // `main` holds an unreleased bump, fail every pull request, the blocker's own fix included. The Release
-// workflow gives no base, because its plan has already decided to release.
+// workflow gives no base, because its bump has merged and its plan has already decided to release.
 function checkReleaseBlockers({ baseVersion, readBlockersJson, version }: ReleaseCandidate): ReleaseBlockerCheck {
   if (baseVersion !== undefined && compareVersions(parseRootVersion(version), parseRootVersion(baseVersion)) <= 0) {
     return { passed: true, report: `No version bump: ${version} is not above ${baseVersion}\n` };
@@ -166,12 +166,22 @@ function checkReleaseBlockers({ baseVersion, readBlockersJson, version }: Releas
   if (blockers.length === 0) {
     return { passed: true, report: `No open issue blocks the release of ${version}\n` };
   }
+  const advice =
+    baseVersion === undefined
+      ? [
+          "If the release can ship without a fix, remove the Release Blocker label and re-run the bump's own Release run.",
+          'If it needs a fix and the version bump is on main, revert the bump before the fix lands, then bump again.',
+          'Landing the fix first can release this version with a changelog that leaves the fix out.'
+        ]
+      : [
+          'If the release can ship without a fix, remove the Release Blocker label and re-run this workflow run.',
+          'If it needs a fix, redo the version bump once the fix is on main, or the changelog leaves the fix out.'
+        ];
   return {
     passed: false,
     report: [
       ...blockers.map((blocker) => `::error::${version} is blocked by ${blocker}`),
-      'If the release can ship without a fix, remove the Release Blocker label and re-run this workflow run.',
-      'If it needs a fix, redo the version bump once the fix is on main, or the changelog leaves the fix out.',
+      ...advice,
       'See .agents/docs/playbooks/cut-a-release.md.\n'
     ].join('\n')
   };
