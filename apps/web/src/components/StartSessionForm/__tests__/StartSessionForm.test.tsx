@@ -1,3 +1,5 @@
+import type { ComponentProps } from 'react';
+
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import type { Group, GroupSettings } from '@opendatacapture/schemas/group';
@@ -12,10 +14,26 @@ import { StartSessionForm } from '@/components/StartSessionForm/StartSessionForm
 
 import '@/services/i18n';
 
+type FormProps = ComponentProps<typeof import('@douglasneuroinformatics/libui/components').Form>;
+
+const mocks = vi.hoisted(() => ({ handleFormSubmit: undefined as FormProps['onSubmit'] | undefined }));
+
 vi.mock('axios');
+vi.mock('@douglasneuroinformatics/libui/components', async (importOriginal) => {
+  const components = await importOriginal<typeof import('@douglasneuroinformatics/libui/components')>();
+  return {
+    ...components,
+    Form: (props: FormProps) => {
+      mocks.handleFormSubmit = props.onSubmit;
+      return <components.Form {...props} />;
+    }
+  };
+});
 
 // eslint-disable-next-line @typescript-eslint/unbound-method -- a vitest mock, never invoked as a method
 const get = vi.mocked(axios).get;
+
+const onAbandon = vi.fn();
 
 const onDraftChange = vi.fn();
 
@@ -66,6 +84,7 @@ const renderForm = (
           offeredMethods: definition ? ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'] : ['CUSTOM_ID', 'PERSONAL_INFO']
         }}
         username="admin"
+        onAbandon={onAbandon}
         onDraftChange={onDraftChange}
         onSubmit={onSubmit}
       />
@@ -346,6 +365,75 @@ describe('StartSessionForm', () => {
     });
   });
 
+  describe('when the identifier changes from an existing subject to another', () => {
+    /** The lookup of the second subject never answers. */
+    const chooseFirstSubject = async () => {
+      existingSubject({ dateOfBirth: '1990-06-15', sex: 'FEMALE' });
+      const form = renderForm(['P1', 'P10']);
+      pickIdentifier('P1');
+      await waitFor(() => expect(dateOfBirthInput().value).toBe('1990-06-15'));
+      get.mockReturnValue(Promise.withResolvers().promise);
+      return form;
+    };
+
+    it('should clear and unlock the details at once, not when the lookup answers', async () => {
+      await chooseFirstSubject();
+      pickIdentifier('P10');
+      expect(dateOfBirthInput().value).toBe('');
+      expect(dateOfBirthInput().disabled).toBe(false);
+      expect(sexTrigger().disabled).toBe(false);
+    });
+
+    it('should submit without the details of the first, whether or not the lookup ever answers', async () => {
+      const form = await chooseFirstSubject();
+      pickIdentifier('P10');
+      await submitAndSettle(form);
+      expect(onSubmit.mock.lastCall?.[0].subjectData).toMatchObject({
+        dateOfBirth: undefined,
+        id: `${DEFAULT_GROUP_NAME}$P10`,
+        sex: undefined
+      });
+    });
+
+    // One press of Enter commits the identifier and submits the form, and nothing in React says that what
+    // the first sets is rendered before the second.
+    it('should do so even if it is submitted before the form has rendered that they were cleared', async () => {
+      await chooseFirstSubject();
+      await act(async () => {
+        await mocks.handleFormSubmit!({
+          sessionType: 'IN_PERSON',
+          subjectDateOfBirth: new Date('1990-06-15'),
+          subjectId: 'P10',
+          subjectIdentificationMethod: 'CUSTOM_ID',
+          subjectSex: 'FEMALE'
+        });
+      });
+      expect(onSubmit.mock.lastCall?.[0].subjectData).toMatchObject({
+        dateOfBirth: undefined,
+        id: `${DEFAULT_GROUP_NAME}$P10`,
+        sex: undefined
+      });
+    });
+
+    it('should submit the details entered for the second', async () => {
+      const form = await chooseFirstSubject();
+      pickIdentifier('P10');
+      enterDateOfBirth('1971-03-04');
+      await submitAndSettle(form);
+      expect(onSubmit.mock.lastCall?.[0].subjectData).toMatchObject({ dateOfBirth: new Date('1971-03-04') });
+    });
+  });
+
+  it('should submit nothing if the form is gone by the time the id is derived, and report that instead', async () => {
+    const form = renderForm([]);
+    typeIdentifier('abc');
+    closeIdentifierPopup();
+    submit(form);
+    cleanup();
+    await waitFor(() => expect(onAbandon).toHaveBeenCalledOnce());
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   describe('with a custom identifier', () => {
     it('should attribute the session to the current group, so it is filed where the clinician is working', async () => {
       const form = renderForm([], groupWithSettings({}));
@@ -363,6 +451,7 @@ describe('StartSessionForm', () => {
             customSubjectIds={[]}
             readOnly={false}
             subjectIdentificationSettings={{ customFields: null, offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'] }}
+            onAbandon={onAbandon}
             onDraftChange={onDraftChange}
             onSubmit={onSubmit}
           />
@@ -542,6 +631,17 @@ describe('StartSessionForm', () => {
       expect(sexTrigger().disabled).toBe(true);
     });
 
+    it('should submit without the details of a subject the fields no longer name, even before the next lookup answers', async () => {
+      existingSubject({ dateOfBirth: '1990-06-15', sex: 'FEMALE' });
+      const form = renderWithCustomFields();
+      fillCustomFields(form, ['ab12', '7']);
+      await waitFor(() => expect(dateOfBirthInput().value).toBe('1990-06-15'));
+      get.mockReturnValue(Promise.withResolvers().promise);
+      fillCustomFields(form, ['ab12', '78']);
+      await submitAndSettle(form);
+      expect(onSubmit.mock.lastCall?.[0].subjectData).toMatchObject({ dateOfBirth: undefined, sex: undefined });
+    });
+
     it('should not look anyone up while a field is still invalid', async () => {
       const form = renderWithCustomFields();
       fillCustomFields(form, ['12', '7']);
@@ -567,6 +667,7 @@ describe('StartSessionForm', () => {
             initialValues={{ sessionType: 'IN_PERSON', subjectIdentificationMethod }}
             readOnly={false}
             subjectIdentificationSettings={{ customFields: null, offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'] }}
+            onAbandon={onAbandon}
             onDraftChange={onDraftChange}
             onSubmit={onSubmit}
           />
@@ -609,6 +710,54 @@ describe('StartSessionForm', () => {
       fireEvent.change(firstNameInput(), { target: { value: 'Ada' } });
       unmount();
       expect(onDraftChange).toHaveBeenLastCalledWith(false);
+    });
+  });
+
+  describe('while it is locked', () => {
+    const renderLockable = (readOnly: boolean) => (
+      <QueryClientProvider client={createQueryClient()}>
+        <StartSessionForm
+          currentGroup={null}
+          customSubjectIds={[]}
+          initialValues={{ sessionType: 'IN_PERSON', subjectIdentificationMethod: 'CUSTOM_ID' }}
+          readOnly={readOnly}
+          subjectIdentificationSettings={{ customFields: null, offeredMethods: ['CUSTOM_ID'] }}
+          onAbandon={onAbandon}
+          onDraftChange={onDraftChange}
+          onSubmit={onSubmit}
+        />
+      </QueryClientProvider>
+    );
+
+    const expectExplained = (isExplained: boolean) => {
+      expect(screen.queryAllByRole('status')).toHaveLength(isExplained ? 1 : 0);
+    };
+
+    it.each([
+      ['before the user came back to the form', [true]],
+      ['through the session instrument, from which the user then went back', [false, true]]
+    ])('should say why while a session asked for %s is being started', (_, locks) => {
+      const { rerender } = render(<p />);
+      locks.forEach((readOnly) => rerender(renderLockable(readOnly)));
+      expectExplained(true);
+      rerender(renderLockable(false));
+      expectExplained(false);
+    });
+
+    it('should not say so of the session it has just submitted itself, even if it opened locked', async () => {
+      const response = Promise.withResolvers<void>();
+      onSubmit.mockReturnValueOnce(response.promise);
+      const { rerender } = render(renderLockable(true));
+      rerender(renderLockable(false));
+      typeIdentifier('abc');
+      closeIdentifierPopup();
+      submit(screen.getByTestId('start-session-form'));
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+      rerender(renderLockable(true));
+      expectExplained(false);
+      rerender(renderLockable(false));
+      response.resolve();
+      await waitFor(() => expect(submitButton().disabled).toBe(false), { timeout: 1000 });
     });
   });
 

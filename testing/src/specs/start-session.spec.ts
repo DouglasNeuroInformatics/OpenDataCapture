@@ -165,6 +165,8 @@ test.describe('session instrument', () => {
     await startSessionPage.sidebar.getByTestId('user-dropup-trigger').click();
     await expect(tutorialItem).toBeEnabled();
     await page.keyboard.press('Escape');
+    // A click on the menu's button does not reopen it while it is still fading out.
+    await expect(tutorialItem).toBeHidden();
 
     await startSessionPage.typeSubjectId(`rotated-${uniqueId}`);
     await startSessionPage.dismissSubjectIdOptions();

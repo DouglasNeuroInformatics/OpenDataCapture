@@ -1,8 +1,6 @@
-import { useIsMutating } from '@tanstack/react-query';
-
 import { useAppStore } from '@/store';
 
-import { CREATE_SESSION_MUTATION_KEY } from './useCreateSessionMutation';
+import { useIsCreatingSession } from './useIsCreatingSession';
 
 /**
  * Whether the user is part-way through starting a session: from the first detail entered until the
@@ -10,6 +8,6 @@ import { CREATE_SESSION_MUTATION_KEY } from './useCreateSessionMutation';
  */
 export function useIsStartingSession(): boolean {
   const hasSessionDraft = useAppStore((store) => store.hasSessionDraft);
-  const isCreatingSession = useIsMutating({ mutationKey: CREATE_SESSION_MUTATION_KEY }) > 0;
+  const isCreatingSession = useIsCreatingSession();
   return hasSessionDraft || isCreatingSession;
 }

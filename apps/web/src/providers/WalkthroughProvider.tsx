@@ -160,14 +160,15 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
   /**
    * False from the moment the tutorial is dismissed, although its card stays mounted while it fades
    * out. By then the tutorial has cleaned up after itself, so from here on it must not act again: the
-   * card is inert, no step runs, and the keyboard belongs to the page. Being inert is not enough by
-   * itself: a button that has just become so keeps focus until the next frame, and Enter still works it.
+   * card is inert, none of its clicks reach a control, and the window is no longer listened to. Being
+   * inert is not enough by itself: a button that has just become so keeps focus until the next frame,
+   * and Enter still clicks it.
    */
   const isPresent = useIsPresent();
 
   // Closed the same way the card's own dismissal closes it, so the example session never outlives
   // the walkthrough: a store left holding it disables the very menu item that starts a tutorial.
-  useEventListener('resize', () => handleClose(), undefined, { once: true });
+  useEventListener('resize', () => isPresent && handleClose());
 
   /**
    * A tutorial drives real screens, whose own controls take focus as they arrive: the remote
@@ -253,9 +254,6 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
   };
 
   useLayoutEffect(() => {
-    if (!isPresent) {
-      return;
-    }
     // Everything the step waits for stops where the step is left: a navigation that arrived late
     // would move a user who has closed the walkthrough, and a spotlight would land on a stale page.
     const controller = new AbortController();
@@ -417,6 +415,7 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
         inert={!isPresent}
         initial={{ opacity: 0, x: popoverPosition.x, y: popoverPosition.y }}
         ref={popoverRef}
+        onClickCapture={isPresent ? undefined : (event) => event.stopPropagation()}
       >
         <Card className="max-w-md">
           <Card.Header className="pb-4">
