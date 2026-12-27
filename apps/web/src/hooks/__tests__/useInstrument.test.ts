@@ -1,6 +1,5 @@
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
-import { bilingualFormInstrument, unilingualFormInstrument } from '@opendatacapture/instrument-stubs/forms';
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useInstrument } from '../useInstrument';
@@ -11,29 +10,38 @@ type BundleData = { bundle: string; id: string; kind: 'FORM' };
 
 const mocks = vi.hoisted(() => {
   const bundleQuery: { data: BundleData | undefined } = { data: undefined };
-  return { bundleQuery, interpreter: { interpret: vi.fn() } };
+  return { bundleQuery };
 });
 
 vi.mock('../useInstrumentBundle', () => ({
   useInstrumentBundle: () => mocks.bundleQuery
 }));
 
-vi.mock('../useInstrumentInterpreter', () => ({
-  useInstrumentInterpreter: () => mocks.interpreter
-}));
+/** Only what translating an instrument reads, so validating any of these fails. */
+function createBundle(id: string, title: { en: string; fr: string }): BundleData {
+  const instrument = {
+    __runtimeVersion: 1,
+    content: {},
+    details: { description: { en: '', fr: '' }, title },
+    kind: 'FORM',
+    language: ['en', 'fr'],
+    tags: { en: [], fr: [] }
+  };
+  return { bundle: `(async () => (${JSON.stringify(instrument)}))()`, id, kind: 'FORM' };
+}
 
-const BILINGUAL_BUNDLE: BundleData = { bundle: '__BILINGUAL__', id: 'bilingual-1', kind: 'FORM' };
+const HAPPINESS_BUNDLE = createBundle('happiness-1', { en: 'Happiness', fr: 'Bonheur' });
+const SLEEP_BUNDLE = createBundle('sleep-1', { en: 'Sleep', fr: 'Sommeil' });
 
 describe('useInstrument', () => {
   beforeEach(() => {
     i18n.changeLanguage('en');
-    mocks.bundleQuery.data = BILINGUAL_BUNDLE;
-    mocks.interpreter.interpret.mockResolvedValue(bilingualFormInstrument.instance);
+    mocks.bundleQuery.data = HAPPINESS_BUNDLE;
+    vi.stubEnv('DEV', false);
   });
 
   afterEach(() => {
     cleanup();
-    vi.clearAllMocks();
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
   });
@@ -42,55 +50,37 @@ describe('useInstrument', () => {
     mocks.bundleQuery.data = undefined;
     const { result } = renderHook(() => useInstrument(null));
     expect(result.current).toBeNull();
-    expect(mocks.interpreter.interpret).not.toHaveBeenCalled();
   });
 
   it('should translate the interpreted instrument into the interface language', async () => {
     i18n.changeLanguage('fr');
-    const { result } = renderHook(() => useInstrument('bilingual-1'));
-    await waitFor(() => expect(result.current?.details.title).toBe('Formulaire bilingue'));
+    const { result } = renderHook(() => useInstrument('happiness-1'));
+    await waitFor(() => expect(result.current).toMatchObject({ details: { title: 'Bonheur' }, id: 'happiness-1' }));
   });
 
-  it('should validate the bundle in development, so authoring mistakes surface early', async () => {
+  it('should translate the loaded instrument again when the interface language changes', async () => {
+    const { result } = renderHook(() => useInstrument('happiness-1'));
+    await waitFor(() => expect(result.current?.details.title).toBe('Happiness'));
+    act(() => i18n.changeLanguage('fr'));
+    expect(result.current?.details.title).toBe('Bonheur');
+  });
+
+  it('should refuse a malformed instrument in development, so authoring mistakes surface early', async () => {
     vi.stubEnv('DEV', true);
-    const { result } = renderHook(() => useInstrument('bilingual-1'));
-    await waitFor(() => expect(result.current).not.toBeNull());
-    expect(mocks.interpreter.interpret).toHaveBeenCalledWith('__BILINGUAL__', { id: 'bilingual-1', validate: true });
-  });
-
-  it('should skip validating the bundle outside development, so a production page loads faster', async () => {
-    vi.stubEnv('DEV', false);
-    const { result } = renderHook(() => useInstrument('bilingual-1'));
-    await waitFor(() => expect(result.current).not.toBeNull());
-    expect(mocks.interpreter.interpret).toHaveBeenCalledWith('__BILINGUAL__', { id: 'bilingual-1', validate: false });
-  });
-
-  it('should log a bundle that fails to interpret and drop the previously loaded instrument', async () => {
-    const error = new Error('Invalid bundle');
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { rerender, result } = renderHook(() => useInstrument('bilingual-1'));
-    await waitFor(() => expect(result.current).not.toBeNull());
-    mocks.interpreter.interpret.mockRejectedValue(error);
-    mocks.bundleQuery.data = { bundle: '__INVALID__', id: 'invalid-1', kind: 'FORM' };
-    rerender();
-    await waitFor(() => expect(consoleError).toHaveBeenCalledWith(error));
-    await waitFor(() => expect(result.current).toBeNull());
+    const { result } = renderHook(() => useInstrument('happiness-1'));
+    await waitFor(() => {
+      expect(consoleError).toHaveBeenCalledWith(new Error('Failed to evaluate instrument bundle'));
+    });
+    expect(result.current).toBeNull();
   });
 
-  it('should replace the instrument when a different bundle loads', async () => {
-    const { rerender, result } = renderHook(() => useInstrument('bilingual-1'));
-    await waitFor(() => expect(result.current?.details.title).toBe('Bilingual Form'));
-    mocks.interpreter.interpret.mockResolvedValue(unilingualFormInstrument.instance);
-    mocks.bundleQuery.data = { bundle: '__UNILINGUAL__', id: 'unilingual-1', kind: 'FORM' };
-    rerender();
-    await waitFor(() => expect(result.current?.details.title).toBe('Unilingual Form'));
-  });
-
-  it('should clear the instrument when the bundle is deselected', async () => {
-    const { rerender, result } = renderHook(() => useInstrument('bilingual-1'));
-    await waitFor(() => expect(result.current).not.toBeNull());
-    mocks.bundleQuery.data = undefined;
+  it('should provide no instrument while another bundle is interpreted, rather than the previous one', async () => {
+    const { rerender, result } = renderHook(() => useInstrument('happiness-1'));
+    await waitFor(() => expect(result.current?.details.title).toBe('Happiness'));
+    mocks.bundleQuery.data = SLEEP_BUNDLE;
     rerender();
     expect(result.current).toBeNull();
+    await waitFor(() => expect(result.current?.details.title).toBe('Sleep'));
   });
 });

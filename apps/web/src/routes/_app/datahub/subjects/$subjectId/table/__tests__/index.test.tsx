@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   visualization: {
     dl: vi.fn(),
     editionOptions: {},
+    instrument: null as null | { kind: 'FORM' },
     instrumentId: null as null | string,
     instrumentOptions: {},
     records: [] as VisualizationRecord[],
@@ -40,8 +41,15 @@ const record = (overrides: Partial<VisualizationRecord> = {}): VisualizationReco
   ...overrides
 });
 
-const renderTable = (records: VisualizationRecord[], instrumentId: null | string = 'instrument-1') => {
+const renderTable = (
+  records: VisualizationRecord[],
+  {
+    instrument = { kind: 'FORM' },
+    instrumentId = 'instrument-1'
+  }: { instrument?: null | { kind: 'FORM' }; instrumentId?: null | string } = {}
+) => {
   mocks.visualization.records = records;
+  mocks.visualization.instrument = instrument;
   mocks.visualization.instrumentId = instrumentId;
   const Component = Route.options.component!;
   render(<Component />);
@@ -132,8 +140,14 @@ describe('Route', () => {
     expect(navigate).toHaveBeenCalledWith({ params: { recordId: 'record-1' }, to: './$recordId' });
   });
 
+  it('should disable the download until the selected instrument has loaded, since it names the file', () => {
+    renderTable([record()], { instrument: null });
+    expect(screen.getByRole('button', { name: 'Download' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByTestId('time-dropdown-trigger').hasAttribute('disabled')).toBe(false);
+  });
+
   it('should disable the download and timeframe controls until an instrument is selected', () => {
-    renderTable([], null);
+    renderTable([], { instrument: null, instrumentId: null });
     expect(screen.getByRole('button', { name: 'Download' }).hasAttribute('disabled')).toBe(true);
     expect(screen.getByTestId('time-dropdown-trigger').hasAttribute('disabled')).toBe(true);
   });
@@ -149,7 +163,7 @@ describe('Route', () => {
     vi.useRealTimers();
   });
 
-  it('should download in the chosen format once an instrument is selected', () => {
+  it('should download in the chosen format once the selected instrument has loaded', () => {
     renderTable([record()]);
     fireEvent.keyDown(screen.getByRole('button', { name: 'Download' }), { key: 'Enter' });
     fireEvent.click(screen.getByRole('menuitem', { name: 'CSV Long' }));

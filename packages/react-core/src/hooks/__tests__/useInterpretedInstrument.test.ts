@@ -1,7 +1,7 @@
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import { InstrumentInterpreter } from '@opendatacapture/instrument-interpreter';
-import { renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useInterpretedInstrument } from '../useInterpretedInstrument';
 
@@ -22,9 +22,24 @@ function createBundle({ delay = 0, title }: { delay?: number; title: string }) {
   })()`;
 }
 
+const MULTILINGUAL_BUNDLE = `(async () => ({
+  __runtimeVersion: 1,
+  kind: 'FORM',
+  language: ['en', 'fr'],
+  content: {},
+  details: {
+    description: { en: 'English description', fr: 'Description française' },
+    title: { en: 'English Title', fr: 'Titre français' }
+  },
+  tags: { en: [], fr: [] }
+}))()`;
+
 describe('useInterpretedInstrument', () => {
   beforeAll(() => {
     i18n.init({ translations: {} });
+  });
+
+  beforeEach(() => {
     i18n.changeLanguage('en');
   });
 
@@ -125,18 +140,7 @@ describe('useInterpretedInstrument', () => {
   });
 
   it('should report every language of a multilingual instrument as supported', async () => {
-    const bundle = `(async () => ({
-      __runtimeVersion: 1,
-      kind: 'FORM',
-      language: ['en', 'fr'],
-      content: {},
-      details: {
-        description: { en: 'English description', fr: 'Description française' },
-        title: { en: 'English Title', fr: 'Titre français' }
-      },
-      tags: { en: [], fr: [] }
-    }))()`;
-    const { result } = renderHook(() => useInterpretedInstrument(bundle));
+    const { result } = renderHook(() => useInterpretedInstrument(MULTILINGUAL_BUNDLE));
     await waitFor(() => {
       expect(result.current.status).toBe('DONE');
     });
@@ -146,19 +150,19 @@ describe('useInterpretedInstrument', () => {
     ]);
   });
 
+  it('should translate the instrument again, without interpreting its bundle again, when the language changes', async () => {
+    const interpretSpy = vi.spyOn(InstrumentInterpreter.prototype, 'interpret');
+    const { result } = renderHook(() => useInterpretedInstrument(MULTILINGUAL_BUNDLE));
+    await waitFor(() => {
+      expect(result.current).toMatchObject({ instrument: { details: { title: 'English Title' } }, status: 'DONE' });
+    });
+    act(() => i18n.changeLanguage('fr'));
+    expect(result.current).toMatchObject({ instrument: { details: { title: 'Titre français' } }, status: 'DONE' });
+    expect(interpretSpy).toHaveBeenCalledOnce();
+  });
+
   it('should translate into the language asked for rather than the interface language', async () => {
-    const bundle = `(async () => ({
-      __runtimeVersion: 1,
-      kind: 'FORM',
-      language: ['en', 'fr'],
-      content: {},
-      details: {
-        description: { en: 'English description', fr: 'Description française' },
-        title: { en: 'English Title', fr: 'Titre français' }
-      },
-      tags: { en: [], fr: [] }
-    }))()`;
-    const { result } = renderHook(() => useInterpretedInstrument(bundle, undefined, 'fr'));
+    const { result } = renderHook(() => useInterpretedInstrument(MULTILINGUAL_BUNDLE, undefined, 'fr'));
     await waitFor(() => {
       expect(result.current).toMatchObject({ instrument: { details: { title: 'Titre français' } }, status: 'DONE' });
     });

@@ -10,6 +10,7 @@ export * from './components/LoadingPage';
 export * from './components/Logo';
 export * from './components/NavigationBlockerDialog';
 export * from './hooks/useFocusFirstInvalidField';
+export * from './hooks/useInterpretedInstrument';
 export * from './types';
 export * from './utils/language';
 export * from './utils/zodErrorMap';

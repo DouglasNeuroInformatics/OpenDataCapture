@@ -28,16 +28,15 @@ const RouteComponent = () => {
   const [theme] = useTheme();
   const chartContainerRef = useRef<HTMLDivElement>(null);
 
-  const title = instrument?.details.title ?? t({ en: 'Instrument', es: 'Instrumento', fr: 'Instrument' });
-
   const measureOptions = useMeasureOptions(instrument);
   const selectedMeasure = measure ?? measureOptions[0]?.key;
   const measureLabel = measureOptions.find((option) => option.key === selectedMeasure)?.label ?? '';
 
   const handlePngDownload = async () => {
-    if (!chartContainerRef.current) {
+    if (!chartContainerRef.current || !instrument) {
       return;
     }
+    const { title } = instrument.details;
     try {
       const blob = await renderChartPng(chartContainerRef.current, {
         headings: [title, measureLabel].filter(Boolean),
@@ -202,7 +201,7 @@ const RouteComponent = () => {
           />
           <ActionDropdown
             data-testid="instrument-hub-graph-export-dropdown"
-            disabled={records.length === 0}
+            disabled={!instrument || records.length === 0}
             options={{ png: 'PNG' }}
             title={t('datahub.downloadInfo.download')}
             triggerClassName="min-w-32"
