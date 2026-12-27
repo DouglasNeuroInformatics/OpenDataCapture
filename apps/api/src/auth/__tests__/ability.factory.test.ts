@@ -8,6 +8,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { AbilityFactory } from '../ability.factory.js';
 import { accessibleQuery } from '../ability.utils.js';
 
+import type { AppAbility } from '../auth.types.js';
+
 /**
  * A row inside and a row outside `group-1`, per model a grant may be confined to. Typed over the
  * schema's list so that making a subject scopable without a case here fails to compile.
@@ -154,6 +156,50 @@ describe('AbilityFactory', () => {
 
     expect(ability.can('read', subject('User', { id: 'user-1' }) as any)).toBe(true);
     expect(ability.can('read', subject('User', { id: 'user-2' }) as any)).toBe(false);
+  });
+
+  describe('as docs/en/5-reference/5.1-security.md describes a standard user', () => {
+    let ability: AppAbility;
+
+    beforeEach(() => {
+      ability = abilityFactory.createForPayload(
+        {
+          additionalPermissions: undefined,
+          basePermissionLevel: 'STANDARD',
+          firstName: 'Test',
+          groups: [{ id: 'group-1' }],
+          id: 'user-1',
+          lastName: 'User',
+          username: 'standard-user'
+        } as any,
+        []
+      );
+    });
+
+    it('should grant only the permissions the page lists, so the page cannot understate the role', () => {
+      // Every rule, not each subject a permission can be granted on: that list leaves some models out.
+      const permissions = ability.rules.map((rule) => `${String(rule.action)} ${String(rule.subject)}`);
+      expect(permissions.toSorted()).toStrictEqual([
+        'create InstrumentRecord',
+        'create InstrumentRecordFile',
+        'create Session',
+        'create Subject',
+        'read Group',
+        'read Instrument',
+        'read Session',
+        'read Subject',
+        'read User'
+      ]);
+    });
+
+    it.each(['Group', 'Session', 'Subject'] as const)(
+      'should confine reading a %s to the groups the user belongs to',
+      (subjectName) => {
+        const { inGroup, outOfGroup } = GROUP_SCOPED_ROWS[subjectName];
+        expect(ability.can('read', subject(subjectName, inGroup) as any)).toBe(true);
+        expect(ability.can('read', subject(subjectName, outOfGroup) as any)).toBe(false);
+      }
+    );
   });
 
   it('should scope standard user instrument record file uploads to their groups', () => {

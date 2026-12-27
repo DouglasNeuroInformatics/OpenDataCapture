@@ -122,8 +122,9 @@ export class DemoService {
 
         const subject = await this.subjectsService.create({
           createdAt: date,
-          ...subjectIdData,
-          id: subjectId
+          dateOfBirth: subjectIdData.dateOfBirth,
+          id: subjectId,
+          sex: subjectIdData.sex
         });
 
         const session = await this.sessionsService.create({

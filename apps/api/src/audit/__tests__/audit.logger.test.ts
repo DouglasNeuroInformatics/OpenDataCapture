@@ -3,7 +3,7 @@ import { getModelToken } from '@douglasneuroinformatics/libnest';
 import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { Test } from '@nestjs/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditLogger } from '../audit.logger';
 
@@ -65,6 +65,17 @@ describe('AuditLogger', () => {
       const before = Date.now();
       await auditLogger.log('LOGIN', 'USER', { groupId: null, userId: 'user-1' });
       expect(auditLogModel.create.mock.lastCall?.[0]?.data.timestamp).toBeGreaterThanOrEqual(before);
+    });
+  });
+
+  describe('in a transaction', () => {
+    it('should write the entry on the transaction it is given, so the change is not made without it', async () => {
+      const transaction = { auditLog: { create: vi.fn() } };
+      await auditLogger.logUpdate('SUBJECT', ['firstName'], { groupId: null, userId: 'user-1' }, {
+        transaction
+      } as any);
+      expect(transaction.auditLog.create.mock.lastCall?.[0]).toMatchObject({ data: { action: 'UPDATE' } });
+      expect(auditLogModel.create).not.toHaveBeenCalled();
     });
   });
 

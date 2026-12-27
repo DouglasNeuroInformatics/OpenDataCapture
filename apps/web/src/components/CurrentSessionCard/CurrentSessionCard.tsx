@@ -1,7 +1,11 @@
+import React from 'react';
+
 import { toBasicISOString, toLowerCase } from '@douglasneuroinformatics/libjs';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { cn } from '@douglasneuroinformatics/libui/utils';
+import type { Subject } from '@opendatacapture/schemas/subject';
 import {
+  formatSubjectFullName,
   inferSubjectIdentificationMethod,
   isSubjectWithPersonalInfo,
   removeSubjectIdScope
@@ -18,19 +22,55 @@ type CurrentSessionCardProps = {
   surface: NavSurface;
 };
 
+const SubjectInfo = ({ subject }: { subject: Subject }) => {
+  const currentGroup = useAppStore((store) => store.currentGroup);
+  const { t } = useTranslation();
+  const fullName = formatSubjectFullName(subject);
+
+  // An id that is not a custom id is a digest of 64 or 67 characters, shortened as the datahub shortens it.
+  const formatSubjectId = (subjectId: string) => {
+    return inferSubjectIdentificationMethod(subjectId) === 'CUSTOM_ID'
+      ? removeSubjectIdScope(subjectId)
+      : subjectId.slice(0, currentGroup?.settings.subjectIdDisplayLength ?? 9);
+  };
+
+  return (
+    <div data-testid="current-session-info">
+      <p>
+        {fullName
+          ? t({ en: '{}: {}', es: '{}: {}', fr: '{} : {}' }, { args: [t('core.fullName'), fullName] })
+          : t({ en: 'ID: {}', es: 'ID: {}', fr: 'ID : {}' }, { args: [formatSubjectId(subject.id)] })}
+      </p>
+      {isSubjectWithPersonalInfo(subject) && (
+        <React.Fragment>
+          <p>
+            {t(
+              { en: '{}: {}', es: '{}: {}', fr: '{} : {}' },
+              { args: [t('core.identificationData.dateOfBirth.label'), toBasicISOString(subject.dateOfBirth)] }
+            )}{' '}
+          </p>
+          <p>
+            {t(
+              { en: '{}: {}', es: '{}: {}', fr: '{} : {}' },
+              {
+                args: [
+                  t('core.identificationData.sex.label'),
+                  t(`core.identificationData.sex.${toLowerCase(subject.sex)}`)
+                ]
+              }
+            )}
+          </p>
+        </React.Fragment>
+      )}
+    </div>
+  );
+};
+
 /** The subject of the session in progress, so the user can confirm who they are collecting data for. */
 export const CurrentSessionCard = ({ id, surface }: CurrentSessionCardProps) => {
   const currentSession = useAppStore((store) => store.currentSession);
-  const currentGroup = useAppStore((store) => store.currentGroup);
   const { t } = useTranslation();
   const classes = NAV_SURFACE_CLASSES[surface];
-
-  // A custom-fields id is a 67-character digest, shortened as the datahub shortens it.
-  const formatSubjectId = (subjectId: string) => {
-    return inferSubjectIdentificationMethod(subjectId) === 'CUSTOM_FIELDS'
-      ? subjectId.slice(0, currentGroup?.settings.subjectIdDisplayLength ?? 9)
-      : removeSubjectIdScope(subjectId);
-  };
 
   return (
     <AnimatePresence>
@@ -45,49 +85,7 @@ export const CurrentSessionCard = ({ id, surface }: CurrentSessionCardProps) => 
         >
           <h5 className="text-sm font-medium">{t('common.sessionInProgress')}</h5>
           <hr className={cn('my-1.5 h-px border-none', classes.divider)} />
-          {isSubjectWithPersonalInfo(currentSession.subject!) ? (
-            <div data-testid="current-session-info">
-              <p>
-                {t(
-                  { en: '{}: {} {}', es: '{}: {} {}', fr: '{} : {} {}' },
-                  {
-                    args: [t('core.fullName'), currentSession.subject.firstName, currentSession.subject.lastName]
-                  }
-                )}
-              </p>
-              <p>
-                {t(
-                  { en: '{}: {}', es: '{}: {}', fr: '{} : {}' },
-                  {
-                    args: [
-                      t('core.identificationData.dateOfBirth.label'),
-                      toBasicISOString(currentSession.subject.dateOfBirth)
-                    ]
-                  }
-                )}{' '}
-              </p>
-              <p>
-                {t(
-                  { en: '{}: {}', es: '{}: {}', fr: '{} : {}' },
-                  {
-                    args: [
-                      t('core.identificationData.sex.label'),
-                      t(`core.identificationData.sex.${toLowerCase(currentSession.subject.sex)}`)
-                    ]
-                  }
-                )}
-              </p>
-            </div>
-          ) : (
-            <div data-testid="current-session-info">
-              <p>
-                {t(
-                  { en: 'ID: {}', es: 'ID: {}', fr: 'ID : {}' },
-                  { args: [formatSubjectId(currentSession.subject!.id)] }
-                )}
-              </p>
-            </div>
-          )}
+          <SubjectInfo subject={currentSession.subject!} />
         </motion.div>
       )}
     </AnimatePresence>

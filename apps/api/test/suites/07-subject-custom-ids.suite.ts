@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import { getModelToken } from '@douglasneuroinformatics/libnest';
 import type { Model } from '@douglasneuroinformatics/libnest';
@@ -16,9 +16,9 @@ const LOGIN_ADDRESS = '192.0.2.72';
 const GROUP_CREATION_ADDRESS = '192.0.2.73';
 
 /**
- * The start-session form fills its identifier combobox from these routes. Their queries lean on
- * MongoDB semantics a mocked model cannot check (`isSet` on an absent field, a range over the id's
- * scope prefix), so they are exercised here against a real database.
+ * The start-session form fills its identifier combobox from these routes. One of their queries leans
+ * on MongoDB semantics a mocked model cannot check (a range over the id's scope prefix), so they are
+ * exercised here against a real database.
  */
 export default defineSuite('subject custom id suggestions', function () {
   let adminHeaders: { authorization: string };
@@ -88,7 +88,7 @@ export default defineSuite('subject custom id suggestions', function () {
       const groupId = await createGroup();
       const bareId = `bare-${randomUUID()}`;
       const customId = `custom-${randomUUID()}`;
-      const personalInfoId = `personal-${randomUUID()}`;
+      const personalInfoId = randomBytes(32).toString('hex');
       // The start-session form sends a custom-id subject's date of birth and sex, but no name.
       await createSession(groupId, { id: bareId });
       await createSession(groupId, { dateOfBirth: new Date('1990-01-01'), id: customId, sex: 'MALE' });

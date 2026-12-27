@@ -129,17 +129,19 @@ describe('InstrumentSummary', () => {
     expect(screen.getByText('Female')).toBeTruthy();
   });
 
-  it('should show Anonymous when a personal-info subject has no name, and Male for MALE sex', () => {
+  it('should show the ID, date of birth and sex of a subject identified by name whose name is not saved', () => {
     const subject: SubjectDisplayInfo = {
       dateOfBirth: new Date('1990-01-01'),
-      firstName: '',
-      id: 'subject-1',
-      lastName: '',
+      firstName: null,
+      id: 'a1'.repeat(32),
+      lastName: null,
       sex: 'MALE'
     };
     render(<InstrumentSummary data={{}} instrument={baseInstrument} subject={subject} timeCollected={Date.now()} />);
-    expect(screen.getByText('Anonymous')).toBeTruthy();
+    expect(screen.getByText('a1'.repeat(32))).toBeTruthy();
+    expect(screen.getByText('1990-01-01')).toBeTruthy();
     expect(screen.getByText('Male')).toBeTruthy();
+    expect(screen.queryByText('Full Name')).toBeNull();
   });
 
   it('should show only the scoped-stripped ID for a subject without personal info', () => {

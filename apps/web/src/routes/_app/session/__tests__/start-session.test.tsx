@@ -4,6 +4,7 @@ import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
 import type { InstrumentSubmitHandler } from '@opendatacapture/react-core';
 import type { Group } from '@opendatacapture/schemas/group';
 import type { $CreateSessionData, Session } from '@opendatacapture/schemas/session';
+import type { Subject } from '@opendatacapture/schemas/subject';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -36,8 +37,10 @@ type Loader = (ctx: {
 }) => Promise<void>;
 
 type MockState = {
+  customIds: string[];
   fetchedGroup: Group | null;
   isDesktop: boolean;
+  isNameSavingEnabled: boolean;
   isPending: boolean;
   offeredMethods: [string, ...string[]];
   store: {
@@ -55,8 +58,10 @@ type MockState = {
 
 const mocks = vi.hoisted(() => {
   const state: MockState = {
+    customIds: [],
     fetchedGroup: null,
     isDesktop: true,
+    isNameSavingEnabled: false,
     isPending: false,
     offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'],
     store: {
@@ -98,12 +103,17 @@ vi.mock('@/hooks/useIsStartingSession', () => ({ useIsStartingSession: () => fal
 vi.mock('@/hooks/useSubjectIdentificationSettingsQuery', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useSubjectIdentificationSettingsQuery')>()),
   useSubjectIdentificationSettingsQuery: () => ({
-    data: { customFields: CUSTOM_FIELDS, isCustomFieldsLocked: false, offeredMethods: mocks.offeredMethods }
+    data: {
+      customFields: CUSTOM_FIELDS,
+      isCustomFieldsLocked: false,
+      isNameSavingEnabled: mocks.isNameSavingEnabled,
+      offeredMethods: mocks.offeredMethods
+    }
   })
 }));
 vi.mock('@/hooks/useSubjectCustomIdsQuery', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useSubjectCustomIdsQuery')>()),
-  useSubjectCustomIdsQuery: () => ({ data: ['group-1$CUSTOM-1', 'CUSTOM-2'] })
+  useSubjectCustomIdsQuery: () => ({ data: mocks.customIds })
 }));
 vi.mock('@/store', () => ({
   useAppStore: Object.assign((selector: (store: typeof mocks.store) => unknown) => selector(mocks.store), {
@@ -156,7 +166,9 @@ const isHidden = (element: HTMLElement) => element.parentElement!.className === 
 
 describe('Route', () => {
   beforeEach(() => {
+    mocks.customIds = [];
     mocks.fetchedGroup = group;
+    mocks.isNameSavingEnabled = false;
     mocks.offeredMethods = ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'];
     mocks.isDesktop = true;
     mocks.isPending = false;
@@ -206,8 +218,23 @@ describe('Route', () => {
     });
 
     it('should suggest the custom ids of the group with their group scope removed', () => {
+      mocks.customIds = ['Group_One$CUSTOM-1', 'Group_One$CUSTOM-2'];
       render(<StartSessionPage />);
       expect(formProps().customSubjectIds).toEqual(['CUSTOM-1', 'CUSTOM-2']);
+    });
+
+    // The form puts the group's scope on what is chosen, so any other id would name another subject.
+    it('should not suggest an id the form would submit as a different one, such as an unscoped id', () => {
+      mocks.customIds = ['A7', 'Other_Group$A8', 'Group_One$A$9', 'Group_One$CUSTOM-1'];
+      render(<StartSessionPage />);
+      expect(formProps().customSubjectIds).toEqual(['CUSTOM-1']);
+    });
+
+    it('should suggest the ids scoped to the default group when there is no group', () => {
+      mocks.store.currentGroup = null;
+      mocks.customIds = ['A7', 'root$CUSTOM-1'];
+      render(<StartSessionPage />);
+      expect(formProps().customSubjectIds).toEqual(['CUSTOM-1']);
     });
 
     it('should pass no username when nobody is logged in', () => {
@@ -355,6 +382,54 @@ describe('Route', () => {
         subjectIdentificationMethod: 'CUSTOM_ID'
       });
     });
+  });
+
+  describe('with a subject identified by name', () => {
+    const details = {
+      date: NOW,
+      groupId: 'group-1',
+      subjectData: { firstName: 'Jane', id: 'subject-1', lastName: 'Doe', sex: 'FEMALE' },
+      type: 'IN_PERSON'
+    } satisfies $CreateSessionData;
+
+    const storedSubject: Subject = { createdAt: NOW, groupIds: ['group-1'], id: 'subject-1', updatedAt: NOW };
+
+    const startWith = async (subject: Subject) => {
+      mocks.mutateAsync.mockResolvedValue({ ...session, subject });
+      render(<StartSessionPage />);
+      await act(() => formProps().onSubmit(details));
+    };
+
+    const startedSubject = () => vi.mocked(mocks.store.startSession).mock.lastCall![0].subject;
+
+    it('should not send the name while names are not saved, but everything else about the subject', async () => {
+      await startWith(storedSubject);
+      expect(mocks.mutateAsync).toHaveBeenCalledWith({ ...details, subjectData: { id: 'subject-1', sex: 'FEMALE' } });
+    });
+
+    it('should send the name while names are saved', async () => {
+      mocks.isNameSavingEnabled = true;
+      await startWith(storedSubject);
+      expect(mocks.mutateAsync).toHaveBeenCalledWith(details);
+    });
+
+    it('should keep the name typed for the session in progress, so staff can check who they are with', async () => {
+      await startWith({ ...storedSubject, firstName: null, lastName: null });
+      expect(startedSubject()).toMatchObject({ firstName: 'Jane', id: 'subject-1', lastName: 'Doe' });
+    });
+
+    it('should prefer the name saved over the name typed, which may be spelled without its accents', async () => {
+      await startWith({ ...storedSubject, firstName: 'Jané', lastName: 'Doé' });
+      expect(startedSubject()).toMatchObject({ firstName: 'Jané', lastName: 'Doé' });
+    });
+
+    it.each([{ lastName: 'Smith' }, { firstName: 'Mary' }])(
+      'should show the whole name typed when only part of one is saved (%o), never a mixture of the two',
+      async (savedPart) => {
+        await startWith({ ...storedSubject, ...savedPart });
+        expect(startedSubject()).toMatchObject({ firstName: 'Jane', lastName: 'Doe' });
+      }
+    );
   });
 
   describe('with a session instrument', () => {

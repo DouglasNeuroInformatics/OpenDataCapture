@@ -94,6 +94,7 @@ export default defineSuite('subject identification', function () {
       await expect(getSettings(adminHeaders)).resolves.toStrictEqual({
         customFields: null,
         isCustomFieldsLocked: false,
+        isNameSavingEnabled: false,
         offeredMethods: BUILT_IN_METHODS
       });
     });
@@ -122,6 +123,15 @@ export default defineSuite('subject identification', function () {
       const { customFields } = response.json<SubjectIdentificationSettings>();
       expect(customFields).toMatchObject({ ...definition, iterations: 600_000 });
       expect(customFields?.salt).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it('should remove a definition no subject has been identified with, and take a new one', async () => {
+      const save = async (customFields: null | typeof definition) => {
+        const update = { customFields, expectedIsCustomFieldsLocked: false, offeredMethods: BUILT_IN_METHODS };
+        return (await putSettings(adminHeaders, update)).json<SubjectIdentificationSettings>().customFields;
+      };
+      await expect(save(null)).resolves.toBeNull();
+      await expect(save(definition)).resolves.toMatchObject(definition);
     });
 
     // A group named "cf lab" scopes its custom ids as `cf_lab$…`, which starts as a custom-fields id does.

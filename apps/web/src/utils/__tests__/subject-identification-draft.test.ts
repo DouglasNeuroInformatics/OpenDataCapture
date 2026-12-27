@@ -10,7 +10,7 @@ import {
   toUpdateSubjectIdentificationSettingsData
 } from '../subject-identification-draft';
 
-import type { CustomFieldDraft } from '../subject-identification-draft';
+import type { CustomFieldDraft, SubjectIdentificationDraft } from '../subject-identification-draft';
 
 const settings: SubjectIdentificationSettings = {
   customFields: {
@@ -23,6 +23,7 @@ const settings: SubjectIdentificationSettings = {
     salt: 'ab'.repeat(32)
   },
   isCustomFieldsLocked: false,
+  isNameSavingEnabled: false,
   offeredMethods: ['CUSTOM_ID', 'CUSTOM_FIELDS']
 };
 
@@ -58,9 +59,22 @@ describe('toSubjectIdentificationDraft', () => {
 
   it('should hold no definition when none is stored', () => {
     expect(
-      toSubjectIdentificationDraft({ customFields: null, isCustomFieldsLocked: false, offeredMethods: ['CUSTOM_ID'] })
-    ).toStrictEqual({ customFields: null, expectedIsCustomFieldsLocked: false, offeredMethods: ['CUSTOM_ID'] });
+      toSubjectIdentificationDraft({
+        customFields: null,
+        isCustomFieldsLocked: false,
+        isNameSavingEnabled: false,
+        offeredMethods: ['CUSTOM_ID']
+      })
+    ).toMatchObject({ customFields: null });
   });
+
+  it.each([true, false])(
+    'should hold no choice about saving names (stored as %s) until the administrator makes one',
+    (isNameSavingEnabled) => {
+      const draft = toSubjectIdentificationDraft({ ...settings, isNameSavingEnabled });
+      expect(draft.isNameSavingEnabled).toBeUndefined();
+    }
+  );
 
   it('should hold whether the fields were locked when read, so a reorder made before a lock can be refused', () => {
     expect(toSubjectIdentificationDraft({ ...settings, isCustomFieldsLocked: true }).expectedIsCustomFieldsLocked).toBe(
@@ -74,11 +88,26 @@ describe('toSubjectIdentificationDraft', () => {
 });
 
 describe('toUpdateSubjectIdentificationSettingsData', () => {
+  const draft: SubjectIdentificationDraft = {
+    customFields: null,
+    expectedIsCustomFieldsLocked: false,
+    isNameSavingEnabled: undefined,
+    offeredMethods: ['CUSTOM_ID']
+  };
+
+  it('should leave out whether names are saved while the administrator has chosen nothing', () => {
+    expect(toUpdateSubjectIdentificationSettingsData(draft)).not.toHaveProperty('isNameSavingEnabled');
+  });
+
+  it.each([true, false])('should send whether names are saved once the administrator chose %s', (choice) => {
+    const data = toUpdateSubjectIdentificationSettingsData({ ...draft, isNameSavingEnabled: choice });
+    expect(data.isNameSavingEnabled).toBe(choice);
+  });
+
   it('should send the fields without their keys and with blank languages left out', () => {
     const data = toUpdateSubjectIdentificationSettingsData({
-      customFields: { fields: [field({ label: { en: 'Animal ID', fr: ' ' } })], label: { en: 'Animal', es: '' } },
-      expectedIsCustomFieldsLocked: false,
-      offeredMethods: ['CUSTOM_ID']
+      ...draft,
+      customFields: { fields: [field({ label: { en: 'Animal ID', fr: ' ' } })], label: { en: 'Animal', es: '' } }
     });
     expect(data).toStrictEqual({
       customFields: {
@@ -92,12 +121,11 @@ describe('toUpdateSubjectIdentificationSettingsData', () => {
 
   it('should send optional text written in any language', () => {
     const data = toUpdateSubjectIdentificationSettingsData({
+      ...draft,
       customFields: {
         fields: [field({ description: { fr: 'Aide' }, patternErrorMessage: { es: 'Error' } })],
         label: {}
-      },
-      expectedIsCustomFieldsLocked: false,
-      offeredMethods: ['CUSTOM_ID']
+      }
     });
     expect(data.customFields?.fields[0]).toMatchObject({
       description: { fr: 'Aide' },
@@ -106,13 +134,7 @@ describe('toUpdateSubjectIdentificationSettingsData', () => {
   });
 
   it('should send a removed definition as null', () => {
-    expect(
-      toUpdateSubjectIdentificationSettingsData({
-        customFields: null,
-        expectedIsCustomFieldsLocked: false,
-        offeredMethods: ['CUSTOM_ID']
-      })
-    ).toStrictEqual({
+    expect(toUpdateSubjectIdentificationSettingsData(draft)).toStrictEqual({
       customFields: null,
       expectedIsCustomFieldsLocked: false,
       offeredMethods: ['CUSTOM_ID']

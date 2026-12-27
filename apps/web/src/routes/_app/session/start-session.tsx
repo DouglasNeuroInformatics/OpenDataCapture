@@ -2,9 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import { Card, Heading } from '@douglasneuroinformatics/libui/components';
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import type { $CreateSessionData, $StartSessionData } from '@opendatacapture/schemas/session';
-import { removeSubjectIdScope } from '@opendatacapture/subject-utils';
+import { encodeScopedSubjectId, formatSubjectFullName, removeSubjectIdScope } from '@opendatacapture/subject-utils';
 import { createFileRoute } from '@tanstack/react-router';
+import { omit } from 'lodash-es';
 import { AnimatePresence, motion } from 'motion/react';
 
 import { PageHeader } from '@/components/PageHeader';
@@ -60,7 +62,14 @@ const RouteComponent = () => {
   // group already on screen, since the boundary would throw away the details and answers entered.
   const groupQuery = useGroupQuery(currentGroup?.id, { throwOnError: (_, query) => query.state.data === undefined });
 
-  const customSubjectIds = subjectCustomIdsQuery.data.map(removeSubjectIdScope);
+  // The form puts the scope of the group on the id chosen, so an id stored without it, or with that of
+  // another group, would be submitted as that of a different subject.
+  const customSubjectIds = subjectCustomIdsQuery.data
+    .map((storedId) => ({ customId: removeSubjectIdScope(storedId), storedId }))
+    .filter(({ customId, storedId }) => {
+      return encodeScopedSubjectId(customId, { groupName: currentGroup?.name ?? DEFAULT_GROUP_NAME }) === storedId;
+    })
+    .map(({ customId }) => customId);
 
   // The details name the group they were entered in, so they must not start a session after a switch.
   useEffect(() => {
@@ -71,7 +80,12 @@ const RouteComponent = () => {
   const startingSessionRef = useRef<null | Promise<void>>(null);
   const createSession = (data: $StartSessionData) => {
     startingSessionRef.current ??= (async () => {
-      const session = await createSessionMutation.mutateAsync(data);
+      const { firstName, lastName } = data.subjectData;
+      const session = await createSessionMutation.mutateAsync(
+        subjectIdentificationSettingsQuery.data.isNameSavingEnabled
+          ? data
+          : { ...data, subjectData: omit(data.subjectData, ['firstName', 'lastName']) }
+      );
       // Records are filed under the current group, so another group's session must never be the current one.
       if (!isCurrentGroup(data.groupId)) {
         addNotification({
@@ -90,7 +104,17 @@ const RouteComponent = () => {
         return;
       }
       setPendingSession(null);
-      startSession({ ...session, type: data.type });
+      startSession({
+        ...session,
+        // The name typed stands in for one that is not saved, so staff can check they have the right
+        // person. A name saved only in part is replaced whole, since a mixture could name someone else.
+        // The store keeps the session in memory only.
+        subject:
+          session.subject && formatSubjectFullName(session.subject) === null
+            ? { ...session.subject, ...(firstName && lastName && { firstName, lastName }) }
+            : session.subject,
+        type: data.type
+      });
     })().finally(() => {
       startingSessionRef.current = null;
     });
