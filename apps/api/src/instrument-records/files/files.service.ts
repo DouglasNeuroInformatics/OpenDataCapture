@@ -181,10 +181,12 @@ export class FilesService {
     uploads: { [id: string]: $FileMetadata[] },
     fileGroups: FileInstrument.FileGroup[]
   ): $FileMetadata[] {
-    const validatedFiles: $FileMetadata[] = [];
+    // Not read off `uploads` itself, where a group left out would find any property that every object
+    // inherits under its basename, such as `constructor`.
+    const uploadsByBasename = new Map(Object.entries(uploads));
     for (const fileGroup of fileGroups) {
-      const uploadedFiles = uploads[fileGroup.basename];
-      const actual = uploadedFiles?.length ?? 0;
+      const uploadedFiles = uploadsByBasename.get(fileGroup.basename) ?? [];
+      const actual = uploadedFiles.length;
       const { max, min } = fileGroup.count;
       if (actual < min || actual > max) {
         const expected = min === max ? `${min}` : `between ${min} and ${max}`;
@@ -192,10 +194,27 @@ export class FilesService {
           `Invalid file count for file group '${fileGroup.basename}': expected ${expected} file(s), but got '${actual}'`
         );
       }
-      for (const file of uploadedFiles!) {
-        validatedFiles.push(file);
+      const indexes = new Set<number>();
+      for (const file of uploadedFiles) {
+        // The location is where a download looks for the file, so it has to be one that an upload url was
+        // issued for in this group, and no two files can share it.
+        const { basename, index } = file.location;
+        if (basename !== fileGroup.basename || index < 0 || index >= max || indexes.has(index)) {
+          throw new BadRequestException(
+            `Invalid location for file '${file.name}' in file group '${fileGroup.basename}': basename '${basename}', index ${index}`
+          );
+        }
+        indexes.add(index);
       }
     }
-    return validatedFiles;
+    // Files sent for a misspelled optional group would otherwise be dropped and the record completed.
+    const basenames = new Set(fileGroups.map(({ basename }) => basename));
+    for (const basename of uploadsByBasename.keys()) {
+      if (!basenames.has(basename)) {
+        throw new BadRequestException(`Instrument has no file group '${basename}'`);
+      }
+    }
+    // Not collected per group: an instrument stored with two groups of one basename checks the same files twice.
+    return Object.values(uploads).flat();
   }
 }

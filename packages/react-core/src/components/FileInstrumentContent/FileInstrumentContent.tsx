@@ -10,6 +10,7 @@ import { ErrorBox } from './ErrorBox';
 import {
   createFileInstrumentContentStore,
   FileInstrumentContentStoreContext,
+  selectIsSubmitted,
   useFileInstrumentContentStore
 } from './store';
 import { UploadProgressBar } from './UploadProgressBar';
@@ -19,6 +20,8 @@ import type { FileInstrumentContentProps } from './types';
 const _FileInstrumentContent: React.FC = () => {
   const actions = useFileInstrumentContentStore((store) => store.actions);
   const fileGroups = useFileInstrumentContentStore((store) => store.props.instrument.content.fileGroups);
+  const isReading = useFileInstrumentContentStore((store) => store.readingGroups.length > 0);
+  const isSubmitted = useFileInstrumentContentStore(selectIsSubmitted);
   const status = useFileInstrumentContentStore((store) => store.status);
 
   const { t } = useTranslation();
@@ -52,7 +55,7 @@ const _FileInstrumentContent: React.FC = () => {
           .otherwise(() => null)}
         <Button
           className="flex items-center gap-2"
-          disabled={status === 'PENDING' || status === 'SUBMITTED'}
+          disabled={isReading || isSubmitted}
           type="button"
           variant="primary"
           onClick={() => void actions.submit()}

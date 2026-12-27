@@ -27,10 +27,13 @@ export type FileInstrumentContentErrors = {
 export type FileInstrumentContentStore = {
   actions: {
     setFiles: (id: string, files: File[]) => void;
+    /** Marks the group at an index as reading the files dropped on it, until the returned function is called. */
+    startReading: (index: number) => () => void;
     submit: () => Promise<void>;
   };
   errors: FileInstrumentContentErrors;
   readonly props: FileInstrumentContentProps;
+  readingGroups: number[];
   status: Status;
   uploadMap: UploadMap;
   uploadState: null | UploadState;

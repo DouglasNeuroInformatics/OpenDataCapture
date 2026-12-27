@@ -583,9 +583,9 @@ namespace FileInstrument {
   type Data = { [key: string]: never };
 
   type FileGroup<TLanguage extends InstrumentLanguage> = {
-    /** The base filename the uploaded file(s) will be stored under */
+    /** The base filename the uploaded file(s) will be stored under, unique among the groups */
     basename: string;
-    /** The minimum and maximum number of files accepted for this group */
+    /** The minimum and maximum number of files accepted for this group: `min` may be 0 for an optional group and must not exceed `max` */
     count: { max: number; min: number };
     /** The label shown to the user for this group */
     label: InstrumentUIOption<TLanguage, string>;
