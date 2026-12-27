@@ -87,7 +87,8 @@ const createFakeMonaco = () => {
   };
 };
 
-const { addFile, addFiles, deleteFile, resetInstruments, setSelectedInstrument, updateFile } = useAppStore.getState();
+const { addFile, addFiles, deleteFile, renameFile, resetInstruments, setSelectedInstrument, updateFile } =
+  useAppStore.getState();
 
 const getContent = (filename: string) => {
   return useAppStore.getState().files.find(({ name }) => name === filename)?.content;
@@ -173,6 +174,25 @@ describe('useEditorModelSync', () => {
   it('should store an edit to a file whose model the editor made', () => {
     monaco.editor.createModel('body {}', 'css', URI.parse('default/styles.css')).edit('body { margin: 0; }');
     expect(getContent('styles.css')).toBe('body { margin: 0; }');
+  });
+
+  it.each(['my file.ts', 'my%20file.ts', '100%.ts', 'a#b.ts', 'a%23b.ts'])(
+    'should store an edit to a file renamed to %j, since a name may hold characters that a URI encodes',
+    (filename) => {
+      addFile({ content: '', name: filename === 'my%20file.ts' ? 'my file.ts' : 'my%20file.ts' });
+      renameFile(useAppStore.getState().selectedFilename!, filename);
+      [...monaco.models.values()].at(-1)!.edit('edited');
+      expect(getContent(filename)).toBe('edited');
+    }
+  );
+
+  it('should give two files a model each when one is named like the encoded name of the other', () => {
+    addFiles([
+      { content: 'first', name: 'my file.ts' },
+      { content: 'second', name: 'my%20file.ts' }
+    ]);
+    const added = [...monaco.models.values()].slice(-2);
+    expect(added.map((model) => model.getValue())).toEqual(['first', 'second']);
   });
 
   it('should store each edit once and leave its model alone, so typing does not clear the undo history', () => {
