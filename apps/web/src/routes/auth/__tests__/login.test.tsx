@@ -1,4 +1,5 @@
 import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
+import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import type { $LoginCredentials } from '@opendatacapture/schemas/auth';
 import type { BrandingConfig } from '@opendatacapture/schemas/setup';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -53,6 +54,15 @@ const renderPage = () => {
   return render(<Component />);
 };
 
+const runLoader = async () => {
+  const ensureQueryData = vi.fn().mockResolvedValue(mocks.setupState);
+  const loader = Route.options.loader as (opts: {
+    context: { queryClient: { ensureQueryData: (options: unknown) => Promise<unknown> } };
+  }) => Promise<unknown>;
+  await loader({ context: { queryClient: { ensureQueryData } } });
+  return ensureQueryData;
+};
+
 const respondWith = (result: LoginResult) => mocks.mutateAsync.mockResolvedValue(result);
 
 const lastNotification = () => useNotificationsStore.getState().notifications.at(-1);
@@ -61,6 +71,8 @@ describe('Route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useNotificationsStore.setState({ notifications: [] });
+    i18n.changeLanguage('en');
+    mocks.setupState.activeLanguages = ['en'];
     mocks.setupState.branding = null;
     mocks.setupState.isDemo = false;
     respondWith({ accessToken: 'token-123', kind: 'success' });
@@ -69,11 +81,7 @@ describe('Route', () => {
   afterEach(cleanup);
 
   it('should prefetch the setup state before rendering', async () => {
-    const ensureQueryData = vi.fn().mockResolvedValue(mocks.setupState);
-    const loader = Route.options.loader as (opts: {
-      context: { queryClient: { ensureQueryData: (options: unknown) => Promise<unknown> } };
-    }) => Promise<unknown>;
-    await loader({ context: { queryClient: { ensureQueryData } } });
+    const ensureQueryData = await runLoader();
     expect(ensureQueryData).toHaveBeenCalledWith({ queryKey: ['setup-state'] });
   });
 
@@ -186,6 +194,14 @@ describe('Route', () => {
       mocks.setupState.branding = { enableBranding: true, instanceName: { en: '  ', fr: 'Clinique Douglas' } };
       renderPage();
       expect(screen.getByRole('heading', { name: 'Clinique Douglas' })).toBeTruthy();
+    });
+
+    it('should name the instance in a language it offers from the first render, not in the default one', async () => {
+      mocks.setupState.activeLanguages = ['es'];
+      mocks.setupState.branding = { enableBranding: true, instanceName: { en: 'Clinic', es: 'Clínica' } };
+      await runLoader();
+      renderPage();
+      expect(screen.getByRole('heading', { name: 'Clínica' })).toBeTruthy();
     });
 
     it('should paint the form panel with the configured gradient', () => {
