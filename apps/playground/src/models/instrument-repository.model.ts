@@ -12,4 +12,6 @@ export type InstrumentRepository = {
   id: string;
   kind: null | z.infer<typeof $InstrumentKind>;
   label: string;
+  /** The keys of the share links that open this instrument, whatever its files have since become. */
+  shareKeys?: string[];
 };

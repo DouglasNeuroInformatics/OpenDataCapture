@@ -1,3 +1,5 @@
+import { union } from 'lodash-es';
+
 import { defaultInstruments, defaultSelectedInstrument } from '@/instruments';
 import type { InstrumentRepository } from '@/models/instrument-repository.model';
 import { createUniqueLabel, hasSameFiles } from '@/utils/instrument';
@@ -32,9 +34,11 @@ export const createInstrumentSlice: SliceCreator<InstrumentSlice> = (set) => ({
       state.instruments.push(instrument);
     });
   },
-  importSharedInstrument: ({ files, label }) => {
+  importSharedInstrument: ({ files, isFullscreen, label, shareKey }) => {
     set((state) => {
-      let instrument = state.instruments.find((item) => item.label === label && hasSameFiles(item.files, files));
+      let instrument =
+        state.instruments.find((item) => item.shareKeys?.includes(shareKey)) ??
+        state.instruments.find((item) => item.label === label && hasSameFiles(item.files, files));
       if (!instrument) {
         instrument = {
           category: 'Saved',
@@ -45,7 +49,14 @@ export const createInstrumentSlice: SliceCreator<InstrumentSlice> = (set) => ({
         };
         state.instruments.push(instrument);
       }
-      loadInstrument(state, instrument);
+      instrument.shareKeys = union(instrument.shareKeys, [shareKey]);
+      if (instrument.id === state.selectedInstrument.id) {
+        // Loading it again would discard the edits that are not saved yet
+        state.selectedInstrument = instrument;
+      } else if (!isFullscreen) {
+        // A preview shows the link's files without the editor, so what the editor holds stays as it is
+        loadInstrument(state, instrument);
+      }
     });
   },
   instruments: defaultInstruments,

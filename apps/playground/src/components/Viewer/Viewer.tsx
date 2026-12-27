@@ -1,4 +1,4 @@
-import { use, useCallback, useState } from 'react';
+import { use, useState } from 'react';
 
 import { Spinner } from '@douglasneuroinformatics/libui/components';
 import { useInterval, useTranslation } from '@douglasneuroinformatics/libui/hooks';
@@ -12,7 +12,8 @@ import { fetchPlaygroundConfig } from '@/preview/config';
 import { resolvePreviewOrigin } from '@/preview/protocol';
 import type { PreviewErrorStage } from '@/preview/protocol';
 import { useAppStore } from '@/store';
-import { editorFileToInput, hashFiles } from '@/utils/file';
+import type { TranspilerSlice } from '@/store/types';
+import { editorFileToInput, hashFiles, resolveIndexFilename } from '@/utils/file';
 
 import { CompileErrorFallback } from './CompileErrorFallback';
 import { PreviewFrame } from './PreviewFrame';
@@ -29,23 +30,31 @@ type PreviewError = {
   stage: PreviewErrorStage;
 };
 
-export const Viewer = () => {
+export type ViewerProps = {
+  /** Files to run instead of those in the editor. */
+  files?: EditorFile[];
+};
+
+export const Viewer = ({ files }: ViewerProps) => {
   const editorFilesRef = useFilesRef();
-  const indexFilename = useAppStore((store) => store.indexFilename);
+  const editorIndexFilename = useAppStore((store) => store.indexFilename);
   const refreshInterval = useAppStore((store) => store.settings.refreshInterval);
   const [filesHash, setFilesHash] = useState<string>('');
   const [previewError, setPreviewError] = useState<null | PreviewError>(null);
 
   const key = useAppStore((store) => store.viewer.key);
-  const state = useAppStore((store) => store.transpilerState);
-  const setState = useAppStore((store) => store.setTranspilerState);
+  const editorState = useAppStore((store) => store.transpilerState);
+  const setEditorState = useAppStore((store) => store.setTranspilerState);
+  const [ownState, setOwnState] = useState<TranspilerSlice['transpilerState']>({ status: 'initial' });
+  // The store keeps the editor's last build for the viewer that opens next, so a build of other files stays here
+  const [state, setState] = files ? [ownState, setOwnState] : [editorState, setEditorState];
   const { t } = useTranslation();
 
   const previewOrigin = resolvePreviewOrigin(window.location, use(playgroundConfig).previewOrigin);
 
-  const transpile = useCallback(async (files: EditorFile[]) => {
+  const transpile = async (currentFiles: EditorFile[]) => {
     setState({ status: 'building' });
-    const inputs: BundlerInput[] = files.map(editorFileToInput);
+    const inputs: BundlerInput[] = currentFiles.map(editorFileToInput);
     try {
       setState({ bundle: await bundle({ inputs }), status: 'built' });
     } catch (err) {
@@ -57,12 +66,12 @@ export const Viewer = () => {
         status: 'error'
       });
     } finally {
-      setFilesHash(await hashFiles(files));
+      setFilesHash(await hashFiles(currentFiles));
     }
-  }, []);
+  };
 
   useInterval(() => {
-    const currentFiles = editorFilesRef.current;
+    const currentFiles = files ?? editorFilesRef.current;
     hashFiles(currentFiles)
       .then((currentHash) => {
         if (currentHash !== filesHash) {
@@ -89,7 +98,9 @@ export const Viewer = () => {
     );
   };
 
-  const context = { files: editorFilesRef.current, indexFilename };
+  const context = files
+    ? { files, indexFilename: resolveIndexFilename(files) }
+    : { files: editorFilesRef.current, indexFilename: editorIndexFilename };
 
   return (
     <div
