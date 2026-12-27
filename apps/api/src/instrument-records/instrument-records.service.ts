@@ -455,13 +455,19 @@ export class InstrumentRecordsService {
     const results: LinearRegressionResults = {};
     for (const measure in data) {
       const [x, y] = data[measure]!;
-      // linearRegression throws for fewer than three points, and points that share one timestamp have no slope
-      if (x.length >= 3 && new Set(x).size > 1) {
-        // Fitted from the first timestamp: in epoch milliseconds, linearRegression loses the spread of
-        // records collected close together to rounding, and returns NaN.
-        const origin = x[0]!;
-        const model = linearRegression(new Float64Array(x.map((time) => time - origin)), new Float64Array(y));
-        results[measure] = { ...model, intercept: model.intercept - model.slope * origin };
+      // linearRegression throws for fewer than three points
+      if (x.length < 3) {
+        continue;
+      }
+      // Fitted from the first timestamp: in epoch milliseconds, linearRegression loses the spread of
+      // records collected close together to rounding, and returns NaN.
+      const origin = x[0]!;
+      const fit = linearRegression(new Float64Array(x.map((time) => time - origin)), new Float64Array(y));
+      const model = { ...fit, intercept: fit.intercept - fit.slope * origin };
+      // A fit is not finite when the values share one timestamp, or are too large to square. JSON would
+      // write it as null, for which the web app refuses the whole response.
+      if (Object.values(model).every(Number.isFinite)) {
+        results[measure] = model;
       }
     }
     return results;

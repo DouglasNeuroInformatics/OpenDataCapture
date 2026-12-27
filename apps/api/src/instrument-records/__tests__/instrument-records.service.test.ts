@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
+import { $LinearRegressionResults } from '@opendatacapture/schemas/instrument-records';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod/v4';
 
@@ -1403,6 +1404,20 @@ describe('InstrumentRecordsService', () => {
       const results = await instrumentRecordsService.linearModel({ instrumentId: 'instrument-1' });
 
       expect(Object.keys(results)).toStrictEqual(['score']);
+    });
+
+    it('should skip a measure whose fit overflows, so the response is one the web app can parse', async () => {
+      useInstrument({ kind: 'FORM', measures });
+      instrumentRecordModel.findMany.mockResolvedValueOnce([
+        recordAt(1000, { ratio: 1, score: 1 }),
+        recordAt(2000, { ratio: 1, score: 2 }),
+        recordAt(3000, { ratio: 1e160, score: 3 })
+      ]);
+
+      const results = await instrumentRecordsService.linearModel({ instrumentId: 'instrument-1' });
+
+      const response = $LinearRegressionResults.parse(JSON.parse(JSON.stringify(results)));
+      expect(Object.keys(response)).toStrictEqual(['score']);
     });
 
     it('should fit records collected seconds apart, whose spread is lost to rounding in epoch milliseconds', async () => {
