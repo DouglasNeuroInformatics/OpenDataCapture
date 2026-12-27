@@ -1,13 +1,14 @@
 import type { PropsWithChildren } from 'react';
 import { createElement } from 'react';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { subjectQueryOptions } from '../useSubjectQuery';
 import { useUpdateSubjectIdentificationSettingsMutation } from '../useUpdateSubjectIdentificationSettingsMutation';
 
-const mockAxios = vi.hoisted(() => ({ isAxiosError: vi.fn(() => false), put: vi.fn() }));
+const mockAxios = vi.hoisted(() => ({ get: vi.fn(), isAxiosError: vi.fn(() => false), put: vi.fn() }));
 
 vi.mock('axios', () => ({ default: mockAxios }));
 
@@ -64,6 +65,49 @@ describe('useUpdateSubjectIdentificationSettingsMutation', () => {
       offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO']
     });
     expect(mockAxios.put.mock.lastCall?.[2]).toMatchObject({ meta: { disableDefaultTimeout: true } });
+  });
+
+  describe('with subjects already cached', () => {
+    const subjectKey = subjectQueryOptions({ params: { id: 'subject-1' } }).queryKey;
+
+    const saveWithCachedSubject = async (isNameSavingEnabled?: boolean) => {
+      const { queryClient, result } = renderUpdateMutation();
+      queryClient.setQueryData(subjectKey, {
+        createdAt: new Date(),
+        firstName: 'Ada',
+        groupIds: [],
+        id: 'subject-1',
+        updatedAt: new Date()
+      });
+      await result.current
+        .mutateAsync({
+          customFields: null,
+          expectedIsCustomFieldsLocked: false,
+          isNameSavingEnabled,
+          offeredMethods: ['CUSTOM_ID']
+        })
+        .catch(() => undefined);
+      return queryClient;
+    };
+
+    it('should have no deleted name to show while a subject is fetched again', async () => {
+      const queryClient = await saveWithCachedSubject(false);
+      mockAxios.get.mockReturnValue(Promise.race([]));
+      const observer = new QueryObserver(queryClient, subjectQueryOptions({ params: { id: 'subject-1' } }));
+      const unsubscribe = observer.subscribe(() => undefined);
+      expect(mockAxios.get).toHaveBeenCalledOnce();
+      expect(observer.getCurrentResult().data).toBeUndefined();
+      unsubscribe();
+    });
+
+    it('should drop them when the answer is lost too, since the names may be gone', async () => {
+      mockAxios.put.mockRejectedValue(new Error('Network Error'));
+      expect((await saveWithCachedSubject(false)).getQueryData(subjectKey)).toBeUndefined();
+    });
+
+    it('should keep them after a save that deletes no name', async () => {
+      expect((await saveWithCachedSubject()).getQueryData(subjectKey)).toBeDefined();
+    });
   });
 
   // The tab asks for confirmation only while no definition is stored, so the cache must hold the

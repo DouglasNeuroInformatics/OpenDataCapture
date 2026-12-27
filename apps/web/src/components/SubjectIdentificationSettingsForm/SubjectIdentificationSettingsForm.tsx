@@ -49,7 +49,9 @@ export const SubjectIdentificationSettingsForm = ({
   const updateMutation = useUpdateSubjectIdentificationSettingsMutation();
   const [draft, setDraft] = useState<SubjectIdentificationDraft>(() => toSubjectIdentificationDraft(settings));
   const [showErrors, setShowErrors] = useState(false);
-  // The checked body awaiting confirmation, so what is confirmed is exactly what is sent.
+  // The checked body awaiting confirmation, so what is confirmed is exactly what is sent. It stays, and
+  // the dialog with it, until its save is settled: the draft behind the dialog cannot change meanwhile, so
+  // the body can be confirmed again.
   const [confirmingUpdate, setConfirmingUpdate] = useState<$UpdateSubjectIdentificationSettingsData | null>(null);
 
   // A choice that matches the stored value, because it was undone or saved, or another administrator
@@ -91,9 +93,26 @@ export const SubjectIdentificationSettingsForm = ({
           ? { ...current, expectedIsCustomFieldsLocked: saved.isCustomFieldsLocked }
           : current;
       });
+      setConfirmingUpdate(null);
       setShowErrors(false);
       addNotification({ type: 'success' });
     } catch (error) {
+      // The server answers 412 only when the number of saved names is no longer the one confirmed, so
+      // the same changes are confirmed again, for the number there is now.
+      if (isAxiosError(error) && error.response?.status === 412) {
+        addNotification({
+          message: t({
+            en: 'The number of subjects with a saved name changed before your changes were saved, so nothing was saved or deleted. Check the new number and confirm again.',
+            es: 'El número de sujetos con un nombre guardado cambió antes de que se guardaran sus cambios, por lo que no se guardó ni se eliminó nada. Compruebe el nuevo número y confirme de nuevo.',
+            fr: "Le nombre de sujets ayant un nom enregistré a changé avant l'enregistrement de vos modifications : rien n'a été enregistré ni supprimé. Vérifiez le nouveau nombre et confirmez de nouveau."
+          }),
+          title: saveFailedTitle,
+          type: 'warning'
+        });
+        await savedNamesQuery.refetch();
+        return;
+      }
+      setConfirmingUpdate(null);
       // The server answers 409 only to a change the lock forbids, so a subject was identified with the
       // fields after this draft was read, and its field list can never be saved.
       if (!(isAxiosError(error) && error.response?.status === 409)) {
@@ -220,7 +239,7 @@ export const SubjectIdentificationSettingsForm = ({
         )}
       </div>
       {confirmingUpdate && (
-        <Dialog open onOpenChange={() => setConfirmingUpdate(null)}>
+        <Dialog open onOpenChange={() => !updateMutation.isPending && setConfirmingUpdate(null)}>
           <Dialog.Content className="max-w-md" data-testid="subject-identification-confirm-dialog">
             <Dialog.Header>
               <Dialog.Title>
@@ -267,6 +286,7 @@ export const SubjectIdentificationSettingsForm = ({
             <Dialog.Footer>
               <Button
                 data-testid="subject-identification-cancel-save"
+                disabled={updateMutation.isPending}
                 type="button"
                 variant="outline"
                 onClick={() => setConfirmingUpdate(null)}
@@ -275,14 +295,18 @@ export const SubjectIdentificationSettingsForm = ({
               </Button>
               <Button
                 data-testid="subject-identification-confirm-save"
-                disabled={isTurningNamesOff && namedSubjectCount === undefined}
+                disabled={updateMutation.isPending || (isTurningNamesOff && namedSubjectCount === undefined)}
                 type="button"
                 variant={willDeleteNames ? 'danger' : 'primary'}
                 onClick={() => {
-                  setConfirmingUpdate(null);
-                  void save(confirmingUpdate);
+                  void save(
+                    isTurningNamesOff
+                      ? { ...confirmingUpdate, expectedSavedNameCount: namedSubjectCount }
+                      : confirmingUpdate
+                  );
                 }}
               >
+                {updateMutation.isPending && <Loader2Icon className="mr-2 h-4 w-4 animate-spin" />}
                 {willDeleteNames
                   ? t({
                       en: 'Delete Names and Save',

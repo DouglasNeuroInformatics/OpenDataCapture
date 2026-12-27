@@ -21,6 +21,13 @@ export function useUpdateSubjectIdentificationSettingsMutation() {
       });
       return $SubjectIdentificationSettings.parseAsync(response.data);
     },
+    onSettled(_data, _error, { isNameSavingEnabled }) {
+      // Removed rather than invalidated, which would show a deleted name until the subject is fetched
+      // again. On failure too, since the names are gone if only the answer was lost.
+      if (isNameSavingEnabled === false) {
+        queryClient.removeQueries({ queryKey: ['subjects'] });
+      }
+    },
     onSuccess(data) {
       // Seeded from the response rather than invalidated: the tab decides whether to ask for
       // confirmation from whether a definition is stored, which must be true right after the first save.

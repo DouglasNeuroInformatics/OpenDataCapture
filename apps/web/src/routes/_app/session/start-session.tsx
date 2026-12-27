@@ -4,7 +4,7 @@ import { Card, Heading } from '@douglasneuroinformatics/libui/components';
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import type { $CreateSessionData, $StartSessionData } from '@opendatacapture/schemas/session';
-import { encodeScopedSubjectId, removeSubjectIdScope } from '@opendatacapture/subject-utils';
+import { encodeScopedSubjectId, formatSubjectFullName, removeSubjectIdScope } from '@opendatacapture/subject-utils';
 import { createFileRoute } from '@tanstack/react-router';
 import { omit } from 'lodash-es';
 import { AnimatePresence, motion } from 'motion/react';
@@ -107,12 +107,12 @@ const RouteComponent = () => {
       startSession({
         ...session,
         // The name typed stands in for one that is not saved, so staff can check they have the right
-        // person. The store keeps the session in memory only.
-        subject: session.subject && {
-          ...session.subject,
-          firstName: session.subject.firstName ?? firstName,
-          lastName: session.subject.lastName ?? lastName
-        },
+        // person. A name saved only in part is replaced whole, since a mixture could name someone else.
+        // The store keeps the session in memory only.
+        subject:
+          session.subject && formatSubjectFullName(session.subject) === null
+            ? { ...session.subject, ...(firstName && lastName && { firstName, lastName }) }
+            : session.subject,
         type: data.type
       });
     })().finally(() => {

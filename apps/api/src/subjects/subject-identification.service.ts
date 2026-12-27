@@ -2,14 +2,19 @@ import { randomBytes } from 'node:crypto';
 
 import { InjectModel, InjectPrismaClient } from '@douglasneuroinformatics/libnest';
 import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
-import { ConflictException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  PreconditionFailedException,
+  ServiceUnavailableException
+} from '@nestjs/common';
 import { $SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
 import { DEFAULT_OFFERED_SUBJECT_IDENTIFICATION_METHODS } from '@opendatacapture/schemas/subject-identification';
 import type {
   $UpdateSubjectIdentificationSettingsData,
   SubjectIdentificationSettings
 } from '@opendatacapture/schemas/subject-identification';
-import type { Prisma } from '@prisma/client';
+import type { Prisma, SetupState } from '@prisma/client';
 
 import { AuditLogger } from '@/audit/audit.logger';
 import type { RuntimePrismaClient } from '@/core/prisma';
@@ -55,14 +60,44 @@ export class SubjectIdentificationService {
   }
 
   async updateSettings(
-    {
-      customFields,
-      expectedIsCustomFieldsLocked,
-      isNameSavingEnabled,
-      offeredMethods
-    }: $UpdateSubjectIdentificationSettingsData,
+    data: $UpdateSubjectIdentificationSettingsData,
     currentUser: RequestUser
   ): Promise<SubjectIdentificationSettings> {
+    if (data.isNameSavingEnabled === false) {
+      await this.turnNameSavingOff(data, currentUser);
+    } else {
+      await this.setupStateModel.update(this.buildSettingsUpdate(data, await this.findUpdatableSetupState(data)));
+    }
+    return this.getSettings();
+  }
+
+  private buildSettingsUpdate(
+    { customFields, isNameSavingEnabled, offeredMethods }: $UpdateSubjectIdentificationSettingsData,
+    setupState: SetupState
+  ) {
+    const stored = setupState.subjectIdentificationSettings?.customFields;
+    const settings = {
+      customFields: customFields && {
+        ...customFields,
+        iterations: stored?.iterations ?? CUSTOM_FIELDS_ITERATIONS,
+        salt: stored?.salt ?? randomBytes(CUSTOM_FIELDS_SALT_BYTES).toString('hex')
+      },
+      isNameSavingEnabled,
+      // Stored in one fixed order, so the first offered method a form falls back to is predictable.
+      offeredMethods: $SubjectIdentificationMethod.options.filter((method) => offeredMethods.includes(method))
+    };
+    return {
+      // An update leaves a field that is undefined as it is stored, which a set would remove.
+      data: { subjectIdentificationSettings: { upsert: { set: settings, update: settings } } },
+      where: { id: setupState.id }
+    } satisfies Prisma.SetupStateUpdateArgs;
+  }
+
+  /** The stored setup state, once the update is known to change nothing a subject's id depends on. */
+  private async findUpdatableSetupState({
+    customFields,
+    expectedIsCustomFieldsLocked
+  }: $UpdateSubjectIdentificationSettingsData): Promise<SetupState> {
     const setupState = await this.setupStateModel.findFirst();
     if (!setupState?.isSetup) {
       throw new ServiceUnavailableException('Cannot update subject identification settings before setup');
@@ -86,42 +121,29 @@ export class SubjectIdentificationService {
         );
       }
     }
-    const settings = {
-      customFields: customFields && {
-        ...customFields,
-        iterations: stored?.iterations ?? CUSTOM_FIELDS_ITERATIONS,
-        salt: stored?.salt ?? randomBytes(CUSTOM_FIELDS_SALT_BYTES).toString('hex')
-      },
-      isNameSavingEnabled,
-      // Stored in one fixed order, so the first offered method a form falls back to is predictable.
-      offeredMethods: $SubjectIdentificationMethod.options.filter((method) => offeredMethods.includes(method))
-    };
-    const settingsUpdate = {
-      // An update leaves a field that is undefined as it is stored, which a set would remove.
-      data: { subjectIdentificationSettings: { upsert: { set: settings, update: settings } } },
-      where: { id: setupState.id }
-    } satisfies Prisma.SetupStateUpdateArgs;
-    if (isNameSavingEnabled === false) {
-      await this.turnNameSavingOff(settingsUpdate, currentUser);
-    } else {
-      await this.setupStateModel.update(settingsUpdate);
-    }
-    return this.getSettings();
+    return setupState;
   }
 
   /**
    * Stores the settings, deletes every saved name and records the deletion, or does none of them. A
    * session that is saving a name meanwhile conflicts with this, see
-   * `SubjectNamesService.isSavingEnabledForWrite`.
+   * `SubjectNamesService.isSavingEnabledForWrite`. Each attempt reads everything it relies on again.
    */
-  private async turnNameSavingOff(settingsUpdate: Prisma.SetupStateUpdateArgs, currentUser: RequestUser) {
-    await retryOnWriteConflict(() => {
+  private async turnNameSavingOff(data: $UpdateSubjectIdentificationSettingsData, currentUser: RequestUser) {
+    await retryOnWriteConflict(async () => {
+      const settingsUpdate = this.buildSettingsUpdate(data, await this.findUpdatableSetupState(data));
       return this.prismaClient.$transaction(
         async (transaction) => {
           // First, so that a conflict shows before the deletion and not after it.
           await transaction.setupState.update(settingsUpdate);
           const { subjectCount } = await this.subjectNamesService.deleteAllNames(transaction);
+          // None left is never refused: it is what a request sent again finds, after one whose answer was lost.
           if (subjectCount > 0) {
+            if (data.expectedSavedNameCount !== undefined && data.expectedSavedNameCount !== subjectCount) {
+              throw new PreconditionFailedException(
+                `Expected ${data.expectedSavedNameCount} subjects with a saved name, but there are ${subjectCount}`
+              );
+            }
             await this.auditLogger.logUpdate(
               'SUBJECT',
               ['firstName', 'lastName'],
@@ -129,6 +151,9 @@ export class SubjectIdentificationService {
               { transaction }
             );
           }
+          // Again, outside what the transaction sees: the deletion can be long, and the first subject
+          // identified by the custom fields may have arrived meanwhile.
+          await this.findUpdatableSetupState(data);
         },
         { timeout: NAME_DELETION_TIMEOUT_MILLISECONDS }
       );

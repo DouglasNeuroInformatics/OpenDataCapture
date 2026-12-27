@@ -112,7 +112,7 @@ export class SubjectsController {
 
   @ApiOperation({
     description:
-      'Setting `isNameSavingEnabled` to false deletes data: the first and last names of every subject in every group are permanently deleted in the same request, without confirmation. Setting it back to true does not restore them. Leave it out to keep the stored setting.',
+      'Setting `isNameSavingEnabled` to false deletes data: the first and last names of every subject in every group are permanently deleted in the same request, without confirmation. Setting it back to true does not restore them. Leave it out to keep the stored setting. With `expectedSavedNameCount`, the request is refused with status 412, and changes nothing, when a different number of subjects have a name saved, unless none has.',
     summary: 'Update Subject Identification Settings'
   })
   @Put('identification/settings')

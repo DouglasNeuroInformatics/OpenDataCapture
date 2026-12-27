@@ -422,6 +422,14 @@ describe('Route', () => {
       await startWith({ ...storedSubject, firstName: 'Jané', lastName: 'Doé' });
       expect(startedSubject()).toMatchObject({ firstName: 'Jané', lastName: 'Doé' });
     });
+
+    it.each([{ lastName: 'Smith' }, { firstName: 'Mary' }])(
+      'should show the whole name typed when only part of one is saved (%o), never a mixture of the two',
+      async (savedPart) => {
+        await startWith({ ...storedSubject, ...savedPart });
+        expect(startedSubject()).toMatchObject({ firstName: 'Jane', lastName: 'Doe' });
+      }
+    );
   });
 
   describe('with a session instrument', () => {

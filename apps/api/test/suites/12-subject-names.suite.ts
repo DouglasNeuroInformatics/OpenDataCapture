@@ -5,7 +5,10 @@ import type { $AuditLogsPage } from '@opendatacapture/schemas/audit';
 import type { InstrumentRecord } from '@opendatacapture/schemas/instrument-records';
 import type { Session } from '@opendatacapture/schemas/session';
 import type { $CreateSubjectData, Subject } from '@opendatacapture/schemas/subject';
-import type { SubjectIdentificationSettings } from '@opendatacapture/schemas/subject-identification';
+import type {
+  $UpdateSubjectIdentificationSettingsData,
+  SubjectIdentificationSettings
+} from '@opendatacapture/schemas/subject-identification';
 import { Prisma } from '@prisma/client';
 import type { InjectOptions } from 'fastify';
 import { omit } from 'lodash-es';
@@ -82,7 +85,7 @@ export default defineSuite('subject names', function () {
   };
 
   /** Saves the settings as they are but for the names, as an administrator who changes only that would. */
-  const saveSettings = async (update: { isNameSavingEnabled?: boolean }) => {
+  const saveSettings = async (update: Partial<$UpdateSubjectIdentificationSettingsData>) => {
     const url = '/v1/subjects/identification/settings';
     const { customFields, isCustomFieldsLocked, offeredMethods } = (
       await inject({ headers: adminHeaders, method: 'GET', url })
@@ -122,6 +125,27 @@ export default defineSuite('subject names', function () {
       }
     });
     return conflicts;
+  };
+
+  /** Starts a session that saves a name, and holds its transaction open once it wrote the setup document. */
+  const holdSession = async () => {
+    const subjectNamesService = this.app.get(SubjectNamesService);
+    const isSavingEnabledForWrite = subjectNamesService.isSavingEnabledForWrite.bind(subjectNamesService);
+    const [written, resumed] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    vi.spyOn(subjectNamesService, 'isSavingEnabledForWrite').mockImplementationOnce(async (transaction) => {
+      const isEnabled = await isSavingEnabledForWrite(transaction);
+      written.resolve();
+      await resumed.promise;
+      return isEnabled;
+    });
+    const subjectId = nameHash();
+    const session = startSession(groupIds[0], { ...ADA, id: subjectId });
+    await written.promise;
+    const finish = async () => {
+      resumed.resolve();
+      await session;
+    };
+    return { finish, subjectId };
   };
 
   beforeAll(async () => {
@@ -350,6 +374,93 @@ export default defineSuite('subject names', function () {
     });
   });
 
+  describe('turning it off for the number of names an administrator confirmed', () => {
+    beforeEach(async () => {
+      await saveSettings({ isNameSavingEnabled: false });
+      await saveSettings({ isNameSavingEnabled: true });
+    });
+
+    it('should refuse to delete a name saved since they were told there was none, changing nothing', async () => {
+      const id = nameHash();
+      await startSession(groupIds[0], { ...ADA, id });
+      const { total } = await findNameDeletions();
+      const response = await saveSettings({ expectedSavedNameCount: 0, isNameSavingEnabled: false });
+      expect(response.statusCode).toBe(412);
+      await expect(findSubject(id)).resolves.toMatchObject({ firstName: 'Ada', lastName: 'Lovelace' });
+      await expect(isNameSavingEnabled()).resolves.toBe(true);
+      await expect(findNameDeletions()).resolves.toMatchObject({ total });
+    });
+
+    it('should delete the names when there are as many as they confirmed', async () => {
+      const id = nameHash();
+      await startSession(groupIds[0], { ...ADA, id });
+      const update = { expectedSavedNameCount: 1, isNameSavingEnabled: false };
+      expect((await saveSettings(update)).statusCode).toBe(200);
+      await expect(findSubject(id)).resolves.toMatchObject({ firstName: null, lastName: null });
+      // An administrator sends it again when the answer to the first is lost.
+      expect((await saveSettings(update)).statusCode).toBe(200);
+    });
+
+    it('should count again when it runs again after a conflict with a session saving a name', async () => {
+      const heldSession = await holdSession();
+      const conflicts = countWriteConflicts();
+      const turnedOff = saveSettings({ expectedSavedNameCount: 0, isNameSavingEnabled: false });
+      await vi.waitFor(() => expect(conflicts.count).toBeGreaterThan(0));
+      await heldSession.finish();
+
+      expect((await turnedOff).statusCode).toBe(412);
+      await expect(findSubject(heldSession.subjectId)).resolves.toMatchObject({ firstName: 'Ada' });
+    });
+  });
+
+  describe('turning it off while removing the custom identifying fields', () => {
+    const definition = { fields: [{ label: { en: 'Tag' }, pattern: '[0-9]+' }], label: { en: 'Animal' } };
+
+    beforeEach(async () => {
+      // Earlier suites identified subjects by the fields, which would lock any definition at once.
+      const customFieldsSubjects = await prismaClient.subject.findMany({ where: { id: { startsWith: 'cf_' } } });
+      const ids = customFieldsSubjects.map(({ id }) => id);
+      await prismaClient.session.deleteMany({ where: { subjectId: { in: ids } } });
+      await prismaClient.subject.deleteMany({ where: { id: { in: ids } } });
+      const response = await saveSettings({ customFields: definition, isNameSavingEnabled: true });
+      expect(response.statusCode).toBe(200);
+    });
+
+    const readDefinition = async () => {
+      const { subjectIdentificationSettings } = await prismaClient.setupState.findFirstOrThrow();
+      return subjectIdentificationSettings?.customFields;
+    };
+
+    it('should refuse once a conflict let the first subject be identified by the fields, keeping the definition', async () => {
+      const stored = await readDefinition();
+      const heldSession = await holdSession();
+      const conflicts = countWriteConflicts();
+      const removed = saveSettings({ customFields: null, isNameSavingEnabled: false });
+      await vi.waitFor(() => expect(conflicts.count).toBeGreaterThan(0));
+      await prismaClient.subject.create({ data: { id: `cf_${nameHash()}` } });
+      await heldSession.finish();
+
+      expect((await removed).statusCode).toBe(409);
+      await expect(readDefinition()).resolves.toStrictEqual(stored);
+      await expect(findSubject(heldSession.subjectId)).resolves.toMatchObject({ firstName: 'Ada' });
+      await expect(isNameSavingEnabled()).resolves.toBe(true);
+    });
+
+    it('should refuse when the first such subject arrives while the names are being deleted', async () => {
+      const stored = await readDefinition();
+      const subjectNamesService = this.app.get(SubjectNamesService);
+      const deleteAllNames = subjectNamesService.deleteAllNames.bind(subjectNamesService);
+      vi.spyOn(subjectNamesService, 'deleteAllNames').mockImplementationOnce(async (transaction) => {
+        const result = await deleteAllNames(transaction);
+        await prismaClient.subject.create({ data: { id: `cf_${nameHash()}` } });
+        return result;
+      });
+      expect((await saveSettings({ customFields: null, isNameSavingEnabled: false })).statusCode).toBe(409);
+      await expect(readDefinition()).resolves.toStrictEqual(stored);
+      await expect(isNameSavingEnabled()).resolves.toBe(true);
+    });
+  });
+
   // Each test stops one transaction just after it wrote the setup document, starts the other, and lets
   // the first go on only once the other has been refused that document at least once.
   describe('turning it off while a session saves a name', () => {
@@ -359,29 +470,19 @@ export default defineSuite('subject names', function () {
     });
 
     it('should delete the name when the session was first', async () => {
-      const subjectNamesService = this.app.get(SubjectNamesService);
-      const isSavingEnabledForWrite = subjectNamesService.isSavingEnabledForWrite.bind(subjectNamesService);
-      const [written, resumed] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-      vi.spyOn(subjectNamesService, 'isSavingEnabledForWrite').mockImplementationOnce(async (transaction) => {
-        const isEnabled = await isSavingEnabledForWrite(transaction);
-        written.resolve();
-        await resumed.promise;
-        return isEnabled;
-      });
-      const deleteAllNames = vi.spyOn(subjectNamesService, 'deleteAllNames');
-
-      const id = nameHash();
-      const session = startSession(groupIds[0], { ...ADA, id });
-      await written.promise;
+      const deleteAllNames = vi.spyOn(this.app.get(SubjectNamesService), 'deleteAllNames');
+      const heldSession = await holdSession();
       const conflicts = countWriteConflicts();
       const turnedOff = saveSettings({ isNameSavingEnabled: false });
       await vi.waitFor(() => expect(conflicts.count).toBeGreaterThan(0));
       expect(deleteAllNames).not.toHaveBeenCalled();
-      resumed.resolve();
+      await heldSession.finish();
 
-      await session;
       expect((await turnedOff).statusCode).toBe(200);
-      await expect(findSubject(id)).resolves.toMatchObject({ dateOfBirth: ADA.dateOfBirth, firstName: null });
+      await expect(findSubject(heldSession.subjectId)).resolves.toMatchObject({
+        dateOfBirth: ADA.dateOfBirth,
+        firstName: null
+      });
       await expect(isNameSavingEnabled()).resolves.toBe(false);
     });
 
@@ -417,7 +518,11 @@ export default defineSuite('subject names', function () {
     };
 
     beforeAll(async () => {
+      await saveSettings({ isNameSavingEnabled: false });
       await startSession(groupIds[0], subjects.existing);
+    });
+
+    beforeEach(async () => {
       await saveSettings({ isNameSavingEnabled: true });
     });
 
@@ -447,7 +552,18 @@ export default defineSuite('subject names', function () {
       expect(await suggest('default-group')).not.toContain(defaultGroupId);
     });
 
+    // Its name is what kept it out of the suggestions above, so the form checks that it can submit each id.
+    it('should list the unprefixed custom id of such a subject once its name is deleted', async () => {
+      const id = randomUUID();
+      await startSession(groupIds[0], { ...ADA, id });
+      await saveSettings({ isNameSavingEnabled: false });
+      const url = `/v1/subjects/groups/${groupIds[0]}/custom-ids`;
+      const customIds = await inject({ headers: adminHeaders, method: 'GET', url });
+      expect(customIds.json()).toContain(id);
+    });
+
     it('should give no name to a subject who already exists when it is typed again', async () => {
+      await expect(isNameSavingEnabled()).resolves.toBe(true);
       const session = await startSession(groupIds[1], subjects.existing);
       expect(session.subject satisfies null | Subject).toMatchObject({ firstName: null, lastName: null });
     });

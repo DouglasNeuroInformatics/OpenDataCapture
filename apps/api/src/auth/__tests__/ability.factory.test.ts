@@ -2,7 +2,6 @@ import { subject } from '@casl/ability';
 import { LoggingService } from '@douglasneuroinformatics/libnest';
 import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
-import { $AppAction, $AppSubjectName } from '@opendatacapture/schemas/core';
 import type { GroupScopableSubjectName } from '@opendatacapture/schemas/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -178,18 +177,16 @@ describe('AbilityFactory', () => {
     });
 
     it('should grant only the permissions the page lists, so the page cannot understate the role', () => {
-      const permissions = $AppSubjectName.options.flatMap((subjectName) => {
-        return $AppAction.options
-          .filter((action) => ability.can(action, subjectName))
-          .map((action) => `${action} ${subjectName}`);
-      });
-      expect(permissions).toStrictEqual([
+      // Every rule, not each subject a permission can be granted on: that list leaves some models out.
+      const permissions = ability.rules.map((rule) => `${String(rule.action)} ${String(rule.subject)}`);
+      expect(permissions.toSorted()).toStrictEqual([
+        'create InstrumentRecord',
+        'create InstrumentRecordFile',
+        'create Session',
+        'create Subject',
         'read Group',
         'read Instrument',
-        'create InstrumentRecord',
-        'create Session',
         'read Session',
-        'create Subject',
         'read Subject',
         'read User'
       ]);

@@ -43,13 +43,13 @@ const unsetSettings: SubjectIdentificationSettings = {
 
 const BUILT_IN_METHODS = ['CUSTOM_ID', 'PERSONAL_INFO'];
 
-const conflictError = () => {
-  return new AxiosError('Conflict', 'ERR_BAD_REQUEST', undefined, undefined, {
+const responseError = (status: number) => {
+  return new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
     config: { headers: new AxiosHeaders() },
     data: {},
     headers: {},
-    status: 409,
-    statusText: 'Conflict'
+    status,
+    statusText: ''
   });
 };
 
@@ -391,6 +391,53 @@ describe('SubjectIdentificationSettingsForm', () => {
       expect(confirmButton().disabled).toBe(true);
     });
 
+    it.each([0, 12])(
+      'should send the number of names confirmed (%i), which the server checks',
+      async (subjectCount) => {
+        turnOff(withSavedNames(subjectCount));
+        await waitFor(() => expect(confirmButton().disabled).toBe(false));
+        click('subject-identification-confirm-save');
+        await waitFor(() => expect(lastPutBody()).toMatchObject({ expectedSavedNameCount: subjectCount }));
+      }
+    );
+
+    it('should ask again with the new number when a name was saved after the administrator was told there was none', async () => {
+      turnOff(withSavedNames(0));
+      await waitFor(() => expect(confirmButton().disabled).toBe(false));
+      mockAxios.put.mockRejectedValueOnce(responseError(412));
+      mockAxios.get.mockReturnValue(withSavedNames(1));
+      click('subject-identification-confirm-save');
+      await waitFor(() => expect(screen.getByTestId('delete-names-count').textContent).toMatch(/: 1$/));
+      expect(lastNotification()?.type).toBe('warning');
+      click('subject-identification-confirm-save');
+      await waitFor(() => expect(mockAxios.put).toHaveBeenCalledTimes(2));
+      expect(lastPutBody()).toMatchObject({ expectedSavedNameCount: 1, isNameSavingEnabled: false });
+    });
+
+    // The other warnings in the dialog are read from the form, which must still be what was confirmed.
+    it('should hold the dialog open until the save is settled, so nothing behind it changes meanwhile', async () => {
+      const inFlight = Promise.withResolvers<{ data: SubjectIdentificationSettings }>();
+      mockAxios.put.mockReturnValueOnce(inFlight.promise);
+      turnOff(withSavedNames(12));
+      await waitFor(() => expect(confirmButton().disabled).toBe(false));
+      click('subject-identification-confirm-save');
+      await waitFor(() => expect(confirmButton().disabled).toBe(true));
+      fireEvent.keyDown(screen.getByTestId('subject-identification-confirm-dialog'), { key: 'Escape' });
+      expect(screen.getByTestId<HTMLButtonElement>('subject-identification-cancel-save').disabled).toBe(true);
+      inFlight.resolve({ data: storedSettings() });
+      await waitFor(() => expect(screen.queryByTestId('subject-identification-confirm-dialog')).toBeNull());
+      expect(lastNotification()?.type).toBe('success');
+    });
+
+    it('should close the dialog when the save fails for another reason, keeping the choice in the form', async () => {
+      turnOff(withSavedNames(12));
+      await waitFor(() => expect(confirmButton().disabled).toBe(false));
+      mockAxios.put.mockRejectedValueOnce(new Error('Network Error'));
+      click('subject-identification-confirm-save');
+      await waitFor(() => expect(screen.queryByTestId('subject-identification-confirm-dialog')).toBeNull());
+      expect(screen.getByTestId('save-subject-names').getAttribute('aria-checked')).toBe('false');
+    });
+
     it('should count again when the dialog is opened again, since names may have been saved meanwhile', async () => {
       turnOff(withSavedNames(0));
       await waitFor(() => expect(confirmButton().disabled).toBe(false));
@@ -478,7 +525,7 @@ describe('SubjectIdentificationSettingsForm', () => {
     // A conflict means a subject was identified with the fields after the page loaded, so the field
     // list in the draft can never be saved and the lock must now show.
     it('should reload the saved definition when the fields locked while they were being edited', async () => {
-      mockAxios.put.mockRejectedValue(conflictError());
+      mockAxios.put.mockRejectedValue(responseError(409));
       mockAxios.get.mockResolvedValue({ data: storedSettings({ isCustomFieldsLocked: true }) });
       renderForm(storedSettings());
       click('custom-fields-add-field');

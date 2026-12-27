@@ -79,6 +79,12 @@ const $UpdateSubjectIdentificationSettingsData = z
      */
     expectedIsCustomFieldsLocked: z.boolean(),
     /**
+     * How many subjects the administrator was told have a name saved when they confirmed turning the
+     * saving of names off. The server refuses to delete any other number of names. Left out, it
+     * deletes however many there are.
+     */
+    expectedSavedNameCount: z.number().int().nonnegative().optional(),
+    /**
      * Left out, the stored setting stays as it is. False deletes every saved name, so a client sends
      * it only when an administrator turns the setting off, never to repeat what it read earlier.
      */
