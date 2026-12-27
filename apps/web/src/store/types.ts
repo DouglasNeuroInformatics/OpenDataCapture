@@ -36,11 +36,12 @@ export type AuthSlice = {
    */
   reauthenticate: (accessToken: string) => 'accepted' | 'differentUser' | 'mustResetPassword';
   /**
-   * Replaces the group being worked in with a newer copy of that same group, read from the API. Unlike
-   * `changeGroup` it is not a switch: the session in progress belongs to this group and is kept. A copy
-   * of any other group is ignored, so a response that arrives after a switch cannot undo it.
+   * Replaces the store's copies of a group with a newer one, read from the API: the one in the user's
+   * groups, which a later switch to the group restores, and the group being worked in when it is the
+   * same one. Unlike `changeGroup` it is not a switch: the session in progress is kept, and a response
+   * that arrives after a switch cannot undo it.
    */
-  refreshCurrentGroup: (group: TokenGroup) => void;
+  refreshGroup: (group: TokenGroup) => void;
   requireReauthentication: () => void;
 };
 

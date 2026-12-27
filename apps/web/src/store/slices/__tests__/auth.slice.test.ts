@@ -105,6 +105,11 @@ describe('createAuthSlice', () => {
     expect(store.getState().currentGroup?.id).toBe('a');
   });
 
+  it('should select no group for someone who belongs to none, which the pages that read the group tell apart by `null`', () => {
+    store.getState().login(createAccessToken(createPayload([])));
+    expect(store.getState().currentGroup).toBeNull();
+  });
+
   it("should list the user's groups by name, so every group picker shows them alphabetically", () => {
     store.getState().login(createAccessToken(createPayload([createGroup('b', 'Beta'), createGroup('a', 'Alpha')])));
     expect(store.getState().currentUser?.groups.map((group) => group.id)).toEqual(['a', 'b']);
@@ -142,37 +147,66 @@ describe('createAuthSlice', () => {
     expect(store.getState().currentGroup).toBeNull();
   });
 
-  describe('refreshing the group in use', () => {
+  describe('refreshing a group', () => {
     it('should take a newer copy of the group being worked in, which the access token does not yet carry', () => {
       store.setState({ currentGroup: createGroup('a'), currentSession: session });
-      const refreshed = { ...createGroup('a'), name: 'Renamed' };
-      store.getState().refreshCurrentGroup(refreshed);
-      expect(store.getState().currentGroup).toBe(refreshed);
+      store.getState().refreshGroup(createGroup('a', 'Renamed'));
+      expect(store.getState().currentGroup).toEqual(createGroup('a', 'Renamed'));
     });
 
     it('should keep the session, since the group is the same one it belongs to', () => {
       store.setState({ currentGroup: createGroup('a'), currentSession: session });
-      store.getState().refreshCurrentGroup({ ...createGroup('a'), name: 'Renamed' });
+      store.getState().refreshGroup(createGroup('a', 'Renamed'));
       expect(store.getState().currentSession).toBe(session);
     });
 
-    it('should ignore a copy of another group, so a response arriving after a switch cannot undo it', () => {
+    it('should leave the group in use alone when the copy is of another, so a response arriving after a switch cannot undo it', () => {
       const current = createGroup('a');
       store.setState({ currentGroup: current });
-      store.getState().refreshCurrentGroup(createGroup('b'));
+      store.getState().refreshGroup(createGroup('b'));
       expect(store.getState().currentGroup).toBe(current);
     });
 
-    it('should ignore a copy of no group at all, as when nobody is signed in', () => {
-      store.getState().refreshCurrentGroup(createGroup('a'));
+    it("should replace the copy in the user's groups, so switching back to the group does not restore the old settings", () => {
+      store.getState().login(createAccessToken(createPayload([createGroup('a'), createGroup('b')])));
+      const saved: TokenGroup = { ...createGroup('b'), settings: { defaultIdentificationMethod: 'PERSONAL_INFO' } };
+      store.getState().refreshGroup(saved);
+      expect(store.getState().currentUser?.groups).toEqual([createGroup('a'), saved]);
+    });
+
+    it("should keep the user's groups in order when one is renamed, so every group picker still shows them alphabetically", () => {
+      store.getState().login(createAccessToken(createPayload([createGroup('a'), createGroup('b')])));
+      store.getState().refreshGroup(createGroup('a', 'Renamed'));
+      expect(store.getState().currentUser?.groups.map((group) => group.id)).toEqual(['b', 'a']);
+    });
+
+    it("should not add a group the user does not belong to, which an administrator may be working in, to the user's groups", () => {
+      store.getState().login(createAccessToken(createPayload([createGroup('a')])));
+      store.getState().refreshGroup(createGroup('elsewhere'));
+      expect(store.getState().currentUser?.groups).toEqual([createGroup('a')]);
+    });
+
+    it('should ignore a group when nobody is signed in', () => {
+      store.getState().refreshGroup(createGroup('a'));
       expect(store.getState().currentGroup).toBeNull();
+      expect(store.getState().currentUser).toBeNull();
     });
 
-    it('should hand out the same group object when nothing in it changed, so a refetch re-runs no effect', () => {
-      const current = createGroup('a');
-      store.setState({ currentGroup: current });
-      store.getState().refreshCurrentGroup(createGroup('a'));
-      expect(store.getState().currentGroup).toBe(current);
+    it('should hand out the same user and group objects when nothing in them changed, so a refetch re-runs no effect', () => {
+      store.getState().login(createAccessToken(createPayload([createGroup('a')])));
+      const { currentGroup, currentUser } = store.getState();
+      store.getState().refreshGroup(createGroup('a'));
+      expect(store.getState().currentGroup).toBe(currentGroup);
+      expect(store.getState().currentUser).toBe(currentUser);
+    });
+
+    it('should keep only what a token carries of the group, so the next renewal finds nothing changed', () => {
+      store.getState().login(createAccessToken(createPayload([createGroup('a')])));
+      const { currentGroup, currentUser } = store.getState();
+      const fromApi = { ...createGroup('a'), accessibleInstrumentIds: ['form-1'] };
+      store.getState().refreshGroup(fromApi);
+      expect(store.getState().currentGroup).toBe(currentGroup);
+      expect(store.getState().currentUser).toBe(currentUser);
     });
   });
 
