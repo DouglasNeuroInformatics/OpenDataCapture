@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 
 import { Heading } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { resolveActiveLanguage } from '@opendatacapture/schemas/core';
 import type { Language } from '@opendatacapture/schemas/core';
 
 import { PageHeader } from '@/components/PageHeader';
@@ -28,7 +29,9 @@ export const LoginPageEditor = () => {
   const { t } = useTranslation();
   const editor = useBrandingForm();
   const [showFullscreen, setShowFullscreen] = useState(false);
-  const [previewLang, setPreviewLang] = useState<Language>(editor.activeLanguages[0]);
+  const [chosenPreviewLang, setChosenPreviewLang] = useState<Language>(editor.activeLanguages[0]);
+  // The chosen language can be switched off while the editor is open, which takes its tab away.
+  const previewLang = resolveActiveLanguage(chosenPreviewLang, editor.activeLanguages);
 
   return (
     <React.Fragment>
@@ -77,7 +80,7 @@ export const LoginPageEditor = () => {
             editor={editor}
             previewLang={previewLang}
             onOpenFullscreen={() => setShowFullscreen(true)}
-            onPreviewLangChange={setPreviewLang}
+            onPreviewLangChange={setChosenPreviewLang}
           />
         </div>
       </div>

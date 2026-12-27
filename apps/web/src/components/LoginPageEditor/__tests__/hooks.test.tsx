@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from 'react';
 
 import { LANGUAGES } from '@opendatacapture/schemas/core';
+import type { ActiveLanguages } from '@opendatacapture/schemas/core';
 import type { BrandingConfig, SetupState } from '@opendatacapture/schemas/setup';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
@@ -85,9 +86,9 @@ const svgLogo = (color: string) => {
   return `data:image/svg+xml;base64,${btoa(svg)}`;
 };
 
-function createSetupState(branding: BrandingConfig | null): SetupState {
+function createSetupState(branding: BrandingConfig | null, activeLanguages: ActiveLanguages = ['en']): SetupState {
   return {
-    activeLanguages: ['en'],
+    activeLanguages,
     branding,
     displayTimeZone: 'UTC',
     isDemo: false,
@@ -101,9 +102,9 @@ function createSetupState(branding: BrandingConfig | null): SetupState {
   };
 }
 
-function renderBrandingForm(branding: BrandingConfig | null = null) {
+function renderBrandingForm(branding: BrandingConfig | null = null, activeLanguages?: ActiveLanguages) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  queryClient.setQueryData([SETUP_STATE_QUERY_KEY], createSetupState(branding));
+  queryClient.setQueryData([SETUP_STATE_QUERY_KEY], createSetupState(branding, activeLanguages));
   const wrapper = ({ children }: PropsWithChildren) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
@@ -122,9 +123,13 @@ async function submitAndCapture(result: { current: BrandingEditor }) {
 }
 
 // React Query notifies observers on a zero-delay timeout, so the hook sees new server data a macrotask later.
-async function receiveServerBranding(queryClient: QueryClient, branding: BrandingConfig) {
+async function receiveServerBranding(
+  queryClient: QueryClient,
+  branding: BrandingConfig,
+  activeLanguages?: ActiveLanguages
+) {
   await act(async () => {
-    queryClient.setQueryData([SETUP_STATE_QUERY_KEY], createSetupState(branding));
+    queryClient.setQueryData([SETUP_STATE_QUERY_KEY], createSetupState(branding, activeLanguages));
     await new Promise((resolve) => {
       setTimeout(resolve, 0);
     });
@@ -298,6 +303,43 @@ describe('useBrandingForm', () => {
       const { result } = renderBrandingForm({ instanceName: { fr: 'Nom' } });
       act(() => result.current.updateText('instanceName', 'fr', ''));
       expect(result.current.textLanguages).toEqual(['en', 'fr']);
+    });
+  });
+
+  describe('textLanguages after a refresh', () => {
+    it('should keep a language whose cleared text is retyped while the save is in flight, so it can still be edited', async () => {
+      const { promise, resolve } = Promise.withResolvers<object>();
+      mockAxios.patch.mockReturnValue(promise);
+      const { queryClient, result } = renderBrandingForm({ instanceName: { es: 'Nombre' } });
+      act(() => result.current.updateText('instanceName', 'es', ''));
+      submit(result);
+      await waitFor(() => expect(result.current.isSubmitDisabled).toBe(true));
+      act(() => result.current.updateText('instanceName', 'es', 'Clínica'));
+      act(() => resolve({}));
+      await waitFor(() => expect(result.current.isSubmitDisabled).toBe(false));
+      await receiveServerBranding(queryClient, { instanceName: null });
+      expect(result.current.form.instanceName.es).toBe('Clínica');
+      expect(result.current.textLanguages).toEqual(['en', 'es']);
+    });
+
+    it('should keep a language switched off elsewhere while there are unsaved edits, so none is left without an input', async () => {
+      const { queryClient, result } = renderBrandingForm(null, ['en', 'es']);
+      act(() => result.current.updateText('instanceName', 'es', 'Clínica'));
+      await receiveServerBranding(queryClient, { loginTheme: 'violet' }, ['en']);
+      expect(result.current.textLanguages).toEqual(['en', 'es']);
+    });
+
+    it('should add a language switched on elsewhere while there are unsaved edits', async () => {
+      const { queryClient, result } = renderBrandingForm();
+      act(() => result.current.updateText('instanceName', 'en', 'Clinic'));
+      await receiveServerBranding(queryClient, {}, ['en', 'fr']);
+      expect(result.current.textLanguages).toEqual(['en', 'fr']);
+    });
+
+    it('should drop a language no longer offered once its text is cleared and saved', async () => {
+      const { queryClient, result } = renderBrandingForm({ instanceName: { es: 'Nombre' } });
+      await receiveServerBranding(queryClient, { instanceName: null });
+      expect(result.current.textLanguages).toEqual(['en']);
     });
   });
 

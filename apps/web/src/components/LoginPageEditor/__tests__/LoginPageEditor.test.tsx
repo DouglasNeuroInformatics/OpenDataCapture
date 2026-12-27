@@ -122,6 +122,18 @@ describe('LoginPageEditor', () => {
     expect(screen.getByRole('tab', { name: 'ES' }).getAttribute('aria-selected')).toBe('true');
   });
 
+  it('should preview a language still offered once the chosen one is switched off elsewhere', () => {
+    mocks.activeLanguages = ['en', 'es'];
+    const { rerender } = render(<LoginPageEditor />);
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'ES' }));
+    mocks.activeLanguages = ['en'];
+    mocks.branding = { enableBranding: true, instanceName: { en: 'Clinic', es: 'Clínica' } };
+    rerender(<LoginPageEditor />);
+    expect(screen.getByRole('tab', { name: 'EN' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Fullscreen Preview' }));
+    expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'Sign In' })).toBeTruthy();
+  });
+
   it('should close the fullscreen preview when dismissed', () => {
     render(<LoginPageEditor />);
     fireEvent.click(screen.getByRole('button', { name: 'Fullscreen Preview' }));

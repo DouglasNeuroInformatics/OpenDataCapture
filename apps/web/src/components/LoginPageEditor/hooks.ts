@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import type { Language } from '@opendatacapture/schemas/core';
+import type { ActiveLanguages, Language } from '@opendatacapture/schemas/core';
 import { $BrandingConfig, PANEL_SECTIONS } from '@opendatacapture/schemas/setup';
 import type { BrandingConfig, BrandingText } from '@opendatacapture/schemas/setup';
 import { useBlocker } from '@tanstack/react-router';
@@ -80,6 +80,23 @@ const buildFormState = (saved: BrandingConfig | null | undefined): FormState => 
   };
 };
 
+/**
+ * The languages to offer text inputs in. The login page falls back on text in a language the instance no
+ * longer offers, so such text keeps its inputs.
+ */
+const listTextLanguages = (
+  activeLanguages: ActiveLanguages,
+  saved: BrandingConfig | null | undefined
+): readonly Language[] => {
+  const savedTexts = [
+    saved?.instanceDetails,
+    saved?.instanceName,
+    saved?.instanceTagline,
+    ...(saved?.resourceLinks ?? []).map((l) => l.label)
+  ];
+  return [...new Set([...activeLanguages, ...savedTexts.flatMap((text) => authoredLanguages(text))])];
+};
+
 /** The form at one moment, for the unsaved-changes check. */
 type FormSnapshot = { customLogoSrc: string; otherFields: string };
 
@@ -127,6 +144,7 @@ export const useBrandingForm = () => {
   const { activeLanguages, branding: saved } = setupStateQuery.data;
 
   const [form, setForm] = useState<FormState>(() => buildFormState(saved));
+  const [textLanguages, setTextLanguages] = useState(() => listTextLanguages(activeLanguages, saved));
 
   // ── Unsaved-changes guard ───────────────────────────────────────────────
   // Snapshot of the form state as it appeared when last saved (or on mount).
@@ -137,14 +155,19 @@ export const useBrandingForm = () => {
   const isDirty = !isSameSnapshot(formSnapshot, savedSnapshotRef.current);
 
   // Rehydrate the form when the server data changes (e.g. after a save triggers
-  // a refetch) — but only when there are no unsaved local edits.
+  // a refetch) — but only when there are no unsaved local edits. While there are,
+  // no language loses its inputs, since the edits may include text in it.
   useEffect(() => {
-    if (!isDirty) {
+    const refreshedLanguages = listTextLanguages(activeLanguages, saved);
+    if (isDirty) {
+      setTextLanguages((prev) => [...new Set([...prev, ...refreshedLanguages])]);
+    } else {
       const fresh = buildFormState(saved);
       setForm(fresh);
       savedSnapshotRef.current = snapshotForm(fresh);
+      setTextLanguages(refreshedLanguages);
     }
-  }, [saved]);
+  }, [activeLanguages, saved]);
 
   // Block in-app navigation (TanStack Router back button, link clicks, etc.)
   // and the native `beforeunload` (tab close / refresh / external nav) when dirty.
@@ -251,16 +274,6 @@ export const useBrandingForm = () => {
   };
 
   // ── Derived ──────────────────────────────────────────────────────────────
-
-  // The login page falls back on text in a language the instance no longer offers, so such text keeps its
-  // inputs. It is read from what is saved, so that an input cleared by the admin stays until the next save.
-  const savedTexts = [
-    saved?.instanceDetails,
-    saved?.instanceName,
-    saved?.instanceTagline,
-    ...(saved?.resourceLinks ?? []).map((l) => l.label)
-  ];
-  const textLanguages = [...new Set([...activeLanguages, ...savedTexts.flatMap((text) => authoredLanguages(text))])];
 
   const customWidth = parseDimension(form.customLogoWidth);
   const customHeight = parseDimension(form.customLogoHeight);

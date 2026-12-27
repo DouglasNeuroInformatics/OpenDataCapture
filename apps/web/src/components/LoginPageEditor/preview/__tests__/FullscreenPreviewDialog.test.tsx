@@ -1,6 +1,7 @@
 import type React from 'react';
 
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
+import type { ActiveLanguages } from '@opendatacapture/schemas/core';
 import type { BrandingConfig } from '@opendatacapture/schemas/setup';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,14 +11,17 @@ import { FullscreenPreviewDialog } from '../FullscreenPreviewDialog';
 
 import '@/services/i18n';
 
-const mocks = vi.hoisted((): { branding: BrandingConfig | null } => ({ branding: null }));
+const mocks = vi.hoisted((): { activeLanguages: ActiveLanguages; branding: BrandingConfig | null } => ({
+  activeLanguages: ['en', 'es', 'fr'],
+  branding: null
+}));
 
 vi.mock('@/config', () => ({
   config: { meta: { docsUrl: 'https://docs.example.org', githubRepoUrl: 'https://github.com/example/odc' } }
 }));
 
 vi.mock('@/hooks/useSetupStateQuery', () => ({
-  useSetupStateQuery: () => ({ data: { activeLanguages: ['en', 'es', 'fr'], branding: mocks.branding } })
+  useSetupStateQuery: () => ({ data: { activeLanguages: mocks.activeLanguages, branding: mocks.branding } })
 }));
 
 vi.mock('@/hooks/useUpdateSetupStateMutation', () => ({
