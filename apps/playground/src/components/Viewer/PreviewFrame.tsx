@@ -25,7 +25,7 @@ export const PreviewFrame = ({ bundle, onError, onSubmit, previewOrigin }: Previ
   const handlersRef = useRef({ onError, onSubmit });
   const [isReady, setIsReady] = useState(false);
   const [theme] = useTheme();
-  const { resolvedLanguage } = useTranslation();
+  const { resolvedLanguage, t } = useTranslation();
 
   handlersRef.current = { onError, onSubmit };
 
@@ -66,7 +66,10 @@ export const PreviewFrame = ({ bundle, onError, onSubmit, previewOrigin }: Previ
       ref={frameRef}
       sandbox="allow-downloads allow-forms allow-modals allow-same-origin allow-scripts"
       src={`${previewOrigin}/preview.html`}
-      title="Open Data Capture - Instrument Preview"
+      title={t({
+        en: 'Open Data Capture - Instrument Preview',
+        fr: "Open Data Capture - Aperçu de l'instrument"
+      })}
     />
   );
 };

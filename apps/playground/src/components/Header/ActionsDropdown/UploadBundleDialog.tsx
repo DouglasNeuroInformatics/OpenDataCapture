@@ -108,7 +108,7 @@ export const UploadBundleDialog = ({ isOpen, onLoginRequired, setIsOpen }: Uploa
       const response = isAxiosError(err) ? err.response : undefined;
       if (!response) {
         addNotification({
-          message: isAxiosError(err) ? err.message : 'Unknown Error',
+          message: isAxiosError(err) ? err.message : t({ en: 'Unknown Error', fr: 'Erreur inconnue' }),
           title: t({ en: 'HTTP Request Failed', fr: 'Échec de la requête HTTP' }),
           type: 'error'
         });

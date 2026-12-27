@@ -73,7 +73,7 @@ export class PlaygroundPage {
    * through the header's User Settings dialog.
    */
   async setRefreshInterval(milliseconds: number): Promise<void> {
-    await this.$ref.locator('button:has(svg.lucide-ellipsis-vertical)').click();
+    await this.$ref.getByRole('button', { name: 'More Actions' }).click();
     await this.$ref.getByRole('menuitem', { name: 'User Settings' }).click();
     const dialog = this.$ref.getByRole('dialog');
     await dialog.getByLabel('Refresh Interval').fill(String(milliseconds));

@@ -28,7 +28,12 @@ export const ActionsDropdown = () => {
     <React.Fragment>
       <DropdownMenu>
         <DropdownMenu.Trigger asChild>
-          <Button className="h-9 w-9" size="icon" variant="outline">
+          <Button
+            aria-label={t({ en: 'More Actions', fr: "Plus d'actions" })}
+            className="h-9 w-9"
+            size="icon"
+            variant="outline"
+          >
             <EllipsisVerticalIcon />
           </Button>
         </DropdownMenu.Trigger>

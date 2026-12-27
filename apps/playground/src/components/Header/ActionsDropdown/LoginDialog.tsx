@@ -34,6 +34,7 @@ export const LoginDialog = ({ isOpen, setIsOpen }: LoginDialogProps) => {
 
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const { t } = useTranslation();
+  const unknownErrorMessage = t({ en: 'Unknown Error', fr: 'Erreur inconnue' });
 
   useEffect(() => {
     revalidateToken();
@@ -57,7 +58,7 @@ export const LoginDialog = ({ isOpen, setIsOpen }: LoginDialogProps) => {
         return ok(await z.object({ accessToken: z.jwt() }).parseAsync(response.data));
       } catch (error) {
         console.error(error);
-        return err('Unknown Error');
+        return err(unknownErrorMessage);
       }
     });
   };
@@ -78,7 +79,7 @@ export const LoginDialog = ({ isOpen, setIsOpen }: LoginDialogProps) => {
         return ok(await z.object({ accessToken: z.jwt() }).parseAsync(response.data));
       } catch (error) {
         console.error(error);
-        return err('Unknown Error');
+        return err(unknownErrorMessage);
       }
     });
   };
@@ -154,7 +155,10 @@ export const LoginDialog = ({ isOpen, setIsOpen }: LoginDialogProps) => {
                     }),
                     kind: 'string',
                     label: t({ en: 'API Base URL', fr: "URL de base de l'API" }),
-                    placeholder: 'e.g., https://demo.opendatacapture.org/api',
+                    placeholder: t({
+                      en: 'e.g., https://demo.opendatacapture.org/api',
+                      fr: 'p. ex. https://demo.opendatacapture.org/api'
+                    }),
                     variant: 'input'
                   },
                   legacyLogin: {

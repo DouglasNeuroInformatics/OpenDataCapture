@@ -17,6 +17,7 @@ export const CloneButton = () => {
   const setSelectedInstrument = useAppStore((store) => store.setSelectedInstrument);
   const editorFilesRef = useFilesRef();
   const { t } = useTranslation();
+  const title = t({ en: 'Create New Instrument', fr: 'Créer un nouvel instrument' });
 
   const handleSubmit = ({ label }: { label: string }) => {
     const files = editorFilesRef.current;
@@ -37,13 +38,13 @@ export const CloneButton = () => {
     <Tooltip>
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <Dialog.Trigger asChild>
-          <Tooltip.Trigger className="h-9 w-9" size="icon" variant="outline">
+          <Tooltip.Trigger aria-label={title} className="h-9 w-9" size="icon" variant="outline">
             <CopyPlusIcon />
           </Tooltip.Trigger>
         </Dialog.Trigger>
         <Dialog.Content className="sm:max-w-118.75">
           <Dialog.Header>
-            <Dialog.Title>{t({ en: 'Create New Instrument', fr: 'Créer un nouvel instrument' })}</Dialog.Title>
+            <Dialog.Title>{title}</Dialog.Title>
             <Dialog.Description>
               {t({
                 en: 'This will save the current playground state in local storage as a new instrument.',
@@ -75,7 +76,7 @@ export const CloneButton = () => {
         </Dialog.Content>
       </Dialog>
       <Tooltip.Content side="bottom">
-        <p>{t({ en: 'Create New Instrument', fr: 'Créer un nouvel instrument' })}</p>
+        <p>{title}</p>
       </Tooltip.Content>
     </Tooltip>
   );

@@ -33,7 +33,10 @@ export const UserSettingsDialog = ({ isOpen, setIsOpen }: UserSettingsDialogProp
                   }),
                   kind: 'string',
                   label: t({ en: 'API Base URL', fr: "URL de base de l'API" }),
-                  placeholder: 'e.g., https://demo.opendatacapture.org/api',
+                  placeholder: t({
+                    en: 'e.g., https://demo.opendatacapture.org/api',
+                    fr: 'p. ex. https://demo.opendatacapture.org/api'
+                  }),
                   variant: 'input'
                 }
               },

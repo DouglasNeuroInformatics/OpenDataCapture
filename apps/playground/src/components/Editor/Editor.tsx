@@ -31,6 +31,7 @@ export const Editor = () => {
 
   const addFile = useAppStore((store) => store.addFile);
   const addFiles = useAppStore((store) => store.addFiles);
+  const closeFile = useAppStore((store) => store.closeFile);
   const openFilenames = useAppStore((store) => store.openFilenames);
   const filenames = useAppStore(
     useShallow((store) => {
@@ -56,12 +57,24 @@ export const Editor = () => {
 
   const selectedFilename = useAppStore((store) => store.selectedFilename);
   const deleteFilenameRef = useRef<null | string>(null);
+  const tabRefs = useRef(new Map<string, HTMLButtonElement | null>());
+  const viewFilesRef = useRef<HTMLButtonElement>(null);
+
+  const closeTab = (filename: string) => {
+    const index = openFilenames.indexOf(filename);
+    const neighbour = openFilenames[index + 1] ?? openFilenames[index - 1];
+    closeFile(filename);
+    // The button that was pressed goes away with its tab, and would leave the focus on the page itself
+    const nextFilename = filename === selectedFilename ? useAppStore.getState().selectedFilename : neighbour;
+    (nextFilename ? tabRefs.current.get(nextFilename) : viewFilesRef.current)?.focus();
+  };
 
   return (
     <div className="flex h-full w-full flex-col border border-r-0 bg-slate-50 dark:bg-slate-800">
       <div className="flex w-full border-b">
         <EditorButton
           icon={<Columns3Icon />}
+          ref={viewFilesRef}
           tip={t({ en: 'View Files', fr: 'Voir les fichiers' })}
           onClick={() => setIsSidebarOpen(!isSidebarOpen)}
         />
@@ -81,7 +94,12 @@ export const Editor = () => {
           }}
         />
         {openFilenames.map((filename) => (
-          <EditorTab filename={filename} key={filename} />
+          <EditorTab
+            filename={filename}
+            key={filename}
+            selectButtonRef={(element) => void tabRefs.current.set(filename, element)}
+            onClose={() => closeTab(filename)}
+          />
         ))}
       </div>
       <div className="flex h-full overflow-hidden">
