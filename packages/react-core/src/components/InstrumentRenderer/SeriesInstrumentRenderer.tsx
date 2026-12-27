@@ -121,7 +121,6 @@ export const SeriesInstrumentRenderer = ({
       const serializedData = JSON.parse(JSON.stringify(data, replacer)) as Json;
       const validationResult = validateSubmission(instrument, serializedData);
       if (!validationResult.success) {
-        console.error(validationResult.issues);
         addNotification({
           message: t({
             en: 'The information submitted is invalid and cannot be saved. Contact the platform administrator.',
@@ -130,7 +129,7 @@ export const SeriesInstrumentRenderer = ({
           }),
           type: 'error'
         });
-        return;
+        throw new Error('Refused a submission that its validation schema rejects', { cause: validationResult.issues });
       }
       const isLastItem = currentItemIndex === target.items.length - 1;
       // The item name is the predicate context `terminate` receives.
@@ -141,7 +140,6 @@ export const SeriesInstrumentRenderer = ({
       } catch (error) {
         // Refused rather than read as "continue": a consent form whose predicate throws would otherwise
         // go on to administer the items that declining consent is meant to skip.
-        console.error(error);
         addNotification({
           message: t({
             en: 'An error occurred while determining whether to continue after this instrument, so your answers were not saved. Contact the platform administrator.',
@@ -150,7 +148,7 @@ export const SeriesInstrumentRenderer = ({
           }),
           type: 'error'
         });
-        return;
+        throw error;
       }
 
       await acceptSave(

@@ -95,7 +95,6 @@ export const ScalarInstrumentRenderer = ({
       const serializedData = JSON.parse(JSON.stringify(data, replacer)) as Json;
       const validationResult = validateSubmission(instrument, serializedData);
       if (!validationResult.success) {
-        console.error(validationResult.issues);
         addNotification({
           message: t({
             en: 'The information submitted is invalid and cannot be saved. Contact the platform administrator.',
@@ -104,7 +103,7 @@ export const ScalarInstrumentRenderer = ({
           }),
           type: 'error'
         });
-        return;
+        throw new Error('Refused a submission that its validation schema rejects', { cause: validationResult.issues });
       }
       await acceptSave(
         onSubmit({

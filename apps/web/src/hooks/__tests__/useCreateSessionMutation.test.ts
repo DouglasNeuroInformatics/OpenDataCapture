@@ -3,7 +3,8 @@ import { createElement } from 'react';
 
 import type { $CreateSessionData } from '@opendatacapture/schemas/session';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { AxiosError } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod/v4';
 
@@ -12,7 +13,10 @@ import { useCreateSessionMutation } from '../useCreateSessionMutation';
 const mockAxios = vi.hoisted(() => ({ post: vi.fn() }));
 const addNotification = vi.hoisted(() => vi.fn());
 
-vi.mock('axios', () => ({ default: mockAxios }));
+vi.mock('axios', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('axios')>()),
+  default: mockAxios
+}));
 
 vi.mock('@douglasneuroinformatics/libui/hooks', () => ({
   useNotificationsStore: vi.fn((selector) => selector({ addNotification }))
@@ -37,7 +41,8 @@ const SESSION = {
 };
 
 function renderCreateMutation() {
-  const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  // The app's own default, so a rejection that is not kept away from the error boundary throws.
+  const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false, throwOnError: true } } });
   const wrapper = ({ children }: PropsWithChildren) => {
     return createElement(QueryClientProvider, { children, client: queryClient });
   };
@@ -67,6 +72,26 @@ describe('useCreateSessionMutation', () => {
     const { result } = renderCreateMutation();
     await expect(result.current.mutateAsync(DATA)).rejects.toThrow(z.ZodError);
     expect(addNotification).not.toHaveBeenCalled();
+  });
+
+  it('should keep a failed request out of the router error boundary, so nothing entered for the session is lost', async () => {
+    mockAxios.post.mockRejectedValue(new AxiosError('Network Error'));
+    const { result } = renderCreateMutation();
+    act(() => result.current.mutate(DATA));
+    await waitFor(() => expect(result.current.isError).toBe(true));
+  });
+
+  it('should hand a malformed session to the router error boundary, since no notification reports it', async () => {
+    mockAxios.post.mockResolvedValue({ data: { ...SESSION, type: 'UNKNOWN' } });
+    const { result } = renderCreateMutation();
+    // With no boundary around the hook, what it throws while rendering is rethrown by `act`.
+    const render = act(async () => {
+      result.current.mutate(DATA);
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
+    });
+    await expect(render).rejects.toThrow(z.ZodError);
   });
 
   it('should announce success once the session is started', async () => {

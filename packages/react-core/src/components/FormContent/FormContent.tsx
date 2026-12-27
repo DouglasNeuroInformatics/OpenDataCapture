@@ -12,6 +12,7 @@ export type FormContentSubmitResult = { data: FormInstrument.Data; kind: Extract
 
 export type FormContentProps = {
   instrument: AnyUnilingualFormInstrument;
+  /** Must reject when the answers are not saved: libui's `Form` resets itself once this resolves. */
   onSubmit: (result: FormContentSubmitResult) => Promisable<void>;
   /** A localizable submit-button label; resolved to the active language here. */
   submitButtonLabel?: LocalizedText;
@@ -55,6 +56,7 @@ export const FormContent = ({ instrument, onSubmit, submitButtonLabel }: FormCon
         An instrument therefore either has a working button or has none.
       */}
       <Form
+        suspendWhileSubmitting
         content={instrument.content}
         data-testid="form-content"
         initialValues={instrument.initialValues}
@@ -65,7 +67,7 @@ export const FormContent = ({ instrument, onSubmit, submitButtonLabel }: FormCon
         onError={onFailedSubmit}
         onSubmit={(data) => {
           onSuccessfulSubmit();
-          void onSubmit({ data, kind: 'FORM' });
+          return onSubmit({ data, kind: 'FORM' });
         }}
       />
       {failedSubmitCount > 0 && (
