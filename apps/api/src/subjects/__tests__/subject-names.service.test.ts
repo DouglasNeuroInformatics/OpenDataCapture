@@ -42,6 +42,14 @@ describe('SubjectNamesService', () => {
     });
   });
 
+  describe('before setup is complete', () => {
+    // The demo is seeded before setup stores its document, and a session may be started meanwhile.
+    it('should save no names, as the new instance will not', async () => {
+      prismaClient.setupState.findFirst.mockResolvedValueOnce(null);
+      await expect(service.isSavingEnabled()).resolves.toBe(false);
+    });
+  });
+
   describe('isSavingEnabledForWrite', () => {
     // MongoDB lets both of two transactions commit when one only read what the other wrote.
     it('should write the setup document before reading it, so a transaction turning saving off conflicts', async () => {

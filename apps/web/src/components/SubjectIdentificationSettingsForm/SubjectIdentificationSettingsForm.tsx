@@ -54,10 +54,21 @@ export const SubjectIdentificationSettingsForm = ({
   // the body can be confirmed again.
   const [confirmingUpdate, setConfirmingUpdate] = useState<$UpdateSubjectIdentificationSettingsData | null>(null);
 
+  // The body of a save that may have been carried out although it seemed to fail, such as one whose answer
+  // was lost, until another succeeds. Nothing read meanwhile tells what is stored, since that save may
+  // still be running. So a choice about names made in it is kept and sent, a change or not.
+  const [uncertainUpdate, setUncertainUpdate] = useState<$UpdateSubjectIdentificationSettingsData | null>(null);
+  const isNameChoiceUncertain = uncertainUpdate?.isNameSavingEnabled !== undefined;
+  const [isReadingSettings, setIsReadingSettings] = useState(false);
+
   // A choice that matches the stored value, because it was undone or saved, or another administrator
   // made the same one, is no longer a change. Kept, it would undo whatever anyone stores next. While a
   // save is in flight the stored value is about to change, so what matches it may be a new choice.
-  if (!updateMutation.isPending && draft.isNameSavingEnabled === settings.isNameSavingEnabled) {
+  if (
+    !updateMutation.isPending &&
+    !isNameChoiceUncertain &&
+    draft.isNameSavingEnabled === settings.isNameSavingEnabled
+  ) {
     setDraft({ ...draft, isNameSavingEnabled: undefined });
   }
 
@@ -67,10 +78,16 @@ export const SubjectIdentificationSettingsForm = ({
   const isValid = parsedUpdateData.success;
 
   // A method being turned off strands the subjects it identifies until it is offered again.
-  const methodsTurnedOff = settings.offeredMethods.filter((method) => !draft.offeredMethods.includes(method));
+  const findMethodsTurnedOff = (stored: SubjectIdentificationSettings) => {
+    return stored.offeredMethods.filter((method) => !draft.offeredMethods.includes(method));
+  };
+  const methodsTurnedOff = findMethodsTurnedOff(settings);
   const countsQuery = useSubjectIdentificationCountsQuery({ isEnabled: methodsTurnedOff.length > 0 });
   const { options: methodLabels } = useSubjectIdentificationMethodOptions(settings);
-  const isFirstDefinition = settings.customFields === null && draft.customFields !== null;
+  const isFirstDefinitionOver = (stored: SubjectIdentificationSettings) => {
+    return stored.customFields === null && draft.customFields !== null;
+  };
+  const isFirstDefinition = isFirstDefinitionOver(settings);
   // Read off the body awaiting confirmation, so the dialog warns whenever what it sends would delete names.
   const isTurningNamesOff = confirmingUpdate?.isNameSavingEnabled === false;
   const savedNamesQuery = useSavedSubjectNamesQuery({ isEnabled: isTurningNamesOff });
@@ -94,9 +111,14 @@ export const SubjectIdentificationSettingsForm = ({
           : current;
       });
       setConfirmingUpdate(null);
+      setUncertainUpdate(null);
       setShowErrors(false);
       addNotification({ type: 'success' });
     } catch (error) {
+      const isRefused = isAxiosError(error) && error.response !== undefined && error.response.status < 500;
+      if (!isRefused) {
+        setUncertainUpdate(updateData);
+      }
       // The server answers 412 only when the number of saved names is no longer the one confirmed, so
       // the same changes are confirmed again, for the number there is now.
       if (isAxiosError(error) && error.response?.status === 412) {
@@ -117,11 +139,17 @@ export const SubjectIdentificationSettingsForm = ({
       // fields after this draft was read, and its field list can never be saved.
       if (!(isAxiosError(error) && error.response?.status === 409)) {
         addNotification({
-          message: t({
-            en: 'Your changes were not saved. Check your connection and try again.',
-            es: 'Sus cambios no se guardaron. Compruebe su conexión e inténtelo de nuevo.',
-            fr: "Vos modifications n'ont pas été enregistrées. Vérifiez votre connexion et réessayez."
-          }),
+          message: isRefused
+            ? t({
+                en: 'Your changes were not saved. Check your connection and try again.',
+                es: 'Sus cambios no se guardaron. Compruebe su conexión e inténtelo de nuevo.',
+                fr: "Vos modifications n'ont pas été enregistrées. Vérifiez votre connexion et réessayez."
+              })
+            : t({
+                en: 'It is not known whether your changes were saved. Check your connection and save again.',
+                es: 'No se sabe si se guardaron sus cambios. Compruebe su conexión y guarde de nuevo.',
+                fr: 'Impossible de savoir si vos modifications ont été enregistrées. Vérifiez votre connexion et enregistrez de nouveau.'
+              }),
           title: saveFailedTitle,
           type: 'error'
         });
@@ -140,12 +168,46 @@ export const SubjectIdentificationSettingsForm = ({
     }
   };
 
-  const handleSave = () => {
+  /** The settings as stored now, or null once the failure to read them has been reported. */
+  const readSettings = async () => {
+    const settingsQueryOptions = subjectIdentificationSettingsQueryOptions();
+    setIsReadingSettings(true);
+    try {
+      // A read already under way may have begun before the uncertain save took effect.
+      await queryClient.cancelQueries({ queryKey: settingsQueryOptions.queryKey });
+      // Offline, the read fails like the save did, instead of waiting for the connection.
+      return await queryClient.fetchQuery({ ...settingsQueryOptions, networkMode: 'always' });
+    } catch (error) {
+      // The default handling of a failed request has reported it already.
+      if (!isAxiosError(error)) {
+        addNotification({
+          message: t({
+            en: 'The saved settings could not be read, so your changes were not saved.',
+            es: 'No se pudo leer la configuración guardada, por lo que sus cambios no se guardaron.',
+            fr: "Les paramètres enregistrés n'ont pas pu être lus : vos modifications n'ont pas été enregistrées."
+          }),
+          title: t({ en: 'Save failed', es: 'Error al guardar', fr: "Échec de l'enregistrement" }),
+          type: 'error'
+        });
+      }
+      return null;
+    } finally {
+      setIsReadingSettings(false);
+    }
+  };
+
+  const handleSave = async () => {
     if (!parsedUpdateData.success) {
       setShowErrors(true);
-    } else if (
-      isFirstDefinition ||
-      methodsTurnedOff.length > 0 ||
+      return;
+    }
+    const stored = uncertainUpdate ? await readSettings() : settings;
+    if (!stored) {
+      return;
+    }
+    if (
+      isFirstDefinitionOver(stored) ||
+      findMethodsTurnedOff(stored).length > 0 ||
       parsedUpdateData.data.isNameSavingEnabled === false
     ) {
       setConfirmingUpdate(parsedUpdateData.data);
@@ -214,18 +276,21 @@ export const SubjectIdentificationSettingsForm = ({
 
   return (
     <div className="flex flex-col gap-6" data-testid="subject-identification-settings">
-      {sections.map(({ content, key }) => (
-        <React.Fragment key={key}>{content}</React.Fragment>
-      ))}
+      {/* Held as it is while the settings are read, so what is then saved is what was on screen. */}
+      <fieldset className="flex min-w-0 flex-col gap-6" disabled={isReadingSettings}>
+        {sections.map(({ content, key }) => (
+          <React.Fragment key={key}>{content}</React.Fragment>
+        ))}
+      </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <Button
           data-testid="subject-identification-save"
-          disabled={updateMutation.isPending}
+          disabled={updateMutation.isPending || isReadingSettings}
           type="button"
           variant="primary"
-          onClick={handleSave}
+          onClick={() => void handleSave()}
         >
-          {updateMutation.isPending && <Loader2Icon className="mr-2 h-4 w-4 animate-spin" />}
+          {(updateMutation.isPending || isReadingSettings) && <Loader2Icon className="mr-2 h-4 w-4 animate-spin" />}
           {t('core.save')}
         </Button>
         {showErrors && !isValid && (

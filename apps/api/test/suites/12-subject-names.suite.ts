@@ -13,6 +13,7 @@ import { Prisma } from '@prisma/client';
 import type { InjectOptions } from 'fastify';
 import { omit } from 'lodash-es';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod/v4';
 
 import type { RuntimePrismaClient } from '@/core/prisma';
 import { InstrumentsService } from '@/instruments/instruments.service';
@@ -207,6 +208,23 @@ export default defineSuite('subject names', function () {
       updates: [{ q: {}, u: { $unset: { [field]: '' } } }]
     });
   };
+
+  // Setup seeds the demo before it stores its document, and a session may be started meanwhile.
+  describe('while the instance is being set up', () => {
+    it('should save no name while there is no setup document', async () => {
+      const $Found = z.object({ cursor: z.object({ firstBatch: z.array(z.record(z.string(), z.json())).length(1) }) });
+      const found = $Found.parse(await prismaClient.$runCommandRaw({ find: 'SetupStateModel' }));
+      await prismaClient.setupState.deleteMany();
+      const id = nameHash();
+      try {
+        await startSession(groupIds[0], { ...ADA, id });
+      } finally {
+        // eslint-disable-next-line perfectionist/sort-objects -- MongoDB takes the first key as the name of the command
+        await prismaClient.$runCommandRaw({ insert: 'SetupStateModel', documents: found.cursor.firstBatch });
+      }
+      await expect(findSubject(id)).resolves.toMatchObject({ dateOfBirth: ADA.dateOfBirth, firstName: null });
+    });
+  });
 
   // An earlier release stored these settings only once an administrator saved them.
   describe('on an instance set up before the setting existed that never saved these settings', () => {

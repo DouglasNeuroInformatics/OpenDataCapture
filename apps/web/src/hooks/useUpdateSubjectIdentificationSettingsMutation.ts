@@ -28,7 +28,9 @@ export function useUpdateSubjectIdentificationSettingsMutation() {
         queryClient.removeQueries({ queryKey: ['subjects'] });
       }
     },
-    onSuccess(data) {
+    async onSuccess(data) {
+      // A read that began before the save would otherwise put the old settings back when it ends.
+      await queryClient.cancelQueries({ queryKey: subjectIdentificationSettingsQueryOptions().queryKey });
       // Seeded from the response rather than invalidated: the tab decides whether to ask for
       // confirmation from whether a definition is stored, which must be true right after the first save.
       queryClient.setQueryData(subjectIdentificationSettingsQueryOptions().queryKey, data);

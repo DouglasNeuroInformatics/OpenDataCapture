@@ -36,9 +36,13 @@ export class SubjectNamesService {
 
   async isSavingEnabled(client: SubjectNamesClient = this.prismaClient): Promise<boolean> {
     const setupState = await client.setupState.findFirst({ select: { subjectIdentificationSettings: true } });
+    // An instance still being set up, which seeds the demo before it stores this document, is a new one.
+    if (!setupState) {
+      return false;
+    }
     // Setup stores false, so a missing value is an instance set up before the setting existed. It has
     // always saved names, and goes on doing so until an administrator decides otherwise.
-    return setupState?.subjectIdentificationSettings?.isNameSavingEnabled ?? true;
+    return setupState.subjectIdentificationSettings?.isNameSavingEnabled ?? true;
   }
 
   /**

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { subjectIdentificationSettingsQueryOptions } from '../useSubjectIdentificationSettingsQuery';
 import { subjectQueryOptions } from '../useSubjectQuery';
 import { useUpdateSubjectIdentificationSettingsMutation } from '../useUpdateSubjectIdentificationSettingsMutation';
 
@@ -108,6 +109,21 @@ describe('useUpdateSubjectIdentificationSettingsMutation', () => {
     it('should keep them after a save that deletes no name', async () => {
       expect((await saveWithCachedSubject()).getQueryData(subjectKey)).toBeDefined();
     });
+  });
+
+  it('should not let a read that began before the save put the old settings back', async () => {
+    const oldRead = Promise.withResolvers<{ data: unknown }>();
+    mockAxios.get.mockReturnValueOnce(oldRead.promise);
+    const { queryClient, result } = renderUpdateMutation();
+    const read = queryClient.fetchQuery(subjectIdentificationSettingsQueryOptions()).catch(() => undefined);
+    await result.current.mutateAsync({
+      customFields: definition,
+      expectedIsCustomFieldsLocked: false,
+      offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO']
+    });
+    oldRead.resolve({ data: { ...savedSettings, isNameSavingEnabled: true } });
+    await read;
+    expect(queryClient.getQueryData(['subject-identification-settings'])).toStrictEqual(savedSettings);
   });
 
   // The tab asks for confirmation only while no definition is stored, so the cache must hold the

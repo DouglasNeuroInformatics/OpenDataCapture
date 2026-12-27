@@ -3,10 +3,13 @@ import type {
   $UpdateSubjectIdentificationSettingsData,
   SubjectIdentificationSettings
 } from '@opendatacapture/schemas/subject-identification';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { SubjectIdentificationTab } from '@/components/ApplicationSettings/SubjectIdentificationTab';
+import { subjectIdentificationSettingsQueryOptions } from '@/hooks/useSubjectIdentificationSettingsQuery';
 
 import { SubjectIdentificationSettingsForm } from '../SubjectIdentificationSettingsForm';
 
@@ -17,6 +20,10 @@ const mockAxios = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
 vi.mock('axios', async (importOriginal) => ({
   ...(await importOriginal<typeof import('axios')>()),
   default: mockAxios
+}));
+
+vi.mock('@/hooks/useSetupStateQuery', () => ({
+  useSetupStateQuery: () => ({ data: { activeLanguages: ['en', 'fr'] } })
 }));
 
 const SALT = 'ab'.repeat(32);
@@ -508,6 +515,177 @@ describe('SubjectIdentificationSettingsForm', () => {
       rerenderWith(storedSettings({ isNameSavingEnabled: false }));
       click('subject-identification-save');
       await waitFor(() => expect(lastNotification()?.type).toBe('success'));
+      expect(lastPutBody()).not.toHaveProperty('isNameSavingEnabled');
+    });
+  });
+
+  describe('a save whose answer is lost', () => {
+    let isSettingsReadable: boolean;
+    let queryClient: QueryClient;
+    let stored: SubjectIdentificationSettings;
+
+    const checkbox = () => screen.getByTestId('save-subject-names').getAttribute('aria-checked');
+
+    const saveWithoutAnswer = async (error: Error = new AxiosError('Network Error')) => {
+      mockAxios.put.mockRejectedValueOnce(error);
+      click('subject-identification-save');
+      await waitFor(() => expect(lastNotification()?.type).toBe('error'));
+      await waitFor(() => {
+        expect(screen.getByTestId<HTMLButtonElement>('subject-identification-save').disabled).toBe(false);
+      });
+    };
+
+    const expectNamesToBeConfirmedAndTurnedOff = async () => {
+      await waitFor(() => {
+        expect(screen.getByTestId<HTMLButtonElement>('subject-identification-confirm-save').disabled).toBe(false);
+      });
+      click('subject-identification-confirm-save');
+      await waitFor(() => expect(lastPutBody()).toMatchObject({ isNameSavingEnabled: false }));
+    };
+
+    beforeEach(async () => {
+      isSettingsReadable = true;
+      stored = storedSettings();
+      mockAxios.get.mockImplementation((url: string) => {
+        if (url === '/v1/subjects/identification/saved-names') {
+          return Promise.resolve({ data: { subjectCount: 1 } });
+        } else if (url === '/v1/subjects/identification/counts') {
+          return Promise.resolve({ data: { CUSTOM_FIELDS: 0, CUSTOM_ID: 4, PERSONAL_INFO: 7 } });
+        }
+        return isSettingsReadable ? Promise.resolve({ data: stored }) : Promise.reject(new AxiosError('Network Error'));
+      });
+      // The app's client throws query errors to the error boundary by default.
+      queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, throwOnError: true } } });
+      await queryClient.prefetchQuery(subjectIdentificationSettingsQueryOptions());
+      render(
+        <QueryClientProvider client={queryClient}>
+          <SubjectIdentificationTab />
+        </QueryClientProvider>
+      );
+    });
+
+    afterEach(() => {
+      onlineManager.setOnline(true);
+    });
+
+    it.each([
+      ['no answer', new AxiosError('Network Error')],
+      ['a gateway error', responseError(504)],
+      ['an answer that cannot be read', new Error('Invalid settings')]
+    ])('should send turning saving off after turning it on got %s, not take it for no change', async (_, error) => {
+      click('save-subject-names');
+      await saveWithoutAnswer(error);
+      expect(lastNotification()?.message).toMatch(/^It is not known whether your changes were saved/);
+      stored = { ...stored, isNameSavingEnabled: true };
+      click('save-subject-names');
+      expect(checkbox()).toBe('false');
+      click('subject-identification-save');
+      await expectNamesToBeConfirmedAndTurnedOff();
+    });
+
+    it('should drop a choice that is undone after the server refused it, since nothing was stored', async () => {
+      click('save-subject-names');
+      await saveWithoutAnswer(responseError(400));
+      expect(lastNotification()?.message).toMatch(/^Your changes were not saved/);
+      click('save-subject-names');
+      mockAxios.get.mockClear();
+      click('subject-identification-save');
+      await waitFor(() => expect(mockAxios.put).toHaveBeenCalledTimes(2));
+      expect(lastPutBody()).not.toHaveProperty('isNameSavingEnabled');
+      expect(mockAxios.get).not.toHaveBeenCalled();
+    });
+
+    it('should drop an undone choice when the lost save made none, so it cannot undo what someone else stores', async () => {
+      type('custom-field-0-label-fr', "ID de l'animal");
+      await saveWithoutAnswer();
+      click('save-subject-names');
+      click('save-subject-names');
+      stored = { ...stored, isNameSavingEnabled: true };
+      click('subject-identification-save');
+      await waitFor(() => expect(mockAxios.put).toHaveBeenCalledTimes(2));
+      expect(lastPutBody()).not.toHaveProperty('isNameSavingEnabled');
+    });
+
+    it('should say so when the settings read again are not valid, which no request reports', async () => {
+      await saveWithoutAnswer();
+      mockAxios.get.mockResolvedValueOnce({ data: {} });
+      click('subject-identification-save');
+      await waitFor(() => expect(lastNotification()?.message).toMatch(/^The saved settings could not be read/));
+      expect(mockAxios.put).toHaveBeenCalledOnce();
+    });
+
+    it('should send it even when the settings read again do not show the save yet, since it may still be running', async () => {
+      click('save-subject-names');
+      await saveWithoutAnswer();
+      click('save-subject-names');
+      click('subject-identification-save');
+      await expectNamesToBeConfirmedAndTurnedOff();
+    });
+
+    it('should warn of what a save changes in the settings as they are now, not as they were read before', async () => {
+      click('offered-method-CUSTOM_FIELDS');
+      await saveWithoutAnswer();
+      stored = { ...stored, offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'] };
+      click('offered-method-CUSTOM_FIELDS');
+      click('subject-identification-save');
+      await waitFor(() => expect(screen.getByTestId('turn-off-count-CUSTOM_FIELDS')).toBeTruthy());
+      expect(mockAxios.put).toHaveBeenCalledOnce();
+    });
+
+    it('should not accept a read that began before the save as the settings there are now', async () => {
+      const staleRead = Promise.withResolvers<{ data: SubjectIdentificationSettings }>();
+      mockAxios.get.mockReturnValueOnce(staleRead.promise);
+      void queryClient.refetchQueries(subjectIdentificationSettingsQueryOptions());
+      click('offered-method-CUSTOM_FIELDS');
+      await saveWithoutAnswer();
+      stored = { ...stored, offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'] };
+      click('offered-method-CUSTOM_FIELDS');
+      click('subject-identification-save');
+      staleRead.resolve({ data: storedSettings() });
+      await waitFor(() => expect(screen.getByTestId('turn-off-count-CUSTOM_FIELDS')).toBeTruthy());
+    });
+
+    it.each([true, false])(
+      'should save nothing and keep the choice when the settings cannot be read (online: %s), until they can',
+      async (isOnline) => {
+        click('save-subject-names');
+        await saveWithoutAnswer();
+        click('save-subject-names');
+        isSettingsReadable = false;
+        onlineManager.setOnline(isOnline);
+        click('subject-identification-save');
+        expect(screen.getByTestId<HTMLButtonElement>('subject-identification-save').disabled).toBe(true);
+        await waitFor(() => {
+          expect(screen.getByTestId<HTMLButtonElement>('subject-identification-save').disabled).toBe(false);
+        });
+        expect(checkbox()).toBe('false');
+        expect(mockAxios.put).toHaveBeenCalledOnce();
+
+        isSettingsReadable = true;
+        onlineManager.setOnline(true);
+        click('subject-identification-save');
+        await expectNamesToBeConfirmedAndTurnedOff();
+      }
+    );
+
+    it('should hold the form as it is while the settings are read, so nothing unseen is saved', async () => {
+      click('save-subject-names');
+      await saveWithoutAnswer();
+      mockAxios.get.mockReturnValueOnce(Promise.race([]));
+      click('subject-identification-save');
+      expect(screen.getByTestId('save-subject-names').closest('fieldset')?.disabled).toBe(true);
+    });
+
+    it('should compare with what is stored again once a save succeeds', async () => {
+      click('save-subject-names');
+      await saveWithoutAnswer();
+      click('subject-identification-save');
+      await waitFor(() => expect(lastNotification()?.type).toBe('success'));
+      await waitFor(() => {
+        expect(screen.getByTestId<HTMLButtonElement>('subject-identification-save').disabled).toBe(false);
+      });
+      click('subject-identification-save');
+      await waitFor(() => expect(mockAxios.put).toHaveBeenCalledTimes(3));
       expect(lastPutBody()).not.toHaveProperty('isNameSavingEnabled');
     });
   });
