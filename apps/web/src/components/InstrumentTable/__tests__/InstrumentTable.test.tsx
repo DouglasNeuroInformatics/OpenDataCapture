@@ -192,7 +192,7 @@ describe('InstrumentTable', () => {
   it('should exclude an instrument whose record count falls short of the minimum', () => {
     renderTable([row({ recordCount: 3 })]);
     openFilters();
-    fireEvent.change(screen.getByTestId('instrument-table-filter-min-records'), { target: { value: '4' } });
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Records At Least:' }), { target: { value: '4' } });
     expect(listedTitles()).toStrictEqual([]);
   });
 

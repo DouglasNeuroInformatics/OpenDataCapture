@@ -104,10 +104,7 @@ const openSheet = (rowIndex = 0) => {
   return screen.getByRole('dialog');
 };
 
-const repoCheckbox = (name: string) => {
-  const repoRow = screen.getByText(name).closest<HTMLElement>('div.rounded-md')!;
-  return within(repoRow).getByRole('checkbox');
-};
+const repoCheckbox = (name: string) => screen.getByRole('checkbox', { name });
 
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 

@@ -2,6 +2,7 @@ import React from 'react';
 
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
+import { FilterMenuField } from '@/components/FilterMenuField';
 import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { selectCollectedPreset } from '@/utils/collected-filter';
 import type { CollectedFilter, CollectedPreset } from '@/utils/collected-filter';
@@ -22,10 +23,11 @@ export const CollectedFilterMenu = ({ onChange, testIdPrefix, value }: Collected
   const { t } = useTranslation();
   const { displayTimeZone, formatISODate } = useDateFormatters();
 
+  const collectedLabel = t({ en: 'Collected', es: 'Recopilado', fr: 'Collecté' });
+
   return (
     <React.Fragment>
-      <div className="relative flex items-center justify-between gap-1 rounded-xs px-2 pt-1.5 pb-1 text-sm transition-colors">
-        <span className="pb-1">{t({ en: 'Collected:', es: 'Recopilado:', fr: 'Collecté :' })}</span>
+      <FilterMenuField label={t({ en: 'Collected:', es: 'Recopilado:', fr: 'Collecté :' })}>
         {/* A native select renders with the user agent's own white background, which reads as a
             bright block in dark mode — so it carries the popover surface tokens explicitly, and
             the options do too, since those are painted separately. */}
@@ -38,19 +40,24 @@ export const CollectedFilterMenu = ({ onChange, testIdPrefix, value }: Collected
           }}
         >
           <option value="all">{t({ en: 'Any Time', es: 'Cualquier fecha', fr: 'Toute période' })}</option>
-          <option value="pastWeek">{t({ en: 'This Week', es: 'Esta semana', fr: 'Cette semaine' })}</option>
-          <option value="pastMonth">{t({ en: 'This Month', es: 'Este mes', fr: 'Ce mois-ci' })}</option>
-          <option value="pastThreeMonths">{t({ en: '3 Months', es: '3 meses', fr: '3 mois' })}</option>
-          <option value="pastSixMonths">{t({ en: '6 Months', es: '6 meses', fr: '6 mois' })}</option>
-          <option value="pastYear">{t({ en: 'This Year', es: 'Este año', fr: 'Cette année' })}</option>
-          <option value="pastTwoYears">{t({ en: '2 Years', es: '2 años', fr: '2 ans' })}</option>
+          <option value="pastWeek">{t({ en: 'Past Week', es: 'Última semana', fr: 'Semaine écoulée' })}</option>
+          <option value="pastMonth">{t('datahub.visualization.timeframeOptions.month')}</option>
+          <option value="pastThreeMonths">
+            {t({ en: 'Past 3 Months', es: 'Últimos 3 meses', fr: '3 derniers mois' })}
+          </option>
+          <option value="pastSixMonths">
+            {t({ en: 'Past 6 Months', es: 'Últimos 6 meses', fr: '6 derniers mois' })}
+          </option>
+          <option value="pastYear">{t('datahub.visualization.timeframeOptions.year')}</option>
+          <option value="pastTwoYears">
+            {t({ en: 'Past 2 Years', es: 'Últimos 2 años', fr: '2 dernières années' })}
+          </option>
           <option value="custom">{t({ en: 'Custom', es: 'Personalizado', fr: 'Personnalisé' })}</option>
         </select>
-      </div>
+      </FilterMenuField>
       {value.preset === 'custom' && (
         <React.Fragment>
-          <div className="relative flex items-center justify-between gap-1 rounded-xs px-2 pt-1.5 pb-1 text-sm transition-colors">
-            <span className="pb-1">{t({ en: 'Min:', es: 'Mín.:', fr: 'Min :' })}</span>
+          <FilterMenuField group={collectedLabel} label={t({ en: 'Min:', es: 'Mín.:', fr: 'Min :' })}>
             <input
               className="bg-popover text-foreground pointer-events-auto rounded-sm border-b pb-0.5"
               data-testid={`${testIdPrefix}-collected-min`}
@@ -60,9 +67,8 @@ export const CollectedFilterMenu = ({ onChange, testIdPrefix, value }: Collected
                 onChange({ ...value, min: dateBoundary(event.target.value, 'min', displayTimeZone) });
               }}
             />
-          </div>
-          <div className="relative flex items-center justify-between gap-1 rounded-xs px-2 pt-1.5 pb-1 text-sm transition-colors">
-            <span className="pb-1">{t({ en: 'Max:', es: 'Máx.:', fr: 'Max :' })}</span>
+          </FilterMenuField>
+          <FilterMenuField group={collectedLabel} label={t({ en: 'Max:', es: 'Máx.:', fr: 'Max :' })}>
             <input
               className="bg-popover text-foreground pointer-events-auto rounded-sm border-b pb-0.5"
               data-testid={`${testIdPrefix}-collected-max`}
@@ -72,7 +78,7 @@ export const CollectedFilterMenu = ({ onChange, testIdPrefix, value }: Collected
                 onChange({ ...value, max: dateBoundary(event.target.value, 'max', displayTimeZone) });
               }}
             />
-          </div>
+          </FilterMenuField>
         </React.Fragment>
       )}
     </React.Fragment>

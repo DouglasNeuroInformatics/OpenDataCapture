@@ -200,17 +200,16 @@ const InstrumentSection = ({
                 checked={selectedIds.has(item.id)}
                 data-testid={`instrument-checkbox-${item.title}`}
                 disabled={readOnly}
+                id={`instrument-${item.id}`}
                 onCheckedChange={() => onToggle(item.id)}
               />
-              <button
-                className="cursor-pointer truncate bg-transparent p-0 text-left text-sm disabled:cursor-default"
-                disabled={readOnly}
+              <label
+                className="cursor-pointer truncate text-sm peer-disabled:cursor-default"
+                htmlFor={`instrument-${item.id}`}
                 title={item.title}
-                type="button"
-                onClick={() => onToggle(item.id)}
               >
                 {item.title}
-              </button>
+              </label>
               {/* A line of its own under the title on a phone; from `sm` up, `contents` hands the two
                   tags back to the section's grid as columns of their own. */}
               <div className="col-start-2 row-start-2 flex gap-3 sm:contents">

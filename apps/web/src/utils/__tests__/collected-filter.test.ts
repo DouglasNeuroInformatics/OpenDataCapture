@@ -38,6 +38,22 @@ describe('presetMinDate', () => {
     }
   });
 
+  it.each([
+    ['pastMonth', '2026-03-31', '2026-02-28'],
+    ['pastThreeMonths', '2026-05-31', '2026-02-28'],
+    ['pastMonth', '2024-03-31', '2024-02-29'],
+    ['pastYear', '2024-02-29', '2023-02-28']
+  ] as const)('should stop at the end of a shorter month, so %s from %s starts on %s', (preset, today, expected) => {
+    vi.useFakeTimers({ now: new Date(`${today}T12:20:00Z`), toFake: ['Date'] });
+    try {
+      expect(presetMinDate(preset, 'UTC')).toEqual(new Date(`${expected}T12:20:00Z`));
+      vi.setSystemTime(new Date(`${today}T12:20:00`));
+      expect(presetMinDate(preset, 'local')).toEqual(new Date(`${expected}T12:20:00`));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('should order the windows so a longer one reaches further back', () => {
     expect(presetMinDate('pastWeek')!.getTime()).toBeGreaterThan(presetMinDate('pastYear')!.getTime());
   });

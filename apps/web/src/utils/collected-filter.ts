@@ -1,3 +1,4 @@
+import { toLocalISOString } from '@douglasneuroinformatics/libjs';
 import { DEFAULT_DISPLAY_TIME_ZONE } from '@opendatacapture/schemas/setup';
 import type { DisplayTimeZone } from '@opendatacapture/schemas/setup';
 
@@ -35,19 +36,20 @@ function presetMinDate(preset: CollectedPreset, zone: DisplayTimeZone = DEFAULT_
   if (preset === 'all' || preset === 'custom') {
     return null;
   }
-  const date = new Date();
-  if (zone === 'local') {
-    if (preset === 'pastWeek') {
-      date.setDate(date.getDate() - 7);
-    } else {
-      date.setMonth(date.getMonth() - MONTHS[preset]);
-    }
-  } else if (preset === 'pastWeek') {
+  const now = new Date();
+  // The zone's wall clock, held as though it were UTC so that one calculation serves both zones
+  const date = zone === 'local' ? new Date(`${toLocalISOString(now)}Z`) : now;
+  if (preset === 'pastWeek') {
     date.setUTCDate(date.getUTCDate() - 7);
   } else {
+    const day = date.getUTCDate();
     date.setUTCMonth(date.getUTCMonth() - MONTHS[preset]);
+    // A shorter month overflows into the one after it, and day 0 goes back to its last day
+    if (date.getUTCDate() !== day) {
+      date.setUTCDate(0);
+    }
   }
-  return date;
+  return zone === 'local' ? new Date(date.toISOString().slice(0, -1)) : date;
 }
 
 /**

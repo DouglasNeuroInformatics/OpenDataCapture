@@ -16,6 +16,7 @@ import { unparse } from 'papaparse';
 import { CollectedFilterMenu } from '@/components/CollectedFilterMenu';
 import { ColorTagCell } from '@/components/ColorTagCell';
 import { DataTable } from '@/components/DataTable';
+import { FilterMenuField } from '@/components/FilterMenuField';
 import { IdentificationForm } from '@/components/IdentificationForm';
 import { PageHeader } from '@/components/PageHeader';
 import { SearchSubmitGuard } from '@/components/SearchSubmitGuard';
@@ -50,6 +51,7 @@ const Filters: React.FC<{
   table: TanstackTable.Table<Subject>;
 }> = ({ minRecords, setMinRecords, table }) => {
   const { t } = useTranslation();
+  const recordsLabel = t({ en: 'Records', es: 'Registros', fr: 'Enregistrements' });
 
   const [isOpen, setIsOpen] = useState(false);
 
@@ -108,6 +110,7 @@ const Filters: React.FC<{
             {t('core.identificationData.sex.female')}
           </DropdownMenu.CheckboxItem>
           <DropdownMenu.CheckboxItem
+            aria-label={`${t('core.identificationData.sex.label')} ${t('common.notRecorded')}`}
             checked={sexFilter.includes(null)}
             onCheckedChange={(checked) => {
               sexColumn.setFilterValue((prevValue: SexFilter): SexFilter => {
@@ -124,8 +127,10 @@ const Filters: React.FC<{
         </DropdownMenu.Group>
         <DropdownMenu.Label>{t('core.identificationData.dateOfBirth.label')}</DropdownMenu.Label>
         <DropdownMenu.Group>
-          <div className="relative flex items-center justify-between gap-1 rounded-xs px-2 pt-1.5 pb-1 text-sm transition-colors">
-            <span className="pb-1">{t({ en: 'Min:', es: 'Mín.:', fr: 'Min :' })}</span>
+          <FilterMenuField
+            group={t('core.identificationData.dateOfBirth.label')}
+            label={t({ en: 'Min:', es: 'Mín.:', fr: 'Min :' })}
+          >
             <input
               className="bg-popover text-foreground pointer-events-auto rounded-sm border-b pb-0.5"
               type="date"
@@ -139,9 +144,11 @@ const Filters: React.FC<{
                 });
               }}
             />
-          </div>
-          <div className="relative flex items-center justify-between gap-1 rounded-xs px-2 pt-1.5 pb-1 text-sm transition-colors">
-            <span className="pb-1">{t({ en: 'Max:', es: 'Máx.:', fr: 'Max :' })}</span>
+          </FilterMenuField>
+          <FilterMenuField
+            group={t('core.identificationData.dateOfBirth.label')}
+            label={t({ en: 'Max:', es: 'Máx.:', fr: 'Max :' })}
+          >
             <input
               className="bg-popover text-foreground pointer-events-auto rounded-sm border-b pb-0.5"
               type="date"
@@ -155,8 +162,9 @@ const Filters: React.FC<{
                 });
               }}
             />
-          </div>
+          </FilterMenuField>
           <DropdownMenu.CheckboxItem
+            aria-label={`${t('core.identificationData.dateOfBirth.label')} ${t('common.notRecorded')}`}
             checked={dobFilter.allowNull}
             onCheckedChange={(checked) => {
               dobColumn.setFilterValue((prevValue: DateFilter): DateFilter => {
@@ -171,13 +179,12 @@ const Filters: React.FC<{
             {t('common.notRecorded')}
           </DropdownMenu.CheckboxItem>
         </DropdownMenu.Group>
-        <DropdownMenu.Label>{t({ en: 'Records', es: 'Registros', fr: 'Enregistrements' })}</DropdownMenu.Label>
+        <DropdownMenu.Label>{recordsLabel}</DropdownMenu.Label>
         <DropdownMenu.Group>
           {/* A minimum of one is what the old "with records only" checkbox meant, so the two
               controls collapsed into this one rather than sitting beside each other saying
               nearly the same thing. */}
-          <div className="relative flex items-center justify-between gap-1 rounded-xs px-2 pt-1.5 pb-1 text-sm transition-colors">
-            <span className="pb-1">{t({ en: 'At Least:', es: 'Al menos:', fr: 'Au moins :' })}</span>
+          <FilterMenuField group={recordsLabel} label={t({ en: 'At Least:', es: 'Al menos:', fr: 'Au moins :' })}>
             <input
               className="bg-popover text-foreground pointer-events-auto w-16 rounded-sm border-b pb-0.5"
               data-testid="datahub-filter-min-records"
@@ -189,7 +196,7 @@ const Filters: React.FC<{
               value={minRecords}
               onChange={(event) => setMinRecords(event.target.value)}
             />
-          </div>
+          </FilterMenuField>
           <CollectedFilterMenu
             testIdPrefix="datahub-filter"
             value={collectedFilter}
