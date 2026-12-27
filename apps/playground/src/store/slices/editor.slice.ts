@@ -104,14 +104,6 @@ export const createEditorSlice: SliceCreator<EditorSlice> = (set, get) => ({
       state.selectedFilename = file.name;
     });
   },
-  setSelectedFileContent: (content) => {
-    const { selectedFilename, updateFile } = get();
-    if (!selectedFilename) {
-      console.error('Cannot set content: selected filename is undefined!');
-      return;
-    }
-    updateFile(selectedFilename, { content });
-  },
   updateFile: (name, update) => {
     set((state) => {
       const file = state.files.find((file) => file.name === name);

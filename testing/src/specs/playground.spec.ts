@@ -280,6 +280,21 @@ test.describe('playground', () => {
     });
   });
 
+  // The instrument's index file stays open throughout, because closing the last file resets the editor.
+  test("should open a new file empty when it takes a deleted file's name, rather than bring back the old code", async () => {
+    await playground.selectInstrument('Multilingual Form');
+    await playground.addFile('helpers.ts');
+    await expect(playground.editorLines).toHaveText('');
+    await playground.editorLines.click();
+    await playground.$ref.keyboard.type('export const a = 1;');
+    await expect(playground.editorLines).toHaveText('export const a = 1;');
+
+    await playground.deleteFile('helpers.ts');
+    await expect(playground.editorLines).toContainText('defineInstrument');
+    await playground.addFile('helpers.ts');
+    await expect(playground.editorLines).toHaveText('');
+  });
+
   for (const [label, title] of Object.entries(EXAMPLE_TITLES)) {
     test(`should submit the ${label} example when its Submit button is clicked`, async () => {
       await playground.selectInstrument(label);

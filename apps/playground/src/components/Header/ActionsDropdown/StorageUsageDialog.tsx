@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 
 import { formatByteSize } from '@douglasneuroinformatics/libjs';
 import { Button, Dialog } from '@douglasneuroinformatics/libui/components';
-import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { useDestructiveAction, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
-import { useAppStore } from '@/store';
+import { useResetSavedData } from '@/hooks/useResetSavedData';
 
 export type StorageUsageDialogProps = {
   isOpen: boolean;
@@ -13,7 +13,7 @@ export type StorageUsageDialogProps = {
 
 export const StorageUsageDialog = ({ isOpen, setIsOpen }: StorageUsageDialogProps) => {
   const [storageEstimate, setStorageEstimate] = useState<null | StorageEstimate>(null);
-  const [updateKey, setUpdateKey] = useState(0);
+  const resetSavedData = useResetSavedData();
   const { t } = useTranslation();
   const notAvailable = t({ en: 'N/A', fr: 'S.O.' });
   const [message, setMessage] = useState<null | string>(t({ en: 'Loading...', fr: 'Chargement...' }));
@@ -32,7 +32,16 @@ export const StorageUsageDialog = ({ isOpen, setIsOpen }: StorageUsageDialogProp
 
   useEffect(() => {
     void updateStorage();
-  }, [isOpen, updateKey]);
+  }, [isOpen]);
+
+  const dropDatabase = useDestructiveAction({
+    action: () => resetSavedData({ isLoginKept: false }),
+    description: t({
+      en: 'This will permanently delete all your saved instruments and your settings, including the API base URL, and log you out.',
+      fr: "Cette action supprimera définitivement tous vos instruments enregistrés et vos paramètres, y compris l'URL de base de l'API, et vous déconnectera."
+    }),
+    title: t({ en: 'Are you absolutely sure?', fr: 'Êtes-vous absolument sûr ?' })
+  });
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -66,13 +75,8 @@ export const StorageUsageDialog = ({ isOpen, setIsOpen }: StorageUsageDialogProp
           <Button
             variant="danger"
             onClick={() => {
-              useAppStore.persist.clearStorage();
-              setMessage(t({ en: 'Deleting...', fr: 'Suppression...' }));
-              void new Promise((resolve) => {
-                setTimeout(resolve, 2000);
-              }).then(() => {
-                setUpdateKey(updateKey + 1);
-              });
+              setIsOpen(false);
+              dropDatabase();
             }}
           >
             {t({ en: 'Drop Database (Irreversible)', fr: 'Supprimer la base de données (Irréversible)' })}

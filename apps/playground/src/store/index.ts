@@ -2,17 +2,18 @@ import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import { del, get, set } from 'idb-keyval';
 import { jwtDecode } from 'jwt-decode';
-import { pick } from 'lodash-es';
 import { create } from 'zustand';
 import { createJSONStorage, devtools, persist, subscribeWithSelector } from 'zustand/middleware';
 import type { StateStorage } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 
+import type { InstrumentRepository } from '@/models/instrument-repository.model';
+
 import { createAuthSlice } from './slices/auth.slice';
 import { createDiagnosticsSlice } from './slices/diagnostics.slice';
 import { createEditorSlice } from './slices/editor.slice';
-import { createInstrumentSlice, loadInstrument } from './slices/instrument.slice';
-import { createSettingsSlice } from './slices/settings.slice';
+import { createInstrumentSlice, loadDefaultInstruments, loadInstrument } from './slices/instrument.slice';
+import { createSettingsSlice, defaultSettings } from './slices/settings.slice';
 import { createTranspilerSlice } from './slices/transpiler.slice';
 import { createViewerSlice } from './slices/viewer.slice';
 
@@ -22,14 +23,13 @@ import type { AppStore } from './types';
 // data, as the user can ask to, leaves nothing to protect.
 let isStorageWritable = false;
 
+const STORAGE_NAME = 'app';
+
 const storage: StateStorage = {
   getItem: async (name: string): Promise<null | string> => {
     return (await get(name)) ?? null;
   },
-  removeItem: async (name: string): Promise<void> => {
-    isStorageWritable = true;
-    await del(name);
-  },
+  removeItem: (name: string): Promise<void> => del(name),
   setItem: async (name: string, value: string): Promise<void> => {
     if (isStorageWritable) {
       await set(name, value);
@@ -54,7 +54,10 @@ const useAppStore = create(
       {
         merge: (_persistedState, currentState) => {
           const persistedState = _persistedState as
-            | (Partial<Pick<AppStore, 'instruments' | 'selectedInstrument' | 'settings'>> & { _accessToken?: string })
+            | (Partial<Pick<AppStore, 'instruments' | 'settings'>> & {
+                _accessToken?: string;
+                selectedInstrument?: Pick<InstrumentRepository, 'id'>;
+              })
             | undefined;
           const instruments = [
             ...currentState.instruments,
@@ -80,7 +83,7 @@ const useAppStore = create(
           }
           return state;
         },
-        name: 'app',
+        name: STORAGE_NAME,
         onRehydrateStorage: () => {
           return (_state, error) => {
             if (!error) {
@@ -99,8 +102,10 @@ const useAppStore = create(
         },
         partialize: (state) => {
           return {
-            ...pick(state, ['instruments', 'selectedInstrument', 'settings']),
-            _accessToken: state.auth?.accessToken
+            _accessToken: state.auth?.accessToken,
+            instruments: state.instruments.filter(({ category }) => category === 'Saved'),
+            selectedInstrument: { id: state.selectedInstrument.id },
+            settings: state.settings
           };
         },
         skipHydration: true,
@@ -113,5 +118,19 @@ const useAppStore = create(
 
 // Whatever imports the store waits here, so nothing can read or change the defaults before they are replaced
 await useAppStore.persist.rehydrate();
+
+/** Replaces everything the store saves with the defaults, and rejects unless the browser confirms it. */
+export async function resetSavedData({ isLoginKept }: { isLoginKept: boolean }) {
+  await del(STORAGE_NAME);
+  isStorageWritable = true;
+  // What stays in memory would be saved again on the next change
+  await useAppStore.setState((state) => {
+    loadDefaultInstruments(state);
+    state.settings = defaultSettings;
+    if (!isLoginKept) {
+      state.auth = null;
+    }
+  });
+}
 
 export { useAppStore };

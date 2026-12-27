@@ -98,6 +98,31 @@ describe('useAppStore', () => {
     });
   });
 
+  it("should store only the saved instruments and the selected instrument's id, since every change rewrites what is stored", async () => {
+    const files = [{ content: 'export default "mine";', name: 'index.ts' }];
+    seedDatabase(files);
+    const useAppStore = await loadStore();
+    useAppStore.getState().updateSettings({ refreshInterval: 1000 });
+    expect(JSON.parse(database.get('app')!)).toEqual({
+      state: {
+        instruments: [{ category: 'Saved', files, id: 'mine', kind: null, label: 'Mine' }],
+        selectedInstrument: { id: 'mine' },
+        settings: { refreshInterval: 1000 }
+      },
+      version: 1
+    });
+  });
+
+  it('should open a newly saved instrument again after a reload', async () => {
+    const useAppStore = await loadStore();
+    const { addInstrument, setSelectedInstrument } = useAppStore.getState();
+    addInstrument({ category: 'Saved', files: [], id: 'new', kind: null, label: 'New' });
+    setSelectedInstrument('new');
+    vi.resetModules();
+    const reloadedStore = await loadStore();
+    expect(reloadedStore.getState().selectedInstrument).toMatchObject({ id: 'new', label: 'New' });
+  });
+
   describe('when the saved data cannot be read', () => {
     beforeEach(() => {
       vi.spyOn(console, 'error').mockReturnValue();
@@ -111,10 +136,18 @@ describe('useAppStore', () => {
     });
 
     it('should save again once the user deletes the saved data, which leaves nothing to protect', async () => {
-      const useAppStore = await loadStore();
-      useAppStore.persist.clearStorage();
+      const { resetSavedData, useAppStore } = await import('@/store');
+      await resetSavedData({ isLoginKept: true });
       useAppStore.getState().updateSettings({ refreshInterval: 1000 });
       expect(JSON.parse(database.get('app')!)).toMatchObject({ state: { settings: { refreshInterval: 1000 } } });
+    });
+
+    it('should still leave it as it is after a deletion that the browser refused', async () => {
+      const { resetSavedData, useAppStore } = await import('@/store');
+      idb.del.mockRejectedValueOnce(new Error('Refused'));
+      await expect(resetSavedData({ isLoginKept: true })).rejects.toThrow('Refused');
+      useAppStore.getState().updateSettings({ refreshInterval: 1000 });
+      expect(database.get('app')).toBe('{"state":');
     });
 
     it('should open the default instrument and tell the user that nothing will be saved', async () => {

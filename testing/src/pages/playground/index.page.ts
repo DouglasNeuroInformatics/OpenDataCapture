@@ -9,6 +9,8 @@ import { playgroundURL } from '../../support/env';
  */
 export class PlaygroundPage {
   readonly $ref: Page;
+  /** The lines of code the editor shows, which take the keyboard once clicked. */
+  readonly editorLines: Locator;
   /** The instrument list's search box, inside the popover {@link instrumentSelector} opens. */
   readonly instrumentSearch: Locator;
   /** The header's button that opens the instrument list. */
@@ -19,10 +21,18 @@ export class PlaygroundPage {
 
   constructor(page: Page) {
     this.$ref = page;
+    this.editorLines = page.locator('.monaco-editor .view-lines');
     this.instrumentSelector = page.getByRole('combobox', { name: 'Load an instrument...' });
     this.instrumentSearch = page.getByPlaceholder('Search...');
     this.previewFrame = page.getByTestId('preview-frame');
     this.preview = page.frameLocator('[data-testid="preview-frame"]');
+  }
+
+  /** Adds an empty file through the editor's toolbar, which opens it. */
+  async addFile(filename: string): Promise<void> {
+    await this.$ref.locator('button:has(svg.lucide-file-plus)').click();
+    await this.$ref.locator('button input:not([readonly])').fill(filename);
+    await this.$ref.keyboard.press('Enter');
   }
 
   /**
@@ -44,6 +54,15 @@ export class PlaygroundPage {
       )
       .toBe(true);
     await beginButton.click();
+  }
+
+  /** Deletes a file through its menu in the editor's sidebar, which {@link addFile} opens. */
+  async deleteFile(filename: string): Promise<void> {
+    await this.$ref.locator(`button:has(input[value="${filename}"])`).click({ button: 'right' });
+    await this.$ref.getByRole('menuitem', { name: 'Delete' }).click();
+    const dialog = this.$ref.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await expect(dialog).toBeHidden();
   }
 
   /** Opens the editor, or a share link built against {@link playgroundURL}. */
