@@ -28,6 +28,9 @@ describe('removeSubjectIdScope', () => {
   it('should strip the group scope from a scoped subject ID', () => {
     expect(removeSubjectIdScope('root$123')).toBe('123');
   });
+  it('should keep what follows the last $, so a $ in the group name does not replace the subject ID', () => {
+    expect(removeSubjectIdScope('R$D_Lab$123')).toBe('123');
+  });
   it('should return the ID unchanged when it carries no scope', () => {
     expect(removeSubjectIdScope('123')).toBe('123');
   });

@@ -8,7 +8,8 @@ import type { SubjectIdentificationCounts } from '@opendatacapture/schemas/subje
 import {
   DERIVED_SUBJECT_ID_PATTERNS,
   encodeScopedSubjectId,
-  inferSubjectIdentificationMethod
+  inferSubjectIdentificationMethod,
+  removeSubjectIdScope
 } from '@opendatacapture/subject-utils';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod/v4';
@@ -287,17 +288,21 @@ export class SubjectsService {
    * subject without changing its id.
    */
   async findDefaultGroupCustomIds({ ability }: EntityOperationOptions = {}): Promise<string[]> {
+    const defaultScope = { groupName: DEFAULT_GROUP_NAME };
     const subjects = await this.subjectModel.findMany({
       select: { id: true },
       where: {
         AND: [
           accessibleQuery(ability, 'read', 'Subject'),
-          { id: idsWithPrefix(encodeScopedSubjectId('', { groupName: DEFAULT_GROUP_NAME })) },
+          { id: idsWithPrefix(encodeScopedSubjectId('', defaultScope)) },
           WITHOUT_PERSONAL_INFO
         ]
       }
     });
-    return subjects.map((subject) => subject.id);
+    // A group named, say, "root$Lab" scopes its ids to `root$Lab$`, which starts with the default scope.
+    return subjects
+      .map((subject) => subject.id)
+      .filter((id) => encodeScopedSubjectId(removeSubjectIdScope(id), defaultScope) === id);
   }
 
   /**
