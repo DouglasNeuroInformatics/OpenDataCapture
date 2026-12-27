@@ -89,6 +89,7 @@ describe('FileInstrumentContent', () => {
       selectFile(screen.getByTestId('dropzone'), createFile('report.pdf'));
       await Promise.resolve();
     });
+    expect(screen.getByTestId('dropzone').closest('[inert]')).toBeNull();
     fireEvent.click(screen.getByText('Submit'));
 
     await act(async () => {
@@ -99,6 +100,8 @@ describe('FileInstrumentContent', () => {
       expect(screen.getByText('Something Went Wrong')).toBeTruthy();
     });
     expect(screen.getByRole('button', { name: 'Submit' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByTestId('dropzone').closest('[inert]')).toBeTruthy();
+    expect(screen.getByText(/Submit again to retry with the same files/)).toBeTruthy();
     errorSpy.mockRestore();
   });
 });

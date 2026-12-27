@@ -102,6 +102,22 @@ describe('createFileInstrumentContentStore', () => {
     expect(errorSpy).toHaveBeenCalledWith(new Error('upload failed'));
   });
 
+  it('should keep the files of a failed submission for the retry, since the ones already uploaded were stored for them', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const store = createFileInstrumentContentStore(
+      createProps({ onSubmit: vi.fn().mockRejectedValue(new Error('upload failed')) })
+    );
+    store.getState().actions.setFiles('document', [createFile('a.pdf')]);
+    const { uploadMap } = store.getState();
+    const submission = store.getState().actions.submit();
+    await vi.advanceTimersByTimeAsync(300);
+    await submission;
+
+    store.getState().actions.setFiles('document', [createFile('b.pdf')]);
+
+    expect(store.getState().uploadMap).toBe(uploadMap);
+  });
+
   it('should ask for a range in the plural when the group allows a range', async () => {
     const store = createFileInstrumentContentStore(
       createProps({}, [{ basename: 'document', count: { max: 3, min: 2 }, label: 'Document', type: null }])

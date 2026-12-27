@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { Heading, Spinner } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
@@ -20,6 +20,14 @@ import { useInstrumentBundle } from '@/hooks/useInstrumentBundle';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useAppStore } from '@/store';
 
+type FileContext = Extract<InstrumentSubmitHandler.AnyContext, { kind: 'FILE' }>;
+
+type UnfinishedUpload = {
+  /** What the API was asked to complete the record with, which it may have done without its response arriving */
+  completion?: $UploadCompleteData;
+  recordId: string;
+};
+
 const RouteComponent = () => {
   const currentGroup = useAppStore((store) => store.currentGroup);
   const currentSession = useAppStore((store) => store.currentSession);
@@ -30,6 +38,10 @@ const RouteComponent = () => {
   const location = useLocation();
   const { t } = useTranslation();
   const { timeZone } = useDateFormatters();
+  // What a failed file upload leaves behind, so that submitting again resumes its record. Kept by the
+  // selection of files: every attempt writes to the same places in storage, where other files would
+  // replace the ones the record may already describe.
+  const unfinishedUploadsRef = useRef(new WeakMap<FileContext['uploadMap'], UnfinishedUpload>());
 
   const info = location.state.info as UnilingualInstrumentInfo;
 
@@ -59,8 +71,8 @@ const RouteComponent = () => {
     }
   }, [currentSession?.id]);
 
-  const handleSubmit: InstrumentSubmitHandler = async (result) => {
-    const createRecordResponse = await axios.post<InstrumentRecord>('/v1/instrument-records', {
+  const createRecord = async (result: InstrumentSubmitHandler.AnyContext) => {
+    const response = await axios.post<InstrumentRecord>('/v1/instrument-records', {
       data: result.data,
       date: currentSession!.date,
       groupId: currentGroup?.id,
@@ -71,14 +83,12 @@ const RouteComponent = () => {
       sessionId: currentSession!.id,
       subjectId: currentSession!.subject!.id
     } satisfies CreateInstrumentRecordData);
-    if (result.kind !== 'FILE') {
-      return;
-    }
-    const record = createRecordResponse.data;
-    const { onNext, onProgress, uploadMap } = result;
+    return response.data;
+  };
 
+  const uploadFiles = async (recordId: string, { onNext, onProgress, uploadMap }: FileContext) => {
     const presignedUrlsResponse = await axios.get<$PresignedUrls>(
-      `/v1/instrument-records/${record.id}/files/upload-urls`
+      `/v1/instrument-records/${recordId}/files/upload-urls`
     );
 
     const presignedUrls = presignedUrlsResponse.data;
@@ -116,9 +126,24 @@ const RouteComponent = () => {
       }
     }
 
-    await axios.post(`/v1/instrument-records/${record.id}/files/upload-complete`, {
-      uploads
-    } satisfies $UploadCompleteData);
+    return uploads;
+  };
+
+  const handleSubmit: InstrumentSubmitHandler = async (result) => {
+    if (result.kind !== 'FILE') {
+      await createRecord(result);
+      return;
+    }
+    const { uploadMap } = result;
+    const upload: UnfinishedUpload = unfinishedUploadsRef.current.get(uploadMap) ?? {
+      recordId: (await createRecord(result)).id
+    };
+    unfinishedUploadsRef.current.set(uploadMap, upload);
+    upload.completion ??= { uploads: await uploadFiles(upload.recordId, result) };
+    await axios.post(`/v1/instrument-records/${upload.recordId}/files/upload-complete`, upload.completion, {
+      // The API answers 409 for a completed record, which only an earlier request with these files can have done.
+      validateStatus: (status) => (status >= 200 && status < 300) || status === 409
+    });
   };
 
   if (!instrumentBundleQuery.data) {

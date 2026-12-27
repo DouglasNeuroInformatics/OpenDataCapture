@@ -12,6 +12,7 @@ import {
 import { Test } from '@nestjs/testing';
 import type { FileInstrument } from '@opendatacapture/runtime-core';
 import type { $FileLocation, $FileMetadata } from '@opendatacapture/schemas/storage';
+import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod/v4';
 
@@ -262,8 +263,49 @@ describe('FilesService', () => {
           },
           pending: false
         },
-        where: { id: RECORD_ID }
+        where: { id: RECORD_ID, pending: true }
       });
+    });
+
+    describe('when the record is no longer there to complete', () => {
+      const notFoundError = new Prisma.PrismaClientKnownRequestError('No record was found for an update', {
+        clientVersion: '6.19.3',
+        code: 'P2025'
+      });
+
+      beforeEach(() => {
+        mockPendingRecord('group-1');
+        instrumentsService.findById.mockResolvedValue(createInstrument([]));
+        instrumentRecordModel.update.mockRejectedValueOnce(notFoundError);
+      });
+
+      it('should answer with a conflict when a repeated request lost to the first', async () => {
+        instrumentRecordModel.findUnique.mockResolvedValueOnce({ groupId: 'group-1', pending: false });
+        await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toBeInstanceOf(
+          ConflictException
+        );
+      });
+
+      it('should answer that the record does not exist when it was deleted, since the browser takes a conflict for a saved record', async () => {
+        instrumentRecordModel.findUnique.mockResolvedValueOnce(null);
+        await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toBeInstanceOf(
+          NotFoundException
+        );
+      });
+
+      it('should propagate the error when the record is still pending, since something else was not found', async () => {
+        mockPendingRecord('group-1');
+        await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toBe(notFoundError);
+      });
+    });
+
+    it('should not disguise an unrelated database error as a conflict', async () => {
+      mockPendingRecord('group-1');
+      instrumentsService.findById.mockResolvedValueOnce(createInstrument([]));
+      instrumentRecordModel.update.mockRejectedValueOnce(new Error('connection lost'));
+      await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toThrow(
+        'connection lost'
+      );
     });
 
     it('should create files without a group for a record collected outside any group', async () => {

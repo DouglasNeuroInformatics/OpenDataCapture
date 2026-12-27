@@ -138,6 +138,14 @@ test.describe('dashboard', () => {
     ]);
     await authenticateAs(credentials);
 
+    // Counting must not download the group's records: a large group's list outlasts the request timeout.
+    const recordListRequests: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.endsWith('/v1/instrument-records')) {
+        recordListRequests.push(request.url());
+      }
+    });
+
     const dashboardPage = new DashboardPage(page);
     await dashboardPage.goto('/dashboard');
 
@@ -169,5 +177,6 @@ test.describe('dashboard', () => {
     const instrumentRowCount = await dashboardPage.countDialogRows(dashboardPage.instrumentsDialog);
     await page.keyboard.press('Escape');
     await expect(dashboardPage.statisticInstruments.getByRole('heading')).toHaveText(String(instrumentRowCount));
+    expect(recordListRequests).toEqual([]);
   });
 });

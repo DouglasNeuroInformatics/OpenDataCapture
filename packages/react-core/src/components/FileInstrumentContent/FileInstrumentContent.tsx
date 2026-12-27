@@ -24,11 +24,8 @@ const _FileInstrumentContent: React.FC = () => {
   const { t } = useTranslation();
 
   return (
-    <div
-      className="mx-auto mt-6 flex w-full flex-col gap-12"
-      style={{ pointerEvents: status === 'SUBMITTED' || status === 'PENDING' ? 'none' : undefined }}
-    >
-      <div className="flex flex-col gap-12">
+    <div className="mx-auto mt-6 flex w-full flex-col gap-12">
+      <div className="flex flex-col gap-12" inert={status !== 'READY'}>
         {fileGroups.map((_, index) => (
           <Dropzone index={index} key={index} />
         ))}
@@ -38,6 +35,13 @@ const _FileInstrumentContent: React.FC = () => {
           .with('PENDING', () => <UploadProgressBar />)
           .with('FAILED', () => (
             <ErrorBox
+              issues={[
+                t({
+                  en: 'Submit again to retry with the same files. To choose other files, leave this page and start the instrument again.',
+                  es: 'Vuelva a enviar para reintentar con los mismos archivos. Para elegir otros, salga de esta página e inicie el instrumento de nuevo.',
+                  fr: "Soumettez à nouveau pour réessayer avec les mêmes fichiers. Pour en choisir d'autres, quittez cette page et recommencez l'instrument."
+                })
+              ]}
               title={t({
                 en: 'Something Went Wrong',
                 es: 'Algo salió mal',

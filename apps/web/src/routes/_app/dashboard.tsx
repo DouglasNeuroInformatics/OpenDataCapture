@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 
 import { Dialog, Heading, Spinner, StatisticCard } from '@douglasneuroinformatics/libui/components';
 import { useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
@@ -20,7 +20,7 @@ import { TruncatedCell } from '@/components/TruncatedCell';
 import { useCurrentGroupDetails } from '@/hooks/useCurrentGroupDetails';
 import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
-import { useInstrumentRecords } from '@/hooks/useInstrumentRecords';
+import { useInstrumentRecordSummaryQuery } from '@/hooks/useInstrumentRecordSummaryQuery';
 import { summaryQueryOptions, useSummaryQuery } from '@/hooks/useSummaryQuery';
 import { useUsersQuery } from '@/hooks/useUsersQuery';
 import { useAppStore } from '@/store';
@@ -117,6 +117,53 @@ const formatTrendTick = (timestamp: number, trend: Summary['trends']['records'],
   );
 };
 
+type RecordCountTableProps = {
+  groupId: string | undefined;
+  instruments: { id: string; title: string }[];
+  toInstrumentKey: (instrumentId: string) => string;
+};
+
+/** Its counts are requested when it mounts, so the page renders it only inside the open dialog. */
+const RecordCountTable = ({ groupId, instruments, toInstrumentKey }: RecordCountTableProps) => {
+  const { t } = useTranslation();
+  const summaryQuery = useInstrumentRecordSummaryQuery({ params: { groupId } });
+
+  const recordCounts = new Map<string, number>();
+  for (const { instrumentId, recordCount } of summaryQuery.data) {
+    const key = toInstrumentKey(instrumentId);
+    recordCounts.set(key, (recordCounts.get(key) ?? 0) + recordCount);
+  }
+
+  return (
+    <div className={TEXT_ONLY_TABLE}>
+      <DataTable
+        columns={[
+          {
+            accessorKey: 'title',
+            cell: ({ getValue }) => <TruncatedCell title={getValue<string>()} value={getValue<string>()} />,
+            header: ({ column }) => (
+              <SortableHeader column={column} label={t({ en: 'Title', es: 'Título', fr: 'Titre' })} />
+            ),
+            id: 'instrumentTitle'
+          },
+          {
+            accessorKey: 'count',
+            header: ({ column }) => (
+              <SortableHeader column={column} label={t({ en: 'Number', es: 'Número', fr: 'Nombre' })} />
+            ),
+            id: 'count',
+            // The longest translated header in this table's large bold type, plus the sort icon.
+            size: 140
+          }
+        ]}
+        data={instruments.map(({ id, title }) => ({ count: recordCounts.get(toInstrumentKey(id)) ?? 0, id, title }))}
+        initialState={{ columnPinning: { right: ['count'] }, sorting: [{ desc: true, id: 'count' }] }}
+        tableName="dashboard-record-counts"
+      />
+    </div>
+  );
+};
+
 const RouteComponent = () => {
   const { timeZone } = useDateFormatters();
   const currentGroup = useAppStore((store) => store.currentGroup);
@@ -135,13 +182,6 @@ const RouteComponent = () => {
   const instrumentInfoQuery = useInstrumentInfoQuery();
   const allEditionsQuery = useInstrumentInfoQuery({ params: { allEditions: true } });
   const userInfoQuery = useUsersQuery({
-    params: {
-      groupId: currentGroup?.id
-    }
-  });
-
-  const recordsQuery = useInstrumentRecords({
-    enabled: true,
     params: {
       groupId: currentGroup?.id
     }
@@ -172,17 +212,6 @@ const RouteComponent = () => {
     })
   );
   const instrumentKey = (instrumentId: string) => instrumentKeyById.get(instrumentId) ?? instrumentId;
-
-  const recordKeys = recordsQuery.data?.map((record) => instrumentKey(record.instrumentId));
-
-  const recordCounter =
-    instrumentInfo?.map((title) => {
-      return {
-        count: recordKeys?.filter((key) => key === instrumentKey(title.id)).length ?? 0,
-        id: title.id,
-        instrumentTitle: title.title
-      };
-    }) ?? [];
 
   const chartColors = {
     records: {
@@ -474,34 +503,13 @@ const RouteComponent = () => {
                     </Dialog.Title>
                   </Dialog.Header>
                   {instrumentInfo ? (
-                    <div className={TEXT_ONLY_TABLE}>
-                      <DataTable
-                        columns={[
-                          {
-                            accessorKey: 'instrumentTitle',
-                            cell: ({ getValue }) => (
-                              <TruncatedCell title={getValue<string>()} value={getValue<string>()} />
-                            ),
-                            header: ({ column }) => (
-                              <SortableHeader column={column} label={t({ en: 'Title', es: 'Título', fr: 'Titre' })} />
-                            ),
-                            id: 'instrumentTitle'
-                          },
-                          {
-                            accessorKey: 'count',
-                            header: ({ column }) => (
-                              <SortableHeader column={column} label={t({ en: 'Number', es: 'Número', fr: 'Nombre' })} />
-                            ),
-                            id: 'count',
-                            // The longest translated header in this table's large bold type, plus the sort icon.
-                            size: 140
-                          }
-                        ]}
-                        data={recordCounter}
-                        initialState={{ columnPinning: { right: ['count'] }, sorting: [{ desc: true, id: 'count' }] }}
-                        tableName="dashboard-record-counts"
+                    <Suspense fallback={<Spinner />}>
+                      <RecordCountTable
+                        groupId={currentGroup?.id}
+                        instruments={instrumentInfo}
+                        toInstrumentKey={instrumentKey}
                       />
-                    </div>
+                    </Suspense>
                   ) : (
                     <p>
                       {t({
