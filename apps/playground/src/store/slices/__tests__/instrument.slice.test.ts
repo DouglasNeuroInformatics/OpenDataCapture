@@ -34,8 +34,14 @@ const other: InstrumentRepository = {
   label: 'Other'
 };
 
-const { addInstrument, removeInstrument, resetInstruments, setSelectedInstrument, updateSelectedInstrument } =
-  createInstrumentSlice(useAppStore.setState.bind(useAppStore), useAppStore.getState, useAppStore);
+const {
+  addInstrument,
+  importSharedInstrument,
+  removeInstrument,
+  resetInstruments,
+  setSelectedInstrument,
+  updateSelectedInstrument
+} = createInstrumentSlice(useAppStore.setState.bind(useAppStore), useAppStore.getState, useAppStore);
 
 describe('createInstrumentSlice', () => {
   beforeEach(() => {
@@ -61,6 +67,21 @@ describe('createInstrumentSlice', () => {
     expect(state.instruments.map(({ id }) => id)).toEqual(['default', 'mine']);
     expect(state.selectedInstrument.id).toBe(mine.id);
     expect(state.files).toEqual(mine.files);
+  });
+
+  it('should select the instrument that a shared one is identical to, so opening a link again adds no copy', () => {
+    importSharedInstrument({ files: other.files, label: other.label });
+    const state = useAppStore.getState();
+    expect(state.instruments).toHaveLength(3);
+    expect(state.selectedInstrument.id).toBe(other.id);
+    expect(state.files).toEqual(other.files);
+  });
+
+  it('should add a shared instrument under a label of its own when another one already has its label', () => {
+    importSharedInstrument({ files: other.files, label: mine.label });
+    const state = useAppStore.getState();
+    expect(state.instruments.map(({ label }) => label)).toEqual(['Unilingual Form', 'Mine', 'Other', 'Mine (1)']);
+    expect(state.selectedInstrument).toMatchObject({ category: 'Saved', files: other.files, label: 'Mine (1)' });
   });
 
   it('should save exactly the files it is given, so a file deleted in the editor neither returns nor leaves a duplicate', () => {
