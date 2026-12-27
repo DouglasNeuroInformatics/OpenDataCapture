@@ -172,7 +172,6 @@ export class FilesService {
     // Not read off `uploads` itself, where a group left out would find any property that every object
     // inherits under its basename, such as `constructor`.
     const uploadsByBasename = new Map(Object.entries(uploads));
-    const validatedFiles: $FileMetadata[] = [];
     for (const fileGroup of fileGroups) {
       const uploadedFiles = uploadsByBasename.get(fileGroup.basename) ?? [];
       const actual = uploadedFiles.length;
@@ -194,7 +193,6 @@ export class FilesService {
           );
         }
         indexes.add(index);
-        validatedFiles.push(file);
       }
     }
     // Files sent for a misspelled optional group would otherwise be dropped and the record completed.
@@ -204,6 +202,7 @@ export class FilesService {
         throw new BadRequestException(`Instrument has no file group '${basename}'`);
       }
     }
-    return validatedFiles;
+    // Not collected per group: an instrument stored with two groups of one basename checks the same files twice.
+    return Object.values(uploads).flat();
   }
 }

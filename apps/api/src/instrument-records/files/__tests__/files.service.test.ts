@@ -377,6 +377,18 @@ describe('FilesService', () => {
       expect(instrumentRecordModel.update).not.toHaveBeenCalled();
     });
 
+    it('should store a file once for a stored instrument with two groups of the same basename', async () => {
+      mockPendingRecord('group-1');
+      instrumentsService.findById.mockResolvedValueOnce(
+        createInstrument([createFileGroup('scan', { max: 1, min: 1 }), createFileGroup('scan', { max: 2, min: 1 })])
+      );
+      const uploads = { scan: [createUpload({ basename: 'scan', index: 0 })] };
+      await filesService.setUploadComplete(RECORD_ID, { uploads }, adminUser);
+      expect(instrumentRecordModel.update.mock.lastCall?.[0]).toMatchObject({
+        data: { files: { create: [{ basename: 'scan', index: 0 }] } }
+      });
+    });
+
     it('should not mark the record complete when the file count is invalid', async () => {
       mockPendingRecord('group-1');
       instrumentsService.findById.mockResolvedValueOnce(
