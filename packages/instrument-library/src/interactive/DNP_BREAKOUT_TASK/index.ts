@@ -91,9 +91,9 @@ function runTask(root: HTMLDivElement, onComplete: (data: Data) => void) {
     }
   };
 
-  const mouseMoveHandler = (e: MouseEvent) => {
+  const pointerHandler = (e: PointerEvent) => {
     const relativeX = e.clientX - canvas.offsetLeft;
-    if (relativeX > 0 && relativeX < width) {
+    if (e.isPrimary && relativeX > 0 && relativeX < width) {
       paddleX = relativeX - paddleWidth / 2;
     }
   };
@@ -210,7 +210,8 @@ function runTask(root: HTMLDivElement, onComplete: (data: Data) => void) {
 
   document.addEventListener('keydown', keyDownHandler, false);
   document.addEventListener('keyup', keyUpHandler, false);
-  document.addEventListener('mousemove', mouseMoveHandler, false);
+  document.addEventListener('pointerdown', pointerHandler, false);
+  document.addEventListener('pointermove', pointerHandler, false);
 
   draw();
 }
@@ -256,7 +257,7 @@ export default defineInstrument({
     title: 'Breakout Task'
   },
   internal: {
-    edition: 1,
+    edition: 2,
     name: 'DNP_BREAKOUT_TASK'
   },
   kind: 'INTERACTIVE',
