@@ -323,16 +323,22 @@ describe('useBrandingForm', () => {
     });
 
     it('should keep a language switched off elsewhere while there are unsaved edits, so none is left without an input', async () => {
-      const { queryClient, result } = renderBrandingForm(null, ['en', 'es']);
+      const { queryClient, result } = renderBrandingForm({ loginTheme: 'rose' }, ['en', 'es']);
       act(() => result.current.updateText('instanceName', 'es', 'Clínica'));
-      await receiveServerBranding(queryClient, { loginTheme: 'violet' }, ['en']);
+      await receiveServerBranding(queryClient, { loginTheme: 'rose' }, ['en']);
       expect(result.current.textLanguages).toEqual(['en', 'es']);
     });
 
+    it('should follow the languages offered when nothing is unsaved, even if the branding is unchanged', async () => {
+      const { queryClient, result } = renderBrandingForm({ loginTheme: 'rose' }, ['en', 'es']);
+      await receiveServerBranding(queryClient, { loginTheme: 'rose' }, ['en', 'fr']);
+      expect(result.current.textLanguages).toEqual(['en', 'fr']);
+    });
+
     it('should add a language switched on elsewhere while there are unsaved edits', async () => {
-      const { queryClient, result } = renderBrandingForm();
+      const { queryClient, result } = renderBrandingForm({ loginTheme: 'rose' });
       act(() => result.current.updateText('instanceName', 'en', 'Clinic'));
-      await receiveServerBranding(queryClient, {}, ['en', 'fr']);
+      await receiveServerBranding(queryClient, { loginTheme: 'rose' }, ['en', 'fr']);
       expect(result.current.textLanguages).toEqual(['en', 'fr']);
     });
 
