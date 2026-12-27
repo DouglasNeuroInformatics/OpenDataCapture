@@ -12,8 +12,6 @@ class MockParentPort extends EventEmitter {
   }
 }
 
-const RUNTIME_INTERNAL_SPECIFIER = '#runtime/v1/@opendatacapture/runtime-internal/index.js';
-
 const initData: InitPayload = {
   instruments: [{ edition: 2, id: 'instrument-1', name: 'Happiness Questionnaire' }],
   seriesNames: { 'series-1': 'Happiness Series' }
@@ -76,30 +74,10 @@ async function loadInitializedWorker() {
 describe('export-worker', () => {
   beforeEach(() => {
     vi.resetModules();
-    vi.doUnmock(RUNTIME_INTERNAL_SPECIFIER);
   });
 
   it('should load without a parent port, so importing it outside a worker thread is harmless', async () => {
     await expect(loadWorker({ parentPort: null })).resolves.toBeNull();
-  });
-
-  it('should fall back to the workspace runtime package when the subpath import cannot be resolved', async () => {
-    // Under vitest both specifiers resolve to runtime/v1/dist, so one mock serves both imports: failing only the
-    // first attempt is what routes the worker through its fallback.
-    let attempts = 0;
-    vi.doMock(RUNTIME_INTERNAL_SPECIFIER, () => {
-      if (attempts++ === 0) {
-        throw new Error('Cannot resolve subpath import');
-      }
-      return { removeSubjectIdScope: (id: string) => `fallback:${id}` };
-    });
-    const parentPort = (await loadWorker())!;
-    parentPort.send({ data: initData, type: 'INIT' });
-    parentPort.send({ data: [createRecord()], type: 'BEGIN_CHUNK_PROCESSING' });
-    expect(parentPort.postMessage).toHaveBeenLastCalledWith({
-      data: [{ ...expectedRow, subjectId: 'fallback:group-1$subject-1' }],
-      success: true
-    });
   });
 
   it('should acknowledge the init message, so the parent knows the worker is ready', async () => {

@@ -86,7 +86,6 @@ export class SubjectsController {
     return this.subjectsService.findDefaultGroupCustomIds({ ability });
   }
 
-  // Two segments, so `@Get(':id')` cannot capture the path whatever order the handlers are in.
   @ApiOperation({
     description:
       'Every user who can read subjects can read the settings, salt included: the browser derives a custom-fields id itself, so the values typed never reach the server.',

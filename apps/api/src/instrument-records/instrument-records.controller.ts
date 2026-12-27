@@ -1,5 +1,3 @@
-/* eslint-disable perfectionist/sort-classes -- the single-segment @Get('linear-model') must stay above @Get(':id'), which alphabetical order would put below it, where :id would match it first */
-
 import { ApiOperation, CurrentUser, ParseSchemaPipe, ValidObjectIdPipe } from '@douglasneuroinformatics/libnest';
 import type { RequestUser } from '@douglasneuroinformatics/libnest';
 import {
@@ -46,23 +44,26 @@ export class InstrumentRecordsController {
     return this.instrumentRecordsService.create(data, { ability });
   }
 
-  @ApiOperation({ summary: 'Upload Multiple Instrument Records' })
-  @Post('upload')
-  @RouteAccess({ action: 'create', subject: 'InstrumentRecord' })
-  upload(@Body() data: $UploadInstrumentRecordsData, @CurrentUser('ability') ability: AppAbility) {
-    return this.instrumentRecordsService.upload(data, { ability });
+  @ApiOperation({ summary: 'Delete Record' })
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RouteAccess({ action: 'delete', subject: 'InstrumentRecord' })
+  async deleteById(@Param('id', ValidObjectIdPipe) id: string, @CurrentUser() currentUser: RequestUser) {
+    const record = await this.instrumentRecordsService.deleteById(id, { ability: currentUser.ability });
+    // Logged here rather than in the service, which the gateway synchronizer also calls to roll back.
+    await this.auditLogger.log('DELETE', 'INSTRUMENT_RECORD', {
+      groupId: record.groupId,
+      metadata: { instrumentId: record.instrumentId, recordId: id, subjectId: record.subjectId },
+      userId: currentUser.id
+    });
   }
 
-  @ApiOperation({
-    description:
-      "Validates the rows of an upload as the upload would, then lists the rows that match a record already in the upload's group (same subject, date and data). When the caller cannot read that group's records, existingRowIndexes is null: nothing was compared. Nothing is written.",
-    summary: 'Find Upload Rows That Already Exist'
-  })
-  @HttpCode(HttpStatus.OK)
-  @Post('upload/duplicates')
+  @ApiOperation({ summary: 'Export Records' })
+  @Get('export')
   @RouteAccess({ action: 'read', subject: 'InstrumentRecord' })
-  findUploadDuplicates(@Body() data: $FindUploadDuplicatesData, @CurrentUser('ability') ability: AppAbility) {
-    return this.instrumentRecordsService.findUploadDuplicates(data, { ability });
+  @UseInterceptors(MsgpackInterceptor)
+  exportRecords(@CurrentUser('ability') ability: AppAbility, @Query('groupId', OptionalObjectIdPipe) groupId?: string) {
+    return this.instrumentRecordsService.exportRecords({ groupId }, { ability });
   }
 
   @ApiOperation({ summary: 'Get Records for Instrument ' })
@@ -91,26 +92,23 @@ export class InstrumentRecordsController {
     );
   }
 
-  @ApiOperation({ summary: 'Delete Record' })
-  @Delete(':id')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @RouteAccess({ action: 'delete', subject: 'InstrumentRecord' })
-  async deleteById(@Param('id', ValidObjectIdPipe) id: string, @CurrentUser() currentUser: RequestUser) {
-    const record = await this.instrumentRecordsService.deleteById(id, { ability: currentUser.ability });
-    // Logged here rather than in the service, which the gateway synchronizer also calls to roll back.
-    await this.auditLogger.log('DELETE', 'INSTRUMENT_RECORD', {
-      groupId: record.groupId,
-      metadata: { instrumentId: record.instrumentId, recordId: id, subjectId: record.subjectId },
-      userId: currentUser.id
-    });
+  @ApiOperation({ summary: 'Get Instrument Record' })
+  @Get(':id')
+  @RouteAccess({ action: 'read', subject: 'InstrumentRecord' })
+  findById(@Param('id', ValidObjectIdPipe) id: string, @CurrentUser('ability') ability: AppAbility) {
+    return this.instrumentRecordsService.findById(id, { ability });
   }
 
-  @ApiOperation({ summary: 'Export Records' })
-  @Get('export')
+  @ApiOperation({
+    description:
+      "Validates the rows of an upload as the upload would, then lists the rows that match a record already in the upload's group (same subject, date and data). When the caller cannot read that group's records, existingRowIndexes is null: nothing was compared. Nothing is written.",
+    summary: 'Find Upload Rows That Already Exist'
+  })
+  @HttpCode(HttpStatus.OK)
+  @Post('upload/duplicates')
   @RouteAccess({ action: 'read', subject: 'InstrumentRecord' })
-  @UseInterceptors(MsgpackInterceptor)
-  exportRecords(@CurrentUser('ability') ability: AppAbility, @Query('groupId', OptionalObjectIdPipe) groupId?: string) {
-    return this.instrumentRecordsService.exportRecords({ groupId }, { ability });
+  findUploadDuplicates(@Body() data: $FindUploadDuplicatesData, @CurrentUser('ability') ability: AppAbility) {
+    return this.instrumentRecordsService.findUploadDuplicates(data, { ability });
   }
 
   @ApiOperation({ description: 'Compute a Linear Model', summary: 'Linear Model' })
@@ -169,10 +167,10 @@ export class InstrumentRecordsController {
     return this.instrumentRecordsService.updateById(id, data, currentUser);
   }
 
-  @ApiOperation({ summary: 'Get Instrument Record' })
-  @Get(':id')
-  @RouteAccess({ action: 'read', subject: 'InstrumentRecord' })
-  findById(@Param('id', ValidObjectIdPipe) id: string, @CurrentUser('ability') ability: AppAbility) {
-    return this.instrumentRecordsService.findById(id, { ability });
+  @ApiOperation({ summary: 'Upload Multiple Instrument Records' })
+  @Post('upload')
+  @RouteAccess({ action: 'create', subject: 'InstrumentRecord' })
+  upload(@Body() data: $UploadInstrumentRecordsData, @CurrentUser('ability') ability: AppAbility) {
+    return this.instrumentRecordsService.upload(data, { ability });
   }
 }

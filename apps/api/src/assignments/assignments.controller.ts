@@ -52,14 +52,9 @@ export class AssignmentsController {
     private readonly mailService: MailService
   ) {}
 
-  // Both `bulk` routes must stay above `:id/email` and `:id`, or `bulk` is captured as an assignment
-  // id. `perfectionist/sort-classes` happens to preserve that today because `bulkPreflight` and
-  // `createBulk` sort ahead of `sendEmail` and `updateById` — renaming any of them could silently
-  // reverse it, so check the emitted order rather than assuming.
-  //
-  // `create Assignment` is the action these perform; the group, instrument and subject scoping that
-  // `RouteAccess` cannot express is enforced in the service, which also checks `read Subject` through
-  // `accessibleQuery` before any subject is used.
+  // `create Assignment` is the action this and `createBulk` perform; the group, instrument and subject
+  // scoping that `RouteAccess` cannot express is enforced in the service, which also checks `read Subject`
+  // through `accessibleQuery` before any subject is used.
   @ApiOperation({ summary: 'Validate a Bulk Assignment Request' })
   // Creates nothing, so it answers 200 rather than the 201 a POST defaults to in Nest.
   @HttpCode(HttpStatus.OK)
@@ -109,7 +104,6 @@ export class AssignmentsController {
   }
 
   @ApiOperation({ summary: 'Email Several Assignment Links' })
-  // Must stay above `:id/email`, which would otherwise capture `bulk` as an assignment id.
   @Post('bulk/email')
   @RouteAccess({ action: 'update', subject: 'Assignment' })
   // One message rather than one per link, so this costs the same quota as a single-link send.
