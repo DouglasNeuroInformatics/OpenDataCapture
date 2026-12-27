@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import { Heading, Spinner } from '@douglasneuroinformatics/libui/components';
-import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { InstrumentRenderer } from '@opendatacapture/react-core';
 import type { InstrumentSubmitHandler } from '@opendatacapture/react-core';
 import { $Language } from '@opendatacapture/schemas/core';
@@ -23,12 +23,10 @@ import { useAppStore } from '@/store';
 type FileContext = Extract<InstrumentSubmitHandler.AnyContext, { kind: 'FILE' }>;
 
 type UnfinishedUpload = {
-  /** What the API was last asked to complete the record with, which it may have done without its response arriving */
-  completion?: $UploadCompleteData & Pick<FileContext, 'uploadMap'>;
+  /** What the API was asked to complete the record with, which it may have done without its response arriving */
+  completion?: $UploadCompleteData;
   recordId: string;
 };
-
-const isSuccess = (status: number) => status >= 200 && status < 300;
 
 const RouteComponent = () => {
   const currentGroup = useAppStore((store) => store.currentGroup);
@@ -40,9 +38,10 @@ const RouteComponent = () => {
   const location = useLocation();
   const { t } = useTranslation();
   const { timeZone } = useDateFormatters();
-  const addNotification = useNotificationsStore((store) => store.addNotification);
-  // What a failed file upload leaves behind, by instrument id, so that submitting again resumes its record.
-  const unfinishedUploadsRef = useRef(new Map<string, UnfinishedUpload>());
+  // What a failed file upload leaves behind, so that submitting again resumes its record. Kept by the
+  // selection of files: every attempt writes to the same places in storage, where other files would
+  // replace the ones the record may already describe.
+  const unfinishedUploadsRef = useRef(new WeakMap<FileContext['uploadMap'], UnfinishedUpload>());
 
   const info = location.state.info as UnilingualInstrumentInfo;
 
@@ -87,7 +86,13 @@ const RouteComponent = () => {
     return response.data;
   };
 
-  const uploadFiles = async (presignedUrls: $PresignedUrls, { onNext, onProgress, uploadMap }: FileContext) => {
+  const uploadFiles = async (recordId: string, { onNext, onProgress, uploadMap }: FileContext) => {
+    const presignedUrlsResponse = await axios.get<$PresignedUrls>(
+      `/v1/instrument-records/${recordId}/files/upload-urls`
+    );
+
+    const presignedUrls = presignedUrlsResponse.data;
+
     for (const basename in presignedUrls) {
       const filesToUpload = uploadMap[basename];
       if ((filesToUpload?.length ?? 0) > (presignedUrls[basename]?.length ?? 0)) {
@@ -124,58 +129,21 @@ const RouteComponent = () => {
     return uploads;
   };
 
-  /**
-   * Uploads the files and completes the record with them, or returns `false` when an earlier attempt turns
-   * out to have completed it with other files. The API answers 409 for a record that is already complete.
-   */
-  const finishUpload = async (upload: UnfinishedUpload, result: FileContext): Promise<boolean> => {
-    const { uploadMap } = result;
-    const isReplacement = upload.completion !== undefined && upload.completion.uploadMap !== uploadMap;
-
-    let { completion } = upload;
-    if (completion?.uploadMap !== uploadMap) {
-      const response = await axios.get<$PresignedUrls>(`/v1/instrument-records/${upload.recordId}/files/upload-urls`, {
-        validateStatus: (status) => isSuccess(status) || (isReplacement && status === 409)
-      });
-      if (response.status === 409) {
-        return false;
-      }
-      completion = { uploadMap, uploads: await uploadFiles(response.data, result) };
-      upload.completion = completion;
-    }
-
-    const response = await axios.post(
-      `/v1/instrument-records/${upload.recordId}/files/upload-complete`,
-      { uploads: completion.uploads } satisfies $UploadCompleteData,
-      { validateStatus: (status) => isSuccess(status) || status === 409 }
-    );
-    return !(isReplacement && response.status === 409);
-  };
-
   const handleSubmit: InstrumentSubmitHandler = async (result) => {
     if (result.kind !== 'FILE') {
       await createRecord(result);
       return;
     }
-    const { instrumentId } = result;
-    const unfinishedUploads = unfinishedUploadsRef.current;
-    const upload: UnfinishedUpload = unfinishedUploads.get(instrumentId) ?? {
+    const { uploadMap } = result;
+    const upload: UnfinishedUpload = unfinishedUploadsRef.current.get(uploadMap) ?? {
       recordId: (await createRecord(result)).id
     };
-    unfinishedUploads.set(instrumentId, upload);
-    const isSavedWithFiles = await finishUpload(upload, result);
-    unfinishedUploads.delete(instrumentId);
-
-    if (!isSavedWithFiles) {
-      addNotification({
-        message: t({
-          en: 'Your previous attempt had already saved this record, so the files you have chosen since were not saved.',
-          es: 'Su intento anterior ya había guardado este registro, por lo que los archivos que ha elegido desde entonces no se guardaron.',
-          fr: "Votre tentative précédente avait déjà enregistré ces données ; les fichiers que vous avez choisis depuis n'ont donc pas été enregistrés."
-        }),
-        type: 'warning'
-      });
-    }
+    unfinishedUploadsRef.current.set(uploadMap, upload);
+    upload.completion ??= { uploads: await uploadFiles(upload.recordId, result) };
+    await axios.post(`/v1/instrument-records/${upload.recordId}/files/upload-complete`, upload.completion, {
+      // The API answers 409 for a completed record, which only an earlier request with these files can have done.
+      validateStatus: (status) => (status >= 200 && status < 300) || status === 409
+    });
   };
 
   if (!instrumentBundleQuery.data) {

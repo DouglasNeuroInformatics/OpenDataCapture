@@ -99,6 +99,8 @@ describe('FileInstrumentContent', () => {
       expect(screen.getByText('Something Went Wrong')).toBeTruthy();
     });
     expect(screen.getByRole('button', { name: 'Submit' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByTestId('dropzone').closest('[inert]')).toBeTruthy();
+    expect(screen.getByText(/Submit again to retry with the same files/)).toBeTruthy();
     errorSpy.mockRestore();
   });
 });

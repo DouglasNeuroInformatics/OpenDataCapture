@@ -20,7 +20,10 @@ export function createFileInstrumentContentStore(props: FileInstrumentContentPro
       actions: {
         setFiles(id, files) {
           set((state) => {
-            state.uploadMap[id] = files;
+            // From the first submission on, files of this selection may be in storage, and a retry has to match them.
+            if (state.status === 'READY') {
+              state.uploadMap[id] = files;
+            }
           });
         },
         submit: async () => {
