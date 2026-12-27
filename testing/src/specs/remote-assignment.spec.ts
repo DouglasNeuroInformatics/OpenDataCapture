@@ -164,6 +164,7 @@ test.describe('remote assignment', () => {
     await expect(assignmentsPage.assignmentRows).toHaveCount(1);
     await assignmentsPage.assignmentRows.click();
     await assignmentsPage.cancelButton.click();
+    await assignmentsPage.confirmCancelButton.click();
 
     await expect(assignmentsPage.assignmentRows).toContainText('Canceled');
     expect(await api.findAssignments(subjectId)).toMatchObject([{ status: 'CANCELED' }]);

@@ -48,9 +48,8 @@ describe('AssignmentPreview', () => {
     expect(screen.getByText(/written in French/)).toBeTruthy();
   });
 
-  it('should show cancellation only in the management sample', () => {
+  it('should show the actions of the assignment sheet in the management sample', () => {
     render(<AssignmentPreview view="manage" />);
-    expect(screen.getByTestId('assignment-preview-management').textContent).toContain('Cancel');
-    expect(screen.getByText('Resend Notification').closest('button')?.disabled).toBe(true);
+    expect(screen.getByTestId('assignment-preview-management').textContent).toBe('Cancel AssignmentClose');
   });
 });

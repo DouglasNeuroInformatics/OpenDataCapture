@@ -152,6 +152,8 @@ const RouteComponent = () => {
         <div className="mx-auto w-full max-w-280">
           <DeleteRemoteAssignments
             groupId={currentGroup.id}
+            // Assignments selected in one group must not be deleted along with a selection in the next.
+            key={currentGroup.id}
             subjectIdDisplayLength={currentGroup.settings.subjectIdDisplayLength ?? 9}
           />
         </div>
