@@ -36,7 +36,8 @@ describe('InstrumentOverview', () => {
     render(<InstrumentOverview instrument={instrument} onNext={vi.fn()} />);
     expect(screen.getByText('Estimated Duration')).toBeTruthy();
     expect(screen.getByText('Instructions')).toBeTruthy();
-    expect(screen.getByText('Step one, Step two')).toBeTruthy();
+    expect(screen.getByText('Step one')).toBeTruthy();
+    expect(screen.getByText('Step two')).toBeTruthy();
     expect(screen.getByText('5 minutes')).toBeTruthy();
   });
 
@@ -51,6 +52,14 @@ describe('InstrumentOverview', () => {
   it('should omit the duration and instructions sections when the instrument declares neither', () => {
     render(<InstrumentOverview instrument={baseInstrument} onNext={vi.fn()} />);
     expect(screen.queryByText('Estimated Duration')).toBeNull();
+    expect(screen.queryByText('Instructions')).toBeNull();
+  });
+
+  it('should omit the instructions section when the list is empty, rather than show a heading with nothing under it', () => {
+    const instrument = {
+      details: { instructions: [], title: 'My Instrument' }
+    } as unknown as AnyUnilingualInstrument;
+    render(<InstrumentOverview instrument={instrument} onNext={vi.fn()} />);
     expect(screen.queryByText('Instructions')).toBeNull();
   });
 
