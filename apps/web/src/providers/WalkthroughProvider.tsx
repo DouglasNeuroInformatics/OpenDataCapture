@@ -6,7 +6,7 @@ import type { Language } from '@opendatacapture/schemas/core';
 import { useNavigate } from '@tanstack/react-router';
 import { clamp, mean } from 'lodash-es';
 import { XIcon } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { match } from 'ts-pattern';
 
 import { WalkthroughPicker } from '@/components/WalkthroughPicker';
@@ -157,6 +157,13 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const forwardButtonRef = useRef<HTMLButtonElement | null>(null);
   const navigate = useNavigate();
+  /**
+   * False from the moment the tutorial is dismissed, although its card stays mounted while it fades
+   * out. By then the tutorial has cleaned up after itself, so from here on it must not act again: the
+   * card is inert, no step runs, and the keyboard belongs to the page. Being inert is not enough by
+   * itself: a button that has just become so keeps focus until the next frame, and Enter still works it.
+   */
+  const isPresent = useIsPresent();
 
   // Closed the same way the card's own dismissal closes it, so the example session never outlives
   // the walkthrough: a store left holding it disables the very menu item that starts a tutorial.
@@ -171,7 +178,7 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
    * card. Only those keys are refused: Escape and the rest still reach the page they are pressed on.
    */
   const refuseActivationOutsideCard = (event: KeyboardEvent) => {
-    if (!ACTIVATION_KEYS.includes(event.key) || popoverRef.current!.contains(document.activeElement)) {
+    if (!isPresent || !ACTIVATION_KEYS.includes(event.key) || popoverRef.current!.contains(document.activeElement)) {
       return;
     }
     event.preventDefault();
@@ -246,6 +253,9 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
   };
 
   useLayoutEffect(() => {
+    if (!isPresent) {
+      return;
+    }
     // Everything the step waits for stops where the step is left: a navigation that arrived late
     // would move a user who has closed the walkthrough, and a spotlight would land on a stale page.
     const controller = new AbortController();
@@ -404,6 +414,7 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
         className="pointer-events-auto fixed top-0 left-0 z-60"
         data-testid="walkthrough-card"
         exit={{ opacity: 0 }}
+        inert={!isPresent}
         initial={{ opacity: 0, x: popoverPosition.x, y: popoverPosition.y }}
         ref={popoverRef}
       >

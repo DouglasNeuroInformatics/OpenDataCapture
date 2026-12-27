@@ -63,6 +63,7 @@ const mocks = vi.hoisted(() => {
       setup: { isGatewayEnabled: false }
     },
     isDesktop: true,
+    isExitHeld: false,
     navigate: vi.fn(),
     rulesFor,
     setupState: { isBulkRemoteAssignmentsEnabled: true, isDemo: false, isMailEnabled: false },
@@ -85,22 +86,33 @@ vi.mock('@/store', () => ({
   })
 }));
 // happy-dom has no layout or animation, so the popover exposes the position it is animated to instead.
-vi.mock('motion/react', () => {
+vi.mock('motion/react', async (importOriginal) => {
+  const { AnimatePresence, useIsPresent, usePresence } = await importOriginal<typeof import('motion/react')>();
+  /** Never reports that it has finished leaving, so a card dismissed stays mounted as it does while it fades. */
+  const HeldExit = () => {
+    usePresence();
+    return null;
+  };
   type MotionDivProps = {
     animate?: { x?: number; y?: number };
     children: ReactNode;
     className?: string;
+    inert?: boolean;
     ref?: Ref<HTMLDivElement>;
   };
   return {
-    AnimatePresence: ({ children }: { children: ReactNode }) => children,
+    AnimatePresence: ({ children }: { children: ReactNode }) => {
+      return mocks.isExitHeld ? <AnimatePresence>{children}</AnimatePresence> : children;
+    },
     motion: {
-      div: ({ animate, children, className, ref }: MotionDivProps) => (
-        <div className={className} data-x={animate?.x} data-y={animate?.y} ref={ref}>
+      div: ({ animate, children, className, inert, ref }: MotionDivProps) => (
+        <div className={className} data-x={animate?.x} data-y={animate?.y} inert={inert} ref={ref}>
           {children}
+          {mocks.isExitHeld && <HeldExit />}
         </div>
       )
-    }
+    },
+    useIsPresent
   };
 });
 
@@ -259,6 +271,7 @@ describe('WalkthroughProvider', () => {
     mocks.config.dev.disableTutorial = false;
     mocks.config.setup.isGatewayEnabled = false;
     mocks.isDesktop = true;
+    mocks.isExitHeld = false;
     mocks.setupState.isBulkRemoteAssignmentsEnabled = true;
     mocks.setupState.isDemo = false;
     mocks.setupState.isMailEnabled = false;
@@ -769,6 +782,42 @@ describe('WalkthroughProvider', () => {
       });
       expect(mocks.store.setActiveWalkthrough).toHaveBeenCalledWith(null);
       expect(mocks.store.endSession).toHaveBeenCalledOnce();
+    });
+
+    describe('while its card fades out', () => {
+      const dismissByResizing = () => {
+        mocks.isExitHeld = true;
+        mocks.store.activeWalkthrough = 'REMOTE_ASSIGNMENT';
+        const { rerender } = renderProvider();
+        mocks.navigate.mockClear();
+        act(() => {
+          window.dispatchEvent(new Event('resize'));
+        });
+        mocks.isDesktop = false;
+        mocks.store.activeWalkthrough = null;
+        rerender(
+          <WalkthroughProvider>
+            <p>{CHILD_TEXT}</p>
+          </WalkthroughProvider>
+        );
+      };
+
+      it('should take its card out of use', () => {
+        dismissByResizing();
+        expect(screen.getByTestId('walkthrough-next').closest('[inert]')).toBeTruthy();
+      });
+
+      it('should run no step for a press of Next that still reaches it, as Enter can until the card loses focus', () => {
+        dismissByResizing();
+        clickNext();
+        expect(mocks.store.startSession).not.toHaveBeenCalled();
+        expect(mocks.navigate).not.toHaveBeenCalled();
+      });
+
+      it('should leave the keyboard to the page', () => {
+        dismissByResizing();
+        expect(fireEvent.keyDown(addFocusedPageControl(), { key: 'Enter' })).toBe(true);
+      });
     });
 
     it('should stop the step it was setting up when dismissed, so the page it hands back is left alone', async () => {

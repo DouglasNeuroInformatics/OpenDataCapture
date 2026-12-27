@@ -582,9 +582,18 @@ describe('StartSessionForm', () => {
       expect(onDraftChange).toHaveBeenLastCalledWith(true);
     });
 
-    it('should report one for an identifier picked from the options, although nothing was typed', () => {
+    it('should report one while an identifier is still being typed, before closing the dropdown commits it', () => {
       renderUntouchedForm(['alpha'], 'CUSTOM_ID');
-      pickIdentifier('alpha');
+      typeIdentifier('alph');
+      expect(screen.getByTestId('subjectId-combobox-item-alpha')).toBeTruthy();
+      expect(onDraftChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it('should report one for picking an identifier from the options, apart from any typing before it', () => {
+      renderUntouchedForm(['alpha'], 'CUSTOM_ID');
+      typeIdentifier('alpha');
+      onDraftChange.mockClear();
+      fireEvent.click(screen.getByTestId('subjectId-combobox-item-alpha'));
       expect(onDraftChange).toHaveBeenLastCalledWith(true);
     });
 

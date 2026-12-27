@@ -142,7 +142,7 @@ export const StartSessionForm = ({
     return () => onDraftChange(false);
   }, []);
 
-  return (
+  const form = (
     <Form
       preventResetValuesOnReset
       suspendWhileSubmitting
@@ -407,6 +407,9 @@ export const StartSessionForm = ({
       }}
     />
   );
+
+  // Some fields keep what is typed to themselves until they are left, so their values report a draft too late.
+  return <div onInput={() => onDraftChange(true)}>{form}</div>;
 };
 
 export type { StartSessionFormData };
