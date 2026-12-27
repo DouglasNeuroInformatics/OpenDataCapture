@@ -58,17 +58,39 @@ function step(frames = 1) {
 }
 
 function stepUntil(isReached: () => boolean, beforeEachFrame?: () => void) {
-  for (let frames = 0; !isReached(); frames++) {
+  let frames = 0;
+  for (; !isReached(); frames++) {
     if (frames === 100_000) {
       throw new Error('The game did not reach the expected state');
     }
     beforeEachFrame?.();
     step();
   }
+  return frames;
 }
 
 function followBallWithMouse() {
-  moveMouse(lastBall().x);
+  const canvas = document.querySelector('canvas')!;
+  const scale = Number.parseFloat(canvas.style.width) / CANVAS_WIDTH;
+  moveMouse(canvas.getBoundingClientRect().left + lastBall().x * scale);
+}
+
+function playToWin(width: number, height: number) {
+  for (const [type, listener, options] of addDocumentListener.mock.calls) {
+    document.removeEventListener(type, listener, options);
+  }
+  addDocumentListener.mockClear();
+  document.body.replaceChildren();
+  context.arc.mockClear();
+  context.rect.mockClear();
+  context.fillText.mockClear();
+  context.scale.mockClear();
+  done.mockClear();
+  setViewport(width, height);
+  start();
+  const frames = stepUntil(() => done.mock.calls.length > 0, followBallWithMouse);
+  expect(done).toHaveBeenCalledWith(expect.objectContaining({ livesRemaining: 3 }));
+  return frames;
 }
 
 function lastBall() {
@@ -192,27 +214,19 @@ describe('DNP_BREAKOUT_TASK', () => {
       }
     );
 
-    it('should scale ball starting position, paddle speed, and HUD text on a small landscape screen', () => {
+    it('should keep logical coordinates unscaled while scaling the rendering context on small screens', () => {
       setViewport(702, 150);
       start();
       const expectedScale = 150 / 320;
-      const expectedCanvasWidth = 480 * expectedScale;
-      const expectedCanvasHeight = 320 * expectedScale;
-      const expectedPaddleY = expectedCanvasHeight - 10 * expectedScale;
-      const initialPaddleX = (expectedCanvasWidth - 75 * expectedScale) / 2;
 
-      expect(lastBall().y).toBeCloseTo(expectedCanvasHeight - 30 * expectedScale, 5);
-      expect(context.fillText).toHaveBeenCalledWith('Score: 0', 8 * expectedScale, 20 * expectedScale);
-      expect(context.fillText).toHaveBeenCalledWith(
-        'Lives: 3',
-        expectedCanvasWidth - 65 * expectedScale,
-        20 * expectedScale
-      );
+      expect(context.scale).toHaveBeenCalledWith(3 * expectedScale, 3 * expectedScale);
+      expect(lastBall()).toEqual({ x: 240, y: 290 });
+      expect(context.fillText).toHaveBeenCalledWith('Score: 0', 8, 20);
+      expect(context.fillText).toHaveBeenCalledWith('Lives: 3', 415, 20);
 
       pressKey('keydown', 'ArrowRight');
       step(2);
-      const movedPaddleX = context.rect.mock.calls.findLast(([, y]) => y === expectedPaddleY)![0];
-      expect(movedPaddleX).toBeCloseTo(initialPaddleX + 7 * expectedScale, 5);
+      expect(lastPaddleX()).toBe(209.5);
     });
   });
 
@@ -301,6 +315,26 @@ describe('DNP_BREAKOUT_TASK', () => {
       step();
       expect(lastPaddleX()).toBe(202.5);
     });
+
+    it('should convert screen mouse coordinates into logical canvas coordinates when scaled', () => {
+      setViewport(378, 571);
+      start();
+      const canvas = document.querySelector('canvas')!;
+      const scale = 378 / 480;
+      vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 0, 378, 252));
+
+      moveMouse(20 + 100 * scale);
+      step();
+      expect(lastPaddleX()).toBeCloseTo(62.5, 5);
+
+      moveMouse(20);
+      step();
+      expect(lastPaddleX()).toBeCloseTo(62.5, 5);
+
+      moveMouse(20 + 378);
+      step();
+      expect(lastPaddleX()).toBeCloseTo(62.5, 5);
+    });
   });
 
   describe('game', () => {
@@ -358,6 +392,12 @@ describe('DNP_BREAKOUT_TASK', () => {
       vi.setSystemTime(2500);
       stepUntil(() => done.mock.calls.length > 0, followBallWithMouse);
       expect(done).toHaveBeenCalledWith({ livesRemaining: 3, timeElapsed: 2500 });
+    });
+
+    it('should take the same number of frames to win across small-screen scales, so fractional scaling does not alter physics', () => {
+      const baselineFrames = playToWin(480, 320);
+      expect(playToWin(378, 571)).toBe(baselineFrames);
+      expect(playToWin(380, 571)).toBe(baselineFrames);
     });
   });
 });

@@ -36,36 +36,36 @@ function runTask(root: HTMLDivElement, onComplete: (data: Data) => void) {
 
   const canvas = document.createElement('canvas');
 
-  const height = BASE_HEIGHT * scale;
-  const width = BASE_WIDTH * scale;
+  const displayHeight = BASE_HEIGHT * scale;
+  const displayWidth = BASE_WIDTH * scale;
 
-  canvas.width = width * ratio;
-  canvas.height = height * ratio;
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
+  canvas.width = Math.round(displayWidth * ratio);
+  canvas.height = Math.round(displayHeight * ratio);
+  canvas.style.width = `${displayWidth}px`;
+  canvas.style.height = `${displayHeight}px`;
 
   root.appendChild(canvas);
 
   const ctx = canvas.getContext('2d')!;
-  ctx.scale(ratio, ratio);
+  ctx.scale(ratio * scale, ratio * scale);
 
-  const ballRadius = 10 * scale;
+  const ballRadius = 10;
   const brickRowCount = 5;
   const brickColumnCount = 3;
-  const brickWidth = 75 * scale;
-  const brickHeight = 20 * scale;
-  const brickPadding = 10 * scale;
-  const brickOffsetTop = 30 * scale;
-  const brickOffsetLeft = 30 * scale;
-  const paddleHeight = 10 * scale;
-  const paddleWidth = 75 * scale;
-  const paddleSpeed = 7 * scale;
+  const brickWidth = 75;
+  const brickHeight = 20;
+  const brickPadding = 10;
+  const brickOffsetTop = 30;
+  const brickOffsetLeft = 30;
+  const paddleHeight = 10;
+  const paddleWidth = 75;
+  const paddleSpeed = 7;
 
-  let x = width / 2;
-  let y = height - 30 * scale;
-  let dx = 2 * scale;
-  let dy = -2 * scale;
-  let paddleX = (width - paddleWidth) / 2;
+  let x = BASE_WIDTH / 2;
+  let y = BASE_HEIGHT - 30;
+  let dx = 2;
+  let dy = -2;
+  let paddleX = (BASE_WIDTH - paddleWidth) / 2;
   let score = 0;
   let lives = 3;
 
@@ -97,8 +97,8 @@ function runTask(root: HTMLDivElement, onComplete: (data: Data) => void) {
   };
 
   const pointerHandler = (e: PointerEvent) => {
-    const relativeX = e.clientX - canvas.offsetLeft;
-    if (e.isPrimary && relativeX > 0 && relativeX < width) {
+    const relativeX = (e.clientX - canvas.getBoundingClientRect().left) / scale;
+    if (e.isPrimary && relativeX > 0 && relativeX < BASE_WIDTH) {
       paddleX = relativeX - paddleWidth / 2;
     }
   };
@@ -132,7 +132,7 @@ function runTask(root: HTMLDivElement, onComplete: (data: Data) => void) {
 
   const drawPaddle = () => {
     ctx.beginPath();
-    ctx.rect(paddleX, height - paddleHeight, paddleWidth, paddleHeight);
+    ctx.rect(paddleX, BASE_HEIGHT - paddleHeight, paddleWidth, paddleHeight);
     ctx.fillStyle = '#0095DD';
     ctx.fill();
     ctx.closePath();
@@ -157,19 +157,19 @@ function runTask(root: HTMLDivElement, onComplete: (data: Data) => void) {
   };
 
   const drawScore = () => {
-    ctx.font = `${16 * scale}px Arial`;
+    ctx.font = '16px Arial';
     ctx.fillStyle = '#0095DD';
-    ctx.fillText(`Score: ${score}`, 8 * scale, 20 * scale);
+    ctx.fillText(`Score: ${score}`, 8, 20);
   };
 
   const drawLives = () => {
-    ctx.font = `${16 * scale}px Arial`;
+    ctx.font = '16px Arial';
     ctx.fillStyle = '#0095DD';
-    ctx.fillText(`Lives: ${lives}`, width - 65 * scale, 20 * scale);
+    ctx.fillText(`Lives: ${lives}`, BASE_WIDTH - 65, 20);
   };
 
   const draw = () => {
-    ctx.clearRect(0, 0, width, height);
+    ctx.clearRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
     drawBricks();
     drawBall();
     drawPaddle();
@@ -177,12 +177,12 @@ function runTask(root: HTMLDivElement, onComplete: (data: Data) => void) {
     drawLives();
     collisionDetection();
 
-    if (x + dx > width - ballRadius || x + dx < ballRadius) {
+    if (x + dx > BASE_WIDTH - ballRadius || x + dx < ballRadius) {
       dx = -dx;
     }
     if (y + dy < ballRadius) {
       dy = -dy;
-    } else if (y + dy > height - ballRadius) {
+    } else if (y + dy > BASE_HEIGHT - ballRadius) {
       if (x > paddleX && x < paddleX + paddleWidth) {
         dy = -dy;
       } else {
@@ -193,16 +193,16 @@ function runTask(root: HTMLDivElement, onComplete: (data: Data) => void) {
             timeElapsed: Date.now() - startTime
           });
         } else {
-          x = width / 2;
-          y = height - 30 * scale;
-          dx = 2 * scale;
-          dy = -2 * scale;
-          paddleX = (width - paddleWidth) / 2;
+          x = BASE_WIDTH / 2;
+          y = BASE_HEIGHT - 30;
+          dx = 2;
+          dy = -2;
+          paddleX = (BASE_WIDTH - paddleWidth) / 2;
         }
       }
     }
 
-    if (rightPressed && paddleX < width - paddleWidth) {
+    if (rightPressed && paddleX < BASE_WIDTH - paddleWidth) {
       paddleX += paddleSpeed;
     } else if (leftPressed && paddleX > 0) {
       paddleX -= paddleSpeed;
