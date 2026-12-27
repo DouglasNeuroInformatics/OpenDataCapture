@@ -37,6 +37,7 @@ type Loader = (ctx: {
 }) => Promise<void>;
 
 type MockState = {
+  customIds: string[];
   fetchedGroup: Group | null;
   isDesktop: boolean;
   isNameSavingEnabled: boolean;
@@ -57,6 +58,7 @@ type MockState = {
 
 const mocks = vi.hoisted(() => {
   const state: MockState = {
+    customIds: [],
     fetchedGroup: null,
     isDesktop: true,
     isNameSavingEnabled: false,
@@ -111,7 +113,7 @@ vi.mock('@/hooks/useSubjectIdentificationSettingsQuery', async (importOriginal) 
 }));
 vi.mock('@/hooks/useSubjectCustomIdsQuery', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useSubjectCustomIdsQuery')>()),
-  useSubjectCustomIdsQuery: () => ({ data: ['group-1$CUSTOM-1', 'CUSTOM-2'] })
+  useSubjectCustomIdsQuery: () => ({ data: mocks.customIds })
 }));
 vi.mock('@/store', () => ({
   useAppStore: Object.assign((selector: (store: typeof mocks.store) => unknown) => selector(mocks.store), {
@@ -164,6 +166,7 @@ const isHidden = (element: HTMLElement) => element.parentElement!.className === 
 
 describe('Route', () => {
   beforeEach(() => {
+    mocks.customIds = [];
     mocks.fetchedGroup = group;
     mocks.isNameSavingEnabled = false;
     mocks.offeredMethods = ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'];
@@ -215,8 +218,23 @@ describe('Route', () => {
     });
 
     it('should suggest the custom ids of the group with their group scope removed', () => {
+      mocks.customIds = ['Group_One$CUSTOM-1', 'Group_One$CUSTOM-2'];
       render(<StartSessionPage />);
       expect(formProps().customSubjectIds).toEqual(['CUSTOM-1', 'CUSTOM-2']);
+    });
+
+    // The form puts the group's scope on what is chosen, so any other id would name another subject.
+    it('should not suggest an id the form would submit as a different one, such as an unscoped id', () => {
+      mocks.customIds = ['A7', 'Other_Group$A8', 'Group_One$A$9', 'Group_One$CUSTOM-1'];
+      render(<StartSessionPage />);
+      expect(formProps().customSubjectIds).toEqual(['CUSTOM-1']);
+    });
+
+    it('should suggest the ids scoped to the default group when there is no group', () => {
+      mocks.store.currentGroup = null;
+      mocks.customIds = ['A7', 'root$CUSTOM-1'];
+      render(<StartSessionPage />);
+      expect(formProps().customSubjectIds).toEqual(['CUSTOM-1']);
     });
 
     it('should pass no username when nobody is logged in', () => {
