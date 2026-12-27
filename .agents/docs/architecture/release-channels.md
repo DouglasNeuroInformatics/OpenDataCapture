@@ -34,12 +34,21 @@ tags; `gh run rerun --failed` reuses the stale plan, so it is never used on this
 any tag, so `latest` and npm never move back. On a release branch it refuses one below a tag of the
 same major, so a late retry cannot move `<major>` back.
 
+**An open issue labelled `Release Blocker` stops a release from `main`.** `checkReleaseBlockers`, beside
+`planRelease`, decides it, and `scripts/check-release-blockers.ts` runs it in two places. In `ci.yaml`'s
+`lint-and-test` it stops the merge of a pull request to `main` that raises the version. In `configure` it
+stops the release itself when the plan's `latest` is `true`, because labelling an issue does not re-run CI on a
+pull request that has already passed. Both fail when the issues cannot be read or the label does not exist.
+Nothing else reads the issues, so a blocker never affects an `edge` build of a released version, any other
+pull request, or a release branch.
+
 ## What each run publishes
 
 | Run                                        | GHCR image tags                                     | npm              | GitHub release              |
 | ------------------------------------------ | --------------------------------------------------- | ---------------- | --------------------------- |
 | push to `main`, version already tagged     | `edge`, `sha-<7>`                                   | nothing          | nothing                     |
 | push to `main`, new version                | `edge`, `sha-<7>`, `<version>`, `<major>`, `latest` | every package    | `v<version>`, marked latest |
+| push to `main`, new version, open blocker  | — `configure` fails                                 | —                | —                           |
 | dispatch on `release/<major>`, new version | `<version>`, `<major>`                              | skipped, noticed | `v<version>`, not latest    |
 | dispatch on `release/<major>`, otherwise   | — `configure` fails                                 | —                | —                           |
 | any other ref                              | — `configure` fails                                 | —                | —                           |

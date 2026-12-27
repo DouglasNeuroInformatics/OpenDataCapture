@@ -18,6 +18,9 @@ defaults:
 jobs:
   configure:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read # list the release blockers
     outputs:
       edge: ${{ steps.plan.outputs.edge }}
       latest: ${{ steps.plan.outputs.latest }}
@@ -43,6 +46,12 @@ jobs:
       - name: Plan Release
         id: plan
         run: node scripts/plan-release.ts
+      # The bump's pull request made this check when its CI ran; a blocker labelled since then stops here.
+      - name: Check Release Blockers
+        if: steps.plan.outputs.latest == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-release-blockers.ts
   validate:
     runs-on: ubuntu-latest
     env:

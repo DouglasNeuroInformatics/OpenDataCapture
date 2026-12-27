@@ -153,7 +153,9 @@ counts their functions twice in the merged report.
 ## What CI gates
 
 `.github/workflows/ci.yaml`, one job, on `pull_request` to `main` or a `release/**` branch and
-`workflow_dispatch` only — a push alone runs nothing. In order: `./scripts/generate-env.sh`, `pnpm install --frozen-lockfile`,
+`workflow_dispatch` only — a push alone runs nothing. In order: the release blocker check, which acts only
+on a pull request to `main` that raises the version (`release-channels.md`),
+`./scripts/generate-env.sh`, `pnpm install --frozen-lockfile`,
 `pnpm lint`, `pnpm test:coverage`, Playwright install (chromium, capped at 10 minutes, after
 lint and unit tests so a hung download cannot hide them), `pnpm test:e2e`. `actions/cache` restores
 `.turbo/cache` before the first of them: a pull request reads the caches its own earlier runs saved

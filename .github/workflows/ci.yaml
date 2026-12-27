@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  issues: read # list the release blockers
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
@@ -14,6 +15,8 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # the release blocker check reads the base's version from HEAD^1
       - name: Setup PNPM
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: Setup Node.js
@@ -21,6 +24,15 @@ jobs:
         with:
           cache: 'pnpm'
           node-version-file: '.nvmrc'
+      # A release from main starts when its version bump merges, so a pull request that carries one fails
+      # here first. It is a step of this job because the ruleset on main already requires this job.
+      - name: Check Release Blockers
+        if: github.base_ref == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base_version=$(git show HEAD^1:package.json | jq -er .version)
+          node scripts/check-release-blockers.ts "$base_version"
       - name: Generate Environment
         run: ./scripts/generate-env.sh
       - name: Configure Git
