@@ -45,6 +45,7 @@ both extend `BaseServer`, which owns the middleware order:
 | Mount       | Handler                                                                                      |
 | ----------- | -------------------------------------------------------------------------------------------- |
 | `/api/auth` | `capRouter` — mounted **before** the API key check, so the widget reaches it unauthenticated |
+| `/api`      | `submissionRouter` — its one route checks the assignment's token itself                      |
 | `/api`      | `apiKeyMiddleware`, then `apiRouter`                                                         |
 | `/`         | `rootLoader` (installs `res.locals.loadRoot`), then `rootRouter`                             |
 

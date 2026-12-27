@@ -20,10 +20,14 @@ import { prisma } from '@/lib/prisma';
 import { countSubmittedSeriesItems } from '@/lib/series-progress';
 import { updateSetupState } from '@/lib/setup-state';
 import { logger } from '@/logger';
+import { assignmentTokenMiddleware } from '@/middleware/assignment-token.middleware';
 import { ah } from '@/utils/async-handler';
 import { HttpException } from '@/utils/http-exception';
 
 const router = Router();
+
+/** What a patient may reach with the token of their assignment, and so mounted ahead of the API key check. */
+const submissionRouter = Router();
 
 /**
  * Stores a submission as though the submissions of an assignment arrived one at a time. When another
@@ -157,8 +161,9 @@ router.post(
   })
 );
 
-router.patch(
+submissionRouter.patch(
   '/assignments/:id',
+  assignmentTokenMiddleware,
   ah(async (req, res) => {
     const id = req.params.id as string;
     const result = await $UpdateRemoteAssignmentData.safeParseAsync(req.body);
@@ -212,4 +217,4 @@ router.get('/healthcheck', (_, res) => {
   } satisfies GatewayHealthcheckSuccessResult);
 });
 
-export { router as apiRouter };
+export { router as apiRouter, submissionRouter };

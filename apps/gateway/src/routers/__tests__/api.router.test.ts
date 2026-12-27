@@ -7,11 +7,14 @@ import express from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getActiveLanguages } from '@/lib/setup-state';
+import { apiKeyMiddleware } from '@/middleware/api-key.middleware';
 import { errorHandlerMiddleware } from '@/middleware/error-handler.middleware';
+import { generateToken } from '@/utils/auth';
 
-import { apiRouter } from '../api.router';
+import { apiRouter, submissionRouter } from '../api.router';
 
-const { logger, prisma } = vi.hoisted(() => ({
+const { API_KEY, logger, prisma } = vi.hoisted(() => ({
+  API_KEY: 'k'.repeat(32),
   logger: { error: vi.fn() },
   prisma: {
     $transaction: vi.fn(),
@@ -25,6 +28,7 @@ const { logger, prisma } = vi.hoisted(() => ({
   }
 }));
 
+vi.mock('@/config', () => ({ config: { apiKey: API_KEY } }));
 vi.mock('@/lib/prisma', () => ({ prisma }));
 vi.mock('@/logger', () => ({ logger }));
 
@@ -52,10 +56,16 @@ const assignment = {
 let baseUrl: string;
 let server: Server;
 
-function request(method: string, path: string, body?: unknown) {
+/** Sends what the caller of the route holds: the API its key, and a patient the token of their assignment. */
+function request(
+  method: string,
+  path: string,
+  body?: unknown,
+  credential = method === 'PATCH' ? generateToken(path.split('/').at(-1)!) : API_KEY
+) {
   return fetch(`${baseUrl}${path}`, {
     body: body === undefined ? undefined : JSON.stringify(body),
-    headers: { 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${credential}`, 'Content-Type': 'application/json' },
     method
   });
 }
@@ -108,7 +118,8 @@ describe('apiRouter', () => {
     vi.stubGlobal('__RELEASE__', release);
     const app = express();
     app.use(express.json());
-    app.use('/api', apiRouter);
+    app.use('/api', submissionRouter);
+    app.use('/api', apiKeyMiddleware, apiRouter);
     app.use(errorHandlerMiddleware);
     server = await new Promise<Server>((resolve) => {
       const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
@@ -127,6 +138,15 @@ describe('apiRouter', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it.each([
+    ['GET', '/assignments'],
+    ['DELETE', '/assignments/assignment-1'],
+    ['PUT', '/setup-state']
+  ])('should refuse the token of an assignment for %s %s, so a patient can only submit', async (method, path) => {
+    const response = await request(method, path, undefined, generateToken('assignment-1'));
+    expect(response.status).toBe(401);
   });
 
   describe('GET /assignments', () => {
@@ -215,6 +235,29 @@ describe('apiRouter', () => {
   });
 
   describe('PATCH /assignments/:id', () => {
+    it.each(['/assignments/own', '/assignments/own/', '/assignments/%6Fwn', '/Assignments/own'])(
+      'should accept the token of the assignment that %s is routed to',
+      async (path) => {
+        const { row } = await createStoredAssignment('own', { encryptedData: null, symmetricKey: null });
+        const response = await request('PATCH', path, { data: 1, kind: 'SCALAR' }, generateToken('own'));
+        expect(response.status).toBe(200);
+        expect(row.encryptedData).not.toBeNull();
+      }
+    );
+
+    it.each([
+      '/assignments/own',
+      '/assignments/own/',
+      '/assignments/%6Fwn',
+      '/Assignments/own?from=/api/assignments/other',
+      '/assignments/own?from=/api/assignments/other'
+    ])('should refuse the token of any assignment but the one that %s is routed to', async (path) => {
+      await createStoredAssignment('own', { encryptedData: null, symmetricKey: null });
+      const response = await request('PATCH', path, { data: 1, kind: 'SCALAR' }, generateToken('other'));
+      expect(response.status).toBe(401);
+      expect(prisma.remoteAssignmentModel.findFirst).not.toHaveBeenCalled();
+    });
+
     it('should tell a patient whose assignment was deleted apart from other failures, since it may be one they completed', async () => {
       prisma.remoteAssignmentModel.findFirst.mockResolvedValueOnce(null);
       const response = await request('PATCH', '/assignments/missing', { data: 1, kind: 'SCALAR' });

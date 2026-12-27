@@ -33,7 +33,11 @@ vi.mock('@/routers/api.router', async () => {
   router.post('/echo', (req, res) => {
     res.json(req.body);
   });
-  return { apiRouter: router };
+  const submissionRouter = Router();
+  submissionRouter.patch('/assignments/:id', (_, res) => {
+    res.json({ submitted: true });
+  });
+  return { apiRouter: router, submissionRouter };
 });
 
 vi.mock('@/routers/cap.router', async () => {
@@ -176,6 +180,11 @@ describe('BaseServer', () => {
     it('should serve the cap router without an api key, so a patient can request a challenge', async () => {
       const response = await request(new TestServer(), '/api/auth/challenge', { method: 'POST' });
       expect(await response.json()).toStrictEqual({ challenge: true });
+    });
+
+    it('should reach the submission router without the api key, since a patient holds only the token it checks', async () => {
+      const response = await request(new TestServer(), '/api/assignments/assignment-1', { method: 'PATCH' });
+      expect(await response.json()).toStrictEqual({ submitted: true });
     });
 
     it('should reject an api request without the api key, so only the api can create or update assignments', async () => {
