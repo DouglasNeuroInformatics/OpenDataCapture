@@ -1,19 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 import { Card, Heading } from '@douglasneuroinformatics/libui/components';
-import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import type { FormTypes } from '@opendatacapture/runtime-core';
+import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { $CreateSessionData, $StartSessionData } from '@opendatacapture/schemas/session';
 import { removeSubjectIdScope } from '@opendatacapture/subject-utils';
-import { createFileRoute, useLocation } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { AnimatePresence, motion } from 'motion/react';
 
 import { PageHeader } from '@/components/PageHeader';
 import { SessionInstrumentStep } from '@/components/SessionInstrumentStep';
 import { StartSessionForm } from '@/components/StartSessionForm';
-import type { StartSessionFormData } from '@/components/StartSessionForm';
 import { useCreateSessionMutation } from '@/hooks/useCreateSessionMutation';
 import { groupQueryOptions, useGroupQuery } from '@/hooks/useGroupQuery';
+import { useShownWalkthrough } from '@/hooks/useShownWalkthrough';
 import { subjectCustomIdsQueryOptions, useSubjectCustomIdsQuery } from '@/hooks/useSubjectCustomIdsQuery';
 import { useSubjectIdentificationMethodOptions } from '@/hooks/useSubjectIdentificationMethodOptions';
 import {
@@ -22,6 +21,7 @@ import {
 } from '@/hooks/useSubjectIdentificationSettingsQuery';
 import { useAppStore } from '@/store';
 import { requireGroupAccess } from '@/utils/group-access';
+import { DEMO_START_SESSION_DATA } from '@/utils/walkthrough';
 
 type PendingSession = {
   details: $CreateSessionData;
@@ -30,24 +30,29 @@ type PendingSession = {
   sessionInstrumentId: string;
 };
 
+/** Read when an answer arrives, not when it was asked for: the user can switch group in the meantime. */
+const isCurrentGroup = (groupId: null | string) => (useAppStore.getState().currentGroup?.id ?? null) === groupId;
+
 const RouteComponent = () => {
   const currentGroup = useAppStore((store) => store.currentGroup);
   const currentSession = useAppStore((store) => store.currentSession);
+  const setHasSessionDraft = useAppStore((store) => store.setHasSessionDraft);
   const startSession = useAppStore((store) => store.startSession);
   const currentUser = useAppStore((store) => store.currentUser);
-  const location = useLocation();
   const subjectIdentificationSettingsQuery = useSubjectIdentificationSettingsQuery();
   const { preferMethod } = useSubjectIdentificationMethodOptions(subjectIdentificationSettingsQuery.data);
+  // Never shown once details have been entered, so a tutorial finds nothing here to take away.
+  const shownWalkthrough = useShownWalkthrough();
+  // The only tutorial that points at the form's fields.
+  const isExampleShown = shownWalkthrough === 'WELCOME';
   const defaultInitialValues = {
     sessionType: 'IN_PERSON',
     subjectIdentificationMethod: preferMethod(currentGroup?.settings.defaultIdentificationMethod ?? 'CUSTOM_ID')
   } as const;
-  const [initialValues, setInitialValues] = useState<FormTypes.PartialNullableData<StartSessionFormData>>(
-    location.state?.initialValues ?? defaultInitialValues
-  );
   const [pendingSession, setPendingSession] = useState<null | PendingSession>(null);
 
   const { t } = useTranslation('session');
+  const addNotification = useNotificationsStore((store) => store.addNotification);
   const createSessionMutation = useCreateSessionMutation();
   const subjectCustomIdsQuery = useSubjectCustomIdsQuery({ params: { groupId: currentGroup?.id } });
   // The store holds the group as it was at sign-in, so a session instrument chosen since is read fresh.
@@ -56,12 +61,6 @@ const RouteComponent = () => {
   const groupQuery = useGroupQuery(currentGroup?.id, { throwOnError: (_, query) => query.state.data === undefined });
 
   const customSubjectIds = subjectCustomIdsQuery.data.map(removeSubjectIdScope);
-
-  useEffect(() => {
-    if (currentSession === null) {
-      setInitialValues(defaultInitialValues);
-    }
-  }, [currentSession]);
 
   // The details name the group they were entered in, so they must not start a session after a switch.
   useEffect(() => {
@@ -74,6 +73,23 @@ const RouteComponent = () => {
   const createSession = (data: $StartSessionData) => {
     startingSessionRef.current ??= (async () => {
       const session = await createSessionMutation.mutateAsync(data);
+      // Records are filed under the current group, so another group's session must never be the current one.
+      if (!isCurrentGroup(data.groupId)) {
+        addNotification({
+          message: t({
+            en: 'The session was started in the group you were in before, so it is not in progress here.',
+            es: 'La sesión se inició en el grupo en el que estaba antes, por lo que no está en curso aquí.',
+            fr: 'La session a été démarrée dans le groupe où vous étiez auparavant, elle n’est donc pas en cours ici.'
+          }),
+          title: t({
+            en: 'Session Started in Another Group',
+            es: 'Sesión iniciada en otro grupo',
+            fr: 'Session démarrée dans un autre groupe'
+          }),
+          type: 'warning'
+        });
+        return;
+      }
       setPendingSession(null);
       startSession({ ...session, type: data.type });
     })().finally(() => {
@@ -91,15 +107,29 @@ const RouteComponent = () => {
       </PageHeader>
       {currentSession === null && (
         // Kept mounted behind the session instrument, so going back finds the details as they were entered.
-        <div className={pendingSession && !pendingSession.isEditingDetails ? 'hidden' : undefined}>
+        <div
+          className={pendingSession && !pendingSession.isEditingDetails ? 'hidden' : undefined}
+          // A tutorial only points at the form, whose real lookups and submission are not for its example.
+          inert={shownWalkthrough !== null}
+        >
           <StartSessionForm
             currentGroup={currentGroup}
-            customSubjectIds={customSubjectIds}
-            initialValues={initialValues}
+            // The example is offered none, or it would fill in the details of a real subject with its id.
+            customSubjectIds={isExampleShown ? [] : customSubjectIds}
+            initialValues={isExampleShown ? DEMO_START_SESSION_DATA : defaultInitialValues}
+            // The form reads its initial values only as it mounts. Details also belong to the group they
+            // were entered in, where they may have been filled in from an existing subject: the same custom
+            // ID in another group is another person.
+            key={isExampleShown ? 'example' : currentGroup?.id}
             readOnly={currentSession !== null || createSessionMutation.isPending}
             subjectIdentificationSettings={subjectIdentificationSettingsQuery.data}
             username={currentUser?.username}
+            onDraftChange={setHasSessionDraft}
             onSubmit={async (details) => {
+              // The subject's id takes a moment to derive, and the details do not outlive a switch.
+              if (!isCurrentGroup(details.groupId)) {
+                return;
+              }
               const sessionInstrumentId = groupQuery.data?.settings.sessionInstrumentId;
               if (sessionInstrumentId) {
                 setPendingSession({ details, isEditingDetails: false, sessionInstrumentId });

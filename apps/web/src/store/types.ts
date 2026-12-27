@@ -64,6 +64,9 @@ export type DisclaimerSlice = {
 export type SessionSlice = {
   currentSession: null | Session;
   endSession: () => void;
+  /** Whether details have been entered for a session that has yet to start, and any answers given with them. */
+  hasSessionDraft: boolean;
+  setHasSessionDraft: (hasSessionDraft: boolean) => void;
   startSession: (session: Session) => void;
 };
 
