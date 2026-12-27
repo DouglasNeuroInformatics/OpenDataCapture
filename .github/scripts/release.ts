@@ -157,19 +157,20 @@ function readBlockers(blockersJson: string): string[] {
 
 // A pull request is checked only when it raises its base's version. Asking `planRelease` instead would, while
 // `main` holds an unreleased bump, fail every pull request, the blocker's own fix included. The Release
-// workflow gives no base, because its bump has merged and its plan has already decided to release.
+// workflow gives no base, because its plan has already decided to release, and neither does a releaser who runs
+// the script before the bump, so that advice has to hold whether or not the bump is on `main`.
 function checkReleaseBlockers({ baseVersion, readBlockersJson, version }: ReleaseCandidate): ReleaseBlockerCheck {
   if (baseVersion !== undefined && compareVersions(parseRootVersion(version), parseRootVersion(baseVersion)) <= 0) {
     return { passed: true, report: `No version bump: ${version} is not above ${baseVersion}\n` };
   }
   const blockers = readBlockers(readBlockersJson());
   if (blockers.length === 0) {
-    return { passed: true, report: `No open issue blocks the release of ${version}\n` };
+    return { passed: true, report: 'No open issue blocks a release from main\n' };
   }
   const advice =
     baseVersion === undefined
       ? [
-          "If the release can ship without a fix, remove the Release Blocker label and re-run the bump's own Release run.",
+          'If the release can ship without a fix, remove the Release Blocker label. If the version bump is on main, then re-run its Release run.',
           'If it needs a fix and the version bump is on main, revert the bump before the fix lands, then bump again.',
           'Landing the fix first can release this version with a changelog that leaves the fix out.'
         ]
@@ -180,7 +181,7 @@ function checkReleaseBlockers({ baseVersion, readBlockersJson, version }: Releas
   return {
     passed: false,
     report: [
-      ...blockers.map((blocker) => `::error::${version} is blocked by ${blocker}`),
+      ...blockers.map((blocker) => `::error::A release from main is blocked by ${blocker}`),
       ...advice,
       'See .agents/docs/playbooks/cut-a-release.md.\n'
     ].join('\n')

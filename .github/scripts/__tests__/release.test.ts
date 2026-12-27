@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { checkReleaseBlockers, planRelease, planReleaseOutputs } from '../release.ts';
+import { checkReleaseBlockers, planRelease, planReleaseOutputs, RELEASE_BLOCKERS_QUERY } from '../release.ts';
 
 const MAIN = 'refs/heads/main';
 const RELEASE_2 = 'refs/heads/release/2';
@@ -121,9 +121,9 @@ describe('checkReleaseBlockers', () => {
     expect(checkReleaseBlockers({ readBlockersJson, version: '2.6.0' })).toEqual({
       passed: false,
       report: [
-        '::error::2.6.0 is blocked by #12 Lost record',
-        '::error::2.6.0 is blocked by #34 Wrong total',
-        "If the release can ship without a fix, remove the Release Blocker label and re-run the bump's own Release run.",
+        '::error::A release from main is blocked by #12 Lost record',
+        '::error::A release from main is blocked by #34 Wrong total',
+        'If the release can ship without a fix, remove the Release Blocker label. If the version bump is on main, then re-run its Release run.',
         'If it needs a fix and the version bump is on main, revert the bump before the fix lands, then bump again.',
         'Landing the fix first can release this version with a changelog that leaves the fix out.',
         'See .agents/docs/playbooks/cut-a-release.md.\n'
@@ -131,10 +131,15 @@ describe('checkReleaseBlockers', () => {
     });
   });
 
+  it('should ask for the open issues under the label alone, so a closed or unrelated issue blocks nothing', () => {
+    expect(RELEASE_BLOCKERS_QUERY).toContain('label(name: "Release Blocker")');
+    expect(RELEASE_BLOCKERS_QUERY).toContain('issues(states: OPEN, first: 100)');
+  });
+
   it('should pass a release that no open issue blocks', () => {
     expect(
       checkReleaseBlockers({ readBlockersJson: respondWith({ issues: { nodes: [] } }), version: '2.6.0' })
-    ).toEqual({ passed: true, report: 'No open issue blocks the release of 2.6.0\n' });
+    ).toEqual({ passed: true, report: 'No open issue blocks a release from main\n' });
   });
 
   it('should refuse a release when the label does not exist, so renaming it does not turn the check off', () => {
@@ -153,8 +158,8 @@ describe('checkReleaseBlockers', () => {
     expect(checkReleaseBlockers({ baseVersion: '2.9.0', readBlockersJson, version: '2.10.0' })).toEqual({
       passed: false,
       report: [
-        '::error::2.10.0 is blocked by #12 Lost record',
-        '::error::2.10.0 is blocked by #34 Wrong total',
+        '::error::A release from main is blocked by #12 Lost record',
+        '::error::A release from main is blocked by #34 Wrong total',
         'If the release can ship without a fix, remove the Release Blocker label and re-run this workflow run.',
         'If it needs a fix, redo the version bump once the fix is on main, or the changelog leaves the fix out.',
         'See .agents/docs/playbooks/cut-a-release.md.\n'
