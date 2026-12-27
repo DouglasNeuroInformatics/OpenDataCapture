@@ -267,18 +267,36 @@ describe('FilesService', () => {
       });
     });
 
-    it('should answer a repeated request that lost to the first with a conflict, so the files are stored once', async () => {
-      mockPendingRecord('group-1');
-      instrumentsService.findById.mockResolvedValueOnce(createInstrument([]));
-      instrumentRecordModel.update.mockRejectedValueOnce(
-        new Prisma.PrismaClientKnownRequestError('No record was found for an update', {
-          clientVersion: '6.19.3',
-          code: 'P2025'
-        })
-      );
-      await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toThrow(
-        new ConflictException('Upload already completed')
-      );
+    describe('when the record is no longer there to complete', () => {
+      const notFoundError = new Prisma.PrismaClientKnownRequestError('No record was found for an update', {
+        clientVersion: '6.19.3',
+        code: 'P2025'
+      });
+
+      beforeEach(() => {
+        mockPendingRecord('group-1');
+        instrumentsService.findById.mockResolvedValue(createInstrument([]));
+        instrumentRecordModel.update.mockRejectedValueOnce(notFoundError);
+      });
+
+      it('should answer with a conflict when a repeated request lost to the first', async () => {
+        instrumentRecordModel.findUnique.mockResolvedValueOnce({ groupId: 'group-1', pending: false });
+        await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toBeInstanceOf(
+          ConflictException
+        );
+      });
+
+      it('should answer that the record does not exist when it was deleted, since the browser takes a conflict for a saved record', async () => {
+        instrumentRecordModel.findUnique.mockResolvedValueOnce(null);
+        await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toBeInstanceOf(
+          NotFoundException
+        );
+      });
+
+      it('should propagate the error when the record is still pending, since something else was not found', async () => {
+        mockPendingRecord('group-1');
+        await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toBe(notFoundError);
+      });
     });
 
     it('should not disguise an unrelated database error as a conflict', async () => {

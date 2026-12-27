@@ -125,10 +125,10 @@ export class FilesService {
         }
       });
     } catch (err) {
-      // P2025 is "no record matched the where clause": a repeat of this request completed the record
-      // since it was read above. Without `pending` in the clause, each of the two would store the files.
+      // P2025 is "no record matched the where clause": since it was read above, the record was completed
+      // by a repeat of this request, or deleted. Reading it again throws the exception for either.
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
-        throw new ConflictException('Upload already completed');
+        await this.getAssociations(recordId, currentUser);
       }
       throw err;
     }
