@@ -55,10 +55,16 @@ describe('$NewFileInstrument', () => {
     ]);
   });
 
-  it('should reject a basename that every object inherits, since the renderer would crash on it', () => {
-    const instrument = createInstrument([{ basename: 'constructor', count: { max: 1, min: 1 } }]);
+  it.each([
+    ['constructor', 'every object inherits it, so the renderer would crash'],
+    ['prototype', 'axios drops the key from a request, so the record would lose its files']
+  ])("should reject the basename '%s', since %s", (basename) => {
+    const instrument = createInstrument([
+      { basename: 'scan', count: { max: 1, min: 1 } },
+      { basename, count: { max: 1, min: 0 } }
+    ]);
     expect($NewFileInstrument.safeParse(instrument).error?.issues).toMatchObject([
-      { path: ['content', 'fileGroups', 0, 'basename'] }
+      { path: ['content', 'fileGroups', 1, 'basename'] }
     ]);
   });
 
