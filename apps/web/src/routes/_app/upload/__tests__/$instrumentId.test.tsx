@@ -155,7 +155,9 @@ describe('Route', () => {
 
     it('should keep the error out of the address and the browser history, since it can quote an answer', async () => {
       await failUpload();
-      expect(mocks.navigate.mock.calls).toStrictEqual([[{ state: { isUploadErrorShown: true }, to: '.' }]]);
+      expect(mocks.navigate.mock.calls).toStrictEqual([
+        [{ state: { uploadErrorId: expect.stringMatching(/^[\d-]+$/) }, to: '.' }]
+      ]);
     });
 
     it('should download the serialized error as a report', async () => {
@@ -177,10 +179,40 @@ describe('Route', () => {
       rerender(<Component />);
       expect(screen.getByText('records.csv')).toBeTruthy();
     });
+
+    it('should show and download the error of the attempt the user goes back to, not of the latest one', async () => {
+      const { rerender } = await failUpload();
+      const firstAttempt = mocks.locationState;
+      const Component = Route.options.component!;
+      mocks.locationState = {};
+      rerender(<Component />);
+      mocks.processInstrumentCSV.mockRejectedValue(new UploadError({ en: 'A second problem' }));
+      submit();
+      await screen.findByText('A second problem');
+
+      mocks.locationState = firstAttempt;
+      rerender(<Component />);
+      expect(screen.getByText('Column favoriteNumber is missing')).toBeTruthy();
+      expect(screen.queryByText('A second problem')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Error Report' }));
+      expect(mocks.download).toHaveBeenCalledWith('error.json', expect.stringContaining('favoriteNumber'));
+    });
+
+    it('should not show a later error in the entry of an attempt from before a reload', async () => {
+      const { unmount } = await failUpload();
+      const attemptBeforeReload = mocks.locationState;
+      unmount();
+      mocks.locationState = {};
+      const { rerender } = await failUpload();
+      mocks.locationState = attemptBeforeReload;
+      const Component = Route.options.component!;
+      rerender(<Component />);
+      expect(screen.getByTestId('dropzone')).toBeTruthy();
+    });
   });
 
   it('should show the form after a reload of the page that showed an error, which is not kept', () => {
-    mocks.locationState = { isUploadErrorShown: true };
+    mocks.locationState = { uploadErrorId: '1-2-3-4' };
     renderPage();
     expect(screen.getByTestId('dropzone')).toBeTruthy();
   });

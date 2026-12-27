@@ -13,7 +13,7 @@ declare module '@tanstack/react-router' {
   }
   interface HistoryState {
     [key: string]: unknown;
-    isUploadErrorShown?: boolean;
+    uploadErrorId?: string;
   }
 }
 

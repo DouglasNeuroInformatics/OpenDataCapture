@@ -41,6 +41,20 @@ test.describe('upload', () => {
     await page.goForward();
     await expect(uploadInstrumentPage.errorHeading).toBeVisible();
 
+    // Each attempt has an error of its own, so Back to the first one must not show the second.
+    await uploadInstrumentPage.tryAgainButton.click();
+    await uploadInstrumentPage.uploadFile({
+      buffer: Buffer.from([HAPPINESS_HEADER, `${subjectId},2024-01-15,8,second-mistake,true,,`].join('\n')),
+      mimeType: 'text/csv',
+      name: 'also-bad.csv'
+    });
+    await uploadInstrumentPage.submitButton.click();
+    await expect(page.getByText("Invalid number type: 'second-mistake'")).toBeVisible();
+    await page.goBack();
+    await expect(uploadInstrumentPage.submitButton).toBeVisible();
+    await page.goBack();
+    await expect(page.getByText("Invalid number type: 'not-a-number'")).toBeVisible();
+
     await uploadInstrumentPage.tryAgainButton.click();
     await expect(uploadInstrumentPage.errorHeading).toBeHidden();
     await uploadInstrumentPage.uploadFile({

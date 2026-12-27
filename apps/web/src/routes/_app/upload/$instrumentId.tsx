@@ -130,7 +130,7 @@ const RouteComponent = () => {
   const [file, setFile] = useState<File | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [duplicateRows, setDuplicateRows] = useState<DuplicateRows | null>(null);
-  const [error, setError] = useState<null | PageError>(null);
+  const [errors, setErrors] = useState<{ [id: string]: PageError }>({});
   const download = useDownload();
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const currentGroup = useAppStore((store) => store.currentGroup);
@@ -151,18 +151,22 @@ const RouteComponent = () => {
   });
 
   const params = Route.useParams();
-  const location = useLocation();
+  const { uploadErrorId } = useLocation().state;
+  const error = uploadErrorId === undefined ? undefined : errors[uploadErrorId];
   const navigate = Route.useNavigate();
 
   const instrument = useInstrument(params.instrumentId) as (AnyUnilingualFormInstrument & { id: string }) | null;
   const { resolvedLanguage, t } = useTranslation();
 
-  // The history entry lets Back leave the error. It only says that there is one, because the error can
-  // quote an answer from the file, and the browser keeps its history on the workstation.
+  // The history entry lets Back leave the error. It only holds an id, because the error can quote an
+  // answer from the file, and the browser keeps its history on the workstation. The id is random, so an
+  // entry left from before a reload matches no later error. `crypto.randomUUID` is missing over plain HTTP.
   const showError = (cause: unknown, title: PageError['title']) => {
     console.error(cause);
-    setError({ description: cause instanceof UploadError ? cause.description : undefined, title });
-    void navigate({ state: { isUploadErrorShown: true }, to: '.' });
+    const id = crypto.getRandomValues(new Uint32Array(4)).join('-');
+    const description = cause instanceof UploadError ? cause.description : undefined;
+    setErrors((errors) => ({ ...errors, [id]: { description, title } }));
+    void navigate({ state: { uploadErrorId: id }, to: '.' });
   };
 
   const handleTemplateDownload = () => {
@@ -245,7 +249,7 @@ const RouteComponent = () => {
     </PageHeader>
   );
 
-  if (error && location.state.isUploadErrorShown) {
+  if (error) {
     return (
       <React.Fragment>
         {pageHeader}
