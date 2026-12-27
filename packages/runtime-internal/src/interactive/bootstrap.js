@@ -53,6 +53,11 @@ if (!bundle) {
       window.parent.document.dispatchEvent(new CustomEvent('staticAssetsError', { detail: { isRendered } }));
       throw error;
     };
+    const waitForControllerChange = () => {
+      return new Promise((resolve) => {
+        navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true });
+      });
+    };
     const registerWorker = async () => {
       const registration = await navigator.serviceWorker.register('./worker.js', {
         scope: './'
@@ -62,16 +67,8 @@ if (!bundle) {
       if (registration.active) {
         await registration.update().catch(console.error);
       }
-      const hasReplacement = registration.installing || registration.waiting;
-      if (hasReplacement || !navigator.serviceWorker.controller) {
-        const controllerChange = new Promise((resolve) => {
-          navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true });
-        });
-        if (!hasReplacement) {
-          // A worker takes control of the open iframes when it activates, and this one opened too late for that.
-          registration.active?.postMessage({ type: 'CLAIM_CLIENTS' });
-        }
-        await controllerChange;
+      if (registration.installing || registration.waiting) {
+        await waitForControllerChange();
       }
       return registration;
     };
@@ -80,8 +77,11 @@ if (!bundle) {
       const { port1, port2 } = new MessageChannel();
       return new Promise((resolve, reject) => {
         port1.onmessage = (event) => {
-          if (event.data?.type === 'STATIC_ASSETS_READY') {
+          if (event.data?.type === 'STATIC_ASSETS_READY' && event.data.isDurable) {
             resolve(undefined);
+          } else if (event.data?.type === 'STATIC_ASSETS_READY') {
+            // Up to version 2.7.2 the worker keeps the assets only in memory. One is left if its update failed.
+            reject(new Error('Failed to store static assets: the service worker is outdated'));
           } else if (event.data?.type === 'STATIC_ASSETS_ERROR') {
             reject(new Error(`Failed to store static assets: ${event.data.message}`));
           }
@@ -96,6 +96,9 @@ if (!bundle) {
       }
     });
     await storeStaticAssets();
+    if (!navigator.serviceWorker.controller) {
+      await waitForControllerChange();
+    }
   }
 
   if (instrument.content.meta) {

@@ -10,6 +10,7 @@ type MessageEventOptions = {
 type FetchEventOptions = {
   clientId?: string;
   method?: string;
+  mode?: string;
 };
 
 const ASSET_PATH_PREFIX = '/runtime/v1/@opendatacapture/runtime-internal/interactive';
@@ -23,7 +24,7 @@ const worker = {
   clients: {
     claim: vi.fn(() => Promise.resolve()),
     get: (id: string) => Promise.resolve(openClients.get(id)),
-    matchAll: () => Promise.resolve([...openClients.values()])
+    matchAll: vi.fn(() => Promise.resolve([...openClients.values()]))
   },
   skipWaiting: vi.fn()
 };
@@ -92,9 +93,12 @@ async function loadStaticAssets(staticAssets: { [key: string]: string }, iframeI
   return postMessage;
 }
 
-function dispatchFetch(pathname: string, { clientId = 'iframe', method = 'GET' }: FetchEventOptions = {}) {
+function dispatchFetch(
+  pathname: string,
+  { clientId = 'iframe', method = 'GET', mode = 'cors' }: FetchEventOptions = {}
+) {
   const respondWith = vi.fn<(response: Promise<Response>) => void>();
-  dispatch('fetch', { clientId, request: { method, url: `http://localhost${pathname}` }, respondWith });
+  dispatch('fetch', { clientId, request: { method, mode, url: `http://localhost${pathname}` }, respondWith });
   return respondWith;
 }
 
@@ -145,7 +149,7 @@ describe('worker', () => {
   describe('message', () => {
     it('should acknowledge received static assets on the transferred port', async () => {
       const postMessage = await loadStaticAssets({});
-      expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'STATIC_ASSETS_READY' });
+      expect(postMessage).toHaveBeenCalledExactlyOnceWith({ isDurable: true, type: 'STATIC_ASSETS_READY' });
     });
 
     it('should acknowledge only after every asset is stored, so the instrument never renders ahead of them', async () => {
@@ -158,7 +162,7 @@ describe('worker', () => {
       expect(postMessage).not.toHaveBeenCalled();
       write.resolve();
       await finished;
-      expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'STATIC_ASSETS_READY' });
+      expect(postMessage).toHaveBeenCalledExactlyOnceWith({ isDurable: true, type: 'STATIC_ASSETS_READY' });
     });
 
     it('should report on the port when the assets cannot be stored, so the iframe does not wait forever', async () => {
@@ -179,10 +183,10 @@ describe('worker', () => {
       expect(await caches.keys()).toEqual(['unrelated', 'static-assets:other-iframe']);
     });
 
-    it('should claim all clients on request, for an iframe that was not open when the worker activated', () => {
-      const { finished } = sendMessage({ data: { type: 'CLAIM_CLIENTS' } });
+    it('should take control of an iframe that registers, which may have opened too late to be claimed on activate', async () => {
+      const postMessage = await loadStaticAssets({});
       expect(worker.clients.claim).toHaveBeenCalledOnce();
-      expect(finished).toBe(worker.clients.claim.mock.results[0]?.value);
+      expect(worker.clients.claim).toHaveBeenCalledBefore(postMessage);
     });
 
     it('should ignore messages of another type, so unrelated messages register no assets', async () => {
@@ -349,8 +353,36 @@ describe('worker', () => {
     });
 
     it('should leave the iframe document and requests that send data to the browser', () => {
-      expect(dispatchFetch(`${ASSET_PATH_PREFIX}/iframe.html`, { clientId: '' })).not.toHaveBeenCalled();
+      const navigation = { clientId: '', mode: 'navigate' };
+      expect(dispatchFetch(`${ASSET_PATH_PREFIX}/iframe.html`, navigation)).not.toHaveBeenCalled();
       expect(dispatchFetch('/hello.txt', { method: 'POST' })).not.toHaveBeenCalled();
+    });
+
+    it.each(['/iframe.html', `${ASSET_PATH_PREFIX}/iframe.html`])(
+      'should serve an asset an instrument fetches from %s, although the page it runs in has that name',
+      async (pathname) => {
+        await loadStaticAssets({ '/iframe.html': 'data:text/html,asset' });
+        const response = await fetchAsset(pathname);
+        expect(await response?.text()).toBe('asset');
+      }
+    );
+
+    it('should keep the assets of two instruments that register at once, and the order in which they did', async () => {
+      const firstClientList = Promise.withResolvers<{ id: string; url: string }[]>();
+      const clientsBeforeSecond = [...openClients.values()];
+      worker.clients.matchAll.mockReturnValueOnce(firstClientList.promise);
+      const first = loadStaticAssets({ '/a.txt': 'data:text/plain,first' });
+      openIframe('other-iframe');
+      const second = loadStaticAssets({ '/a.txt': 'data:text/plain,second' }, 'other-iframe');
+      // Whatever the second registration can do before the first one goes on, it does here.
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+      firstClientList.resolve(clientsBeforeSecond);
+      await Promise.all([first, second]);
+      expect(await (await fetchAsset('/a.txt'))?.text()).toBe('first');
+      expect(await (await fetchAsset('/a.txt', { clientId: 'other-iframe' }))?.text()).toBe('second');
+      expect(await (await fetchAsset('/a.txt', { clientId: '' }))?.text()).toBe('second');
     });
 
     it('should fail only the request for an asset that is not a data URL, so the instrument still runs', async () => {
@@ -358,7 +390,7 @@ describe('worker', () => {
         '/foo.png': 'https://example.com/foo.png',
         '/hello.txt': 'data:text/plain,hi'
       });
-      expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'STATIC_ASSETS_READY' });
+      expect(postMessage).toHaveBeenCalledExactlyOnceWith({ isDurable: true, type: 'STATIC_ASSETS_READY' });
       const response = await fetchAsset('/foo.png');
       expect(response?.status).toBe(500);
       expect(await response?.text()).toContain('Static asset is not a data URL');

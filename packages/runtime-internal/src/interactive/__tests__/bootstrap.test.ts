@@ -60,7 +60,7 @@ type FakeWorker = {
 
 /** A container with a worker in control, or with the one just registered still installing when `controlled` is false */
 function createServiceWorker({ acknowledge = true, controlled = true, messages = [] }: ServiceWorkerOptions = {}) {
-  const replies = acknowledge ? [...messages, { type: 'STATIC_ASSETS_READY' }] : messages;
+  const replies = acknowledge ? [...messages, { isDurable: true, type: 'STATIC_ASSETS_READY' }] : messages;
   const createWorker = () => ({
     postMessage: vi.fn<FakeWorker['postMessage']>((_message, [port] = []) => {
       replies.forEach((reply) => port?.postMessage(reply));
@@ -297,6 +297,27 @@ describe('bootstrap', () => {
       expect(render).not.toHaveBeenCalled();
     });
 
+    it('should fail and tell the host when the worker of version 2.7.2 or earlier answers, since it can lose the assets at any time', async () => {
+      createServiceWorker({ acknowledge: false, messages: [{ type: 'STATIC_ASSETS_READY' }] });
+      const { error, onStaticAssetsError, render } = await bootstrapAndFail({ staticAssets });
+      expect(error).toMatchObject({ message: 'Failed to store static assets: the service worker is outdated' });
+      expect(onStaticAssetsError).toHaveBeenCalledExactlyOnceWith({ isRendered: false });
+      expect(render).not.toHaveBeenCalled();
+    });
+
+    it('should fail and tell the host when an outdated worker that cannot be updated does not control the iframe either', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const { registration, serviceWorker } = createServiceWorker({
+        acknowledge: false,
+        messages: [{ type: 'STATIC_ASSETS_READY' }]
+      });
+      Object.assign(serviceWorker, { controller: null });
+      registration.update.mockRejectedValueOnce(new TypeError('Failed to update a ServiceWorker'));
+      const { onStaticAssetsError, render } = await bootstrapAndFail({ staticAssets });
+      expect(onStaticAssetsError).toHaveBeenCalledExactlyOnceWith({ isRendered: false });
+      expect(render).not.toHaveBeenCalled();
+    });
+
     it('should fail and tell the host when the browser offers no service workers, as in some private windows', async () => {
       vi.stubGlobal('navigator', {});
       const { error, onStaticAssetsError, render } = await bootstrapAndFail({ staticAssets });
@@ -373,15 +394,15 @@ describe('bootstrap', () => {
       await vi.waitFor(() => expect(render).toHaveBeenCalled());
     });
 
-    it('should ask an active worker to take control before posting assets, since it only does so by itself when it activates', async () => {
-      const { postMessage, serviceWorker, takeControl } = createServiceWorker();
+    it('should wait for an active worker to take control after it stores the assets, so the first fetch is intercepted', async () => {
+      const { addEventListener, postMessage, serviceWorker, takeControl } = createServiceWorker();
       Object.assign(serviceWorker, { controller: null });
       const render = await bootstrap({ staticAssets });
-      await vi.waitFor(() => expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: 'CLAIM_CLIENTS' }));
+      await vi.waitFor(() => expect(addEventListener).toHaveBeenCalled());
+      expect(postMessage).toHaveBeenCalledOnce();
       expect(render).not.toHaveBeenCalled();
       takeControl();
       await vi.waitFor(() => expect(render).toHaveBeenCalled());
-      expect(postMessage).toHaveBeenLastCalledWith({ staticAssets, type: 'STATIC_ASSETS' }, expect.any(Array));
     });
   });
 });
