@@ -19,6 +19,7 @@ type StartSessionFormProps = {
   currentGroup: Group | null;
   customSubjectIds: string[];
   initialValues: { [key: string]: unknown };
+  onAbandon: () => void;
   onDraftChange: (hasDraft: boolean) => void;
   onSubmit: (data: $CreateSessionData) => Promise<void>;
   readOnly: boolean;
@@ -39,9 +40,9 @@ type Loader = (ctx: {
 type MockState = {
   customIds: string[];
   fetchedGroup: Group | null;
+  isCreatingSession: boolean;
   isDesktop: boolean;
   isNameSavingEnabled: boolean;
-  isPending: boolean;
   offeredMethods: [string, ...string[]];
   store: {
     activeWalkthrough: ActiveWalkthrough;
@@ -60,9 +61,9 @@ const mocks = vi.hoisted(() => {
   const state: MockState = {
     customIds: [],
     fetchedGroup: null,
+    isCreatingSession: false,
     isDesktop: true,
     isNameSavingEnabled: false,
-    isPending: false,
     offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'],
     store: {
       activeWalkthrough: null,
@@ -89,7 +90,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
 vi.mock('@/components/StartSessionForm', () => ({ StartSessionForm: mocks.StartSessionForm }));
 vi.mock('@/components/SessionInstrumentStep', () => ({ SessionInstrumentStep: mocks.SessionInstrumentStep }));
 vi.mock('@/hooks/useCreateSessionMutation', () => ({
-  useCreateSessionMutation: () => ({ isPending: mocks.isPending, mutateAsync: mocks.mutateAsync })
+  useCreateSessionMutation: () => ({ mutateAsync: mocks.mutateAsync })
 }));
 vi.mock('@/hooks/useGroupQuery', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useGroupQuery')>()),
@@ -99,6 +100,7 @@ vi.mock('@/hooks/useGroupQuery', async (importOriginal) => ({
   }
 }));
 vi.mock('@/hooks/useIsDesktop', () => ({ useIsDesktop: () => mocks.isDesktop }));
+vi.mock('@/hooks/useIsCreatingSession', () => ({ useIsCreatingSession: () => mocks.isCreatingSession }));
 vi.mock('@/hooks/useIsStartingSession', () => ({ useIsStartingSession: () => false }));
 vi.mock('@/hooks/useSubjectIdentificationSettingsQuery', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useSubjectIdentificationSettingsQuery')>()),
@@ -170,8 +172,8 @@ describe('Route', () => {
     mocks.fetchedGroup = group;
     mocks.isNameSavingEnabled = false;
     mocks.offeredMethods = ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'];
+    mocks.isCreatingSession = false;
     mocks.isDesktop = true;
-    mocks.isPending = false;
     mocks.store.activeWalkthrough = null;
     mocks.store.currentGroup = group;
     mocks.store.currentSession = null;
@@ -206,10 +208,19 @@ describe('Route', () => {
       expect(formProps()).toMatchObject({ currentGroup: group, readOnly: false, username: 'admin' });
     });
 
-    it('should lock the form while the session is being created, so it cannot be submitted twice', () => {
-      mocks.isPending = true;
+    it('should lock the form while a session is being created, wherever it was asked for', () => {
+      mocks.isCreatingSession = true;
       render(<StartSessionPage />);
       expect(formProps().readOnly).toBe(true);
+    });
+
+    it('should tell the user that nothing was started when the form was left before it could submit', () => {
+      useNotificationsStore.setState({ notifications: [] });
+      render(<StartSessionPage />);
+      act(() => formProps().onAbandon());
+      expect(useNotificationsStore.getState().notifications).toMatchObject([
+        { title: 'Session Not Started', type: 'warning' }
+      ]);
     });
 
     it("should hand the form the instance's custom identifying fields", () => {
@@ -593,6 +604,7 @@ describe('Route', () => {
       ['without one', undefined]
     ])('should start nothing in a group %s that was left while the subject id was derived', async (_, id) => {
       mocks.fetchedGroup = { ...group, settings: { ...group.settings, sessionInstrumentId: id } };
+      useNotificationsStore.setState({ notifications: [] });
       const { rerender } = render(<StartSessionPage />);
       const { onSubmit } = formProps();
       mocks.store.currentGroup = { ...group, id: 'group-2' };
@@ -600,6 +612,7 @@ describe('Route', () => {
       await act(() => onSubmit(details));
       expect(screen.queryByTestId('session-instrument-step')).toBeNull();
       expect(mocks.mutateAsync).not.toHaveBeenCalled();
+      expect(useNotificationsStore.getState().notifications).toMatchObject([{ title: 'Session Not Started' }]);
     });
 
     // The store holds the group from the sign-in token, which predates a session instrument chosen since.

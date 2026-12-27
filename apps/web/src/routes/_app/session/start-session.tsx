@@ -14,6 +14,7 @@ import { SessionInstrumentStep } from '@/components/SessionInstrumentStep';
 import { StartSessionForm } from '@/components/StartSessionForm';
 import { useCreateSessionMutation } from '@/hooks/useCreateSessionMutation';
 import { groupQueryOptions, useGroupQuery } from '@/hooks/useGroupQuery';
+import { useIsCreatingSession } from '@/hooks/useIsCreatingSession';
 import { useShownWalkthrough } from '@/hooks/useShownWalkthrough';
 import { subjectCustomIdsQueryOptions, useSubjectCustomIdsQuery } from '@/hooks/useSubjectCustomIdsQuery';
 import { useSubjectIdentificationMethodOptions } from '@/hooks/useSubjectIdentificationMethodOptions';
@@ -76,6 +77,22 @@ const RouteComponent = () => {
     setPendingSession(null);
   }, [currentGroup?.id]);
 
+  // One session at a time, wherever it was asked for: the answer to a slow request would otherwise replace
+  // a newer session, and what is recorded next would be saved under the wrong subject.
+  const isCreatingSession = useIsCreatingSession();
+
+  const handleAbandon = () => {
+    addNotification({
+      message: t({
+        en: 'The form was left before the session was started. No session was created.',
+        es: 'Se salió del formulario antes de que se iniciara la sesión. No se creó ninguna sesión.',
+        fr: 'Le formulaire a été quitté avant le démarrage de la session. Aucune session n’a été créée.'
+      }),
+      title: t({ en: 'Session Not Started', es: 'Sesión no iniciada', fr: 'Session non démarrée' }),
+      type: 'warning'
+    });
+  };
+
   const createSession = async (data: $StartSessionData) => {
     const { firstName, lastName } = data.subjectData;
     const session = await createSessionMutation.mutateAsync(
@@ -137,13 +154,15 @@ const RouteComponent = () => {
             // were entered in, where they may have been filled in from an existing subject: the same custom
             // ID in another group is another person.
             key={isExampleShown ? 'example' : currentGroup?.id}
-            readOnly={currentSession !== null || createSessionMutation.isPending}
+            readOnly={isCreatingSession}
             subjectIdentificationSettings={subjectIdentificationSettingsQuery.data}
             username={currentUser?.username}
+            onAbandon={handleAbandon}
             onDraftChange={setHasSessionDraft}
             onSubmit={async (details) => {
-              // The subject's id takes a moment to derive, and the details do not outlive a switch.
+              // The form is still mounted for a moment after a switch, while the new group's data loads.
               if (!isCurrentGroup(details.groupId)) {
+                handleAbandon();
                 return;
               }
               const sessionInstrumentId = groupQuery.data?.settings.sessionInstrumentId;

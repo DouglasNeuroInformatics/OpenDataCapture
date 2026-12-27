@@ -33,6 +33,8 @@ vi.mock('@douglasneuroinformatics/libui/components', async (importOriginal) => {
 // eslint-disable-next-line @typescript-eslint/unbound-method -- a vitest mock, never invoked as a method
 const get = vi.mocked(axios).get;
 
+const onAbandon = vi.fn();
+
 const onDraftChange = vi.fn();
 
 const onSubmit = vi.fn();
@@ -82,6 +84,7 @@ const renderForm = (
           offeredMethods: definition ? ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'] : ['CUSTOM_ID', 'PERSONAL_INFO']
         }}
         username="admin"
+        onAbandon={onAbandon}
         onDraftChange={onDraftChange}
         onSubmit={onSubmit}
       />
@@ -421,6 +424,16 @@ describe('StartSessionForm', () => {
     });
   });
 
+  it('should submit nothing if the form is gone by the time the id is derived, and report that instead', async () => {
+    const form = renderForm([]);
+    typeIdentifier('abc');
+    closeIdentifierPopup();
+    submit(form);
+    cleanup();
+    await waitFor(() => expect(onAbandon).toHaveBeenCalledOnce());
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   describe('with a custom identifier', () => {
     it('should attribute the session to the current group, so it is filed where the clinician is working', async () => {
       const form = renderForm([], groupWithSettings({}));
@@ -438,6 +451,7 @@ describe('StartSessionForm', () => {
             customSubjectIds={[]}
             readOnly={false}
             subjectIdentificationSettings={{ customFields: null, offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'] }}
+            onAbandon={onAbandon}
             onDraftChange={onDraftChange}
             onSubmit={onSubmit}
           />
@@ -653,6 +667,7 @@ describe('StartSessionForm', () => {
             initialValues={{ sessionType: 'IN_PERSON', subjectIdentificationMethod }}
             readOnly={false}
             subjectIdentificationSettings={{ customFields: null, offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'] }}
+            onAbandon={onAbandon}
             onDraftChange={onDraftChange}
             onSubmit={onSubmit}
           />
@@ -695,6 +710,54 @@ describe('StartSessionForm', () => {
       fireEvent.change(firstNameInput(), { target: { value: 'Ada' } });
       unmount();
       expect(onDraftChange).toHaveBeenLastCalledWith(false);
+    });
+  });
+
+  describe('while it is locked', () => {
+    const renderLockable = (readOnly: boolean) => (
+      <QueryClientProvider client={createQueryClient()}>
+        <StartSessionForm
+          currentGroup={null}
+          customSubjectIds={[]}
+          initialValues={{ sessionType: 'IN_PERSON', subjectIdentificationMethod: 'CUSTOM_ID' }}
+          readOnly={readOnly}
+          subjectIdentificationSettings={{ customFields: null, offeredMethods: ['CUSTOM_ID'] }}
+          onAbandon={onAbandon}
+          onDraftChange={onDraftChange}
+          onSubmit={onSubmit}
+        />
+      </QueryClientProvider>
+    );
+
+    const expectExplained = (isExplained: boolean) => {
+      expect(screen.queryAllByRole('status')).toHaveLength(isExplained ? 1 : 0);
+    };
+
+    it.each([
+      ['before the user came back to the form', [true]],
+      ['through the session instrument, from which the user then went back', [false, true]]
+    ])('should say why while a session asked for %s is being started', (_, locks) => {
+      const { rerender } = render(<p />);
+      locks.forEach((readOnly) => rerender(renderLockable(readOnly)));
+      expectExplained(true);
+      rerender(renderLockable(false));
+      expectExplained(false);
+    });
+
+    it('should not say so of the session it has just submitted itself, even if it opened locked', async () => {
+      const response = Promise.withResolvers<void>();
+      onSubmit.mockReturnValueOnce(response.promise);
+      const { rerender } = render(renderLockable(true));
+      rerender(renderLockable(false));
+      typeIdentifier('abc');
+      closeIdentifierPopup();
+      submit(screen.getByTestId('start-session-form'));
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+      rerender(renderLockable(true));
+      expectExplained(false);
+      rerender(renderLockable(false));
+      response.resolve();
+      await waitFor(() => expect(submitButton().disabled).toBe(false), { timeout: 1000 });
     });
   });
 
