@@ -156,9 +156,6 @@ catalogs:
     react-dropzone:
       specifier: ^20.1.2
       version: 20.1.2
-    serialize-error:
-      specifier: ^13.0.1
-      version: 13.0.1
     storybook:
       specifier: ^10.6.3
       version: 10.6.4
@@ -1105,9 +1102,6 @@ importers:
       react-dropzone:
         specifier: 'catalog:'
         version: 20.1.2(react@vendor+react@19.x)
-      serialize-error:
-        specifier: 'catalog:'
-        version: 13.0.1
       stacktrace-parser:
         specifier: ^0.1.11
         version: 0.1.11

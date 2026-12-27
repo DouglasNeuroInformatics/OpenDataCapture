@@ -1,6 +1,6 @@
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { AxiosError } from 'axios';
+import { AxiosError, AxiosHeaders } from 'axios';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ErrorPage } from '../ErrorPage';
@@ -53,6 +53,22 @@ describe('ErrorPage', () => {
       expect(screen.getByText('Copied')).toBeTruthy();
     });
     expect(JSON.parse(writeText.mock.calls[0]![0] as string)).toMatchObject({ message: 'boom' });
+  });
+
+  it('should leave the credentials and body of a failed request out of the report, since the user sends it to someone else', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const error = new AxiosError('Request failed', AxiosError.ERR_BAD_RESPONSE, {
+      data: JSON.stringify({ password: 'my-password' }),
+      headers: new AxiosHeaders({ Authorization: 'Bearer my-token' })
+    });
+    render(<ErrorPage error={error} />);
+    fireEvent.click(screen.getByText('Copy Error Report'));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledOnce();
+    });
+    expect(writeText).not.toHaveBeenCalledWith(expect.stringMatching(/my-password|my-token/));
   });
 
   it('should report a failure to copy rather than appearing to have copied, since an insecure context has no clipboard', async () => {

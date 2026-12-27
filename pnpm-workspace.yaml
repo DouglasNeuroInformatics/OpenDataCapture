@@ -63,7 +63,6 @@ catalog:
   tailwindcss: '4.3.3'
   tsx: '4.23.15'
   typescript: '7.0.x'
-  serialize-error: '^13.0.1'
   vite: '^8.4.1'
   zustand: ^5.0.15
   '@storybook/addon-docs': '^10.6.3'
