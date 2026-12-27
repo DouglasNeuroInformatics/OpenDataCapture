@@ -1,5 +1,6 @@
 import type { FC } from 'react';
 
+import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
 import type { InstrumentSubmitHandler } from '@opendatacapture/react-core';
 import type { Group } from '@opendatacapture/schemas/group';
 import type { $CreateSessionData, Session } from '@opendatacapture/schemas/session';
@@ -302,6 +303,20 @@ describe('Route', () => {
       expect(mocks.store.startSession).toHaveBeenCalledWith({ ...session, type: 'IN_PERSON' });
     });
 
+    it('should make a session current for an administrator who works in no group', async () => {
+      mocks.store.currentGroup = null;
+      mocks.fetchedGroup = null;
+      render(<StartSessionPage />);
+      const formData: $CreateSessionData = {
+        date: NOW,
+        groupId: null,
+        subjectData: { id: 'subject-1' },
+        type: 'IN_PERSON'
+      };
+      await act(() => formProps().onSubmit(formData));
+      expect(mocks.store.startSession).toHaveBeenCalledOnce();
+    });
+
     it('should replace the form with a confirmation while a session is active', () => {
       mocks.store.currentSession = session;
       render(<StartSessionPage />);
@@ -455,6 +470,77 @@ describe('Route', () => {
       rerender(<StartSessionPage />);
       expect(screen.queryByTestId('session-instrument-step')).toBeNull();
       expect(isDetailsFormHidden()).toBe(false);
+    });
+
+    describe('when the group is switched before a slow response arrives', () => {
+      const otherGroup: Group = { ...group, id: 'group-2' };
+
+      const switchGroupDuring = async (submit: () => Promise<void>, rerender: () => void) => {
+        const response = Promise.withResolvers<Session>();
+        mocks.mutateAsync.mockReturnValueOnce(response.promise);
+        const submission = submit();
+        mocks.store.currentGroup = otherGroup;
+        rerender();
+        response.resolve(session);
+        await act(() => submission);
+      };
+
+      beforeEach(() => {
+        useNotificationsStore.setState({ notifications: [] });
+      });
+
+      it('should not make the session current, and should say it was started in the other group', async () => {
+        mocks.fetchedGroup = group;
+        const { rerender } = render(<StartSessionPage />);
+        await switchGroupDuring(
+          () => formProps().onSubmit(details),
+          () => rerender(<StartSessionPage />)
+        );
+        expect(mocks.store.startSession).not.toHaveBeenCalled();
+        expect(useNotificationsStore.getState().notifications).toMatchObject([
+          { title: 'Session Started in Another Group', type: 'warning' }
+        ]);
+      });
+
+      it('should not make a session started through the session instrument current either', async () => {
+        const { rerender } = render(<StartSessionPage />);
+        await submitDetails();
+        const { onSubmit } = stepProps();
+        await switchGroupDuring(
+          () => onSubmit(answers),
+          () => rerender(<StartSessionPage />)
+        );
+        expect(mocks.mutateAsync).toHaveBeenCalledOnce();
+        expect(mocks.store.startSession).not.toHaveBeenCalled();
+        expect(useNotificationsStore.getState().notifications).toHaveLength(1);
+      });
+
+      it('should make the session current if the user has switched back', async () => {
+        mocks.fetchedGroup = group;
+        const { rerender } = render(<StartSessionPage />);
+        await switchGroupDuring(
+          () => formProps().onSubmit(details),
+          () => {
+            mocks.store.currentGroup = group;
+            rerender(<StartSessionPage />);
+          }
+        );
+        expect(mocks.store.startSession).toHaveBeenCalledOnce();
+      });
+    });
+
+    it.each([
+      ['with a session instrument', 'form-1'],
+      ['without one', undefined]
+    ])('should start nothing in a group %s that was left while the subject id was derived', async (_, id) => {
+      mocks.fetchedGroup = { ...group, settings: { ...group.settings, sessionInstrumentId: id } };
+      const { rerender } = render(<StartSessionPage />);
+      const { onSubmit } = formProps();
+      mocks.store.currentGroup = { ...group, id: 'group-2' };
+      rerender(<StartSessionPage />);
+      await act(() => onSubmit(details));
+      expect(screen.queryByTestId('session-instrument-step')).toBeNull();
+      expect(mocks.mutateAsync).not.toHaveBeenCalled();
     });
 
     // The store holds the group from the sign-in token, which predates a session instrument chosen since.

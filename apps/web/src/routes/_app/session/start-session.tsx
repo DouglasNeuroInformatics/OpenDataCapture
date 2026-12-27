@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 import { Card, Heading } from '@douglasneuroinformatics/libui/components';
-import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { $CreateSessionData, $StartSessionData } from '@opendatacapture/schemas/session';
 import { removeSubjectIdScope } from '@opendatacapture/subject-utils';
 import { createFileRoute } from '@tanstack/react-router';
@@ -30,6 +30,9 @@ type PendingSession = {
   sessionInstrumentId: string;
 };
 
+/** Read when an answer arrives, not when it was asked for: the user can switch group in the meantime. */
+const isCurrentGroup = (groupId: null | string) => (useAppStore.getState().currentGroup?.id ?? null) === groupId;
+
 const RouteComponent = () => {
   const currentGroup = useAppStore((store) => store.currentGroup);
   const currentSession = useAppStore((store) => store.currentSession);
@@ -49,6 +52,7 @@ const RouteComponent = () => {
   const [pendingSession, setPendingSession] = useState<null | PendingSession>(null);
 
   const { t } = useTranslation('session');
+  const addNotification = useNotificationsStore((store) => store.addNotification);
   const createSessionMutation = useCreateSessionMutation();
   const subjectCustomIdsQuery = useSubjectCustomIdsQuery({ params: { groupId: currentGroup?.id } });
   // The store holds the group as it was at sign-in, so a session instrument chosen since is read fresh.
@@ -69,6 +73,23 @@ const RouteComponent = () => {
   const createSession = (data: $StartSessionData) => {
     startingSessionRef.current ??= (async () => {
       const session = await createSessionMutation.mutateAsync(data);
+      // Records are filed under the current group, so another group's session must never be the current one.
+      if (!isCurrentGroup(data.groupId)) {
+        addNotification({
+          message: t({
+            en: 'The session was started in the group you were in before, so it is not in progress here.',
+            es: 'La sesión se inició en el grupo en el que estaba antes, por lo que no está en curso aquí.',
+            fr: 'La session a été démarrée dans le groupe où vous étiez auparavant, elle n’est donc pas en cours ici.'
+          }),
+          title: t({
+            en: 'Session Started in Another Group',
+            es: 'Sesión iniciada en otro grupo',
+            fr: 'Session démarrée dans un autre groupe'
+          }),
+          type: 'warning'
+        });
+        return;
+      }
       setPendingSession(null);
       startSession({ ...session, type: data.type });
     })().finally(() => {
@@ -105,6 +126,10 @@ const RouteComponent = () => {
             username={currentUser?.username}
             onDraftChange={setHasSessionDraft}
             onSubmit={async (details) => {
+              // The subject's id takes a moment to derive, and the details do not outlive a switch.
+              if (!isCurrentGroup(details.groupId)) {
+                return;
+              }
               const sessionInstrumentId = groupQuery.data?.settings.sessionInstrumentId;
               if (sessionInstrumentId) {
                 setPendingSession({ details, isEditingDetails: false, sessionInstrumentId });
