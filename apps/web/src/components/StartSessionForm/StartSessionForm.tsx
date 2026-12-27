@@ -154,7 +154,7 @@ export const StartSessionForm = ({
           fields: {
             subjectIdentificationMethod: {
               kind: 'string',
-              label: 'Method',
+              label: t('common.method'),
               options: methodOptions,
               variant: 'select'
             }

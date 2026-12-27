@@ -166,6 +166,11 @@
     "es": "Gestionar",
     "fr": "Gérer"
   },
+  "method": {
+    "en": "Method",
+    "es": "Método",
+    "fr": "Méthode"
+  },
   "notRecorded": {
     "en": "Not Recorded",
     "es": "No registrado",

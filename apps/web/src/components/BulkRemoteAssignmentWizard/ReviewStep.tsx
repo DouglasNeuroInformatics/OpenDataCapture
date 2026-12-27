@@ -6,12 +6,12 @@ import type { BulkAssignmentFailure, BulkAssignmentIssue } from '@opendatacaptur
 
 import { usePluralTranslation } from '@/hooks/usePluralTranslation';
 import { unavailableSubjectIds } from '@/utils/bulk-assignments';
-import type { BulkParseError } from '@/utils/bulk-assignments';
 
 import { ErrorList } from './ErrorList';
 import { StepLayout } from './StepLayout';
 import { TimepointTable } from './TimepointTable';
 
+import type { ListedError } from './ErrorList';
 import type { DraftTimepoint, WizardStep } from './types';
 
 type ReviewStepProps = {
@@ -37,7 +37,7 @@ type ReviewStepProps = {
 const useIssueMessages = (describeSubject: (subjectId: string) => string) => {
   const { t } = useTranslation();
   const tCount = usePluralTranslation();
-  return (issues: BulkAssignmentIssue[]): BulkParseError[] => {
+  return (issues: BulkAssignmentIssue[]): ListedError[] => {
     return issues.map((issue) => {
       switch (issue.kind) {
         case 'CONFLICT':

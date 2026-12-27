@@ -587,6 +587,19 @@ describe('Route', () => {
     expect(dialog.getByText('Shared With Another Repo')).toBeTruthy();
   });
 
+  it('should name the kind of each instrument rather than show its stored value', () => {
+    mocks.instrumentInfo.data = [
+      scalarFixture({ id: 'form-1', title: 'Happiness Questionnaire' }),
+      seriesFixture({ id: 'series-1', title: 'Baseline Battery' })
+    ];
+    renderPage([repoFixture({ instrumentIds: ['form-1', 'series-1'] })]);
+    fireEvent.click(rowAction('View'));
+    const kinds = within(screen.getByRole('dialog'))
+      .getAllByRole('listitem')
+      .map((item) => item.querySelectorAll('p')[1]!.textContent);
+    expect(kinds).toEqual(['Form', 'Series']);
+  });
+
   it('should show the edition of a scalar instrument and a dash for a series, which has none', () => {
     mocks.instrumentInfo.data = [
       scalarFixture({ edition: 3, id: 'form-1', title: 'Happiness Questionnaire' }),
