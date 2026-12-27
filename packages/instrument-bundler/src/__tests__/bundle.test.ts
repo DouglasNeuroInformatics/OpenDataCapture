@@ -1,7 +1,12 @@
+import * as vm from 'node:vm';
+
+import { $AnyInstrument } from '@opendatacapture/schemas/instrument';
 import { describe, expect, it } from 'vitest';
 
 import { bundle, createBundle } from '../bundle.js';
 import { repositories } from './repositories/index.js';
+
+import type { BundlerInput } from '../schemas.js';
 
 describe('createBundle', () => {
   it('should wrap the build output in an IIFE that returns __exports, with no injected head when there is no css or legacy script', async () => {
@@ -53,5 +58,83 @@ describe('bundle', () => {
   it('should inject the built css when bundling an interactive source', async () => {
     const code = await bundle({ inputs: repositories.get('interactive')! });
     expect(code).toContain('__injectHead');
+  });
+
+  // As the API evaluates a bundle: in a Node vm context, which has no DOM and resolves /runtime/v1 to the
+  // built runtime. The dynamic imports run in the main context, outside the module runner of vitest.
+  describe('when evaluated without a DOM', () => {
+    const createContext = () => {
+      return vm.createContext({
+        __resolveImport: (specifier: string) => {
+          return import.meta.resolve(specifier.replace(/^\/runtime\/v1/, '@opendatacapture/runtime-v1'));
+        }
+      });
+    };
+
+    async function evaluate(inputs: BundlerInput[], context = createContext()) {
+      return vm.runInContext(await bundle({ inputs, minify: false }), context, {
+        importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER
+      }) as Promise<unknown>;
+    }
+
+    async function evaluateSource(source: string, context?: vm.Context) {
+      return evaluate(
+        [
+          { content: "import './helper.js'; export default { result: globalThis.result };", name: 'index.ts' },
+          { content: source, name: 'helper.js' }
+        ],
+        context
+      );
+    }
+
+    it('should produce a guarded form that the API accepts', async () => {
+      const instrument = await evaluate(repositories.get('form-dom-guard')!);
+      expect((await $AnyInstrument.safeParseAsync(instrument)).error).toBeUndefined();
+    });
+
+    it('should let a typeof guard on window skip the DOM access', async () => {
+      await expect(evaluate(repositories.get('form-dom-guard')!)).resolves.toMatchObject({
+        content: { weight: { label: 'Weight (kg)' } }
+      });
+    });
+
+    it('should accept an instrument that names a variable of its own after a DOM global', async () => {
+      await expect(evaluate(repositories.get('form-dom-guard')!)).resolves.toMatchObject({
+        content: { consent: { label: 'I have read version 2 of the Consent Form' } }
+      });
+    });
+
+    it('should name the file that accesses the DOM at module scope', async () => {
+      await expect(evaluateSource('globalThis.result = window.innerWidth;')).rejects.toMatchObject({
+        message: "window is not defined in global scope of file 'helper.js'",
+        name: 'ReferenceError'
+      });
+    });
+
+    it('should name the right file when another bundle is evaluated at the same time', async () => {
+      const context = createContext();
+      const isWaiting = Promise.withResolvers<void>();
+      const otherIsDone = Promise.withResolvers<void>();
+      Object.assign(context, { otherIsDone: otherIsDone.promise, startWaiting: isWaiting.resolve });
+      const rejection = expect(
+        evaluateSource('startWaiting(); await otherIsDone; window.innerWidth;', context)
+      ).rejects.toMatchObject({ message: "window is not defined in global scope of file 'helper.js'" });
+      await isWaiting.promise;
+      await evaluate([{ content: 'export default {};', name: 'index.ts' }], context);
+      otherIsDone.resolve();
+      await rejection;
+    });
+
+    it('should leave an error unrelated to a missing global as the instrument threw it', async () => {
+      await expect(evaluateSource("throw new TypeError('Unexpected');")).rejects.toMatchObject({
+        message: 'Unexpected',
+        name: 'TypeError'
+      });
+    });
+
+    it('should accept a script that declares a function twice, as a function body does', async () => {
+      const source = 'function f() { return 1; } function f() { return 2; } globalThis.result = f();';
+      await expect(evaluateSource(source)).resolves.toEqual({ result: 2 });
+    });
   });
 });
