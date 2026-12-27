@@ -89,6 +89,16 @@ so a new column must be optional or have a default. `db push` refuses a change t
 data, and the container then fails to start: removing or retyping a column needs a plan for the
 rows already on deployed volumes.
 
+**The production image starts as root on purpose, and `scripts/run.sh` drops to `node`.** Compose
+bind-mounts `./sqlite`, which Docker creates as root on a new install, and earlier images wrote
+`gateway.db` in it as root, so a `USER node` in the `Dockerfile` would leave the server unable to
+write. While still root, `run.sh` gives `/app/sqlite` and the database files in it to `node`, then
+re-executes itself through `setpriv`, so `prisma db push` and the server both run as `node`. A
+`GATEWAY_DATABASE_URL` pointing anywhere else changes no ownership, because `file:/app/gateway.db`
+would hand over the application itself; the container stops unless `node` can already write there.
+`docker compose exec gateway id` still prints root; read the server's uid with
+`docker compose exec gateway grep ^Uid /proc/1/status`.
+
 ## Build and dev
 
 `pnpm build` is three passes into `dist/`: Vite client build (`dist/client`), Vite SSR build
