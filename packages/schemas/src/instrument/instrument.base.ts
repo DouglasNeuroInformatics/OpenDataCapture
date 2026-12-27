@@ -110,7 +110,17 @@ const $InstrumentDetails = $$InstrumentDetails() satisfies z.ZodType<InstrumentD
 
 const $InstrumentMeasureVisibility: z.ZodType<InstrumentMeasureVisibility> = z.enum(['hidden', 'visible']);
 
-const $RecordArrayFieldValue = z.union([z.string(), z.boolean(), z.number(), z.date(), z.undefined()]);
+/** JSON has no NaN or Infinity, so a measure that computes either is stored as null. It reads as no value. */
+const $NullMeasureValue = z.null().transform(() => undefined);
+
+const $RecordArrayFieldValue = z.union([
+  z.string(),
+  z.boolean(),
+  z.number(),
+  z.date(),
+  z.undefined(),
+  $NullMeasureValue
+]);
 
 const $RecordArrayPair = z.record(z.string(), $RecordArrayFieldValue);
 
@@ -120,7 +130,8 @@ const $InstrumentMeasureValue: z.ZodType<InstrumentMeasureValue> = z.union([
   z.number(),
   z.date(),
   z.array($RecordArrayPair),
-  z.undefined()
+  z.undefined(),
+  $NullMeasureValue
 ]);
 
 const $$ComputedInstrumentMeasure = <TLanguage extends InstrumentLanguage>(language?: TLanguage) => {
