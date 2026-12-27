@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react';
+import type { MouseEventHandler, ReactNode, Ref } from 'react';
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -98,6 +98,7 @@ vi.mock('motion/react', async (importOriginal) => {
     children: ReactNode;
     className?: string;
     inert?: boolean;
+    onClickCapture?: MouseEventHandler;
     ref?: Ref<HTMLDivElement>;
   };
   return {
@@ -105,8 +106,15 @@ vi.mock('motion/react', async (importOriginal) => {
       return mocks.isExitHeld ? <AnimatePresence>{children}</AnimatePresence> : children;
     },
     motion: {
-      div: ({ animate, children, className, inert, ref }: MotionDivProps) => (
-        <div className={className} data-x={animate?.x} data-y={animate?.y} inert={inert} ref={ref}>
+      div: ({ animate, children, className, inert, onClickCapture, ref }: MotionDivProps) => (
+        <div
+          className={className}
+          data-x={animate?.x}
+          data-y={animate?.y}
+          inert={inert}
+          ref={ref}
+          onClickCapture={onClickCapture}
+        >
           {children}
           {mocks.isExitHeld && <HeldExit />}
         </div>
@@ -805,6 +813,36 @@ describe('WalkthroughProvider', () => {
       it('should take its card out of use', () => {
         dismissByResizing();
         expect(screen.getByTestId('walkthrough-next').closest('[inert]')).toBeTruthy();
+      });
+
+      it('should not count as completed for a press of Done that still reaches it', () => {
+        mocks.isExitHeld = true;
+        const { rerender } = renderProvider();
+        clickNext(STEP_COUNT_WITHOUT_GATEWAY);
+        mocks.store.activeWalkthrough = null;
+        rerender(
+          <WalkthroughProvider>
+            <p>{CHILD_TEXT}</p>
+          </WalkthroughProvider>
+        );
+        fireEvent.click(screen.getByRole('button', { hidden: true, name: 'Done' }));
+        expect(mocks.store.setIsWalkthroughComplete).not.toHaveBeenCalled();
+        expect(mocks.store.setActiveWalkthrough).not.toHaveBeenCalledWith(null);
+      });
+
+      it('should ignore a resize, which could close the next tutorial', () => {
+        mocks.isExitHeld = true;
+        const { rerender } = renderProvider();
+        mocks.store.activeWalkthrough = null;
+        rerender(
+          <WalkthroughProvider>
+            <p>{CHILD_TEXT}</p>
+          </WalkthroughProvider>
+        );
+        act(() => {
+          window.dispatchEvent(new Event('resize'));
+        });
+        expect(mocks.store.setActiveWalkthrough).not.toHaveBeenCalledWith(null);
       });
 
       it('should run no step for a press of Next that still reaches it, as Enter can until the card loses focus', () => {
