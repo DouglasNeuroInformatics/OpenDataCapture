@@ -68,11 +68,6 @@ export const createInstrumentSlice: SliceCreator<InstrumentSlice> = (set) => ({
       }
     });
   },
-  resetInstruments: () => {
-    set((state) => {
-      loadDefaultInstruments(state);
-    });
-  },
   selectedInstrument: defaultSelectedInstrument,
   setSelectedInstrument: (id) => {
     set((state) => {

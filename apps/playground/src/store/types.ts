@@ -80,7 +80,6 @@ export type InstrumentSlice = {
   importSharedInstrument: (sharedInstrument: SharedInstrument) => void;
   instruments: InstrumentRepository[];
   removeInstrument: (id: string) => void;
-  resetInstruments: () => void;
   selectedInstrument: InstrumentRepository;
   setSelectedInstrument: (id: string) => void;
   updateSelectedInstrument: (update: Pick<InstrumentRepository, 'files'>) => void;

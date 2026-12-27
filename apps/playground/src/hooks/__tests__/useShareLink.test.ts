@@ -7,6 +7,7 @@ import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppStore } from '@/store';
+import { loadDefaultInstruments } from '@/store/slices/instrument.slice';
 
 import { useShareLink } from '../useShareLink';
 
@@ -40,7 +41,7 @@ describe('useShareLink', () => {
   });
 
   beforeEach(() => {
-    useAppStore.getState().resetInstruments();
+    useAppStore.setState(loadDefaultInstruments);
     useNotificationsStore.setState({ notifications: [] });
   });
 

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MonacoType } from '@/components/Editor/types';
 import type { InstrumentRepository } from '@/models/instrument-repository.model';
 import { useAppStore } from '@/store';
+import { loadDefaultInstruments } from '@/store/slices/instrument.slice';
 
 import { useEditorModelSync } from '../useEditorModelSync';
 
@@ -87,8 +88,7 @@ const createFakeMonaco = () => {
   };
 };
 
-const { addFile, addFiles, deleteFile, renameFile, resetInstruments, setSelectedInstrument, updateFile } =
-  useAppStore.getState();
+const { addFile, addFiles, deleteFile, renameFile, setSelectedInstrument, updateFile } = useAppStore.getState();
 
 const getContent = (filename: string) => {
   return useAppStore.getState().files.find(({ name }) => name === filename)?.content;
@@ -99,7 +99,7 @@ describe('useEditorModelSync', () => {
   let unmount: () => void;
 
   beforeEach(() => {
-    resetInstruments();
+    useAppStore.setState(loadDefaultInstruments);
     monaco = createFakeMonaco();
     monaco.editor.createModel('', 'typescript', URI.parse('/runtime/v1/react.d.ts'));
     ({ unmount } = renderHook(() => useEditorModelSync(monaco as unknown as MonacoType)));

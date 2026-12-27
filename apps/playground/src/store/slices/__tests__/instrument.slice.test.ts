@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InstrumentRepository } from '@/models/instrument-repository.model';
 import { useAppStore } from '@/store';
 
-import { createInstrumentSlice } from '../instrument.slice';
+import { createInstrumentSlice, loadDefaultInstruments } from '../instrument.slice';
 
 vi.mock('idb-keyval', () => ({ del: vi.fn(), get: vi.fn(), set: vi.fn() }));
 
@@ -34,18 +34,12 @@ const other: InstrumentRepository = {
   label: 'Other'
 };
 
-const {
-  addInstrument,
-  importSharedInstrument,
-  removeInstrument,
-  resetInstruments,
-  setSelectedInstrument,
-  updateSelectedInstrument
-} = createInstrumentSlice(useAppStore.setState.bind(useAppStore), useAppStore.getState, useAppStore);
+const { addInstrument, importSharedInstrument, removeInstrument, setSelectedInstrument, updateSelectedInstrument } =
+  createInstrumentSlice(useAppStore.setState.bind(useAppStore), useAppStore.getState, useAppStore);
 
 describe('createInstrumentSlice', () => {
   beforeEach(() => {
-    resetInstruments();
+    useAppStore.setState(loadDefaultInstruments);
     addInstrument(structuredClone(mine));
     addInstrument(structuredClone(other));
     setSelectedInstrument(mine.id);
