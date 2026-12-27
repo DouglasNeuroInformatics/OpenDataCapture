@@ -3,11 +3,11 @@ import React, { useState } from 'react';
 import { serializeError } from '@douglasneuroinformatics/libjs';
 import { Button, Dialog, FileDropzone, Heading, Select, Spinner } from '@douglasneuroinformatics/libui/components';
 import { useDownload, useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import type { Language } from '@douglasneuroinformatics/libui/i18n';
 import type { AnyUnilingualFormInstrument } from '@opendatacapture/runtime-core';
 import type { UploadDuplicates, UploadInstrumentRecordsData } from '@opendatacapture/schemas/instrument-records';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, useLocation } from '@tanstack/react-router';
 import { BadgeHelpIcon, DownloadIcon } from 'lucide-react';
-import z from 'zod/v4';
 
 import { PageHeader } from '@/components/PageHeader';
 import { useFindUploadDuplicatesMutation } from '@/hooks/useFindUploadDuplicatesMutation';
@@ -29,6 +29,11 @@ const MAX_LISTED_ROW_NUMBERS = 10;
 type DuplicateRows = UploadDuplicates & {
   repeatedRowIndexes: number[];
   upload: UploadInstrumentRecordsData;
+};
+
+type PageError = {
+  description?: UploadError['description'];
+  title: { [L in Language]: string };
 };
 
 /** One-based, as the CSV processor numbers data rows in its own errors */
@@ -125,6 +130,7 @@ const RouteComponent = () => {
   const [file, setFile] = useState<File | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [duplicateRows, setDuplicateRows] = useState<DuplicateRows | null>(null);
+  const [errors, setErrors] = useState<{ [id: string]: PageError }>({});
   const download = useDownload();
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const currentGroup = useAppStore((store) => store.currentGroup);
@@ -145,30 +151,33 @@ const RouteComponent = () => {
   });
 
   const params = Route.useParams();
-  const { error } = Route.useSearch();
+  const { uploadErrorId } = useLocation().state;
+  const error = uploadErrorId === undefined ? undefined : errors[uploadErrorId];
   const navigate = Route.useNavigate();
 
   const instrument = useInstrument(params.instrumentId) as (AnyUnilingualFormInstrument & { id: string }) | null;
   const { resolvedLanguage, t } = useTranslation();
+
+  // The history entry lets Back leave the error. It only holds an id, because the error can quote an
+  // answer from the file, and the browser keeps its history on the workstation. The id is random, so an
+  // entry left from before a reload matches no later error. `crypto.randomUUID` is missing over plain HTTP.
+  const showError = (cause: unknown, title: PageError['title']) => {
+    console.error(cause);
+    const id = crypto.getRandomValues(new Uint32Array(4)).join('-');
+    const description = cause instanceof UploadError ? cause.description : undefined;
+    setErrors((errors) => ({ ...errors, [id]: { description, title } }));
+    void navigate({ state: { uploadErrorId: id }, to: '.' });
+  };
 
   const handleTemplateDownload = () => {
     try {
       const { content, filename } = createUploadTemplateCSV(instrument!);
       void download(filename, content);
     } catch (error) {
-      console.error(error);
-      void navigate({
-        search: {
-          error: {
-            description: error instanceof UploadError ? error.description : undefined,
-            title: {
-              en: 'Sample Template Download Failed',
-              es: `Error al descargar la plantilla de ejemplo`,
-              fr: 'Échec du téléchargement du modèle'
-            }
-          }
-        },
-        to: '.'
+      showError(error, {
+        en: 'Sample Template Download Failed',
+        es: `Error al descargar la plantilla de ejemplo`,
+        fr: 'Échec du téléchargement du modèle'
       });
     }
   };
@@ -178,20 +187,7 @@ const RouteComponent = () => {
       setIsLoading(true);
       await task();
     } catch (error) {
-      console.error(error);
-      void navigate({
-        search: {
-          error: {
-            description: error instanceof UploadError ? error.description : undefined,
-            title: {
-              en: 'Request Failed',
-              es: 'Solicitud fallida',
-              fr: 'Échec de la requête'
-            }
-          }
-        },
-        to: '.'
-      });
+      showError(error, { en: 'Request Failed', es: 'Solicitud fallida', fr: 'Échec de la requête' });
     } finally {
       setIsLoading(false);
     }
@@ -431,24 +427,5 @@ const RouteComponent = () => {
 };
 
 export const Route = createFileRoute('/_app/upload/$instrumentId')({
-  component: RouteComponent,
-  validateSearch: z.object({
-    error: z
-      .object({
-        description: z
-          .object({
-            en: z.string(),
-            es: z.string(),
-            fr: z.string()
-          })
-          .partial()
-          .optional(),
-        title: z.object({
-          en: z.string(),
-          es: z.string(),
-          fr: z.string()
-        })
-      })
-      .optional()
-  })
+  component: RouteComponent
 });

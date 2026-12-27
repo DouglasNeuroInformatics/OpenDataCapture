@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod/v4';
 
 import {
+  $CollectionDate,
   $DateLike,
   $GroupScopableSubjectName,
   $Json,
@@ -104,6 +105,36 @@ describe('resolveTimeZone', () => {
       expect(resolveTimeZone(name)).toBe('UTC');
     }
   );
+});
+
+describe('$CollectionDate', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['a past date', '2024-01-15T00:00:00.000Z'],
+    ['the current moment', '2026-06-22T10:01:00.000Z']
+  ])('should accept %s', (_, date) => {
+    vi.setSystemTime('2026-06-22T10:01:00.000Z');
+    expect($CollectionDate.parse(date)).toEqual(new Date(date));
+  });
+
+  it("should accept today's date just after midnight in the easternmost time zone, where it is still yesterday in UTC", () => {
+    vi.setSystemTime('2026-06-22T00:01:00.000+14:00');
+    expect($CollectionDate.safeParse('2026-06-22T00:00:00.000Z').success).toBe(true);
+  });
+
+  it('should reject a date more than a day ahead, read against the clock at each parse', () => {
+    vi.setSystemTime('2026-06-22T10:00:00.000Z');
+    expect($CollectionDate.safeParse('2026-06-23T10:00:00.001Z').success).toBe(false);
+    vi.setSystemTime('2026-06-22T10:00:00.001Z');
+    expect($CollectionDate.safeParse('2026-06-23T10:00:00.001Z').success).toBe(true);
+  });
 });
 
 describe('$GroupScopableSubjectName', () => {
