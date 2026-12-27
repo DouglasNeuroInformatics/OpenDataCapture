@@ -136,10 +136,18 @@ describe('useAppStore', () => {
     });
 
     it('should save again once the user deletes the saved data, which leaves nothing to protect', async () => {
-      const useAppStore = await loadStore();
-      useAppStore.persist.clearStorage();
+      const { resetSavedData, useAppStore } = await import('@/store');
+      await resetSavedData({ isLoginKept: true });
       useAppStore.getState().updateSettings({ refreshInterval: 1000 });
       expect(JSON.parse(database.get('app')!)).toMatchObject({ state: { settings: { refreshInterval: 1000 } } });
+    });
+
+    it('should still leave it as it is after a deletion that the browser refused', async () => {
+      const { resetSavedData, useAppStore } = await import('@/store');
+      idb.del.mockRejectedValueOnce(new Error('Refused'));
+      await expect(resetSavedData({ isLoginKept: true })).rejects.toThrow('Refused');
+      useAppStore.getState().updateSettings({ refreshInterval: 1000 });
+      expect(database.get('app')).toBe('{"state":');
     });
 
     it('should open the default instrument and tell the user that nothing will be saved', async () => {

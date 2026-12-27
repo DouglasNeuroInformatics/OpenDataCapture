@@ -13,6 +13,13 @@ export function loadInstrument(
   state.selectedInstrument = instrument;
 }
 
+export function loadDefaultInstruments(
+  state: EditorState & Pick<InstrumentSlice, 'instruments' | 'selectedInstrument'>
+) {
+  state.instruments = defaultInstruments;
+  loadInstrument(state, defaultSelectedInstrument);
+}
+
 export const createInstrumentSlice: SliceCreator<InstrumentSlice> = (set) => ({
   addInstrument: (instrument) => {
     return set((state) => {
@@ -35,8 +42,7 @@ export const createInstrumentSlice: SliceCreator<InstrumentSlice> = (set) => ({
   },
   resetInstruments: () => {
     set((state) => {
-      state.instruments = defaultInstruments;
-      loadInstrument(state, defaultSelectedInstrument);
+      loadDefaultInstruments(state);
     });
   },
   selectedInstrument: defaultSelectedInstrument,

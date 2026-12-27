@@ -58,7 +58,6 @@ export type AuthSlice = {
     payload: JwtPayload;
   };
   login: (accessToken: string) => void;
-  logout: () => void;
   revalidateToken: () => void;
 };
 
@@ -86,7 +85,6 @@ export type InstrumentSlice = {
 };
 
 export type SettingsSlice = {
-  resetSettings: () => void;
   settings: Settings;
   updateSettings: (settings: Partial<Settings>) => void;
 };

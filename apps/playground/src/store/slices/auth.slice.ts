@@ -12,11 +12,6 @@ export const createAuthSlice: SliceCreator<AuthSlice> = (set, get) => ({
       };
     });
   },
-  logout: () => {
-    set((state) => {
-      state.auth = null;
-    });
-  },
   revalidateToken: () => {
     const { auth } = get();
     if (auth?.payload.exp && Date.now() / 1000 > auth.payload.exp) {

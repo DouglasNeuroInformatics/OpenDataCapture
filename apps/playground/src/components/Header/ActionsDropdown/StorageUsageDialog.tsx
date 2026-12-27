@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 
 import { formatByteSize } from '@douglasneuroinformatics/libjs';
 import { Button, Dialog } from '@douglasneuroinformatics/libui/components';
-import { useDestructiveAction, useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { useDestructiveAction, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
-import { useAppStore } from '@/store';
+import { useResetSavedData } from '@/hooks/useResetSavedData';
 
 export type StorageUsageDialogProps = {
   isOpen: boolean;
@@ -13,10 +13,7 @@ export type StorageUsageDialogProps = {
 
 export const StorageUsageDialog = ({ isOpen, setIsOpen }: StorageUsageDialogProps) => {
   const [storageEstimate, setStorageEstimate] = useState<null | StorageEstimate>(null);
-  const addNotification = useNotificationsStore((store) => store.addNotification);
-  const logout = useAppStore((store) => store.logout);
-  const resetInstruments = useAppStore((store) => store.resetInstruments);
-  const resetSettings = useAppStore((store) => store.resetSettings);
+  const resetSavedData = useResetSavedData();
   const { t } = useTranslation();
   const [message, setMessage] = useState<null | string>(t({ en: 'Loading...', fr: 'Chargement...' }));
 
@@ -37,14 +34,7 @@ export const StorageUsageDialog = ({ isOpen, setIsOpen }: StorageUsageDialogProp
   }, [isOpen]);
 
   const dropDatabase = useDestructiveAction({
-    action: () => {
-      useAppStore.persist.clearStorage();
-      // The store saves everything it holds on each change, so what stays in memory would be saved again
-      resetInstruments();
-      resetSettings();
-      logout();
-      addNotification({ type: 'success' });
-    },
+    action: () => resetSavedData({ isLoginKept: false }),
     description: t({
       en: 'This will permanently delete all your saved instruments and your settings, including the API base URL, and log you out.',
       fr: "Cette action supprimera définitivement tous vos instruments enregistrés et vos paramètres, y compris l'URL de base de l'API, et vous déconnectera."

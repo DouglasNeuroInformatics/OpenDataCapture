@@ -1,7 +1,7 @@
 import { Button, Dialog } from '@douglasneuroinformatics/libui/components';
-import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
-import { useAppStore } from '@/store';
+import { useResetSavedData } from '@/hooks/useResetSavedData';
 
 export type RestoreDefaultsDialogProps = {
   isOpen: boolean;
@@ -9,9 +9,7 @@ export type RestoreDefaultsDialogProps = {
 };
 
 export const RestoreDefaultsDialog = ({ isOpen, setIsOpen }: RestoreDefaultsDialogProps) => {
-  const addNotification = useNotificationsStore((store) => store.addNotification);
-  const resetInstruments = useAppStore((store) => store.resetInstruments);
-  const resetSettings = useAppStore((store) => store.resetSettings);
+  const resetSavedData = useResetSavedData();
   const { t } = useTranslation();
 
   return (
@@ -37,11 +35,8 @@ export const RestoreDefaultsDialog = ({ isOpen, setIsOpen }: RestoreDefaultsDial
           <Button
             variant="danger"
             onClick={() => {
-              useAppStore.persist.clearStorage();
-              resetInstruments();
-              resetSettings();
-              addNotification({ type: 'success' });
               setIsOpen(false);
+              void resetSavedData({ isLoginKept: true });
             }}
           >
             {t({ en: 'Reset', fr: 'Réinitialiser' })}
