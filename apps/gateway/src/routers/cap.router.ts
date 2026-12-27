@@ -1,10 +1,12 @@
 import type { Solution } from '@cap.js/server';
+import type { AssignmentVerificationResult } from '@opendatacapture/schemas/gateway';
 import { Router } from 'express';
 import { z } from 'zod/v4';
 
-import { markAssignmentVerified } from '@/lib/assignment-verification';
 import { cap } from '@/lib/cap';
+import { findOutstandingAssignment } from '@/lib/outstanding-assignment';
 import { ah } from '@/utils/async-handler';
+import { generateToken } from '@/utils/auth';
 import { HttpException } from '@/utils/http-exception';
 
 const $Solution = z.object({
@@ -12,14 +14,8 @@ const $Solution = z.object({
   token: z.string()
 }) satisfies z.ZodType<Solution>;
 
-/**
- * Assignment ids are UUIDs. The bound is what matters: the verification set never forgets an id that
- * matches no assignment, so this unauthenticated route must not store an arbitrarily large one.
- */
-const MAX_ASSIGNMENT_ID_LENGTH = 64;
-
 const $VerifyRequest = z.object({
-  id: z.string().max(MAX_ASSIGNMENT_ID_LENGTH),
+  id: z.string(),
   token: z.string()
 });
 
@@ -49,8 +45,9 @@ router.post(
   })
 );
 
-// Consumes a redeemed Cap token once and records the assignment as human-verified, so the
-// (time-limited) token need only survive long enough to be solved, not the whole form.
+// Exchanges a redeemed Cap token, once, for the token that authorizes submissions to the assignment.
+// That one does not expire and nothing here remembers it, so a patient can submit however long the
+// form took them, and after a restart.
 router.post(
   '/verify',
   ah(async (req, res) => {
@@ -62,9 +59,9 @@ router.post(
     if (!(await cap.validateToken(token)).success) {
       throw new HttpException(403, 'Invalid proof-of-work token');
     }
-    markAssignmentVerified(id);
-    res.status(200).json({ success: true });
+    const assignment = await findOutstandingAssignment(id);
+    res.status(200).json({ token: generateToken(assignment.id) } satisfies AssignmentVerificationResult);
   })
 );
 
-export { $VerifyRequest, router as capRouter };
+export { router as capRouter };

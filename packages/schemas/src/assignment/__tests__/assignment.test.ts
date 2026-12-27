@@ -8,6 +8,7 @@ import {
   $CreateAssignmentData,
   $CreateBulkAssignmentsData,
   $CreateRemoteAssignmentsData,
+  $UpdateRemoteAssignmentData,
   BULK_ASSIGNMENT_MAX_SUBJECTS
 } from '../assignment.js';
 
@@ -257,5 +258,24 @@ describe('$CreateRemoteAssignmentsData', () => {
       instruments: [{ instrumentContainer, instrumentId: 'instrument-1' }]
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('$UpdateRemoteAssignmentData', () => {
+  it('should accept a scalar submission, which has no position', () => {
+    expect($UpdateRemoteAssignmentData.safeParse({ data: {}, kind: 'SCALAR', status: 'COMPLETE' }).success).toBe(true);
+  });
+
+  it('should accept a series submission that names the position of its item', () => {
+    expect($UpdateRemoteAssignmentData.safeParse({ data: {}, itemIndex: 1, kind: 'SERIES' }).success).toBe(true);
+  });
+
+  it('should reject a submission without answers, which would be stored as a completed item that cannot be read', () => {
+    expect($UpdateRemoteAssignmentData.safeParse({ kind: 'SCALAR', status: 'COMPLETE' }).success).toBe(false);
+    expect($UpdateRemoteAssignmentData.safeParse({ itemIndex: 0, kind: 'SERIES' }).success).toBe(false);
+  });
+
+  it('should reject a series submission without a position, which could be stored against the wrong item', () => {
+    expect($UpdateRemoteAssignmentData.safeParse({ data: {}, kind: 'SERIES' }).success).toBe(false);
   });
 });

@@ -9,7 +9,7 @@ export const errorHandlerMiddleware: ErrorRequestHandler = (err, _, res, next) =
     next(err);
     return;
   } else if (err instanceof HttpException) {
-    res.status(err.status).send({ message: err.message, statusCode: err.status });
+    res.status(err.status).send({ ...err.refusal, message: err.message, statusCode: err.status });
   } else {
     res.status(500).send({ message: 'Internal Server Error', statusCode: 500 });
   }

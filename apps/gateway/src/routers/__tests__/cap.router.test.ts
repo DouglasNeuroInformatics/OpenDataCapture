@@ -4,22 +4,25 @@ import type Cap from '@cap.js/server';
 import express from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { isAssignmentVerified } from '@/lib/assignment-verification';
 import { errorHandlerMiddleware } from '@/middleware/error-handler.middleware';
+import { generateToken } from '@/utils/auth';
 
-import { $VerifyRequest, capRouter } from '../cap.router';
+import { capRouter } from '../cap.router';
 
-const { cap } = vi.hoisted(() => ({
+const { cap, prisma } = vi.hoisted(() => ({
   cap: {
     createChallenge: vi.fn<Cap['createChallenge']>(),
     redeemChallenge: vi.fn<Cap['redeemChallenge']>(),
     validateToken: vi.fn<Cap['validateToken']>()
-  }
+  },
+  prisma: { remoteAssignmentModel: { findFirst: vi.fn() } }
 }));
 
 const challenge = { challenge: { c: 1, d: 4, s: 2 }, expires: 1_000, token: 'challenge-token' };
 
+vi.mock('@/config', () => ({ config: { apiKey: 'k'.repeat(32) } }));
 vi.mock('@/lib/cap', () => ({ cap }));
+vi.mock('@/lib/prisma', () => ({ prisma }));
 vi.mock('@/logger', () => ({ logger: { error: vi.fn() } }));
 
 let baseUrl: string;
@@ -32,16 +35,6 @@ function post(path: string, body: unknown) {
     method: 'POST'
   });
 }
-
-describe('$VerifyRequest', () => {
-  it('should accept an assignment id, so a real assignment can be verified', () => {
-    expect($VerifyRequest.safeParse({ id: crypto.randomUUID(), token: 'token' }).success).toBe(true);
-  });
-
-  it('should reject an id longer than any assignment id, since a verified id is kept for the life of the process', () => {
-    expect($VerifyRequest.safeParse({ id: 'x'.repeat(10_000), token: 'token' }).success).toBe(false);
-  });
-});
 
 describe('capRouter', () => {
   beforeAll(async () => {
@@ -105,28 +98,27 @@ describe('capRouter', () => {
       expect(cap.validateToken).not.toHaveBeenCalled();
     });
 
-    it('should refuse an id longer than any assignment id whatever token accompanies it, so the set cannot grow unbounded', async () => {
-      const id = 'x'.repeat(10_000);
-      const response = await post('/verify', { id, token: 'unsolved' });
-      expect(response.status).toBe(400);
-      expect(cap.validateToken).not.toHaveBeenCalled();
-      expect(isAssignmentVerified(id)).toBe(false);
-    });
-
-    it('should refuse an invalid token without marking the assignment verified, so a bot cannot submit', async () => {
+    it('should refuse an invalid token without giving out one of its own, so a bot cannot submit', async () => {
       cap.validateToken.mockResolvedValueOnce({ success: false });
-      const response = await post('/verify', { id: 'assignment-invalid', token: 'bad-token' });
+      const response = await post('/verify', { id: 'assignment-1', token: 'bad-token' });
       expect(response.status).toBe(403);
-      expect(isAssignmentVerified('assignment-invalid')).toBe(false);
+      expect(await response.json()).not.toHaveProperty('token');
     });
 
-    it('should mark the assignment verified once its token is valid, so later submissions need no token', async () => {
+    it('should give out the token that authorizes submissions, which any later process of the gateway accepts', async () => {
       cap.validateToken.mockResolvedValueOnce({ success: true });
-      const response = await post('/verify', { id: 'assignment-valid', token: 'good-token' });
+      prisma.remoteAssignmentModel.findFirst.mockResolvedValueOnce({ completedAt: null, id: 'assignment-1' });
+      const response = await post('/verify', { id: 'assignment-1', token: 'good-token' });
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ success: true });
+      expect(await response.json()).toEqual({ token: generateToken('assignment-1') });
       expect(cap.validateToken).toHaveBeenCalledWith('good-token');
-      expect(isAssignmentVerified('assignment-valid')).toBe(true);
+    });
+
+    it('should refuse to verify an assignment that no longer exists, rather than let a patient fill it in', async () => {
+      cap.validateToken.mockResolvedValueOnce({ success: true });
+      prisma.remoteAssignmentModel.findFirst.mockResolvedValueOnce(null);
+      const response = await post('/verify', { id: 'missing', token: 'good-token' });
+      expect(await response.json()).toMatchObject({ code: 'ASSIGNMENT_NOT_FOUND', statusCode: 404 });
     });
   });
 });
