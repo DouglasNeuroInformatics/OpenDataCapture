@@ -660,6 +660,11 @@ describe('SubjectsService', () => {
       expect(JSON.stringify(findManyArgs().where)).not.toContain('groupIds');
     });
 
+    it('should leave out an id scoped to a group whose own name starts with the default scope', async () => {
+      subjectModel.findMany.mockResolvedValueOnce([{ id: 'root$S001' }, { id: 'root$Lab$S001' }]);
+      await expect(subjectsService.findDefaultGroupCustomIds()).resolves.toStrictEqual(['root$S001']);
+    });
+
     it('should match only subjects identified by a custom id, like the per-group lookup', async () => {
       subjectModel.findMany.mockResolvedValueOnce([]);
       await subjectsService.findCustomIds('group-1');
