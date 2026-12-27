@@ -9,7 +9,11 @@ export class SubjectGraphPage extends AppPage {
 
   constructor(page: Page) {
     super(page);
-    this.instrumentSelectTrigger = page.getByTestId('select-instrument-dropdown-trigger');
+    // Scoped because the table page has the same select, and stays on screen for a moment after its Graph tab
+    // is clicked.
+    this.instrumentSelectTrigger = page
+      .getByTestId('instrument-select-dropdown-container')
+      .getByTestId('select-instrument-dropdown-trigger');
     this.measuresButton = page.getByRole('button', { name: 'Measures' });
     this.chart = page.getByTestId('subject-graph-chart');
   }
@@ -23,30 +27,9 @@ export class SubjectGraphPage extends AppPage {
     return this.chart.locator(`.recharts-line-dot[name="${label}"]`);
   }
 
-  /**
-   * The instrument list is a fresh fetch on every mount, but has rarely (not reliably reproducible)
-   * still been missing an instrument completed moments earlier -- an apparent eventual-consistency
-   * gap somewhere between the write and this read, not a caching issue in the client. The option
-   * has also been seen detaching mid-click as the list re-renders under it. Both failures look the
-   * same from here, and a reload is what's actually been observed to help, so retry through one.
-   */
-  async selectInstrument(title: string, attempts = 3) {
-    for (let attempt = 1; attempt <= attempts; attempt++) {
-      await this.instrumentSelectTrigger.click();
-      const option = this.$ref.getByRole('option', { name: title });
-      const selected = await option
-        .click({ timeout: attempt === attempts ? 15000 : 5000 })
-        .then(() => true)
-        .catch(() => false);
-      if (selected) {
-        return;
-      }
-      if (attempt < attempts) {
-        await this.$ref.keyboard.press('Escape');
-        await this.$ref.reload();
-      }
-    }
-    throw new Error(`Instrument "${title}" was never selectable in the graph tab after ${attempts} attempts.`);
+  async selectInstrument(title: string) {
+    await this.instrumentSelectTrigger.click();
+    await this.$ref.getByRole('option', { name: title }).click();
   }
 
   async selectMeasure(label: string) {
