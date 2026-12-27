@@ -8,14 +8,12 @@ import type { RootProps } from '@/Root';
 
 import { rootRouter } from '../root.router';
 
-const { loadRoot, logger, prisma } = vi.hoisted(() => ({
+const { loadRoot, prisma } = vi.hoisted(() => ({
   loadRoot: vi.fn((props: unknown) => JSON.stringify(props)),
-  logger: { error: vi.fn() },
   prisma: { remoteAssignmentModel: { findFirst: vi.fn() } }
 }));
 
 vi.mock('@/lib/prisma', () => ({ prisma }));
-vi.mock('@/logger', () => ({ logger }));
 
 const target = { bundle: 'export default {}', id: 'instrument-1', kind: 'FORM' };
 
@@ -96,7 +94,6 @@ describe('rootRouter', () => {
       storeAssignment({ targetStringified: JSON.stringify({ id: 'instrument-1' }) });
       const response = await fetch(`${baseUrl}/assignments/assignment-1`);
       expect(response.status).toBe(500);
-      expect(logger.error).toHaveBeenCalled();
       expect(loadRoot).not.toHaveBeenCalled();
     });
 

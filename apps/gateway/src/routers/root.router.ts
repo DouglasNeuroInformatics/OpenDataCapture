@@ -1,11 +1,10 @@
-import { $InstrumentBundleContainer } from '@opendatacapture/schemas/instrument';
 import { Router } from 'express';
 import type { ErrorRequestHandler, Request, Response } from 'express';
 
+import { parseAssignmentTarget } from '@/lib/assignment-target';
 import { AssignmentUnavailableException, findOutstandingAssignment } from '@/lib/outstanding-assignment';
 import { countSubmittedSeriesItems } from '@/lib/series-progress';
 import { getActiveLanguages, resolveLanguage } from '@/lib/setup-state';
-import { logger } from '@/logger';
 import type { RootProps } from '@/Root';
 import { ah } from '@/utils/async-handler';
 
@@ -27,24 +26,13 @@ router.get(
     const id = req.params.id! as string;
     const assignment = await findOutstandingAssignment(id);
 
-    const targetParseResult = await $InstrumentBundleContainer.safeParseAsync(JSON.parse(assignment.targetStringified));
-    if (!targetParseResult.success) {
-      logger.error(targetParseResult.error.issues);
-      res.status(500).set({ 'Content-Type': 'application/json' }).json({
-        error: 'Internal Server Error',
-        message: 'Failed to parse target instrument from database',
-        statusCode: 500
-      });
-      return;
-    }
-
     sendPage(res, 200, {
       ...getBaseRootProps(req),
       id,
       initialSeriesIndex: countSubmittedSeriesItems(assignment.encryptedData),
       kind: 'assignment',
       redirectUrl: assignment.redirectUrl ?? undefined,
-      target: targetParseResult.data
+      target: parseAssignmentTarget(assignment)
     });
   })
 );

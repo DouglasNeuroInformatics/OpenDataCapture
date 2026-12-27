@@ -217,7 +217,7 @@ const $CancelAssignmentData = $UpdateAssignmentData.extend({
 });
 
 const $UpdateRemoteAssignmentBase = z.object({
-  data: $Json.optional(),
+  data: $Json,
   status: z.literal('COMPLETE').optional()
 });
 

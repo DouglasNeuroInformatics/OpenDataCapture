@@ -14,6 +14,7 @@ import { $RemoteSetupState } from '@opendatacapture/schemas/gateway';
 import type { GatewayHealthcheckSuccessResult } from '@opendatacapture/schemas/gateway';
 import { Router } from 'express';
 
+import { parseAssignmentTarget } from '@/lib/assignment-target';
 import { findOutstandingAssignment } from '@/lib/outstanding-assignment';
 import { prisma } from '@/lib/prisma';
 import { countSubmittedSeriesItems } from '@/lib/series-progress';
@@ -31,12 +32,22 @@ const router = Router();
 async function storeSubmission(id: string, submission: UpdateRemoteAssignmentData): Promise<void> {
   const assignment = await findOutstandingAssignment(id);
 
-  const nextItemIndex = countSubmittedSeriesItems(assignment.encryptedData);
-  if (submission.kind === 'SERIES' && submission.itemIndex !== nextItemIndex) {
-    throw new HttpException(409, `Expected series item ${nextItemIndex}, not ${submission.itemIndex}`, {
-      code: 'SERIES_ITEM_MISMATCH',
-      nextItemIndex
-    });
+  const target = parseAssignmentTarget(assignment);
+  if (submission.kind === 'SERIES' && target.kind === 'SERIES') {
+    const nextItemIndex = countSubmittedSeriesItems(assignment.encryptedData);
+    if (submission.itemIndex !== nextItemIndex) {
+      throw new HttpException(409, `Expected series item ${nextItemIndex}, not ${submission.itemIndex}`, {
+        code: 'SERIES_ITEM_MISMATCH',
+        nextItemIndex
+      });
+    }
+    const remainingItemCount = target.items.length - submission.itemIndex - 1;
+    // A series may end before its last item, as when consent is declined, but never after it.
+    if (remainingItemCount < 0 || (remainingItemCount === 0 && submission.status !== 'COMPLETE')) {
+      throw new HttpException(400, `Series of ${target.items.length} items must end with its last`);
+    }
+  } else if (submission.kind === 'SERIES' || target.kind === 'SERIES') {
+    throw new HttpException(400, `Cannot store ${submission.kind} submission for instrument of kind ${target.kind}`);
   }
 
   const encryptResult = await HybridCrypto.encrypt({

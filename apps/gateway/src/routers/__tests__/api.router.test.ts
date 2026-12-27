@@ -60,12 +60,30 @@ function request(method: string, path: string, body?: unknown) {
   });
 }
 
-type StoredSubmission = { completedAt?: Date | null; encryptedData: null | string; symmetricKey: null | string };
+const seriesContainer = {
+  bundle: 'export default {}',
+  id: 'series-1',
+  items: [instrumentContainer, instrumentContainer, instrumentContainer],
+  kind: 'SERIES'
+};
+
+type StoredSubmission = {
+  completedAt?: Date | null;
+  encryptedData: null | string;
+  symmetricKey: null | string;
+  target?: typeof instrumentContainer | typeof seriesContainer;
+};
 
 /** Stands in for the assignment's row, so that a submission is judged against what earlier ones stored. */
-async function createStoredAssignment(id: string, stored: StoredSubmission) {
+async function createStoredAssignment(id: string, { target = instrumentContainer, ...stored }: StoredSubmission) {
   const { privateKey, publicKey } = await HybridCrypto.generateKeyPair();
-  const row = { completedAt: null, ...stored, getPublicKey: () => Promise.resolve(publicKey), id };
+  const row = {
+    completedAt: null,
+    ...stored,
+    getPublicKey: () => Promise.resolve(publicKey),
+    id,
+    targetStringified: JSON.stringify(target)
+  };
   prisma.remoteAssignmentModel.findFirst.mockImplementation(() => Promise.resolve({ ...row }));
   prisma.remoteAssignmentModel.updateMany.mockImplementation(({ data, where }) => {
     const isMatch = where.encryptedData === row.encryptedData;
@@ -199,13 +217,13 @@ describe('apiRouter', () => {
   describe('PATCH /assignments/:id', () => {
     it('should tell a patient whose assignment was deleted apart from other failures, since it may be one they completed', async () => {
       prisma.remoteAssignmentModel.findFirst.mockResolvedValueOnce(null);
-      const response = await request('PATCH', '/assignments/missing', { kind: 'SCALAR' });
+      const response = await request('PATCH', '/assignments/missing', { data: 1, kind: 'SCALAR' });
       expect(response.status).toBe(404);
       expect(await response.json()).toMatchObject({ code: 'ASSIGNMENT_NOT_FOUND' });
     });
 
     it('should reject an invalid update without writing anything', async () => {
-      const response = await request('PATCH', '/assignments/invalid-body', { kind: 'UNKNOWN' });
+      const response = await request('PATCH', '/assignments/invalid-body', { data: 1, kind: 'UNKNOWN' });
       expect(response.status).toBe(400);
       expect(prisma.remoteAssignmentModel.updateMany).not.toHaveBeenCalled();
     });
@@ -255,7 +273,8 @@ describe('apiRouter', () => {
     it('should start a series with a leading separator, so the first item is counted as submitted', async () => {
       const { privateKey, row } = await createStoredAssignment('series-first', {
         encryptedData: null,
-        symmetricKey: null
+        symmetricKey: null,
+        target: seriesContainer
       });
       const submission = { data: { item: 1 }, itemIndex: 0, kind: 'SERIES' };
       const response = await request('PATCH', '/assignments/series-first', submission);
@@ -267,7 +286,11 @@ describe('apiRouter', () => {
     });
 
     it('should store a series item once when it is submitted again, as after a save that timed out in the browser', async () => {
-      const { row } = await createStoredAssignment('series-repeat', { encryptedData: null, symmetricKey: null });
+      const { row } = await createStoredAssignment('series-repeat', {
+        encryptedData: null,
+        symmetricKey: null,
+        target: seriesContainer
+      });
       const submission = { data: { item: 1 }, itemIndex: 0, kind: 'SERIES' };
       await request('PATCH', '/assignments/series-repeat', submission);
       const response = await request('PATCH', '/assignments/series-repeat', submission);
@@ -277,10 +300,50 @@ describe('apiRouter', () => {
       expect(await response.json()).toMatchObject({ code: 'SERIES_ITEM_MISMATCH', nextItemIndex: 1 });
     });
 
+    it.each([
+      ['a scalar update, which would replace every item', { data: 1, kind: 'SCALAR', status: 'COMPLETE' }],
+      ['a last item that leaves the series open', { data: 1, itemIndex: 2, kind: 'SERIES' }],
+      ['an item without answers, which could not be imported', { itemIndex: 2, kind: 'SERIES', status: 'COMPLETE' }]
+    ])('should refuse %s, keeping the stored items and the position open', async (_, submission) => {
+      const stored = { encryptedData: '$data-1$data-2', symmetricKey: '$key-1$key-2' };
+      const { row } = await createStoredAssignment('series-refusal', { ...stored, target: seriesContainer });
+      expect((await request('PATCH', '/assignments/series-refusal', submission)).status).toBe(400);
+      expect(row).toMatchObject({ completedAt: null, ...stored });
+      const retry = { data: { item: 3 }, itemIndex: 2, kind: 'SERIES', status: 'COMPLETE' };
+      expect((await request('PATCH', '/assignments/series-refusal', retry)).status).toBe(200);
+    });
+
+    it('should refuse an item past the end of a series, which the API would reject with every other item', async () => {
+      const stored = { encryptedData: '$data-1$data-2$data-3', symmetricKey: '$key-1$key-2$key-3' };
+      const { row } = await createStoredAssignment('series-past-end', { ...stored, target: seriesContainer });
+      const submission = { data: 1, itemIndex: 3, kind: 'SERIES', status: 'COMPLETE' };
+      expect((await request('PATCH', '/assignments/series-past-end', submission)).status).toBe(400);
+      expect(row).toMatchObject({ completedAt: null, ...stored });
+    });
+
+    it('should refuse a series item for a scalar instrument, which the API could not import', async () => {
+      const { row } = await createStoredAssignment('scalar-refusal', { encryptedData: null, symmetricKey: null });
+      const submission = { data: 1, itemIndex: 0, kind: 'SERIES', status: 'COMPLETE' };
+      expect((await request('PATCH', '/assignments/scalar-refusal', submission)).status).toBe(400);
+      expect(row).toMatchObject({ completedAt: null, encryptedData: null });
+    });
+
+    it('should let a series end before its last item, as when consent is declined', async () => {
+      const { row } = await createStoredAssignment('series-early', {
+        encryptedData: null,
+        symmetricKey: null,
+        target: seriesContainer
+      });
+      const submission = { data: { consent: false }, itemIndex: 0, kind: 'SERIES', status: 'COMPLETE' };
+      expect((await request('PATCH', '/assignments/series-early', submission)).status).toBe(200);
+      expect(row.completedAt).toBeInstanceOf(Date);
+    });
+
     it('should append a series item to the items already stored rather than replacing them', async () => {
       const { row } = await createStoredAssignment('series-next', {
         encryptedData: '$data-1',
-        symmetricKey: '$key-1'
+        symmetricKey: '$key-1',
+        target: seriesContainer
       });
       await request('PATCH', '/assignments/series-next', { data: { item: 2 }, itemIndex: 1, kind: 'SERIES' });
       expect(row.encryptedData).toMatch(/^\$data-1\$[^$]+$/);
@@ -288,7 +351,11 @@ describe('apiRouter', () => {
     });
 
     it('should store one of two submissions of an item that arrive together, so neither overwrites the other', async () => {
-      const { row } = await createStoredAssignment('series-race', { encryptedData: null, symmetricKey: null });
+      const { row } = await createStoredAssignment('series-race', {
+        encryptedData: null,
+        symmetricKey: null,
+        target: seriesContainer
+      });
       const submission = { data: { item: 1 }, itemIndex: 0, kind: 'SERIES' };
       // The first read is answered with the row as it was before the other submission was stored.
       prisma.remoteAssignmentModel.findFirst.mockResolvedValueOnce({ ...row });

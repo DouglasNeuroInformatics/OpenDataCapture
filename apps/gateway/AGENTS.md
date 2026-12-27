@@ -71,7 +71,7 @@ Its own SQLite database, entirely separate from the API's MongoDB: `prisma/schem
 
 **SQLite has no array or JSON column type**, so a non-scalar is serialized into a `String` and parsed
 back on read — `targetStringified`, validated with `$InstrumentBundleContainer` in
-`src/routers/root.router.ts`.
+`src/lib/assignment-target.ts`.
 
 The instance's setup state (`src/lib/setup-state.ts`) is in memory, and deliberately. It is a copy
 of state `apps/api` owns, so persisting it would only add a second copy that can disagree.
@@ -121,7 +121,7 @@ hydrated tree can disagree with the SSR'd HTML until you do.
   and nothing is validated during SSR anyway. The copy lives in
   `packages/react-core/src/utils/zodErrorMap.ts`; do not add a message table here.
 - Instrument bundles arrive already built and are validated with `$InstrumentBundleContainer` in
-  `src/routers/root.router.ts`. Background: `.agents/docs/architecture/instrument-pipeline.md`.
+  `src/lib/assignment-target.ts`. Background: `.agents/docs/architecture/instrument-pipeline.md`.
 
 ## Tests
 
