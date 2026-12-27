@@ -29,7 +29,7 @@ const _FileInstrumentContent: React.FC = () => {
   return (
     <div
       className="mx-auto mt-6 flex w-full flex-col gap-12"
-      style={{ pointerEvents: isSubmitted ? 'none' : undefined }}
+      style={{ pointerEvents: status === 'SUBMITTED' || status === 'PENDING' ? 'none' : undefined }}
     >
       <div className="flex flex-col gap-12">
         {fileGroups.map((_, index) => (
