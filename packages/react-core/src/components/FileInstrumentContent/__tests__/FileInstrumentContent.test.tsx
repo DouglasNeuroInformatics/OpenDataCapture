@@ -89,6 +89,7 @@ describe('FileInstrumentContent', () => {
       selectFile(screen.getByTestId('dropzone'), createFile('report.pdf'));
       await Promise.resolve();
     });
+    expect(screen.getByTestId('dropzone').closest('[inert]')).toBeNull();
     fireEvent.click(screen.getByText('Submit'));
 
     await act(async () => {

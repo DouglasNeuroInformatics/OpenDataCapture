@@ -24,10 +24,7 @@ const _FileInstrumentContent: React.FC = () => {
   const { t } = useTranslation();
 
   return (
-    <div
-      className="mx-auto mt-6 flex w-full flex-col gap-12"
-      style={{ pointerEvents: status === 'SUBMITTED' || status === 'PENDING' ? 'none' : undefined }}
-    >
+    <div className="mx-auto mt-6 flex w-full flex-col gap-12">
       <div className="flex flex-col gap-12" inert={status !== 'READY'}>
         {fileGroups.map((_, index) => (
           <Dropzone index={index} key={index} />

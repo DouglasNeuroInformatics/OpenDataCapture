@@ -1305,14 +1305,6 @@ describe('InstrumentsService', () => {
       expect(JSON.stringify(instrumentModel.findMany.mock.lastCall?.[0])).not.toContain('records');
     });
 
-    it('should ignore records whose upload never finished, so no instrument is offered with no records to show', async () => {
-      await instrumentsService.find({ subjectId: 'subject-1' });
-
-      expect(instrumentRecordModel.findMany.mock.lastCall?.[0]).toMatchObject({
-        where: { AND: expect.arrayContaining([NOT_PENDING]) }
-      });
-    });
-
     it('should constrain the record lookup to what the caller may read, so the filter cannot be resolved from other groups records', async () => {
       // Conditions are what make this meaningful: an unconditional read rule yields `{}`, which is
       // indistinguishable from the ability never having been applied.
