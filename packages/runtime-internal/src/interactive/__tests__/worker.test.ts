@@ -291,6 +291,57 @@ describe('worker', () => {
       expect(await response?.text()).toBe('last');
     });
 
+    it('should pass a request for a page on to the server when only an instrument registered earlier has the path', async () => {
+      stubServer();
+      openIframe('other-iframe');
+      await loadStaticAssets({ '/first.txt': 'data:text/plain,first' });
+      await loadStaticAssets({ '/a.txt': 'data:text/plain,last' }, 'other-iframe');
+      const response = await fetchAsset('/first.txt', { clientId: '' });
+      expect(await response?.text()).toBe('from the server');
+    });
+
+    it('should serve a page from the instrument that registered last, even if it had registered before, as after a restore', async () => {
+      openIframe('other-iframe');
+      await loadStaticAssets({ '/a.txt': 'data:text/plain,restored' });
+      await loadStaticAssets({ '/a.txt': 'data:text/plain,other' }, 'other-iframe');
+      await loadStaticAssets({ '/a.txt': 'data:text/plain,restored' });
+      vi.resetModules();
+      listeners.clear();
+      await import('../worker.js');
+      const response = await fetchAsset('/a.txt', { clientId: '' });
+      expect(await response?.text()).toBe('restored');
+    });
+
+    it('should not serve a page from an instrument that is closed, although it registered last', async () => {
+      openIframe('other-iframe');
+      await loadStaticAssets({ '/a.txt': 'data:text/plain,open' });
+      await loadStaticAssets({ '/a.txt': 'data:text/plain,closed' }, 'other-iframe');
+      openClients.delete('other-iframe');
+      const response = await fetchAsset('/a.txt', { clientId: '' });
+      expect(await response?.text()).toBe('open');
+    });
+
+    it.each([
+      ['the iframe', 'iframe'],
+      ['a page it opens', '']
+    ])(
+      'should hold a request from %s until its assets are stored, as when a restored page stores them again',
+      async (_, clientId) => {
+        const server = stubServer();
+        const write = Promise.withResolvers<void>();
+        cacheStorage.put.mockReturnValueOnce(write.promise);
+        const { finished } = sendMessage({
+          data: { staticAssets: { '/a.txt': 'data:text/plain,a' }, type: 'STATIC_ASSETS' }
+        });
+        const response = fetchAsset('/a.txt', { clientId });
+        await vi.waitFor(() => expect(cacheStorage.put).toHaveBeenCalled());
+        write.resolve();
+        await finished;
+        expect(await (await response)?.text()).toBe('a');
+        expect(server).not.toHaveBeenCalled();
+      }
+    );
+
     it('should respond to a HEAD request, which a script can use to check that an asset exists', async () => {
       await loadStaticAssets({ '/hello.txt': 'data:text/plain,hi' });
       const response = await fetchAsset('/hello.txt', { method: 'HEAD' });

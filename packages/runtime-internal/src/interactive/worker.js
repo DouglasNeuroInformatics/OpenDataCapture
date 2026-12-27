@@ -4,6 +4,14 @@ const INTERACTIVE_PATH = '/runtime/v1/@opendatacapture/runtime-internal/interact
 
 const CACHE_NAME_PREFIX = 'static-assets:';
 
+/**
+ * The latest registration of each iframe, which a request waits for. The browser does not stop the worker
+ * before a registration ends, so unlike the assets this can be kept in memory.
+ *
+ * @type {Map<string, Promise<void>>}
+ */
+const registrations = new Map();
+
 const worker = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 
 worker.addEventListener('install', () => {
@@ -40,17 +48,19 @@ function getCacheName(iframeId) {
   return `${CACHE_NAME_PREFIX}${iframeId}`;
 }
 
-/** Lists the caches of static assets in the order they were created */
-async function getCacheNames() {
-  const cacheNames = await caches.keys();
-  return cacheNames.filter((cacheName) => cacheName.startsWith(CACHE_NAME_PREFIX));
+/** Lists the caches of the iframes that are open, in the order they last registered their assets */
+async function getOpenCacheNames() {
+  const clients = await worker.clients.matchAll({ includeUncontrolled: true });
+  const clientCacheNames = clients.map((client) => getCacheName(client.id));
+  return (await caches.keys()).filter((cacheName) => clientCacheNames.includes(cacheName));
 }
 
 /** Deletes the assets of every iframe that is gone. One in the back/forward cache stores its own again on return. */
 async function deleteAbandonedCaches() {
-  const clients = await worker.clients.matchAll({ includeUncontrolled: true });
-  const activeCacheNames = clients.map((client) => getCacheName(client.id));
-  const abandonedCacheNames = (await getCacheNames()).filter((cacheName) => !activeCacheNames.includes(cacheName));
+  const openCacheNames = await getOpenCacheNames();
+  const abandonedCacheNames = (await caches.keys()).filter((cacheName) => {
+    return cacheName.startsWith(CACHE_NAME_PREFIX) && !openCacheNames.includes(cacheName);
+  });
   await Promise.all(abandonedCacheNames.map((cacheName) => caches.delete(cacheName)));
 }
 
@@ -63,6 +73,8 @@ async function deleteAbandonedCaches() {
  */
 async function storeStaticAssets(iframeId, staticAssets) {
   await deleteAbandonedCaches();
+  // The browser lists caches in the order they were created, so a new one puts this iframe last.
+  await caches.delete(getCacheName(iframeId));
   const cache = await caches.open(getCacheName(iframeId));
   await Promise.all(
     Object.entries(staticAssets).map(async ([pathname, dataUrl]) => {
@@ -75,7 +87,7 @@ async function storeStaticAssets(iframeId, staticAssets) {
 /**
  * An iframe is served the assets it registered and no others. A document or worker that an instrument
  * creates has a client id of its own, and a navigation has none, so nothing ties their requests to one
- * iframe. They are served from the iframe that registered its assets last, if it has the path.
+ * iframe. They are served from the open iframe that registered its assets last, if it has the path.
  *
  * @param {string} clientId
  * @param {string} pathname
@@ -83,11 +95,12 @@ async function storeStaticAssets(iframeId, staticAssets) {
 async function matchStaticAsset(clientId, pathname) {
   const client = await worker.clients.get(clientId);
   if (client && new URL(client.url).pathname === `${INTERACTIVE_PATH}/iframe.html`) {
+    await registrations.get(clientId);
     return caches.match(pathname, { cacheName: getCacheName(clientId) });
   }
-  const cacheNames = await getCacheNames();
-  const matches = await Promise.all(cacheNames.map((cacheName) => caches.match(pathname, { cacheName })));
-  return matches.findLast((match) => match !== undefined);
+  await Promise.all(registrations.values());
+  const cacheName = (await getOpenCacheNames()).at(-1);
+  return cacheName && caches.match(pathname, { cacheName });
 }
 
 worker.addEventListener('message', (event) => {
@@ -101,12 +114,12 @@ worker.addEventListener('message', (event) => {
     return;
   }
   const iframe = /** @type {WindowClient} */ (event.source);
-  event.waitUntil(
-    storeStaticAssets(iframe.id, data.staticAssets).then(
-      () => event.ports[0]?.postMessage({ type: 'STATIC_ASSETS_READY' }),
-      (error) => event.ports[0]?.postMessage({ message: String(error), type: 'STATIC_ASSETS_ERROR' })
-    )
+  const registration = storeStaticAssets(iframe.id, data.staticAssets).then(
+    () => event.ports[0]?.postMessage({ type: 'STATIC_ASSETS_READY' }),
+    (error) => event.ports[0]?.postMessage({ message: String(error), type: 'STATIC_ASSETS_ERROR' })
   );
+  registrations.set(iframe.id, registration);
+  event.waitUntil(registration);
 });
 
 worker.addEventListener('fetch', (_event) => {
@@ -119,5 +132,5 @@ worker.addEventListener('fetch', (_event) => {
   if (!['GET', 'HEAD'].includes(event.request.method) || pathname === '/iframe.html') {
     return;
   }
-  event.respondWith(matchStaticAsset(event.clientId, pathname).then((asset) => asset ?? fetch(event.request)));
+  event.respondWith(matchStaticAsset(event.clientId, pathname).then((asset) => asset || fetch(event.request)));
 });

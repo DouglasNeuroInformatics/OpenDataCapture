@@ -33,9 +33,9 @@ spec (lenient percent-decoding, `;base64`). Adding an asset extension to `instru
 change here. A value that is not a `data:` URL is stored as a 500 response, so that one request
 fails instead of falling through to the server.
 
-**The browser can stop `worker.js` at any time, even mid-task, so it keeps no state in module scope.** It
-starts again, with that scope empty, for the next request. The assets live in Cache Storage, in one cache
-per iframe.
+**The browser can stop `worker.js` between events, even mid-task, so nothing in module scope may have to
+outlive the event that set it.** It starts again, with that scope empty, for the next request. The assets
+live in Cache Storage, in one cache per iframe.
 
 ## Tests
 
