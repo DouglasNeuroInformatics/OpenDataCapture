@@ -42,6 +42,7 @@
   },
   "devDependencies": {
     "@opendatacapture/runtime-v1": "workspace:*",
+    "@opendatacapture/schemas": "workspace:*",
     "react": "workspace:react__19.x@*"
   },
   "peerDependencies": {

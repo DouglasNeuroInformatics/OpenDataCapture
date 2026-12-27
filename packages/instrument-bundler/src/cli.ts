@@ -59,32 +59,32 @@ if (options.clean) {
   await fs.promises.rm(outputBase, { force: true, recursive: true });
 }
 
-const indexFiles = await glob(`${inputBase}/**/*/index.{js,jsx,ts,tsx}`);
+// Every path is passed to glob as `cwd`, never inside a pattern, where glob would read `[`, `{` or a
+// Windows `\` as syntax. The leading './' matters: glob follows a symlinked directory for a `**` only
+// when it is not the first item in the pattern.
+const indexFiles = await glob('./**/*/index.{js,jsx,ts,tsx}', { cwd: inputBase });
 
-const targetDirs = Array.from(new Set(indexFiles.map((filename) => path.dirname(filename))));
+const instrumentDirs = Array.from(new Set(indexFiles.map((filename) => path.dirname(filename))));
 
-for (const targetDir of targetDirs) {
+for (const instrumentDir of instrumentDirs) {
+  const targetDir = path.join(inputBase, instrumentDir);
   logger.verbose(`Searching for entry in target directory: ${targetDir}`);
-  const inputFiles = await glob(`${targetDir}/*`);
-
-  if (inputFiles.length === 0) {
-    logger.warn(`Failed to find any input files in directory: ${targetDir}`);
-    continue;
-  }
+  const inputNames = await glob('*', { cwd: targetDir });
 
   const inputs: BundlerInput[] = await Promise.all(
-    inputFiles.map(async (filepath) => {
+    inputNames.map(async (name) => {
+      const filepath = path.join(targetDir, name);
       const loader = inferLoader(filepath);
       return {
         content: await fs.promises.readFile(filepath, loader === 'dataurl' ? null : 'utf-8'),
-        name: path.basename(filepath)
+        name
       };
     })
   );
 
   logger.verbose(`Found input files: ${inputs.map((input) => `'${input.name}'`).join(', ')}`);
 
-  const outputBundlePath = `${targetDir.replace(inputBase, outputBase)}.js`;
+  const outputBundlePath = path.join(outputBase, `${instrumentDir}.js`);
   const outputDir = path.dirname(outputBundlePath);
 
   if (!fs.existsSync(outputDir)) {
