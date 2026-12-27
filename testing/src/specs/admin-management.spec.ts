@@ -93,7 +93,8 @@ test.describe('admin management', () => {
     const username = `user${uniqueId}`;
 
     await authenticateAs('ADMIN');
-    await page.goto('/admin/users/create');
+    await page.goto('/admin/users');
+    await page.getByRole('link', { name: 'Add User' }).press('Enter');
 
     await page.getByLabel('Username').fill(username.toUpperCase());
     await page.getByLabel('Password', { exact: true }).fill(SEEDED_USER_PASSWORD);

@@ -248,6 +248,11 @@ describe('Route', () => {
     expect(screen.getByRole('link', { name: 'Add User' }).getAttribute('href')).toBe('/admin/users/create');
   });
 
+  it('should render Add User as a link alone, so the first Enter navigates', () => {
+    renderTable([userFixture()]);
+    expect(screen.queryByRole('button', { name: 'Add User' })).toBeNull();
+  });
+
   it('should not let an administrator archive their own account', () => {
     mocks.currentUser = { username: 'jane' };
     renderTable([userFixture()]);

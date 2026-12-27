@@ -106,7 +106,20 @@ export const InstrumentCard = ({
       text: license?.name ?? 'NA',
       tooltip: (
         <Tooltip>
-          <Tooltip.Trigger className="p-0 hover:bg-transparent" size="icon" variant="ghost">
+          <Tooltip.Trigger
+            aria-label={
+              license?.isOpenSource
+                ? t({ en: 'Open-Source License', es: 'Licencia de código abierto', fr: 'Licence libre' })
+                : t({
+                    en: 'Not an Open-Source License',
+                    es: 'Licencia que no es de código abierto',
+                    fr: 'Licence non libre'
+                  })
+            }
+            className="p-0 hover:bg-transparent"
+            size="icon"
+            variant="ghost"
+          >
             {license?.isOpenSource ? (
               <BadgeCheckIcon className="fill-green-600 stroke-white" />
             ) : (

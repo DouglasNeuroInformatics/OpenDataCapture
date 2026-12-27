@@ -1,9 +1,11 @@
 import { ThemeToggle } from '@douglasneuroinformatics/libui/components';
+import { cn } from '@douglasneuroinformatics/libui/utils';
 import { Branding, LanguageToggle } from '@opendatacapture/react-core';
 import { useLocation } from '@tanstack/react-router';
 
 import { useNavItems } from '@/hooks/useNavItems';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
+import { NAV_SURFACE_CLASSES } from '@/utils/nav-surface';
 
 import { CurrentSessionCard } from '../CurrentSessionCard';
 import { EndSessionButton } from '../EndSessionButton';
@@ -68,10 +70,13 @@ export const Sidebar = () => {
             activeLanguages={activeLanguages}
             contentClassName="bg-slate-800 border-slate-700 text-slate-300"
             itemClassName="bg-slate-800 hover:bg-slate-700 focus:bg-slate-700 focus:text-slate-100"
-            triggerClassName="hover:bg-slate-800 hover:text-slate-300 focus-visible:ring-0"
+            triggerClassName={cn('hover:bg-slate-800 hover:text-slate-300', NAV_SURFACE_CLASSES.sidebar.ring)}
             variant="ghost"
           />
-          <ThemeToggle className="hover:bg-slate-800 hover:text-slate-300" variant="ghost" />
+          <ThemeToggle
+            className={cn('hover:bg-slate-800 hover:text-slate-300', NAV_SURFACE_CLASSES.sidebar.ring)}
+            variant="ghost"
+          />
         </div>
       </div>
     </div>

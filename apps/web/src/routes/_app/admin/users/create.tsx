@@ -1,9 +1,9 @@
 import React from 'react';
 
 import { estimatePasswordStrength } from '@douglasneuroinformatics/libpasswd';
-import { Button, CopyButton, Dialog, Form, Heading, Label } from '@douglasneuroinformatics/libui/components';
+import { Button, Dialog, Form, Heading, Label } from '@douglasneuroinformatics/libui/components';
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import { useFocusFirstInvalidField } from '@opendatacapture/react-core';
+import { CopyButton, useFocusFirstInvalidField } from '@opendatacapture/react-core';
 import type { Language } from '@opendatacapture/schemas/core';
 import { $BasePermissionLevel, $BaseUserData } from '@opendatacapture/schemas/user';
 import type { $CreateUserData } from '@opendatacapture/schemas/user';
@@ -425,7 +425,12 @@ const RouteComponent = () => {
             {fallbackMessage}
           </pre>
           <Dialog.Footer>
-            <CopyButton size="md" text={fallbackMessage ?? ''} variant="outline" />
+            <CopyButton
+              label={{ en: 'Copy Message', es: 'Copiar el mensaje', fr: 'Copier le message' }}
+              size="md"
+              text={fallbackMessage ?? ''}
+              variant="outline"
+            />
             <Button
               type="button"
               onClick={() => {

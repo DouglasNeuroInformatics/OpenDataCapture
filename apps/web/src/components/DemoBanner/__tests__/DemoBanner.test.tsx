@@ -28,6 +28,12 @@ describe('DemoBanner', () => {
     expect(branding.textContent).toBe('Open Data Capture');
   });
 
+  it('should focus the demo information rather than a button in it, whose tooltip would open and take the first Escape', () => {
+    render(<DemoBanner onLogin={vi.fn()} />);
+    expect(document.activeElement).toBe(screen.getByRole('dialog'));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
   it('should close the demo information when dismissed, so the login form is reachable', () => {
     render(<DemoBanner onLogin={vi.fn()} />);
     screen.getByRole('dialog');
@@ -59,6 +65,11 @@ describe('DemoBanner', () => {
       fireEvent.click(cells[0]!);
     }
     expect(onLogin.mock.calls).toEqual(DEMO_USERS.map(({ password, username }) => [{ password, username }]));
+  });
+
+  it("should name each row's button, which shows only an icon", () => {
+    render(<DemoBanner onLogin={vi.fn()} />);
+    expect(screen.getAllByRole('button', { name: 'Use These Credentials' })).toHaveLength(DEMO_USERS.length);
   });
 
   it('should log in once for a click on the row button, so the row and the button do not both fire', () => {

@@ -1,6 +1,6 @@
 import type { Assignment, AssignmentStatus } from '@opendatacapture/schemas/assignment';
 import { isRedirect } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AssignmentEmailFormProps } from '@/components/AssignmentEmailForm';
@@ -79,6 +79,10 @@ const createAssignment = (overrides: Partial<Assignment> = {}): Assignment => ({
   ...overrides
 });
 
+const assignmentA = createAssignment({ id: 'a', instrumentId: 'instrument-a' });
+const assignmentB = createAssignment({ id: 'b', instrumentId: 'instrument-b' });
+const assignmentC = createAssignment({ id: 'c', instrumentId: 'instrument-c' });
+
 const renderAssignments = (assignments: Assignment[] | undefined) => {
   mocks.assignments = assignments;
   const Component = Route.options.component!;
@@ -95,6 +99,9 @@ const openAssignment = (index = 0) => {
 
 const cancelButton = () => screen.getByTestId<HTMLButtonElement>('cancel-assignment');
 const confirmButton = () => screen.getByTestId<HTMLButtonElement>('confirm-cancel-assignment');
+
+// By text, since libui hides a table it has not measured, as every table is under happy-dom, from queries by role.
+const titleButton = () => screen.getByText('Happiness Questionnaire', { selector: 'button' });
 
 const runGuard = () => {
   const beforeLoad = Route.options.beforeLoad as (opts: { params: { subjectId: string } }) => void;
@@ -207,6 +214,26 @@ describe('Route', () => {
       expect(selection.map((row) => row.getAttribute('data-row-selected'))).toEqual(['false', 'true']);
     });
 
+    it('should keep the focus on a title when the assignments are fetched again', () => {
+      const { rerender } = renderAssignments([createAssignment()]);
+      const Component = Route.options.component!;
+      titleButton().focus();
+      mocks.assignments = [createAssignment({ status: 'CANCELED' })];
+      rerender(<Component />);
+      expect(cellTexts()[3]).toBe('Canceled');
+      expect(document.activeElement).toBe(titleButton());
+    });
+
+    it('should drop the focus when a refresh gives the row to another assignment, so Enter cannot open that one', () => {
+      const { rerender } = renderAssignments([assignmentA, assignmentB, assignmentC]);
+      const Component = Route.options.component!;
+      screen.getByText('instrument-b', { selector: 'button' }).focus();
+      mocks.assignments = [assignmentA, assignmentC];
+      rerender(<Component />);
+      expect(screen.getByText('instrument-c', { selector: 'button' })).toBeTruthy();
+      expect(document.activeElement).toBe(document.body);
+    });
+
     it.each(['Title', 'Assigned', 'Expires', 'Status'])('should sort by %s when its header is clicked', (name) => {
       const header = () => within(screen.getByTestId('data-table-head')).getByText(name).closest('button')!;
       renderAssignments([createAssignment(), createAssignment({ id: 'assignment-2' })]);
@@ -298,6 +325,50 @@ describe('Route', () => {
       expect(within(screen.getByRole('dialog')).getByRole('heading').textContent).toBe('Loaded Instrument');
     });
 
+    it('should open from the button around the instrument title, which the keyboard can reach', () => {
+      renderAssignments([createAssignment()]);
+      fireEvent.click(titleButton());
+      expect(screen.getByRole('dialog')).toBeTruthy();
+    });
+
+    it('should return focus to the title it was opened from when it closes', async () => {
+      renderAssignments([createAssignment()]);
+      titleButton().focus();
+      fireEvent.click(titleButton());
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      await waitFor(() => expect(document.activeElement).toBe(titleButton()));
+    });
+
+    describe('when the list is refreshed while it is open', () => {
+      const refreshAndClose = async (remaining: Assignment[]) => {
+        const { rerender } = renderAssignments([assignmentA, assignmentB, assignmentC]);
+        const Component = Route.options.component!;
+        const title = screen.getByText('instrument-b', { selector: 'button' });
+        title.focus();
+        fireEvent.click(title);
+        mocks.assignments = remaining;
+        rerender(<Component />);
+        fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+        await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+      };
+
+      it('should return focus to the assignment it was opened from, although the row has moved, so Enter reopens that one', async () => {
+        await refreshAndClose([assignmentB, assignmentC]);
+        expect(document.activeElement?.textContent).toBe('instrument-b');
+        expect(screen.queryByRole('dialog')).toBeNull();
+        fireEvent.click(document.activeElement!);
+        expect(screen.getByRole('dialog')).toBeTruthy();
+        expect(mocks.useInstrument).toHaveBeenLastCalledWith('instrument-b');
+      });
+
+      it('should focus the heading of the list when the assignment is no longer in it, so Enter opens no other', async () => {
+        await refreshAndClose([assignmentA, assignmentC]);
+        expect(document.activeElement).toBe(
+          screen.getByRole('heading', { name: 'Assigned Instruments' }).parentElement
+        );
+      });
+    });
+
     it('should load the instrument of the selected assignment', () => {
       renderAssignments([createAssignment({ instrumentId: 'instrument-9' })]);
       openAssignment();
@@ -311,12 +382,27 @@ describe('Route', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
 
+    it('should keep the focus on the title while the instrument loads, since nothing else can take it yet', () => {
+      mocks.isInstrumentLoaded = false;
+      renderAssignments([createAssignment()]);
+      titleButton().focus();
+      fireEvent.click(titleButton());
+      expect(screen.getByTestId('assignment-row-selection').getAttribute('data-row-selected')).toBe('true');
+      expect(document.activeElement).toBe(titleButton());
+    });
+
     it('should link to the assignment url and encode it as a qr code', () => {
       renderAssignments([createAssignment()]);
       openAssignment();
       const url = 'https://gateway.example.org/assignments/assignment-1';
       expect(screen.getByRole('link').getAttribute('href')).toBe(url);
       expect(screen.getByTestId('qr-code').textContent).toBe(url);
+    });
+
+    it('should name the button that copies the link, which shows only an icon', () => {
+      renderAssignments([createAssignment()]);
+      openAssignment();
+      expect(screen.getByRole('button', { name: 'Copy Link' })).toBeTruthy();
     });
 
     it("should offer to email an outstanding assignment in the instrument's supported languages", () => {
