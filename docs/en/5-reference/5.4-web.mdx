@@ -7,14 +7,29 @@ sidebar:
 
 import { FileTree } from '@astrojs/starlight/components';
 
-The web client is a single page application (SPA), the architecture of which is based heavily on the patterns
-in [Bulletproof React](https://github.com/alan2207/bulletproof-react).
+The web client is a single page application (SPA) built with [Vite](https://vite.dev/) and [React](https://react.dev/).
+It uses [TanStack Router](https://tanstack.com/router) for routing, [TanStack Query](https://tanstack.com/query) for data
+fetching, [Zustand](https://zustand.docs.pmnd.rs/) for global state and [Tailwind CSS](https://tailwindcss.com/) for
+styling. The code is organized by layer, rather than by feature.
 
 ### Directory Structure
 
 <FileTree>
-  - src/ - assets contains static files (e.g., images, fonts) - components common reusable components - features
-  contains code specific to a feature - hooks shared hooks - services re-exporting preconfigured libraries - store
-  global state stores managed with zustand - testing - translations - typings - App.tsx the top-level element of the
-  application - Router.tsx the routing configuration - config.ts - main.tsx the entry point to the application
+
+- src/
+  - components/ Shared presentational components
+  - hooks/ Data fetching and other shared hooks
+  - providers/ Components that wrap the signed-in part of the application
+  - routes/ The pages, one file per route
+  - services/ Preconfigured libraries (e.g., axios, i18n, TanStack Query)
+  - store/ The global state store
+  - testing/ Helpers for tests and stories
+  - translations/ Text in each supported language
+  - utils/ Helper functions
+  - App.tsx The top-level element of the application
+  - config.ts The settings read from the environment
+  - main.tsx The entry point to the application
+  - route-tree.ts The route tree, generated from the files in routes
+  - router.tsx The router, created from the route tree
+
 </FileTree>

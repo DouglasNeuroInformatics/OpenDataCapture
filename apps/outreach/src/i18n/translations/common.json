@@ -11,6 +11,10 @@
     "en": "Change Theme",
     "fr": "Changer le thème"
   },
+  "closeMenu": {
+    "en": "Close menu",
+    "fr": "Fermer le menu"
+  },
   "docs": {
     "en": "Docs",
     "fr": "Documentation"
@@ -23,9 +27,21 @@
     "en": "Instrument Playground",
     "fr": "Bac à sable d'instruments"
   },
+  "navigationMenu": {
+    "en": "Navigation menu",
+    "fr": "Menu de navigation"
+  },
+  "nextTestimonial": {
+    "en": "Next testimonial",
+    "fr": "Témoignage suivant"
+  },
   "noContent": {
     "en": "There is no content here at the moment",
     "fr": "Il n'y a pas de contenu ici pour le moment"
+  },
+  "openMenu": {
+    "en": "Open menu",
+    "fr": "Ouvrir le menu"
   },
   "overview": {
     "en": "Overview",
@@ -38,6 +54,10 @@
   "pageNotFoundHint": {
     "en": "Please verify the URL or use the navigation menu above to find what you're looking for.",
     "fr": "Veuillez vérifier l'URL ou utiliser le menu de navigation ci-dessus pour trouver ce que vous cherchez."
+  },
+  "previousTestimonial": {
+    "en": "Previous testimonial",
+    "fr": "Témoignage précédent"
   },
   "team": {
     "en": "Team",
