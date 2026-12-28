@@ -50,7 +50,8 @@ export default defineInstrument({
 
       document.addEventListener('keydown', keyDownHandler, false);
       document.addEventListener('keyup', keyUpHandler, false);
-      document.addEventListener('mousemove', mouseMoveHandler, false);
+      document.addEventListener('pointerdown', pointerHandler, false);
+      document.addEventListener('pointermove', pointerHandler, false);
 
       function keyDownHandler(e: KeyboardEvent) {
         if (e.code === 'ArrowRight') {
@@ -66,7 +67,10 @@ export default defineInstrument({
           leftPressed = false;
         }
       }
-      function mouseMoveHandler(e: MouseEvent) {
+      function pointerHandler(e: PointerEvent) {
+        if (!e.isPrimary) {
+          return;
+        }
         const relativeX = e.clientX - canvas.offsetLeft;
         if (relativeX > 0 && relativeX < canvas.width) {
           paddleX = relativeX - paddleWidth / 2;
@@ -192,7 +196,7 @@ export default defineInstrument({
     title: 'Breakout Task'
   },
   internal: {
-    edition: 1,
+    edition: 2,
     name: 'BREAKOUT_TASK'
   },
   kind: 'INTERACTIVE',
