@@ -107,7 +107,13 @@ describe('capRouter', () => {
 
     it('should give out the token that authorizes submissions, which any later process of the gateway accepts', async () => {
       cap.validateToken.mockResolvedValueOnce({ success: true });
-      prisma.remoteAssignmentModel.findFirst.mockResolvedValueOnce({ completedAt: null, id: 'assignment-1' });
+      // An hour past its expiry, which a page opened before it is still given to submit.
+      prisma.remoteAssignmentModel.findFirst.mockResolvedValueOnce({
+        completedAt: null,
+        expiresAt: new Date(Date.now() - 60 * 60 * 1000),
+        expiryTimeZone: 'UTC',
+        id: 'assignment-1'
+      });
       const response = await post('/verify', { id: 'assignment-1', token: 'good-token' });
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ token: generateToken('assignment-1') });

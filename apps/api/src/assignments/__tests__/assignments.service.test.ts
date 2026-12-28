@@ -24,6 +24,14 @@ import { AssignmentsService } from '../assignments.service';
 
 const GROUP_ID = 'group-1';
 
+const outstandingAssignment = (expiresAt: Date) => ({
+  expiresAt,
+  expiryTimeZone: 'America/Toronto',
+  instrumentId: 'instrument-1',
+  status: 'OUTSTANDING',
+  subjectId: 'subject-1'
+});
+
 const futureDate = () => new Date(Date.now() + 86_400_000);
 
 /**
@@ -220,12 +228,17 @@ describe('AssignmentsService', () => {
     });
 
     it('should report an outstanding unexpired assignment as a conflict', async () => {
-      assignmentModel.findMany.mockResolvedValueOnce([{ instrumentId: 'instrument-1', subjectId: 'subject-1' }]);
+      assignmentModel.findMany.mockResolvedValueOnce([outstandingAssignment(futureDate())]);
       const failure = await failureOf(assignmentsService.bulkPreflight(request(), permissiveUser()));
       expect(failure.issues).toContainEqual({
         conflicts: [{ instrumentId: 'instrument-1', subjectId: 'subject-1' }],
         kind: 'CONFLICT'
       });
+    });
+
+    it('should not report one whose link has expired, though the gateway has yet to say so', async () => {
+      assignmentModel.findMany.mockResolvedValueOnce([outstandingAssignment(new Date(0))]);
+      await expect(assignmentsService.bulkPreflight(request(), permissiveUser())).resolves.toBeDefined();
     });
 
     it('should scope the conflict query to this group, instrument, subjects, and live assignments only', async () => {
@@ -470,7 +483,7 @@ describe('AssignmentsService', () => {
     });
 
     it('should re-run the conflict check at create time, closing the race between review and submit', async () => {
-      assignmentModel.findMany.mockResolvedValueOnce([{ instrumentId: 'instrument-1', subjectId: 'subject-1' }]);
+      assignmentModel.findMany.mockResolvedValueOnce([outstandingAssignment(futureDate())]);
       await expect(assignmentsService.createBulk(request(), permissiveUser())).rejects.toBeInstanceOf(
         UnprocessableEntityException
       );

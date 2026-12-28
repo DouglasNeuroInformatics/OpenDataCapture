@@ -42,7 +42,16 @@ const $Assignment = $BaseModel.extend({
 type RemoteAssignment = z.infer<typeof $RemoteAssignment>;
 const $RemoteAssignment = $Assignment.omit({ instrumentId: true, updatedAt: true }).extend({
   encryptedData: z.string().nullable(),
+  /** When answers were last submitted. A gateway older than this field does not send it. */
+  lastSubmittedAt: $DateLike.nullish(),
   symmetricKey: z.string().nullable()
+});
+
+/** What the API sends of an assignment to create it on the gateway: all but what is submitted to it there. */
+const $UnsubmittedRemoteAssignment = $RemoteAssignment.omit({
+  encryptedData: true,
+  lastSubmittedAt: true,
+  symmetricKey: true
 });
 
 /** The largest number of subjects one bulk operation may target. */
@@ -160,7 +169,7 @@ const $BulkAssignmentPreflightResult = z.object({
 
 /** The DTO transferred from the core API to the external gateway when creating an assignment. */
 type CreateRemoteAssignmentInputData = z.input<typeof $CreateRemoteAssignmentData>;
-const $CreateRemoteAssignmentData = $RemoteAssignment.omit({ encryptedData: true, symmetricKey: true }).extend({
+const $CreateRemoteAssignmentData = $UnsubmittedRemoteAssignment.extend({
   instrumentContainer: $InstrumentBundleContainer,
   publicKey: $Uint8ArrayLike
 });
@@ -177,7 +186,7 @@ type CreateRemoteAssignmentsInputData = z.input<typeof $CreateRemoteAssignmentsD
 const $CreateRemoteAssignmentsData = z.object({
   assignments: z
     .array(
-      $RemoteAssignment.omit({ encryptedData: true, symmetricKey: true }).extend({
+      $UnsubmittedRemoteAssignment.extend({
         instrumentId: z.string().min(1),
         publicKey: $Uint8ArrayLike
       })
@@ -236,6 +245,23 @@ const $UpdateRemoteAssignmentData = z.discriminatedUnion('kind', [
   })
 ]);
 
+/**
+ * When the link of an assignment stops opening. Without a time zone, as on every assignment created
+ * before one was stored, the expiry tells only which UTC calendar day was picked, so the link stays
+ * open until that day is over everywhere, which is last in UTC-12.
+ */
+function getAssignmentCutoff({ expiresAt, expiryTimeZone }: Pick<Assignment, 'expiresAt' | 'expiryTimeZone'>): Date {
+  if (expiryTimeZone) {
+    return expiresAt;
+  }
+  return new Date(Date.UTC(expiresAt.getUTCFullYear(), expiresAt.getUTCMonth(), expiresAt.getUTCDate() + 1, 12));
+}
+
+/** Whether the subject can still open the link of an assignment and complete it. */
+function isAssignmentOpen({ status, ...expiry }: Pick<Assignment, 'expiresAt' | 'expiryTimeZone' | 'status'>): boolean {
+  return status === 'OUTSTANDING' && Date.now() < getAssignmentCutoff(expiry).getTime();
+}
+
 export type {
   Assignment,
   AssignmentStatus,
@@ -269,5 +295,7 @@ export {
   $UpdateAssignmentData,
   $UpdateRemoteAssignmentData,
   BULK_ASSIGNMENT_MAX_SUBJECTS,
-  DEFAULT_ASSIGNMENT_DURATION_DAYS
+  DEFAULT_ASSIGNMENT_DURATION_DAYS,
+  getAssignmentCutoff,
+  isAssignmentOpen
 };

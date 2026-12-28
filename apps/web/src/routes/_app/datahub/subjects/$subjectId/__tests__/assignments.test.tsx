@@ -241,6 +241,18 @@ describe('Route', () => {
       fireEvent.click(header());
       expect(header().querySelector('.lucide-chevrons-up-down')).toBeNull();
     });
+
+    it('should sort by the expiry day shown, though a later day can end earlier in a time zone further ahead', () => {
+      const samoa = { expiresAt: new Date('2030-01-15T10:59:59.999Z'), expiryTimeZone: 'Pacific/Pago_Pago' };
+      const kiribati = { expiresAt: new Date('2030-01-15T09:59:59.999Z'), expiryTimeZone: 'Pacific/Kiritimati' };
+      const earlier = { expiresAt: new Date('2030-01-13T23:59:59.999Z'), expiryTimeZone: 'UTC' };
+      renderAssignments(
+        [kiribati, earlier, samoa].map((expiry, index) => createAssignment({ ...expiry, id: `assignment-${index}` }))
+      );
+      fireEvent.click(within(screen.getByTestId('data-table-head')).getByText('Expires').closest('button')!);
+      const days = screen.getAllByTestId('data-table-row').map((row) => row.children[2]!.textContent);
+      expect(days).toEqual(['2030-01-15', '2030-01-14', '2030-01-13']);
+    });
   });
 
   describe('subject assignments shown to a tutorial', () => {
@@ -406,15 +418,18 @@ describe('Route', () => {
     });
 
     it("should offer to email an outstanding assignment in the instrument's supported languages", () => {
-      renderAssignments([createAssignment()]);
+      renderAssignments([createAssignment({ expiresAt: new Date('2126-07-01T00:00:00Z') })]);
       openAssignment();
       const emailForm = screen.getByTestId('assignment-email-form');
       expect(emailForm.dataset.assignmentId).toBe('assignment-1');
       expect(emailForm.dataset.languages).toBe('en,fr');
     });
 
-    it('should not offer to email an assignment that can no longer be completed', () => {
-      renderAssignments([createAssignment({ status: 'COMPLETE' })]);
+    it.each([
+      ['was completed', { expiresAt: new Date('2126-07-01T00:00:00Z'), status: 'COMPLETE' as const }],
+      ['expired since the gateway last reported it', { expiresAt: new Date(0) }]
+    ])('should not offer to email an assignment that %s, as its link cannot be used', (_, overrides) => {
+      renderAssignments([createAssignment(overrides)]);
       openAssignment();
       expect(screen.queryByTestId('assignment-email-form')).toBeNull();
     });

@@ -53,7 +53,7 @@ const Assignment = ({ id, initialSeriesIndex, redirectUrl, target }: AssignmentP
   const savedItemNotificationIdRef = useRef<number>(undefined);
 
   // Solving the Cap challenge redeems a token that lasts 20 minutes; exchange it immediately for the
-  // one that authorizes submissions, which does not expire, so the form is not bound by that lifetime.
+  // one that authorizes submissions, which lasts as long as the assignment, so the form is not bound by it.
   const handleSolve = async (capToken: string) => {
     try {
       const response = await axios.post<AssignmentVerificationResult>('/api/auth/verify', { id, token: capToken });

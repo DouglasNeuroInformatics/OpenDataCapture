@@ -14,8 +14,9 @@ import { $RemoteSetupState } from '@opendatacapture/schemas/gateway';
 import type { GatewayHealthcheckSuccessResult } from '@opendatacapture/schemas/gateway';
 import { Router } from 'express';
 
+import { resolveAssignmentStatus } from '@/lib/assignment-expiry';
 import { parseAssignmentTarget } from '@/lib/assignment-target';
-import { findOutstandingAssignment } from '@/lib/outstanding-assignment';
+import { findSubmittableAssignment } from '@/lib/outstanding-assignment';
 import { prisma } from '@/lib/prisma';
 import { countSubmittedSeriesItems } from '@/lib/series-progress';
 import { updateSetupState } from '@/lib/setup-state';
@@ -34,7 +35,7 @@ const submissionRouter = Router();
  * is stored between the read and the write, this one writes nothing and is judged again.
  */
 async function storeSubmission(id: string, submission: UpdateRemoteAssignmentData): Promise<void> {
-  const assignment = await findOutstandingAssignment(id);
+  const assignment = await findSubmittableAssignment(id);
 
   const target = parseAssignmentTarget(assignment);
   if (submission.kind === 'SERIES' && target.kind === 'SERIES') {
@@ -74,10 +75,12 @@ async function storeSubmission(id: string, submission: UpdateRemoteAssignmentDat
     );
   }
 
+  const submittedAt = new Date();
   const { count } = await prisma.remoteAssignmentModel.updateMany({
     data: {
-      completedAt: submission.status === 'COMPLETE' ? new Date() : undefined,
+      completedAt: submission.status === 'COMPLETE' ? submittedAt : undefined,
       encryptedData,
+      lastSubmittedAt: submittedAt,
       status: submission.status,
       symmetricKey
     },
@@ -97,7 +100,7 @@ router.get(
       assignments.map((assignment) => {
         return {
           ...assignment,
-          status: assignment.status as AssignmentStatus
+          status: resolveAssignmentStatus({ ...assignment, status: assignment.status as AssignmentStatus })
         };
       }) satisfies RemoteAssignment[]
     );

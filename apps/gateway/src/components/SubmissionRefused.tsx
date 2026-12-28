@@ -19,6 +19,18 @@ const COPY = {
       fr: "Vos réponses à ce questionnaire avaient déjà été reçues. Elles ont été conservées, et les changements apportés depuis n'ont pas été enregistrés."
     }
   },
+  ASSIGNMENT_EXPIRED: {
+    heading: {
+      en: 'Link Expired',
+      es: 'Enlace expirado',
+      fr: 'Lien expiré'
+    },
+    message: {
+      en: 'This link has expired, so the answers you just sent were not saved. Any answers you submitted earlier were kept. Contact the person who sent you this link.',
+      es: 'Este enlace expiró, por lo que las respuestas que acaba de enviar no se guardaron. Las respuestas que haya enviado antes se conservaron. Comuníquese con la persona que le envió este enlace.',
+      fr: "Ce lien a expiré; les réponses que vous venez d'envoyer n'ont donc pas été enregistrées. Les réponses envoyées auparavant ont été conservées. Communiquez avec la personne qui vous a envoyé ce lien."
+    }
+  },
   // Imported since an earlier attempt that seemed to fail, or else cancelled: the gateway cannot tell.
   ASSIGNMENT_NOT_FOUND: {
     heading: {

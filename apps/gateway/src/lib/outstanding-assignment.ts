@@ -1,8 +1,9 @@
 import type { UnavailableReason } from '@/components/Unavailable';
+import { isClosedToSubmissions, isClosedToVisitors } from '@/lib/assignment-expiry';
 import { prisma } from '@/lib/prisma';
 import { HttpException } from '@/utils/http-exception';
 
-export class AssignmentUnavailableException extends HttpException {
+class AssignmentUnavailableException extends HttpException {
   constructor(
     status: number,
     message: string,
@@ -12,8 +13,11 @@ export class AssignmentUnavailableException extends HttpException {
   }
 }
 
-/** Finds an assignment that still accepts submissions, whether its page is opened or something is sent to it. */
-export async function findOutstandingAssignment(id: string) {
+const createExpiredException = (id: string) => {
+  return new AssignmentUnavailableException(410, `Assignment Expired with ID: ${id}`, 'ASSIGNMENT_EXPIRED');
+};
+
+async function findUncompletedAssignment(id: string) {
   const assignment = await prisma.remoteAssignmentModel.findFirst({
     where: { id }
   });
@@ -28,3 +32,23 @@ export async function findOutstandingAssignment(id: string) {
   }
   return assignment;
 }
+
+/** Finds an assignment its patient can still open. */
+async function findOpenAssignment(id: string) {
+  const assignment = await findUncompletedAssignment(id);
+  if (isClosedToVisitors(assignment)) {
+    throw createExpiredException(id);
+  }
+  return assignment;
+}
+
+/** Finds an assignment that accepts what its page sends, which one already open goes on doing for a while. */
+async function findSubmittableAssignment(id: string) {
+  const assignment = await findUncompletedAssignment(id);
+  if (isClosedToSubmissions(assignment)) {
+    throw createExpiredException(id);
+  }
+  return assignment;
+}
+
+export { AssignmentUnavailableException, findOpenAssignment, findSubmittableAssignment };

@@ -7,6 +7,7 @@ import { Button, Dialog, Heading, Input, Label, Sheet } from '@douglasneuroinfor
 import type { TanstackTable } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { CopyButton, useDialogFocus } from '@opendatacapture/react-core';
+import { isAssignmentOpen } from '@opendatacapture/schemas/assignment';
 import type { Assignment, AssignmentStatus } from '@opendatacapture/schemas/assignment';
 import { createFileRoute, redirect } from '@tanstack/react-router';
 
@@ -82,10 +83,10 @@ const AssignmentSlider: React.FC<{
               <CopyButton label={COPY_LINK_LABEL} size="sm" text={assignment?.url ?? ''} variant="outline" />
             </div>
             <QRCode url={assignment?.url ?? 'javascript:void(0)'} />
-            {/* Only an outstanding assignment can still be completed, so only it is worth emailing.
+            {/* Only an open assignment can still be completed, so the API emails the link of no other.
                 Keyed per assignment: the sheet is reused across selections, and a template chosen
                 for one assignment must not silently carry over to the next one opened. */}
-            {assignment?.status === 'OUTSTANDING' && (
+            {assignment && isAssignmentOpen(assignment) && (
               <AssignmentEmailForm
                 assignment={assignment}
                 initialLanguage={getLinkLanguage(assignment.url)}
@@ -224,9 +225,10 @@ const AssignmentsTable: React.FC<{
         header: ({ column }) => <SortableHeader column={column} label={t('assignments.assignedAt')} />
       },
       {
-        accessorKey: 'expiresAt',
-        cell: (ctx) => getExpiryDay(ctx.row.original),
-        header: ({ column }) => <SortableHeader column={column} label={t('assignments.expiresAt')} />
+        accessorFn: getExpiryDay,
+        header: ({ column }) => <SortableHeader column={column} label={t('assignments.expiresAt')} />,
+        id: 'expiresAt',
+        sortDescFirst: true
       },
       {
         accessorKey: 'statusLabel',

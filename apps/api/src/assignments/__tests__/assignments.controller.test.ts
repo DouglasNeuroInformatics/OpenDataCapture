@@ -1,7 +1,7 @@
 import type { RequestUser } from '@douglasneuroinformatics/libnest';
 import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Language } from '@opendatacapture/schemas/core';
 import { DEFAULT_ASSIGNMENT_EMAIL_TEMPLATE } from '@opendatacapture/schemas/mail';
@@ -18,10 +18,11 @@ import { AssignmentsService } from '../assignments.service';
 const currentUser = { ability: {} as AppAbility, id: 'user-1' } as RequestUser;
 
 const assignment = {
-  expiresAt: new Date('2026-08-01T12:00:00.000Z'),
+  expiresAt: new Date('2126-08-01T12:00:00.000Z'),
   expiryTimeZone: 'America/Toronto',
   groupId: 'group-1',
   id: 'assignment-1',
+  status: 'OUTSTANDING',
   url: 'https://gateway.example.org/assignments/abc'
 };
 
@@ -139,6 +140,15 @@ describe('AssignmentsController', () => {
         recipient: 'p@x.org',
         template: DEFAULT_ASSIGNMENT_EMAIL_TEMPLATE
       });
+    });
+
+    it.each([
+      ['has expired', { expiresAt: new Date(0) }],
+      ['was completed', { status: 'COMPLETE' }]
+    ])('refuses to send a link that %s, since the recipient could not open it', async (_, change) => {
+      assignmentsService.findById.mockResolvedValueOnce({ ...assignment, ...change });
+      await expect(sendEmail({ language: 'en', recipient: 'p@x.org' })).rejects.toBeInstanceOf(ConflictException);
+      expect(mailService.sendAssignmentEmail).not.toHaveBeenCalled();
     });
 
     // Rendering is the mail service's job, so the raw date has to survive the hand-off — a
@@ -311,10 +321,11 @@ describe('AssignmentsController', () => {
 
   describe('sendBulkEmail', () => {
     const second = {
-      expiresAt: new Date('2026-09-01T12:00:00.000Z'),
+      expiresAt: new Date('2126-09-01T12:00:00.000Z'),
       expiryTimeZone: 'Asia/Tokyo',
       groupId: 'group-1',
       id: 'assignment-2',
+      status: 'OUTSTANDING',
       url: 'https://gateway.example.org/assignments/def'
     };
 
@@ -386,6 +397,16 @@ describe('AssignmentsController', () => {
           templateId: 'gone'
         })
       ).rejects.toThrow(BadRequestException);
+      expect(mailService.sendAssignmentEmail).not.toHaveBeenCalled();
+    });
+
+    it('refuses the whole message when one of its links has expired', async () => {
+      assignmentsService.findById
+        .mockResolvedValueOnce(assignment)
+        .mockResolvedValueOnce({ ...second, expiresAt: new Date(0) });
+      await expect(
+        sendBulkEmail({ assignmentIds: ['assignment-1', 'assignment-2'], language: 'en', recipient: 'p@x.org' })
+      ).rejects.toBeInstanceOf(ConflictException);
       expect(mailService.sendAssignmentEmail).not.toHaveBeenCalled();
     });
 

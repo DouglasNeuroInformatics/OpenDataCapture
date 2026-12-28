@@ -77,9 +77,12 @@ const seriesContainer = {
   kind: 'SERIES'
 };
 
+const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
+
 type StoredSubmission = {
   completedAt?: Date | null;
   encryptedData: null | string;
+  expiresAt?: Date;
   symmetricKey: null | string;
   target?: typeof instrumentContainer | typeof seriesContainer;
 };
@@ -89,6 +92,8 @@ async function createStoredAssignment(id: string, { target = instrumentContainer
   const { privateKey, publicKey } = await HybridCrypto.generateKeyPair();
   const row = {
     completedAt: null,
+    expiresAt: hoursFromNow(24),
+    expiryTimeZone: 'UTC',
     ...stored,
     getPublicKey: () => Promise.resolve(publicKey),
     id,
@@ -151,10 +156,18 @@ describe('apiRouter', () => {
 
   describe('GET /assignments', () => {
     it('should list every assignment, since the API reconciles the whole set on each sync', async () => {
-      prisma.remoteAssignmentModel.findMany.mockResolvedValueOnce([{ id: 'assignment-1', status: 'OUTSTANDING' }]);
+      const row = { expiresAt: hoursFromNow(1), expiryTimeZone: 'UTC', id: 'assignment-1', status: 'OUTSTANDING' };
+      prisma.remoteAssignmentModel.findMany.mockResolvedValueOnce([row]);
       const response = await request('GET', '/assignments');
-      expect(await response.json()).toEqual([{ id: 'assignment-1', status: 'OUTSTANDING' }]);
+      expect(await response.json()).toEqual([{ ...row, expiresAt: row.expiresAt.toISOString() }]);
       expect(prisma.remoteAssignmentModel.findMany).toHaveBeenCalledWith();
+    });
+
+    it('should report an assignment nobody completed in time as expired, so the API imports what it has and deletes it', async () => {
+      const row = { expiresAt: hoursFromNow(-3), expiryTimeZone: 'UTC', id: 'assignment-1', status: 'OUTSTANDING' };
+      prisma.remoteAssignmentModel.findMany.mockResolvedValueOnce([row]);
+      const response = await request('GET', '/assignments');
+      expect(await response.json()).toMatchObject([{ status: 'EXPIRED' }]);
     });
   });
 
@@ -321,6 +334,21 @@ describe('apiRouter', () => {
       expect(prisma.remoteAssignmentModel.updateMany).not.toHaveBeenCalled();
     });
 
+    it('should store what a page left open sends for two hours after the link expires, and nothing later', async () => {
+      const submission = { data: 1, kind: 'SCALAR', status: 'COMPLETE' };
+      const { row } = await createStoredAssignment('late', {
+        encryptedData: null,
+        expiresAt: hoursFromNow(-3),
+        symmetricKey: null
+      });
+      const refused = await request('PATCH', '/assignments/late', submission);
+      expect(await refused.json()).toMatchObject({ code: 'ASSIGNMENT_EXPIRED', statusCode: 410 });
+      expect(row.encryptedData).toBeNull();
+      row.expiresAt = hoursFromNow(-1);
+      expect((await request('PATCH', '/assignments/late', submission)).status).toBe(200);
+      expect(row.encryptedData).not.toBeNull();
+    });
+
     it('should tell a patient who sends their last submission again that it was received', async () => {
       await createStoredAssignment('last-repeat', { encryptedData: null, symmetricKey: null });
       const submission = { data: 1, kind: 'SCALAR', status: 'COMPLETE' };
@@ -342,6 +370,13 @@ describe('apiRouter', () => {
       const [emptyKey, symmetricKey] = row.symmetricKey!.split('$');
       expect([emptyData, emptyKey]).toEqual(['', '']);
       expect(await decrypt(privateKey, cipherText!, symmetricKey!)).toBe(JSON.stringify({ item: 1 }));
+    });
+
+    it('should record when each series item is submitted, which dates its record if the series is never finished', async () => {
+      await createStoredAssignment('dated', { encryptedData: null, symmetricKey: null, target: seriesContainer });
+      await request('PATCH', '/assignments/dated', { data: 1, itemIndex: 0, kind: 'SERIES' });
+      const { data } = prisma.remoteAssignmentModel.updateMany.mock.lastCall![0];
+      expect(data).toMatchObject({ completedAt: undefined, lastSubmittedAt: expect.any(Date) });
     });
 
     it('should store a series item once when it is submitted again, as after a save that timed out in the browser', async () => {

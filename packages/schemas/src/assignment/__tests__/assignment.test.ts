@@ -9,7 +9,9 @@ import {
   $CreateBulkAssignmentsData,
   $CreateRemoteAssignmentsData,
   $UpdateRemoteAssignmentData,
-  BULK_ASSIGNMENT_MAX_SUBJECTS
+  BULK_ASSIGNMENT_MAX_SUBJECTS,
+  getAssignmentCutoff,
+  isAssignmentOpen
 } from '../assignment.js';
 
 const futureDate = () => new Date(Date.now() + 86_400_000);
@@ -299,5 +301,39 @@ describe('$UpdateRemoteAssignmentData', () => {
 
   it('should reject a series submission without a position, which could be stored against the wrong item', () => {
     expect($UpdateRemoteAssignmentData.safeParse({ data: {}, kind: 'SERIES' }).success).toBe(false);
+  });
+});
+
+describe('getAssignmentCutoff', () => {
+  it('should be the stored expiry when it came with the time zone of the day picked', () => {
+    const expiresAt = new Date('2026-03-01T04:59:59.999Z');
+    expect(getAssignmentCutoff({ expiresAt, expiryTimeZone: 'America/Toronto' })).toEqual(expiresAt);
+  });
+
+  // The two forms stored either end of the UTC day picked before they stored its time zone.
+  it.each(['2026-02-28T00:00:00.000Z', '2026-02-28T23:59:59.999Z'])(
+    'should be when the UTC day of %s is over in UTC-12, so no one loses part of the day they were promised',
+    (expiresAt) => {
+      const cutoff = getAssignmentCutoff({ expiresAt: new Date(expiresAt), expiryTimeZone: null });
+      expect(cutoff).toEqual(new Date('2026-03-01T12:00:00.000Z'));
+    }
+  );
+});
+
+describe('isAssignmentOpen', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['OUTSTANDING', -1, true],
+    ['OUTSTANDING', 0, false],
+    ['COMPLETE', -1, false],
+    ['CANCELED', -1, false]
+  ] as const)('should tell whether the link of one that is %s can be opened %i ms from its expiry', (...args) => {
+    const [status, offset, isOpen] = args;
+    const expiresAt = new Date('2026-03-01T04:59:59.999Z');
+    vi.useFakeTimers({ now: expiresAt.getTime() + offset, toFake: ['Date'] });
+    expect(isAssignmentOpen({ expiresAt, expiryTimeZone: 'America/Toronto', status })).toBe(isOpen);
   });
 });
