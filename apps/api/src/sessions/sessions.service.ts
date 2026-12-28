@@ -7,13 +7,19 @@ import type { Prisma, Session } from '@prisma/client';
 import { ObjectId } from 'mongodb';
 
 import { accessibleQuery } from '@/auth/ability.utils';
+import type { RuntimePrismaClient } from '@/core/prisma';
 import type { EntityOperationOptions } from '@/core/types';
 import { GroupsService } from '@/groups/groups.service';
 import { SubjectsService } from '@/subjects/subjects.service';
 import { UsersService } from '@/users/users.service';
 
+type SessionOperationOptions = EntityOperationOptions & {
+  /** The transaction to read or create sessions in. Creating one still writes its subject outside it. */
+  transaction?: Pick<RuntimePrismaClient, 'session'>;
+};
+
 /** The batched form of `$CreateSessionData`: what varies per session, and what the batch shares. */
-type CreateSessionOptions = EntityOperationOptions & {
+type CreateSessionOptions = SessionOperationOptions & {
   /**
    * Refuse to create a subject. A subject missing from the database is reported as not found rather
    * than created, for a caller that already knows the subject exists and must not bring back one
@@ -66,7 +72,7 @@ export class SessionsService {
    */
   async createMany(
     { entries, groupId, type, username }: CreateManySessionsData,
-    { ability, requireExistingSubjects = false }: CreateSessionOptions = {}
+    { ability, requireExistingSubjects = false, transaction }: CreateSessionOptions = {}
   ): Promise<Session[]> {
     if (entries.length === 0) {
       return [];
@@ -99,7 +105,7 @@ export class SessionsService {
     // createMany does not return the documents it inserted.
     const ids = entries.map(() => new ObjectId().toHexString());
 
-    await this.sessionModel.createMany({
+    await (transaction?.session ?? this.sessionModel).createMany({
       data: entries.map((entry, index) => ({
         date: entry.date,
         groupId: group?.id ?? null,
@@ -112,7 +118,7 @@ export class SessionsService {
 
     // The caller never receives these sessions if the read-back fails, so it cannot roll them back.
     try {
-      return await this.readBackInOrder(ids);
+      return await this.readBackInOrder(ids, transaction);
     } catch (err) {
       await this.deleteByIds(ids);
       throw err;
@@ -156,8 +162,8 @@ export class SessionsService {
     return sessionsWithUsers;
   }
 
-  async findById(id: string, { ability }: EntityOperationOptions = {}) {
-    const session = await this.sessionModel.findFirst({
+  async findById(id: string, { ability, transaction }: SessionOperationOptions = {}) {
+    const session = await (transaction?.session ?? this.sessionModel).findFirst({
       where: { AND: [accessibleQuery(ability, 'read', 'Session')], id }
     });
     if (!session) {
@@ -166,8 +172,8 @@ export class SessionsService {
     return session;
   }
 
-  private async readBackInOrder(ids: string[]) {
-    const created = await this.sessionModel.findMany({
+  private async readBackInOrder(ids: string[], transaction: SessionOperationOptions['transaction']) {
+    const created = await (transaction?.session ?? this.sessionModel).findMany({
       include: { subject: true },
       where: { id: { in: ids } }
     });

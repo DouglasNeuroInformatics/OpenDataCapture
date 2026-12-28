@@ -1,5 +1,5 @@
 import { HybridCrypto } from '@douglasneuroinformatics/libcrypto';
-import { ConfigService, LoggingService } from '@douglasneuroinformatics/libnest';
+import { ConfigService, InjectPrismaClient, LoggingService } from '@douglasneuroinformatics/libnest';
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import type { OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { getSeriesInstrumentItems } from '@opendatacapture/instrument-utils';
@@ -9,6 +9,8 @@ import { $Json } from '@opendatacapture/schemas/core';
 import type { Json } from '@opendatacapture/schemas/core';
 
 import { AssignmentsService } from '@/assignments/assignments.service';
+import type { RuntimePrismaClient } from '@/core/prisma';
+import { MAX_TRANSACTION_DURATION_MILLISECONDS } from '@/core/transactions';
 import { InstrumentRecordsService } from '@/instrument-records/instrument-records.service';
 import { InstrumentsService } from '@/instruments/instruments.service';
 import { SessionsService } from '@/sessions/sessions.service';
@@ -27,6 +29,7 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
 
   constructor(
     configService: ConfigService,
+    @InjectPrismaClient() private readonly prismaClient: RuntimePrismaClient,
     private readonly assignmentsService: AssignmentsService,
     private readonly gatewayService: GatewayService,
     private readonly instrumentsService: InstrumentsService,
@@ -74,32 +77,17 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
       return;
     }
 
-    const trackedAssignments = await this.deleteOrphanedRemoteAssignments(remoteAssignments);
+    const outstandingAssignments = await this.deleteStaleRemoteAssignments(remoteAssignments);
 
-    for (const assignment of trackedAssignments) {
+    for (const assignment of outstandingAssignments) {
+      if (assignment.status === 'OUTSTANDING') {
+        continue;
+      }
       // A failure for one assignment must not prevent the others from being synchronized. The status
       // is left untouched so the assignment is retried on the next interval.
       try {
-        let recordsDate: Date | null = null;
-        if (assignment.status === 'OUTSTANDING') {
-          continue;
-        } else if (assignment.status === 'COMPLETE') {
-          await this.handleAssignmentComplete(assignment);
-          recordsDate = assignment.completedAt;
-        } else if (assignment.status === 'EXPIRED' && assignment.encryptedData) {
-          // The items of a series submitted before the link expired are imported as those of one that
-          // ended early. If none has been since the gateway began to record when, only the date of the
-          // link is known.
-          recordsDate = assignment.lastSubmittedAt ?? assignment.createdAt;
-          await this.importSubmission(assignment, recordsDate);
-        } else {
-          await this.gatewayService.deleteRemoteAssignment(assignment.id);
-        }
-        await this.assignmentsService.updateStatusById(assignment.id, {
-          completedAt: assignment.completedAt,
-          recordsDate,
-          status: assignment.status
-        });
+        await this.recordOutcome(assignment);
+        await this.deleteRemoteAssignment(assignment.id);
       } catch (err) {
         this.loggingService.error(
           new Error(`Failed to synchronize remote assignment with ID: ${assignment.id}`, { cause: err })
@@ -109,40 +97,44 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
   }
 
   /**
-   * Delete from the gateway every copy whose assignment no longer exists here, and return the rest.
-   * A copy outlives its row when the subject is force-deleted, or when a create stored it on the
-   * gateway but still failed. It can never be imported, because the private key its submission is
+   * A failure is logged rather than thrown, since the gateway may have deleted the copy even so, as
+   * when its reply is lost. If it did not, it lists the copy on the next pass, which deletes it.
+   */
+  private async deleteRemoteAssignment(id: string): Promise<void> {
+    try {
+      await this.gatewayService.deleteRemoteAssignment(id);
+      this.loggingService.log(`Deleted remote assignment with ID: ${id}`);
+    } catch (err) {
+      this.loggingService.error(new Error(`Failed to delete remote assignment with ID: ${id}`, { cause: err }));
+    }
+  }
+
+  /**
+   * Delete from the gateway every copy whose assignment is not outstanding here, and return the rest.
+   * Where an earlier pass recorded the status but failed to delete the copy, importing it again would
+   * store its answers twice. Where the row is gone, because the subject was force-deleted or a create
+   * stored the copy but still failed, it can never be imported: the private key its submission is
    * encrypted to was deleted with the row, so left alone its link would keep collecting answers that
    * are then lost.
    */
-  private async deleteOrphanedRemoteAssignments(remoteAssignments: RemoteAssignment[]): Promise<RemoteAssignment[]> {
-    const remoteIds = remoteAssignments.map(({ id }) => id);
-    const existingIds = new Set(await this.assignmentsService.findExistingIds(remoteIds));
-    const orphanedIds = remoteIds.filter((id) => !existingIds.has(id));
-    for (const id of orphanedIds) {
-      // Logged rather than thrown: the gateway returns the copy on every pass until it is gone, so
-      // the next pass retries it without holding up the assignments that do have a row.
-      try {
-        await this.gatewayService.deleteRemoteAssignment(id);
-        this.loggingService.log(`Deleted orphaned remote assignment with ID: ${id}`);
-      } catch (err) {
-        this.loggingService.error(
-          new Error(`Failed to delete orphaned remote assignment with ID: ${id}`, { cause: err })
-        );
+  private async deleteStaleRemoteAssignments(remoteAssignments: RemoteAssignment[]): Promise<RemoteAssignment[]> {
+    const outstandingIds = new Set(
+      await this.assignmentsService.findOutstandingIds(remoteAssignments.map(({ id }) => id))
+    );
+    for (const { id } of remoteAssignments) {
+      if (!outstandingIds.has(id)) {
+        await this.deleteRemoteAssignment(id);
       }
     }
-    return remoteAssignments.filter(({ id }) => existingIds.has(id));
+    return remoteAssignments.filter(({ id }) => outstandingIds.has(id));
   }
 
-  private async handleAssignmentComplete(remoteAssignment: RemoteAssignment) {
-    if (!remoteAssignment.completedAt) {
-      throw new Error(`Field 'completedAt' is null for completed remote assignment with id '${remoteAssignment.id}'`);
-    }
-    await this.importSubmission(remoteAssignment, remoteAssignment.completedAt);
-  }
-
-  /** Creates the session and records of what was submitted, then deletes the gateway's copy. */
-  private async importSubmission(remoteAssignment: RemoteAssignment, submittedAt: Date) {
+  /** Creates the session and records of what was submitted. */
+  private async importSubmission(
+    remoteAssignment: RemoteAssignment,
+    submittedAt: Date,
+    transaction: Pick<RuntimePrismaClient, 'instrumentRecord' | 'session'>
+  ) {
     if (!remoteAssignment.encryptedData) {
       throw new Error(`Data is undefined for submitted remote assignment with id '${remoteAssignment.id}'`);
     } else if (!remoteAssignment.symmetricKey) {
@@ -152,8 +144,6 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
     const assignment = await this.assignmentsService.findById(remoteAssignment.id);
     const instrument = await this.instrumentsService.findById(assignment.instrumentId);
 
-    // Checked before anything is written: only the catch below deletes the session, so a throw
-    // between creating it and that try would leave one behind on every synchronization pass.
     const cipherTexts: string[] = [];
     const symmetricKeys: string[] = [];
     let seriesItems: ScalarInstrumentInternal[] | undefined;
@@ -202,43 +192,42 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
         },
         type: 'REMOTE'
       },
-      { requireExistingSubjects: true }
+      { requireExistingSubjects: true, transaction }
     );
 
-    const createdRecordIds: string[] = [];
-    try {
-      for (let i = 0; i < cipherTexts.length; i++) {
-        const cipherText = cipherTexts[i]!;
-        const symmetricKey = symmetricKeys[i]!;
-        const instrumentId =
-          instrument.kind === 'SERIES'
-            ? this.instrumentsService.generateScalarInstrumentId({ internal: seriesItems![i]! })
-            : instrument.id;
-        let decryptedData: string;
-        try {
-          decryptedData = await HybridCrypto.decrypt({
-            cipherText: Buffer.from(cipherText, 'base64'),
-            privateKey: await HybridCrypto.deserializePrivateKey(
-              await this.assignmentsService.findPrivateKeyById(assignment.id)
-            ),
-            symmetricKey: Buffer.from(symmetricKey, 'base64')
-          });
-        } catch (err) {
-          this.loggingService.error({ instrumentId, message: 'Failed to decrypt data' });
-          throw err;
-        }
+    for (let i = 0; i < cipherTexts.length; i++) {
+      const cipherText = cipherTexts[i]!;
+      const symmetricKey = symmetricKeys[i]!;
+      const instrumentId =
+        instrument.kind === 'SERIES'
+          ? this.instrumentsService.generateScalarInstrumentId({ internal: seriesItems![i]! })
+          : instrument.id;
+      let decryptedData: string;
+      try {
+        decryptedData = await HybridCrypto.decrypt({
+          cipherText: Buffer.from(cipherText, 'base64'),
+          privateKey: await HybridCrypto.deserializePrivateKey(
+            await this.assignmentsService.findPrivateKeyById(assignment.id)
+          ),
+          symmetricKey: Buffer.from(symmetricKey, 'base64')
+        });
+      } catch (err) {
+        this.loggingService.error({ instrumentId, message: 'Failed to decrypt data' });
+        throw err;
+      }
 
-        let data: Json;
-        try {
-          data = await $Json.parseAsync(JSON.parse(decryptedData));
-        } catch {
-          this.loggingService.error({ instrumentId, message: 'Failed to parse decrypted data' });
-          // The syntax error is left out because it quotes the text, which is the subject's answers.
-          throw new Error('Decrypted data is not valid JSON');
-        }
+      let data: Json;
+      try {
+        data = await $Json.parseAsync(JSON.parse(decryptedData));
+      } catch {
+        this.loggingService.error({ instrumentId, message: 'Failed to parse decrypted data' });
+        // The syntax error is left out because it quotes the text, which is the subject's answers.
+        throw new Error('Decrypted data is not valid JSON');
+      }
 
-        try {
-          const record = await this.instrumentRecordsService.create({
+      try {
+        await this.instrumentRecordsService.create(
+          {
             assignmentId: assignment.id,
             data,
             date: submittedAt,
@@ -248,25 +237,54 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
             seriesInstrumentId: instrument.kind === 'SERIES' ? instrument.id : undefined,
             sessionId: session.id,
             subjectId: assignment.subjectId
-          });
-          this.loggingService.log(`Created record with ID: ${record.id}`);
-          createdRecordIds.push(record.id);
-        } catch (err) {
-          this.loggingService.error({ instrumentId, message: 'Failed to create instrument record' });
-          throw err;
-        }
+          },
+          { transaction }
+        );
+      } catch (err) {
+        this.loggingService.error({ instrumentId, message: 'Failed to create instrument record' });
+        throw err;
       }
-      await this.gatewayService.deleteRemoteAssignment(assignment.id);
-    } catch (err) {
-      this.loggingService.error(err);
-      for (const id of createdRecordIds) {
-        await this.instrumentRecordsService.deleteById(id);
-        this.loggingService.log(`Deleted record with ID: ${id}`);
-      }
-      await this.sessionsService.deleteById(session.id);
-      this.loggingService.log(`Deleted session with ID: ${session.id}`);
-      throw err;
     }
+  }
+
+  /**
+   * Imports what was submitted, if anything, and records the status, or does neither. So a pass cut
+   * short leaves nothing here that the next would import again, and of two that import the same
+   * assignment, as when an abandoned one is still running, only one can store anything.
+   */
+  private async recordOutcome(remoteAssignment: RemoteAssignment): Promise<void> {
+    const { completedAt, id, status } = remoteAssignment;
+    const recordsDate = this.resolveRecordsDate(remoteAssignment);
+    await this.prismaClient.$transaction(
+      async (transaction) => {
+        if (recordsDate) {
+          await this.importSubmission(remoteAssignment, recordsDate, transaction);
+        }
+        await this.assignmentsService.updateStatusById(id, { completedAt, recordsDate, status }, { transaction });
+      },
+      { timeout: MAX_TRANSACTION_DURATION_MILLISECONDS }
+    );
+    this.loggingService.log(`Recorded status '${status}' of assignment with ID: ${id}`);
+  }
+
+  /** The date to give the records of what was submitted, or null when there is nothing to import. */
+  private resolveRecordsDate({
+    completedAt,
+    createdAt,
+    encryptedData,
+    id,
+    lastSubmittedAt,
+    status
+  }: RemoteAssignment): Date | null {
+    if (status === 'COMPLETE') {
+      if (!completedAt) {
+        throw new Error(`Field 'completedAt' is null for completed remote assignment with id '${id}'`);
+      }
+      return completedAt;
+    }
+    // The items of a series submitted before the link expired are imported as those of one that ended
+    // early. If none has been since the gateway began to record when, only the date of the link is known.
+    return status === 'EXPIRED' && encryptedData ? (lastSubmittedAt ?? createdAt) : null;
   }
 
   /**

@@ -398,6 +398,15 @@ describe('InstrumentRecordsService', () => {
       });
     });
 
+    it('should create the record on the transaction it is given, where its session may have been created', async () => {
+      const client = { instrumentRecord: { create: vi.fn() }, session: {} } as any;
+      instrumentsService.findById.mockResolvedValue(mockFormInstrument as any);
+      await instrumentRecordsService.create(baseCreateData, { transaction: client });
+      expect(sessionsService.findById).toHaveBeenCalledExactlyOnceWith('session-1', { transaction: client });
+      expect(client.instrumentRecord.create).toHaveBeenCalledOnce();
+      expect(instrumentRecordModel.create).not.toHaveBeenCalled();
+    });
+
     it('should link no assignment to a record collected outside one', async () => {
       instrumentsService.findById.mockResolvedValue(mockFormInstrument as any);
       await instrumentRecordsService.create(baseCreateData);

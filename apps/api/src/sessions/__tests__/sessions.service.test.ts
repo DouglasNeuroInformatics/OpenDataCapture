@@ -4,7 +4,7 @@ import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { accessibleQuery, createAppAbility } from '@/auth/ability.utils';
 import { GroupsService } from '@/groups/groups.service';
@@ -282,6 +282,26 @@ describe('SessionsService', () => {
         data: [{ groupId: 'group-1', subjectId: 'subject-1', type: 'IN_PERSON' }]
       });
       expect(session.id).toBe(sessionModel.createMany.mock.lastCall?.[0].data[0].id);
+    });
+  });
+
+  describe('in a transaction', () => {
+    it('should create the session and read it back on the transaction it is given, since only that sees it', async () => {
+      const transaction = { session: { createMany: vi.fn(), findMany: vi.fn(sessionModel.findMany) } };
+      await sessionsService.create(
+        { date: new Date(), groupId: null, subjectData: { id: 'subject-1' }, type: 'REMOTE' },
+        { transaction: transaction as any }
+      );
+      expect(transaction.session.createMany).toHaveBeenCalledOnce();
+      expect(transaction.session.findMany).toHaveBeenCalledOnce();
+      expect(sessionModel.createMany).not.toHaveBeenCalled();
+    });
+
+    it('should find a session on the transaction it is given, since it may have been created there', async () => {
+      const transaction = { session: { findFirst: vi.fn().mockResolvedValue({ id: 'session-1' }) } };
+      await expect(sessionsService.findById('session-1', { transaction: transaction as any })).resolves.toEqual({
+        id: 'session-1'
+      });
     });
   });
 

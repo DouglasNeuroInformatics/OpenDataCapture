@@ -4,7 +4,13 @@ import type { webcrypto } from 'node:crypto';
 import { HybridCrypto } from '@douglasneuroinformatics/libcrypto';
 import { ConfigService, InjectModel, LoggingService } from '@douglasneuroinformatics/libnest';
 import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
-import { ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException
+} from '@nestjs/common';
 import { $CreateAssignmentData, isAssignmentOpen } from '@opendatacapture/schemas/assignment';
 import type {
   $BulkAssignmentPreflightData,
@@ -16,9 +22,11 @@ import type {
   BulkAssignmentPreflightResult
 } from '@opendatacapture/schemas/assignment';
 import type { Language } from '@opendatacapture/schemas/core';
+import { Prisma } from '@prisma/client';
 
 import { AuditLogger } from '@/audit/audit.logger';
 import { accessibleQuery, forcedAppSubject } from '@/auth/ability.utils';
+import type { RuntimePrismaClient } from '@/core/prisma';
 import type { EntityOperationOptions } from '@/core/types';
 import { GatewayService } from '@/gateway/gateway.service';
 import { InstrumentsService } from '@/instruments/instruments.service';
@@ -178,7 +186,8 @@ export class AssignmentsService {
         if (assignment.status === 'OUTSTANDING') {
           await this.gatewayService.deleteRemoteAssignment(assignment.id);
         }
-        await this.assignmentModel.delete({ where: { id: assignment.id } });
+        // Fails for one whose answers were imported since it was read above.
+        await this.assignmentModel.delete({ where: { id: assignment.id, status: assignment.status } });
         deleted.push(assignment);
       } catch (err) {
         this.loggingService.error(new Error(`Failed to delete assignment ${assignment.id}`, { cause: err }));
@@ -220,13 +229,13 @@ export class AssignmentsService {
   }
 
   /**
-   * Which of the given ids still name an assignment. Unscoped, like `updateStatusById`: the gateway
-   * synchronizer asks with no user behind the request, to find the gateway copies whose row is gone.
+   * Which of the given ids name an outstanding assignment. Unscoped, like `updateStatusById`: the
+   * gateway synchronizer asks with no user behind the request, to find the gateway copies to delete.
    */
-  async findExistingIds(ids: string[]): Promise<string[]> {
+  async findOutstandingIds(ids: string[]): Promise<string[]> {
     const assignments = await this.assignmentModel.findMany({
       select: { id: true },
-      where: { id: { in: ids } }
+      where: { id: { in: ids }, status: 'OUTSTANDING' }
     });
     return assignments.map(({ id }) => id);
   }
@@ -246,30 +255,47 @@ export class AssignmentsService {
 
   async updateById(id: string, data: $UpdateAssignmentData, currentUser: RequestUser) {
     const where = { AND: [accessibleQuery(currentUser.ability, 'update', 'Assignment')], id };
-    if (!(await this.assignmentModel.exists(where))) {
+    const storedAssignment = await this.assignmentModel.findFirst({ select: { status: true }, where });
+    if (!storedAssignment) {
       throw new NotFoundException(`Failed to find assignment with ID: ${id}`);
+    } else if (storedAssignment.status !== 'OUTSTANDING') {
+      throw this.notOutstandingConflict(id);
     }
     if (data.status === 'CANCELED') {
       await this.gatewayService.deleteRemoteAssignment(id);
     }
-    const assignment = await this.assignmentModel.update({ data, where });
+    const assignment = await this.assignmentModel
+      .update({ data, where: { ...where, status: 'OUTSTANDING' } })
+      .catch((err: unknown) => {
+        // P2025 is "no record matched the where clause": it was outstanding when read above, so its
+        // answers were imported meanwhile, or another request canceled or deleted it.
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
+          throw this.notOutstandingConflict(id);
+        }
+        throw err;
+      });
     await this.auditLogger.log('UPDATE', 'ASSIGNMENT', { groupId: assignment.groupId, userId: currentUser.id });
     return assignment;
   }
 
-  /** used by the gateway internal system */
+  /**
+   * Used by the gateway internal system. Fails for an assignment that is not outstanding, as when it
+   * was canceled meanwhile, so that the transaction this is part of stores nothing for it.
+   */
   async updateStatusById(
     id: string,
-    { completedAt, recordsDate, status }: Pick<Assignment, 'completedAt' | 'recordsDate' | 'status'>
+    { completedAt, recordsDate, status }: Pick<Assignment, 'completedAt' | 'recordsDate' | 'status'>,
+    { transaction }: { transaction?: Pick<RuntimePrismaClient, 'assignment'> } = {}
   ) {
-    return this.assignmentModel.update({
+    return (transaction?.assignment ?? this.assignmentModel).update({
       data: {
         completedAt,
         recordsDate,
         status
       },
       where: {
-        id
+        id,
+        status: 'OUTSTANDING'
       }
     });
   }
@@ -286,6 +312,10 @@ export class AssignmentsService {
     } catch (err) {
       this.loggingService.error(new Error('Failed to roll back staged bulk assignments', { cause: err }));
     }
+  }
+
+  private notOutstandingConflict(id: string) {
+    return new ConflictException(`Assignment with ID '${id}' is no longer outstanding`);
   }
 
   /**

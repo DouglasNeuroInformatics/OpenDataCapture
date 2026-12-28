@@ -68,6 +68,11 @@ import type {
  */
 type CreateInstrumentRecordInput = CreateInstrumentRecordData & { assignmentId?: string };
 
+type CreateInstrumentRecordOptions = EntityOperationOptions & {
+  /** The transaction to create the record in, which may be the one that created its session. */
+  transaction?: Pick<RuntimePrismaClient, 'instrumentRecord' | 'session'>;
+};
+
 type RecordSummaryFold = Map<string, { lastCollectedAt: Date | null; recordCount: number; subjectIds: Set<string> }>;
 
 /**
@@ -132,7 +137,7 @@ export class InstrumentRecordsService {
       sessionId,
       subjectId
     }: CreateInstrumentRecordInput,
-    options?: EntityOperationOptions
+    { transaction, ...options }: CreateInstrumentRecordOptions = {}
   ): Promise<InstrumentRecord> {
     if (groupId) {
       await this.groupsService.findById(groupId, options);
@@ -158,11 +163,11 @@ export class InstrumentRecordsService {
     }
 
     await this.subjectsService.findById(subjectId);
-    await this.sessionsService.findById(sessionId);
+    await this.sessionsService.findById(sessionId, { transaction });
 
     const data = this.parseData(instrument, rawData);
 
-    return this.instrumentRecordModel.create({
+    return (transaction?.instrumentRecord ?? this.instrumentRecordModel).create({
       data: {
         assignment: assignmentId
           ? {
