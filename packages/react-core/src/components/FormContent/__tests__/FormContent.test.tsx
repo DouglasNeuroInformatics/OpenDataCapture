@@ -141,7 +141,7 @@ describe('FormContent', () => {
       await waitFor(() => {
         expect(screen.getByLabelText<HTMLInputElement>('Favorite Number').value).toBe('');
       });
-      expect(getMaritalStatus().value).toBe('');
+      expect(screen.getByTestId('maritalStatus-select-trigger').textContent).toBe('');
     });
 
     it('should submit the answers given after a reset', async () => {

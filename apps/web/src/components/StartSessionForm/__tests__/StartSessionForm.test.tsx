@@ -586,6 +586,22 @@ describe('StartSessionForm', () => {
       expect(onSubmit).not.toHaveBeenCalled();
     });
 
+    // Enter submits the form while the date still has focus. The date of birth is part of the id, so the
+    // one it replaced would identify another person.
+    it('should identify the subject by the date of birth just typed over another, before it loses focus', async () => {
+      const form = renderForm([], null, 'PERSONAL_INFO');
+      fillPersonalInfo(form, { dateOfBirth: '1990-06-15', firstName: 'Jane' });
+      fireEvent.focus(dateOfBirthInput());
+      fireEvent.change(dateOfBirthInput(), { target: { value: '1985-07-20' } });
+      await submitAndSettle(form);
+      const { dateOfBirth, id } = onSubmit.mock.lastCall![0].subjectData;
+      const typedDate = new Date('1985-07-20');
+      expect(dateOfBirth).toStrictEqual(typedDate);
+      expect(id).toBe(
+        await generateSubjectHash({ dateOfBirth: typedDate, firstName: 'Jane', lastName: 'Doe', sex: 'FEMALE' })
+      );
+    });
+
     it("should accept a date of birth older than the group's minimum age", async () => {
       const form = renderForm([], groupWithSettings({ minimumAge: 18 }), 'PERSONAL_INFO');
       fillPersonalInfo(form, { dateOfBirth: '1990-06-15', firstName: 'Jane' });
