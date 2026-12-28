@@ -11,9 +11,7 @@ import { z } from 'zod/v4';
 
 import { getValueForLanguage } from '@/utils/language';
 
-const customFieldKey = (index: number): CustomFieldKey => `customField${index}`;
-
-export type CustomFieldKey = `customField${number}`;
+export type CustomFieldKey = `customField${number}_${string}`;
 
 /** The part of an identification form the custom fields read: their values and the method chosen. */
 export type CustomFieldsFormData = { [K in CustomFieldKey]?: string } & { subjectIdentificationMethod: string };
@@ -28,6 +26,10 @@ export type CustomFieldErrors = { [K in CustomFieldKey]?: string };
 export function useCustomIdentificationFields(definition: CustomFieldsDefinition | null) {
   const { resolvedLanguage, t } = useTranslation();
   const fields = definition?.fields ?? [];
+
+  // Fields have no identity but their position, so a value typed before the definition changed must
+  // not be read as that of whichever field has taken its place.
+  const customFieldKey = (index: number): CustomFieldKey => `customField${index}_${definition?.revision}`;
 
   const localize = (value: LocalizedString | null | undefined) => {
     return value ? getValueForLanguage(value, resolvedLanguage) : undefined;

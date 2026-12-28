@@ -1039,6 +1039,7 @@ describe('Route', () => {
         fields: [{ label: { en: 'Animal ID' }, pattern: '[0-9]+' }],
         iterations: 1000,
         label: { en: 'Animal information' },
+        revision: 'r1',
         salt: '0f'.repeat(32)
       };
       mocks.offeredMethods = ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'];

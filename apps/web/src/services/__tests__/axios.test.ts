@@ -451,6 +451,18 @@ describe('axios', () => {
       expect(getNotifications()).toHaveLength(0);
     });
 
+    it('should stay silent only for the errors a request says it reports itself', async () => {
+      const meta = { disableDefaultErrorNotification: (error: AxiosError) => error.response?.status === 409 };
+      await expect(axios.get('/v1/subjects', { adapter: createAdapter({ fail: 409 }), meta })).rejects.toBeInstanceOf(
+        AxiosError
+      );
+      expect(getNotifications()).toHaveLength(0);
+      await expect(axios.get('/v1/subjects', { adapter: createAdapter({ fail: 400 }), meta })).rejects.toBeInstanceOf(
+        AxiosError
+      );
+      expect(getNotifications()).toHaveLength(1);
+    });
+
     it('should report an error that did not come from axios as unknown, and log it for debugging', async () => {
       const error = new Error('adapter crashed');
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);

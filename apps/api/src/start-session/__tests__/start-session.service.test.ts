@@ -11,6 +11,7 @@ import { GroupsService } from '@/groups/groups.service';
 import { InstrumentRecordsService } from '@/instrument-records/instrument-records.service';
 import { InstrumentsService } from '@/instruments/instruments.service';
 import { SessionsService } from '@/sessions/sessions.service';
+import { SubjectIdentificationService } from '@/subjects/subject-identification.service';
 import { SubjectsService } from '@/subjects/subjects.service';
 
 import { StartSessionService } from '../start-session.service';
@@ -46,6 +47,7 @@ describe('StartSessionService', () => {
   let loggingService: MockedInstance<LoggingService>;
   let sessionsService: MockedInstance<SessionsService>;
   let startSessionService: StartSessionService;
+  let subjectIdentificationService: MockedInstance<SubjectIdentificationService>;
   let subjectsService: MockedInstance<SubjectsService>;
 
   beforeEach(async () => {
@@ -57,6 +59,7 @@ describe('StartSessionService', () => {
         MockFactory.createForService(InstrumentsService),
         MockFactory.createForService(LoggingService),
         MockFactory.createForService(SessionsService),
+        MockFactory.createForService(SubjectIdentificationService),
         MockFactory.createForService(SubjectsService)
       ]
     }).compile();
@@ -66,9 +69,36 @@ describe('StartSessionService', () => {
     loggingService = moduleRef.get(LoggingService);
     sessionsService = moduleRef.get(SessionsService);
     startSessionService = moduleRef.get(StartSessionService);
+    subjectIdentificationService = moduleRef.get(SubjectIdentificationService);
     subjectsService = moduleRef.get(SubjectsService);
     sessionsService.create.mockResolvedValue(session);
     instrumentsService.findById.mockResolvedValue({ id: 'form-1', kind: 'FORM' });
+  });
+
+  describe('for a subject identified by the custom fields', () => {
+    const customFieldsDetails = { ...details, subjectData: { id: `cf_${'a1'.repeat(32)}` } };
+
+    it('should write nothing when the id came from an earlier definition of the fields', async () => {
+      const error = new Error('Changed');
+      subjectIdentificationService.assertCurrentCustomFieldsRevision.mockRejectedValueOnce(error);
+      await expect(
+        startSessionService.start({ ...customFieldsDetails, customFieldsRevision: 'r1' }, ability)
+      ).rejects.toBe(error);
+      expect(subjectIdentificationService.assertCurrentCustomFieldsRevision).toHaveBeenCalledWith('r1');
+      expect(sessionsService.create).not.toHaveBeenCalled();
+    });
+
+    it('should start the session without storing the revision', async () => {
+      groupsService.findById.mockResolvedValueOnce(group(null));
+      await startSessionService.start({ ...customFieldsDetails, customFieldsRevision: 'r1' }, ability);
+      expect(sessionsService.create).toHaveBeenCalledWith(customFieldsDetails, { ability });
+    });
+  });
+
+  it('should not ask for a revision when the subject is identified another way', async () => {
+    groupsService.findById.mockResolvedValueOnce(group(null));
+    await startSessionService.start(details, ability);
+    expect(subjectIdentificationService.assertCurrentCustomFieldsRevision).not.toHaveBeenCalled();
   });
 
   describe('in a group requiring no session instrument', () => {

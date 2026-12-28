@@ -42,7 +42,7 @@ export class StartSessionPage extends AppPage {
 
   /** One of the fields an administrator defined for identifying subjects, in the order defined. */
   customField(index: number): Locator {
-    return this.sessionForm.locator(`[name="customField${index}"]`);
+    return this.sessionForm.locator(`[name^="customField${index}_"]`);
   }
 
   /** Clicks outside the identifier combobox, which closes its popup and commits what was typed. */

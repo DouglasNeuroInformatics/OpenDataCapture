@@ -9,7 +9,7 @@ import type { FormTypes } from '@opendatacapture/runtime-core';
 import type { TokenGroup } from '@opendatacapture/schemas/auth';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import { $SessionType } from '@opendatacapture/schemas/session';
-import type { $CreateSessionData } from '@opendatacapture/schemas/session';
+import type { $StartSessionData } from '@opendatacapture/schemas/session';
 import type { Sex } from '@opendatacapture/schemas/subject';
 import type { SubjectIdentificationSettings } from '@opendatacapture/schemas/subject-identification';
 import { encodeScopedSubjectId, generateSubjectHash } from '@opendatacapture/subject-utils';
@@ -49,7 +49,7 @@ type StartSessionFormProps = {
   onAbandon: () => void;
   /** Told that there is a draft from the first thing the user enters, and that there is none once the form is gone. */
   onDraftChange: (hasDraft: boolean) => void;
-  onSubmit: (data: $CreateSessionData) => Promisable<void>;
+  onSubmit: (data: $StartSessionData) => Promisable<void>;
   readOnly: boolean;
   subjectIdentificationSettings: Pick<SubjectIdentificationSettings, 'customFields' | 'offeredMethods'>;
   username?: null | string;
@@ -147,6 +147,12 @@ export const StartSessionForm = ({
     untouchedValues.current ??= serializedValues;
     if (serializedValues !== untouchedValues.current) {
       onDraftChange(true);
+    }
+    if (values.subjectIdentificationMethod === 'CUSTOM_FIELDS' && !('CUSTOM_FIELDS' in methodOptions)) {
+      // An administrator has stopped offering them, and may have removed them, so there is nothing to
+      // derive an id from and the user has to choose another method.
+      setValues((current) => ({ ...current, subjectIdentificationMethod: undefined }));
+      return;
     }
     if (selectIdentity(values) !== latestIdentity.current) {
       await autofillExistingSubject(values, setValues);
@@ -279,7 +285,8 @@ export const StartSessionForm = ({
       submitBtnLabel={t('core.submit')}
       subscribe={{
         onChange: handleValuesChange,
-        selector: (values) => JSON.stringify(values)
+        // The options too, since custom fields can stop being offered while the form is open.
+        selector: (values) => JSON.stringify([values, Object.keys(methodOptions)])
       }}
       validationSchema={z
         .object({
@@ -400,8 +407,10 @@ export const StartSessionForm = ({
           // identifier, so a submission must not depend on it having happened.
           selectIdentity(values) === autofilled.identity ? values : clearAutofilled(values);
         let { subjectId } = values;
+        let customFieldsRevision: string | undefined;
         if (values.subjectIdentificationMethod === 'CUSTOM_FIELDS') {
           subjectId = await customFields.deriveSubjectId(values);
+          customFieldsRevision = subjectIdentificationSettings.customFields?.revision;
         } else if (!subjectId) {
           subjectId = await generateSubjectHash({
             firstName: subjectFirstName!,
@@ -420,6 +429,7 @@ export const StartSessionForm = ({
         setIsSubmitting(true);
         try {
           await onSubmit({
+            customFieldsRevision,
             // Only a retrospective session has a date of its own; an in-person one starts now.
             date: sessionDate ?? new Date(),
             groupId: currentGroup?.id ?? null,

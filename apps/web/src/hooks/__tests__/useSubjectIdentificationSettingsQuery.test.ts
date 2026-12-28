@@ -16,6 +16,7 @@ const settings = {
     fields: [{ label: { en: 'Animal ID' }, pattern: '[0-9]+' }],
     iterations: 600_000,
     label: { en: 'Animal information' },
+    revision: 'r1',
     salt: 'ab'.repeat(32)
   },
   isCustomFieldsLocked: false,
