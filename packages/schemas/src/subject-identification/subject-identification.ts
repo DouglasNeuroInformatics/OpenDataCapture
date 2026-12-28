@@ -47,8 +47,8 @@ const $CustomFieldsDefinitionData = z.object({
 const $CustomFieldsDefinition = $CustomFieldsDefinitionData.extend({
   iterations: z.number().int().positive(),
   /**
-   * Different after every save until a subject is identified by the fields, and the same from then on,
-   * when their number and order can no longer change. Starting a session for a subject identified by
+   * Different after every change to the fields until a subject is identified by them, and the same from
+   * then on, when their number and order can no longer change. Starting a session for a subject identified by
    * them sends it back, so an id derived from an earlier definition is refused.
    */
   revision: z.string(),

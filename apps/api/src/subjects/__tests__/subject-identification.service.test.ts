@@ -4,7 +4,10 @@ import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import type { CustomFieldsDefinitionData } from '@opendatacapture/schemas/subject-identification';
+import type {
+  CustomFieldsDefinitionData,
+  CustomIdentificationField
+} from '@opendatacapture/schemas/subject-identification';
 import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -177,17 +180,30 @@ describe('SubjectIdentificationService', () => {
       });
     });
 
-    it('should give the definition a new revision on every save until a subject is identified by it', async () => {
-      const revisions = new Set<string>(['r1']);
-      for (let count = 0; count < 2; count++) {
-        setupStateModel.findFirst.mockResolvedValueOnce(setupState(storedDefinition));
+    describe('the revision of a definition no subject has been identified by', () => {
+      const saveFields = async (fields: CustomIdentificationField[]) => {
+        // Prisma reads an optional text or a language that was left out as null.
+        const [field, ...otherFields] = storedDefinition.fields;
+        const storedFields = [{ ...field!, description: null, label: { ...field!.label, fr: null } }, ...otherFields];
+        setupStateModel.findFirst.mockResolvedValueOnce(setupState({ ...storedDefinition, fields: storedFields }));
         await service.updateSettings(
-          { customFields: definitionData, expectedIsCustomFieldsLocked: false, offeredMethods: BUILT_IN_METHODS },
+          {
+            customFields: { ...definitionData, fields },
+            expectedIsCustomFieldsLocked: false,
+            offeredMethods: BUILT_IN_METHODS
+          },
           currentUser
         );
-        revisions.add(savedCustomFields().revision);
-      }
-      expect(revisions.size).toBe(3);
+        return savedCustomFields().revision;
+      };
+
+      it('should be replaced when the fields change', async () => {
+        await expect(saveFields(definitionData.fields.toReversed())).resolves.not.toBe('r1');
+      });
+
+      it('should stay when only another setting is saved, so no session being started is refused for it', async () => {
+        await expect(saveFields(definitionData.fields)).resolves.toBe('r1');
+      });
     });
 
     it('should give two instances different salts, so their ids are not comparable', async () => {

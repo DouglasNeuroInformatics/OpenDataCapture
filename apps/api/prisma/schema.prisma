@@ -559,8 +559,8 @@ type CustomFieldsDefinition {
   fields     CustomIdentificationField[]
   iterations Int
   label      LocalizedString
-  // Replaced by every save until a subject is identified by the fields. Empty on a definition saved
-  // before revisions existed.
+  // Replaced whenever the fields change, until a subject is identified by them. Empty on a definition
+  // saved before revisions existed.
   revision   String                      @default("")
   salt       String
 }

@@ -196,16 +196,6 @@ export default defineSuite('subject identification', function () {
     it('should refuse an id sent without the revision it was derived from', async () => {
       expect((await requestSession(`cf_${hexDigest()}`)).statusCode).toBe(409);
     });
-
-    // As one saved before revisions existed is read, which nothing but such an instance has.
-    it('should accept the empty revision of a definition stored without one', async () => {
-      const prisma = this.app.get<RuntimePrismaClient>(PRISMA_CLIENT_TOKEN);
-      await prisma.$runCommandRaw({
-        update: 'SetupStateModel',
-        updates: [{ multi: true, q: {}, u: { $unset: { 'subjectIdentificationSettings.customFields.revision': '' } } }]
-      });
-      await expect(readRevision()).resolves.toBe('');
-    });
   });
 
   describe('GET /v1/subjects/identification/counts', () => {
@@ -309,6 +299,16 @@ export default defineSuite('subject identification', function () {
       expect(response.statusCode).toBe(200);
       expect(response.json<SubjectIdentificationSettings>().customFields).toMatchObject({ ...corrected, salt });
       await startSession(`cf_${hexDigest()}`, revision);
+    });
+
+    // Last, since nothing gives a locked definition a revision again.
+    it('should accept the empty revision that a definition saved before revisions existed is read with', async () => {
+      await this.app.get<RuntimePrismaClient>(PRISMA_CLIENT_TOKEN).$runCommandRaw({
+        update: 'SetupStateModel',
+        updates: [{ multi: true, q: {}, u: { $unset: { 'subjectIdentificationSettings.customFields.revision': '' } } }]
+      });
+      await expect(readRevision()).resolves.toBe('');
+      await startSession(`cf_${hexDigest()}`, '');
     });
   });
 });

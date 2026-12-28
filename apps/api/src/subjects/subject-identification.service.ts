@@ -13,9 +13,11 @@ import { $SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
 import { DEFAULT_OFFERED_SUBJECT_IDENTIFICATION_METHODS } from '@opendatacapture/schemas/subject-identification';
 import type {
   $UpdateSubjectIdentificationSettingsData,
+  CustomIdentificationField,
   SubjectIdentificationSettings
 } from '@opendatacapture/schemas/subject-identification';
 import type { Prisma, SetupState } from '@prisma/client';
+import { isEqual, isNil, omitBy } from 'lodash-es';
 
 import { AuditLogger } from '@/audit/audit.logger';
 import type { RuntimePrismaClient } from '@/core/prisma';
@@ -32,10 +34,21 @@ const CUSTOM_FIELDS_ITERATIONS = 600_000;
 
 const CUSTOM_FIELDS_SALT_BYTES = 32;
 
+/** Whether two lists define the same fields, however each says that an optional text or a language is left out. */
+function isSameFieldList(left: CustomIdentificationField[], right: CustomIdentificationField[]): boolean {
+  const toComparable = ({ description, label, pattern, patternErrorMessage }: CustomIdentificationField) => ({
+    description: omitBy(description, isNil),
+    label: omitBy(label, isNil),
+    pattern,
+    patternErrorMessage: omitBy(patternErrorMessage, isNil)
+  });
+  return isEqual(left.map(toComparable), right.map(toComparable));
+}
+
 /** As long as MongoDB lets a transaction run; Prisma's own limit is five seconds. */
 const NAME_DELETION_TIMEOUT_MILLISECONDS = 60_000;
 
-type UpdatableSetupState = { isCustomFieldsLocked: boolean; setupState: SetupState };
+type SettingsUpdateBasis = { isCustomFieldsLocked: boolean; setupState: SetupState };
 
 @Injectable()
 export class SubjectIdentificationService {
@@ -84,22 +97,26 @@ export class SubjectIdentificationService {
     if (data.isNameSavingEnabled === false) {
       await this.turnNameSavingOff(data, currentUser);
     } else {
-      await this.setupStateModel.update(this.buildSettingsUpdate(data, await this.findUpdatableSetupState(data)));
+      await this.setupStateModel.update(this.buildSettingsUpdate(data, await this.findSettingsUpdateBasis(data)));
     }
     return this.getSettings();
   }
 
   private buildSettingsUpdate(
     { customFields, isNameSavingEnabled, offeredMethods }: $UpdateSubjectIdentificationSettingsData,
-    { isCustomFieldsLocked, setupState }: UpdatableSetupState
+    { isCustomFieldsLocked, setupState }: SettingsUpdateBasis
   ) {
     const stored = setupState.subjectIdentificationSettings?.customFields;
     const settings = {
       customFields: customFields && {
         ...customFields,
         iterations: stored?.iterations ?? CUSTOM_FIELDS_ITERATIONS,
-        // Kept once locked, so a corrected label or message does not refuse the sessions being started.
-        revision: stored && isCustomFieldsLocked ? stored.revision : randomUUID(),
+        // Kept when only another setting is saved, and once locked, when a field can only be corrected,
+        // so that neither refuses the sessions being started.
+        revision:
+          stored && (isCustomFieldsLocked || isSameFieldList(stored.fields, customFields.fields))
+            ? stored.revision
+            : randomUUID(),
         salt: stored?.salt ?? randomBytes(CUSTOM_FIELDS_SALT_BYTES).toString('hex')
       },
       isNameSavingEnabled,
@@ -113,16 +130,14 @@ export class SubjectIdentificationService {
     } satisfies Prisma.SetupStateUpdateArgs;
   }
 
-  private async findStoredSettings() {
-    const setupState = await this.setupStateModel.findFirst({ select: { subjectIdentificationSettings: true } });
-    return setupState?.subjectIdentificationSettings;
-  }
-
-  /** The stored setup state, once the update is known to change nothing a subject's id depends on. */
-  private async findUpdatableSetupState({
+  /**
+   * The stored setup state and whether its custom fields are locked, once the update is known to change
+   * nothing a subject's id depends on.
+   */
+  private async findSettingsUpdateBasis({
     customFields,
     expectedIsCustomFieldsLocked
-  }: $UpdateSubjectIdentificationSettingsData): Promise<UpdatableSetupState> {
+  }: $UpdateSubjectIdentificationSettingsData): Promise<SettingsUpdateBasis> {
     const setupState = await this.setupStateModel.findFirst();
     if (!setupState?.isSetup) {
       throw new ServiceUnavailableException('Cannot update subject identification settings before setup');
@@ -150,6 +165,11 @@ export class SubjectIdentificationService {
     return { isCustomFieldsLocked, setupState };
   }
 
+  private async findStoredSettings() {
+    const setupState = await this.setupStateModel.findFirst({ select: { subjectIdentificationSettings: true } });
+    return setupState?.subjectIdentificationSettings;
+  }
+
   /**
    * Stores the settings, deletes every saved name and records the deletion, or does none of them. A
    * session that is saving a name meanwhile conflicts with this, see
@@ -157,7 +177,7 @@ export class SubjectIdentificationService {
    */
   private async turnNameSavingOff(data: $UpdateSubjectIdentificationSettingsData, currentUser: RequestUser) {
     await retryOnWriteConflict(async () => {
-      const settingsUpdate = this.buildSettingsUpdate(data, await this.findUpdatableSetupState(data));
+      const settingsUpdate = this.buildSettingsUpdate(data, await this.findSettingsUpdateBasis(data));
       return this.prismaClient.$transaction(
         async (transaction) => {
           // First, so that a conflict shows before the deletion and not after it.
@@ -179,7 +199,7 @@ export class SubjectIdentificationService {
           }
           // Again, outside what the transaction sees: the deletion can be long, and the first subject
           // identified by the custom fields may have arrived meanwhile.
-          await this.findUpdatableSetupState(data);
+          await this.findSettingsUpdateBasis(data);
         },
         { timeout: NAME_DELETION_TIMEOUT_MILLISECONDS }
       );
