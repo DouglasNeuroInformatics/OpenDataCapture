@@ -136,13 +136,15 @@ empty, belong to no group. In effect that is the administrators' group. It is a 
 kept because existing instances hold data filed this way, so neither extend it nor remove it.
 
 - **Only administrators are meant to use it.** An administrator normally belongs to no group, so the
-  web app has no `currentGroup` for them and files what they start under none.
-- **Only a rule that is not confined to groups reads it.** Every entry of `GROUP_SCOPED_CONDITIONS`
-  matches the ids of real groups, which null never does, so a group manager or standard user cannot
-  see these rows. `manage all` and a grant for every group can.
-- **Starting a session in it is open to everyone who may start one.** `create Session`,
-  `create Subject` and `create InstrumentRecord` carry no condition, so a user left without a group
-  can still use it and then cannot read what they saved. That is accepted. An assignment without a
+  web app signs them in with no `currentGroup` and files what they start under none until they choose
+  a group in the group switcher.
+- **Only a rule that is not confined to groups reads it.** The group conditions of the base levels,
+  like every entry of `GROUP_SCOPED_CONDITIONS`, match the ids of real groups, which null never does,
+  so a group manager or standard user cannot see these rows. `manage all` and a grant for every group
+  can.
+- **Starting a session in it is not refused to other users.** The base levels grant `create Session`,
+  `create Subject` and `create InstrumentRecord` with no condition, so a user left without a group can
+  still use it and then cannot read what they saved. That is accepted. An assignment without a
   group is refused to them (`AssignmentsService.create`), and so is a CSV upload that names their
   `username` (`InstrumentRecordsService.upload`).
 - **Its custom ids are scoped to `DEFAULT_GROUP_NAME`** (`packages/schemas/src/core/core.ts`), which

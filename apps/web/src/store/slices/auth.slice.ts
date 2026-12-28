@@ -143,7 +143,7 @@ export const createAuthSlice: SliceCreator<AuthSlice> = (set, get) => {
       const listed = currentUser?.groups.find((group) => group.id === id);
       if (currentUser && listed && !isEqual(listed, refreshed)) {
         const groups = currentUser.groups.map((group) => (group === listed ? refreshed : group));
-        set({ currentUser: { ...currentUser, groups: sortGroupsByName(groups) } });
+        set({ currentUser: { ...currentUser, groups } });
       }
     },
     requireReauthentication: () => {
