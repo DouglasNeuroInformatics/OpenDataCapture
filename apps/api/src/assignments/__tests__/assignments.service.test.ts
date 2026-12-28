@@ -599,11 +599,17 @@ describe('AssignmentsService', () => {
       expect(result.failedIds).toEqual(['a-1']);
     });
 
-    it('should only find assignments with OUTSTANDING or EXPIRED status', async () => {
+    it('should only find assignments that are outstanding, or that expired with nothing submitted, so no record loses its link', async () => {
       assignmentModel.findMany.mockResolvedValueOnce([]);
       await assignmentsService.deleteBulk(['a-1'], permissiveUser());
       expect(assignmentModel.findMany.mock.lastCall?.[0]).toMatchObject({
-        where: { id: { in: ['a-1'] }, status: { in: ['OUTSTANDING', 'EXPIRED'] } }
+        where: {
+          id: { in: ['a-1'] },
+          OR: [
+            { status: 'OUTSTANDING' },
+            { OR: [{ lastSubmittedAt: null }, { lastSubmittedAt: { isSet: false } }], status: 'EXPIRED' }
+          ]
+        }
       });
     });
 

@@ -14,9 +14,9 @@ import { $RemoteSetupState } from '@opendatacapture/schemas/gateway';
 import type { GatewayHealthcheckSuccessResult } from '@opendatacapture/schemas/gateway';
 import { Router } from 'express';
 
-import { resolveAssignmentStatus } from '@/lib/assignment-expiry';
+import { isClosedToSubmissions, resolveAssignmentStatus } from '@/lib/assignment-expiry';
 import { parseAssignmentTarget } from '@/lib/assignment-target';
-import { findSubmittableAssignment } from '@/lib/outstanding-assignment';
+import { findOutstandingAssignment } from '@/lib/outstanding-assignment';
 import { prisma } from '@/lib/prisma';
 import { countSubmittedSeriesItems } from '@/lib/series-progress';
 import { updateSetupState } from '@/lib/setup-state';
@@ -35,7 +35,7 @@ const submissionRouter = Router();
  * is stored between the read and the write, this one writes nothing and is judged again.
  */
 async function storeSubmission(id: string, submission: UpdateRemoteAssignmentData): Promise<void> {
-  const assignment = await findSubmittableAssignment(id);
+  const assignment = await findOutstandingAssignment(id, isClosedToSubmissions);
 
   const target = parseAssignmentTarget(assignment);
   if (submission.kind === 'SERIES' && target.kind === 'SERIES') {
@@ -94,13 +94,19 @@ async function storeSubmission(id: string, submission: UpdateRemoteAssignmentDat
 
 router.get(
   '/assignments',
-  ah(async (_, res) => {
+  ah(async (req, res) => {
+    // An API of version 2.7.2 or earlier deletes whatever is reported as expired, without importing the
+    // items submitted of a series. So only one that says it imports them is told of those that have some.
+    const importsExpiredSeries = req.query.importsExpiredSeries === 'true';
     const assignments = await prisma.remoteAssignmentModel.findMany();
     return res.status(200).json(
       assignments.map((assignment) => {
         return {
           ...assignment,
-          status: resolveAssignmentStatus({ ...assignment, status: assignment.status as AssignmentStatus })
+          status:
+            assignment.encryptedData && !importsExpiredSeries
+              ? (assignment.status as AssignmentStatus)
+              : resolveAssignmentStatus({ ...assignment, status: assignment.status as AssignmentStatus })
         };
       }) satisfies RemoteAssignment[]
     );

@@ -154,7 +154,7 @@ describe('GatewayService', () => {
     it('should request every remote assignment from the gateway', async () => {
       axiosRef.get.mockResolvedValueOnce(response(200, []));
       await gatewayService.fetchRemoteAssignments();
-      expect(axiosRef.get).toHaveBeenCalledWith('/api/assignments');
+      expect(axiosRef.get).toHaveBeenCalledWith('/api/assignments', { params: { importsExpiredSeries: true } });
     });
 
     it('should return the remote assignments with their dates parsed', async () => {

@@ -1,7 +1,7 @@
 import { getAssignmentCutoff } from '@opendatacapture/schemas/assignment';
 import type { Assignment, AssignmentStatus } from '@opendatacapture/schemas/assignment';
 
-type Expiry = Pick<Assignment, 'expiresAt' | 'expiryTimeZone'>;
+type AssignmentExpiry = Pick<Assignment, 'expiresAt' | 'expiryTimeZone'>;
 
 /** How long after its link stops opening an assignment accepts the answers of a page already open. */
 const SUBMISSION_GRACE_PERIOD_MILLISECONDS = 2 * 60 * 60 * 1000;
@@ -12,19 +12,24 @@ const SUBMISSION_GRACE_PERIOD_MILLISECONDS = 2 * 60 * 60 * 1000;
  */
 const REPORT_DELAY_MILLISECONDS = 60 * 1000;
 
-const isPastCutoffBy = (milliseconds: number, expiry: Expiry) => {
+const isPastCutoffBy = (milliseconds: number, expiry: AssignmentExpiry) => {
   return Date.now() >= getAssignmentCutoff(expiry).getTime() + milliseconds;
 };
 
-export const isClosedToVisitors = (expiry: Expiry) => isPastCutoffBy(0, expiry);
+const isClosedToVisitors = (expiry: AssignmentExpiry) => isPastCutoffBy(0, expiry);
 
-export const isClosedToSubmissions = (expiry: Expiry) => isPastCutoffBy(SUBMISSION_GRACE_PERIOD_MILLISECONDS, expiry);
+const isClosedToSubmissions = (expiry: AssignmentExpiry) => {
+  return isPastCutoffBy(SUBMISSION_GRACE_PERIOD_MILLISECONDS, expiry);
+};
 
 /** The status the API acts on. An assignment that expires is not written to, so its stored status stays as it is. */
-export function resolveAssignmentStatus({
+function resolveAssignmentStatus({
   status,
   ...expiry
-}: Expiry & { status: AssignmentStatus }): AssignmentStatus {
+}: AssignmentExpiry & { status: AssignmentStatus }): AssignmentStatus {
   const isExpired = isPastCutoffBy(SUBMISSION_GRACE_PERIOD_MILLISECONDS + REPORT_DELAY_MILLISECONDS, expiry);
   return status === 'OUTSTANDING' && isExpired ? 'EXPIRED' : status;
 }
+
+export { isClosedToSubmissions, isClosedToVisitors, resolveAssignmentStatus };
+export type { AssignmentExpiry };

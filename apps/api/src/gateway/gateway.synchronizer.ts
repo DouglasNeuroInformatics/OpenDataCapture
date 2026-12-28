@@ -80,19 +80,24 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
       // A failure for one assignment must not prevent the others from being synchronized. The status
       // is left untouched so the assignment is retried on the next interval.
       try {
+        let lastSubmittedAt: Date | null = null;
         if (assignment.status === 'OUTSTANDING') {
           continue;
         } else if (assignment.status === 'COMPLETE') {
           await this.handleAssignmentComplete(assignment);
+          lastSubmittedAt = assignment.completedAt;
         } else if (assignment.status === 'EXPIRED' && assignment.encryptedData) {
           // The items of a series submitted before the link expired are imported as those of one that
-          // ended early. One started before the gateway recorded when has only the date of its link.
-          await this.importSubmission(assignment, assignment.lastSubmittedAt ?? assignment.createdAt);
+          // ended early. If none has been since the gateway began to record when, only the date of the
+          // link is known.
+          lastSubmittedAt = assignment.lastSubmittedAt ?? assignment.createdAt;
+          await this.importSubmission(assignment, lastSubmittedAt);
         } else {
           await this.gatewayService.deleteRemoteAssignment(assignment.id);
         }
         await this.assignmentsService.updateStatusById(assignment.id, {
           completedAt: assignment.completedAt,
+          lastSubmittedAt,
           status: assignment.status
         });
       } catch (err) {
@@ -136,7 +141,7 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
     await this.importSubmission(remoteAssignment, remoteAssignment.completedAt);
   }
 
-  /** Creates the session and records of what was submitted, then deletes the gateway's copy, or does neither. */
+  /** Creates the session and records of what was submitted, then deletes the gateway's copy. */
   private async importSubmission(remoteAssignment: RemoteAssignment, submittedAt: Date) {
     if (!remoteAssignment.encryptedData) {
       throw new Error(`Data is undefined for submitted remote assignment with id '${remoteAssignment.id}'`);

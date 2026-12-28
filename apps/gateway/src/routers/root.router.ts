@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import type { ErrorRequestHandler, Request, Response } from 'express';
 
+import { isClosedToVisitors } from '@/lib/assignment-expiry';
 import { parseAssignmentTarget } from '@/lib/assignment-target';
-import { AssignmentUnavailableException, findOpenAssignment } from '@/lib/outstanding-assignment';
+import { AssignmentUnavailableException, findOutstandingAssignment } from '@/lib/outstanding-assignment';
 import { countSubmittedSeriesItems } from '@/lib/series-progress';
 import { getActiveLanguages, resolveLanguage } from '@/lib/setup-state';
 import type { RootProps } from '@/Root';
@@ -24,7 +25,7 @@ router.get(
   '/assignments/:id',
   ah(async (req, res) => {
     const id = req.params.id! as string;
-    const assignment = await findOpenAssignment(id);
+    const assignment = await findOutstandingAssignment(id, isClosedToVisitors);
 
     sendPage(res, 200, {
       ...getBaseRootProps(req),

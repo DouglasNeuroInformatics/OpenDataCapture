@@ -31,7 +31,8 @@ const COPY = {
       fr: "Ce lien a expiré; les réponses que vous venez d'envoyer n'ont donc pas été enregistrées. Les réponses envoyées auparavant ont été conservées. Communiquez avec la personne qui vous a envoyé ce lien."
     }
   },
-  // Imported since an earlier attempt that seemed to fail, or else cancelled: the gateway cannot tell.
+  // Imported since an earlier attempt that seemed to fail, removed because it expired, or else cancelled:
+  // the gateway cannot tell.
   ASSIGNMENT_NOT_FOUND: {
     heading: {
       en: 'Link No Longer Active',
@@ -39,9 +40,9 @@ const COPY = {
       fr: 'Lien désormais inactif'
     },
     message: {
-      en: 'This link is no longer active, so the answers you just sent were not saved. If you had already tried to send them, they may have been received then. Contact the person who sent you this link to find out.',
-      es: 'Este enlace ya no está activo, por lo que las respuestas que acaba de enviar no se guardaron. Si ya había intentado enviarlas, es posible que se hayan recibido entonces. Comuníquese con la persona que le envió este enlace para confirmarlo.',
-      fr: "Ce lien n'est plus actif; les réponses que vous venez d'envoyer n'ont donc pas été enregistrées. Si vous aviez déjà essayé de les envoyer, elles ont peut-être été reçues à ce moment-là. Communiquez avec la personne qui vous a envoyé ce lien pour le savoir."
+      en: 'This link is no longer active, so the answers you just sent were not saved. It may have expired, or you may have already sent your answers. Contact the person who sent you this link to find out whether any were received.',
+      es: 'Este enlace ya no está activo, por lo que las respuestas que acaba de enviar no se guardaron. Es posible que haya expirado o que usted ya haya enviado sus respuestas. Comuníquese con la persona que le envió este enlace para saber si se recibieron.',
+      fr: "Ce lien n'est plus actif; les réponses que vous venez d'envoyer n'ont donc pas été enregistrées. Il a peut-être expiré, ou vous avez peut-être déjà envoyé vos réponses. Communiquez avec la personne qui vous a envoyé ce lien pour savoir si elles ont été reçues."
     }
   },
   SERIES_ITEM_MISMATCH: {

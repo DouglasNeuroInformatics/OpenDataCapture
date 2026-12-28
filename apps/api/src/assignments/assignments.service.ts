@@ -162,7 +162,11 @@ export class AssignmentsService {
       where: {
         AND: [accessibleQuery(currentUser.ability, 'delete', 'Assignment')],
         id: { in: ids },
-        status: { in: ['OUTSTANDING', 'EXPIRED'] }
+        // One that expired with part of a series submitted has records, which keep their link to it.
+        OR: [
+          { status: 'OUTSTANDING' },
+          { OR: [{ lastSubmittedAt: null }, { lastSubmittedAt: { isSet: false } }], status: 'EXPIRED' }
+        ]
       }
     });
 
@@ -254,10 +258,14 @@ export class AssignmentsService {
   }
 
   /** used by the gateway internal system */
-  async updateStatusById(id: string, { completedAt, status }: Pick<Assignment, 'completedAt' | 'status'>) {
+  async updateStatusById(
+    id: string,
+    { completedAt, lastSubmittedAt, status }: Pick<Assignment, 'completedAt' | 'lastSubmittedAt' | 'status'>
+  ) {
     return this.assignmentModel.update({
       data: {
         completedAt,
+        lastSubmittedAt,
         status
       },
       where: {

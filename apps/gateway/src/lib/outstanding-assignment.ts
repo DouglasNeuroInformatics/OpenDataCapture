@@ -1,5 +1,5 @@
 import type { UnavailableReason } from '@/components/Unavailable';
-import { isClosedToSubmissions, isClosedToVisitors } from '@/lib/assignment-expiry';
+import type { AssignmentExpiry } from '@/lib/assignment-expiry';
 import { prisma } from '@/lib/prisma';
 import { HttpException } from '@/utils/http-exception';
 
@@ -13,11 +13,11 @@ class AssignmentUnavailableException extends HttpException {
   }
 }
 
-const createExpiredException = (id: string) => {
-  return new AssignmentUnavailableException(410, `Assignment Expired with ID: ${id}`, 'ASSIGNMENT_EXPIRED');
-};
-
-async function findUncompletedAssignment(id: string) {
+/**
+ * Finds an assignment that has been neither completed nor closed by its expiry. Its page stops opening
+ * before what one already open sends stops being accepted, so the caller says which applies.
+ */
+async function findOutstandingAssignment(id: string, isClosed: (expiry: AssignmentExpiry) => boolean) {
   const assignment = await prisma.remoteAssignmentModel.findFirst({
     where: { id }
   });
@@ -29,26 +29,10 @@ async function findUncompletedAssignment(id: string) {
       `Assignment Already Completed with ID: ${id}`,
       'ASSIGNMENT_COMPLETED'
     );
+  } else if (isClosed(assignment)) {
+    throw new AssignmentUnavailableException(410, `Assignment Expired with ID: ${id}`, 'ASSIGNMENT_EXPIRED');
   }
   return assignment;
 }
 
-/** Finds an assignment its patient can still open. */
-async function findOpenAssignment(id: string) {
-  const assignment = await findUncompletedAssignment(id);
-  if (isClosedToVisitors(assignment)) {
-    throw createExpiredException(id);
-  }
-  return assignment;
-}
-
-/** Finds an assignment that accepts what its page sends, which one already open goes on doing for a while. */
-async function findSubmittableAssignment(id: string) {
-  const assignment = await findUncompletedAssignment(id);
-  if (isClosedToSubmissions(assignment)) {
-    throw createExpiredException(id);
-  }
-  return assignment;
-}
-
-export { AssignmentUnavailableException, findOpenAssignment, findSubmittableAssignment };
+export { AssignmentUnavailableException, findOutstandingAssignment };

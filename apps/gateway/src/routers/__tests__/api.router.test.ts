@@ -169,6 +169,20 @@ describe('apiRouter', () => {
       const response = await request('GET', '/assignments');
       expect(await response.json()).toMatchObject([{ status: 'EXPIRED' }]);
     });
+
+    it('should report an expired series that was started only to an API that imports it, since an older one deletes it', async () => {
+      const row = {
+        encryptedData: '$first',
+        expiresAt: hoursFromNow(-3),
+        expiryTimeZone: 'UTC',
+        status: 'OUTSTANDING'
+      };
+      prisma.remoteAssignmentModel.findMany.mockResolvedValue([row]);
+      const olderResponse = await request('GET', '/assignments');
+      expect(await olderResponse.json()).toMatchObject([{ status: 'OUTSTANDING' }]);
+      const response = await request('GET', '/assignments?importsExpiredSeries=true');
+      expect(await response.json()).toMatchObject([{ status: 'EXPIRED' }]);
+    });
   });
 
   describe('POST /assignments', () => {

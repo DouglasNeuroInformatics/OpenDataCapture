@@ -95,7 +95,9 @@ export class GatewayService {
   }
 
   async fetchRemoteAssignments(): Promise<RemoteAssignment[]> {
-    const response = await this.httpService.axiosRef.get('/api/assignments');
+    const response = await this.httpService.axiosRef.get('/api/assignments', {
+      params: { importsExpiredSeries: true }
+    });
     if (response.status !== HttpStatus.OK) {
       throw new BadGatewayException(`Unexpected Status Code From Gateway: ${response.status}`, {
         cause: response.statusText

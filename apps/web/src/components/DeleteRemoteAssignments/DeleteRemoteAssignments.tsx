@@ -64,7 +64,8 @@ export const DeleteRemoteAssignments = ({ groupId, subjectIdDisplayLength }: Del
     );
     const deletableAssignments = (assignmentsQuery.data ?? []).filter(
       (a): a is Assignment & { status: 'EXPIRED' | 'OUTSTANDING' } => {
-        return a.status === 'OUTSTANDING' || a.status === 'EXPIRED';
+        // One that expired after part of a series was submitted has records, so the API keeps it.
+        return a.status === 'OUTSTANDING' || (a.status === 'EXPIRED' && !a.lastSubmittedAt);
       }
     );
     return deletableAssignments.map((assignment) => ({

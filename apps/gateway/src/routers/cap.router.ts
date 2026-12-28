@@ -3,8 +3,9 @@ import type { AssignmentVerificationResult } from '@opendatacapture/schemas/gate
 import { Router } from 'express';
 import { z } from 'zod/v4';
 
+import { isClosedToSubmissions } from '@/lib/assignment-expiry';
 import { cap } from '@/lib/cap';
-import { findSubmittableAssignment } from '@/lib/outstanding-assignment';
+import { findOutstandingAssignment } from '@/lib/outstanding-assignment';
 import { ah } from '@/utils/async-handler';
 import { generateToken } from '@/utils/auth';
 import { HttpException } from '@/utils/http-exception';
@@ -59,7 +60,7 @@ router.post(
     if (!(await cap.validateToken(token)).success) {
       throw new HttpException(403, 'Invalid proof-of-work token');
     }
-    const assignment = await findSubmittableAssignment(id);
+    const assignment = await findOutstandingAssignment(id, isClosedToSubmissions);
     res.status(200).json({ token: generateToken(assignment.id) } satisfies AssignmentVerificationResult);
   })
 );
