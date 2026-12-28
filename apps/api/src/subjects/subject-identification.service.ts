@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import { InjectModel, InjectPrismaClient } from '@douglasneuroinformatics/libnest';
 import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
@@ -8,6 +8,7 @@ import {
   PreconditionFailedException,
   ServiceUnavailableException
 } from '@nestjs/common';
+import type { StartSessionRefusal } from '@opendatacapture/schemas/session';
 import { $SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
 import { DEFAULT_OFFERED_SUBJECT_IDENTIFICATION_METHODS } from '@opendatacapture/schemas/subject-identification';
 import type {
@@ -34,6 +35,8 @@ const CUSTOM_FIELDS_SALT_BYTES = 32;
 /** As long as MongoDB lets a transaction run; Prisma's own limit is five seconds. */
 const NAME_DELETION_TIMEOUT_MILLISECONDS = 60_000;
 
+type UpdatableSetupState = { isCustomFieldsLocked: boolean; setupState: SetupState };
+
 @Injectable()
 export class SubjectIdentificationService {
   constructor(
@@ -44,11 +47,26 @@ export class SubjectIdentificationService {
     private readonly subjectsService: SubjectsService
   ) {}
 
+  /**
+   * Refuses an id derived from a definition of the custom fields that has since been replaced. The
+   * stored one could never derive that id again, so the subject would be a new one at their next
+   * visit, and the list of fields would be locked by an id that does not come from it.
+   */
+  async assertCurrentCustomFieldsRevision(revision: string | undefined): Promise<void> {
+    const storedSettings = await this.findStoredSettings();
+    if (!storedSettings?.customFields || storedSettings.customFields.revision !== revision) {
+      throw new ConflictException({
+        code: 'CUSTOM_FIELDS_CHANGED',
+        message:
+          "The subject's id was not derived from the current custom identifying fields: customFieldsRevision must be the revision of their definition"
+      } satisfies StartSessionRefusal & { message: string });
+    }
+  }
+
   async getSettings(): Promise<SubjectIdentificationSettings> {
-    const setupState = await this.setupStateModel.findFirst({ select: { subjectIdentificationSettings: true } });
-    const [firstOfferedMethod, ...otherOfferedMethods] =
-      setupState?.subjectIdentificationSettings?.offeredMethods ?? [];
-    const customFields = setupState?.subjectIdentificationSettings?.customFields ?? null;
+    const storedSettings = await this.findStoredSettings();
+    const [firstOfferedMethod, ...otherOfferedMethods] = storedSettings?.offeredMethods ?? [];
+    const customFields = storedSettings?.customFields ?? null;
     return {
       customFields,
       isCustomFieldsLocked: customFields !== null && (await this.subjectsService.hasCustomFieldsSubjects()),
@@ -73,13 +91,15 @@ export class SubjectIdentificationService {
 
   private buildSettingsUpdate(
     { customFields, isNameSavingEnabled, offeredMethods }: $UpdateSubjectIdentificationSettingsData,
-    setupState: SetupState
+    { isCustomFieldsLocked, setupState }: UpdatableSetupState
   ) {
     const stored = setupState.subjectIdentificationSettings?.customFields;
     const settings = {
       customFields: customFields && {
         ...customFields,
         iterations: stored?.iterations ?? CUSTOM_FIELDS_ITERATIONS,
+        // Kept once locked, so a corrected label or message does not refuse the sessions being started.
+        revision: stored && isCustomFieldsLocked ? stored.revision : randomUUID(),
         salt: stored?.salt ?? randomBytes(CUSTOM_FIELDS_SALT_BYTES).toString('hex')
       },
       isNameSavingEnabled,
@@ -93,11 +113,16 @@ export class SubjectIdentificationService {
     } satisfies Prisma.SetupStateUpdateArgs;
   }
 
+  private async findStoredSettings() {
+    const setupState = await this.setupStateModel.findFirst({ select: { subjectIdentificationSettings: true } });
+    return setupState?.subjectIdentificationSettings;
+  }
+
   /** The stored setup state, once the update is known to change nothing a subject's id depends on. */
   private async findUpdatableSetupState({
     customFields,
     expectedIsCustomFieldsLocked
-  }: $UpdateSubjectIdentificationSettingsData): Promise<SetupState> {
+  }: $UpdateSubjectIdentificationSettingsData): Promise<UpdatableSetupState> {
     const setupState = await this.setupStateModel.findFirst();
     if (!setupState?.isSetup) {
       throw new ServiceUnavailableException('Cannot update subject identification settings before setup');
@@ -106,7 +131,8 @@ export class SubjectIdentificationService {
     // The values typed into the fields are never stored, so once an id has been derived from them, a
     // different salt, iteration count or list of fields could never produce that id again. A `cf_` id
     // with no definition stored (one uploaded, say) matches no definition, so there is none to protect.
-    if (stored && (await this.subjectsService.hasCustomFieldsSubjects())) {
+    const isCustomFieldsLocked = stored !== null && (await this.subjectsService.hasCustomFieldsSubjects());
+    if (isCustomFieldsLocked) {
       if (!expectedIsCustomFieldsLocked) {
         throw new ConflictException(
           'The custom identifying fields were locked by a subject identified after this definition was read'
@@ -121,7 +147,7 @@ export class SubjectIdentificationService {
         );
       }
     }
-    return setupState;
+    return { isCustomFieldsLocked, setupState };
   }
 
   /**

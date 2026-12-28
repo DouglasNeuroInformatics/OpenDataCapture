@@ -1,8 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
+import { PRISMA_CLIENT_TOKEN } from '@douglasneuroinformatics/libnest';
 import { $SubjectIdentificationCounts } from '@opendatacapture/schemas/subject-identification';
 import type { SubjectIdentificationSettings } from '@opendatacapture/schemas/subject-identification';
 import { beforeAll, describe, expect, it } from 'vitest';
+
+import type { RuntimePrismaClient } from '@/core/prisma';
 
 import { defineSuite } from '../helpers';
 
@@ -49,15 +52,20 @@ export default defineSuite('subject identification', function () {
     return this.app.inject({ headers, method: 'PUT', payload, url: '/v1/subjects/identification/settings' });
   };
 
-  const startSession = async (subjectId: string) => {
-    const response = await this.app.inject({
+  const requestSession = (subjectId: string, customFieldsRevision?: string) => {
+    return this.app.inject({
       headers: standardHeaders,
       method: 'POST',
-      payload: { date: new Date(), groupId, subjectData: { id: subjectId }, type: 'IN_PERSON' },
+      payload: { customFieldsRevision, date: new Date(), groupId, subjectData: { id: subjectId }, type: 'IN_PERSON' },
       url: '/v1/sessions'
     });
-    expect(response.statusCode).toBe(201);
   };
+
+  const startSession = async (subjectId: string, customFieldsRevision?: string) => {
+    expect((await requestSession(subjectId, customFieldsRevision)).statusCode).toBe(201);
+  };
+
+  const readRevision = async () => (await getSettings(standardHeaders)).customFields!.revision;
 
   const hexDigest = () => randomBytes(32).toString('hex');
 
@@ -165,6 +173,41 @@ export default defineSuite('subject identification', function () {
     });
   });
 
+  describe('POST /v1/sessions with an id derived from the custom fields', () => {
+    it('should refuse an id derived before the fields were reordered, leaving them unlocked', async () => {
+      const earlierRevision = await readRevision();
+      const save = (fields: object[]) => {
+        return putSettings(adminHeaders, {
+          customFields: { ...definition, fields },
+          expectedIsCustomFieldsLocked: false,
+          offeredMethods: BUILT_IN_METHODS
+        });
+      };
+      expect((await save(definition.fields.toReversed())).statusCode).toBe(200);
+
+      const response = await requestSession(`cf_${hexDigest()}`, earlierRevision);
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({ code: 'CUSTOM_FIELDS_CHANGED' });
+      await expect(getSettings(adminHeaders)).resolves.toMatchObject({ isCustomFieldsLocked: false });
+      expect((await save(definition.fields)).statusCode).toBe(200);
+    });
+
+    it('should refuse an id sent without the revision it was derived from', async () => {
+      expect((await requestSession(`cf_${hexDigest()}`)).statusCode).toBe(409);
+    });
+
+    // As one saved before revisions existed is read, which nothing but such an instance has.
+    it('should accept the empty revision of a definition stored without one', async () => {
+      const prisma = this.app.get<RuntimePrismaClient>(PRISMA_CLIENT_TOKEN);
+      await prisma.$runCommandRaw({
+        update: 'SetupStateModel',
+        updates: [{ multi: true, q: {}, u: { $unset: { 'subjectIdentificationSettings.customFields.revision': '' } } }]
+      });
+      await expect(readRevision()).resolves.toBe('');
+    });
+  });
+
   describe('GET /v1/subjects/identification/counts', () => {
     const getCounts = (headers: AuthHeaders) => {
       return this.app.inject({ headers, method: 'GET', url: '/v1/subjects/identification/counts' });
@@ -179,7 +222,7 @@ export default defineSuite('subject identification', function () {
       const before = $SubjectIdentificationCounts.parse((await getCounts(adminHeaders)).json());
       await startSession(hexDigest());
       await startSession(`Identification$${randomUUID()}`);
-      await startSession(`cf_${hexDigest()}`);
+      await startSession(`cf_${hexDigest()}`, await readRevision());
       const after = $SubjectIdentificationCounts.parse((await getCounts(adminHeaders)).json());
       expect(after).toStrictEqual({
         CUSTOM_FIELDS: before.CUSTOM_FIELDS + 1,
@@ -207,7 +250,7 @@ export default defineSuite('subject identification', function () {
 
     beforeAll(async () => {
       salt = (await getSettings(adminHeaders)).customFields!.salt;
-      await startSession(`cf_${'0'.repeat(64)}`);
+      await startSession(`cf_${'0'.repeat(64)}`, await readRevision());
     });
 
     it('should report the definition locked', async () => {
@@ -252,7 +295,8 @@ export default defineSuite('subject identification', function () {
       ).toBe(409);
     });
 
-    it('should still accept corrected labels and patterns, keeping the salt', async () => {
+    it('should still accept corrected labels and patterns, keeping the salt and the sessions being started', async () => {
+      const revision = await readRevision();
       const corrected = {
         fields: definition.fields.map((field) => ({ ...field, pattern: '[A-Z0-9]+' })),
         label: { en: 'Mouse information' }
@@ -264,6 +308,7 @@ export default defineSuite('subject identification', function () {
       });
       expect(response.statusCode).toBe(200);
       expect(response.json<SubjectIdentificationSettings>().customFields).toMatchObject({ ...corrected, salt });
+      await startSession(`cf_${hexDigest()}`, revision);
     });
   });
 });

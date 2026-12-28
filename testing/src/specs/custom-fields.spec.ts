@@ -77,8 +77,8 @@ test.describe('custom identifying fields', () => {
     await page.getByTestId('subject-lookup-search-button').click();
     const identificationForm = page.getByTestId('identification-form');
     await identificationForm.locator('[name="subjectIdentificationMethod"]').selectOption('CUSTOM_FIELDS');
-    await identificationForm.locator('[name="customField0"]').fill(animalId);
-    await identificationForm.locator('[name="customField1"]').fill('7');
+    await identificationForm.locator('[name^="customField0_"]').fill(animalId);
+    await identificationForm.locator('[name^="customField1_"]').fill('7');
     await identificationForm.getByRole('button', { name: 'Submit' }).click();
     await expect(page).toHaveURL(/\/datahub\/subjects\/cf_[0-9a-f]{64}\/table$/);
   });

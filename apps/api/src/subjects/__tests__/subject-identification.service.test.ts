@@ -21,7 +21,7 @@ const definitionData: CustomFieldsDefinitionData = {
   label: { en: 'Animal information' }
 };
 
-const storedDefinition = { ...definitionData, iterations: 1000, salt: 'ab'.repeat(32) };
+const storedDefinition = { ...definitionData, iterations: 1000, revision: 'r1', salt: 'ab'.repeat(32) };
 
 const BUILT_IN_METHODS: ['CUSTOM_ID', 'PERSONAL_INFO'] = ['CUSTOM_ID', 'PERSONAL_INFO'];
 
@@ -90,10 +90,14 @@ describe('SubjectIdentificationService', () => {
       await expect(service.getSettings()).resolves.toMatchObject({ customFields: null });
     });
 
-    it('should offer the built-in methods until an administrator chooses which to offer', async () => {
-      setupStateModel.findFirst.mockResolvedValueOnce({ subjectIdentificationSettings: { offeredMethods: [] } });
-      await expect(service.getSettings()).resolves.toMatchObject({ offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'] });
-    });
+    // Prisma reads a list missing from the stored settings, as setup leaves this one, as null.
+    it.each([[[]], [null]])(
+      'should offer the built-in methods while the stored ones are %j',
+      async (offeredMethods) => {
+        setupStateModel.findFirst.mockResolvedValueOnce({ subjectIdentificationSettings: { offeredMethods } });
+        await expect(service.getSettings()).resolves.toMatchObject({ offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO'] });
+      }
+    );
 
     it('should return the methods an administrator chose to offer', async () => {
       setupStateModel.findFirst.mockResolvedValueOnce({
@@ -117,6 +121,26 @@ describe('SubjectIdentificationService', () => {
       setupStateModel.findFirst.mockResolvedValueOnce(setupState());
       subjectsService.hasCustomFieldsSubjects.mockResolvedValue(true);
       await expect(service.getSettings()).resolves.toMatchObject({ isCustomFieldsLocked: false });
+    });
+  });
+
+  describe('assertCurrentCustomFieldsRevision', () => {
+    it('should accept the revision of the stored definition', async () => {
+      setupStateModel.findFirst.mockResolvedValueOnce(setupState(storedDefinition));
+      await expect(service.assertCurrentCustomFieldsRevision('r1')).resolves.toBeUndefined();
+    });
+
+    it.each([
+      ['an earlier revision', storedDefinition, 'r0'],
+      ['no revision', storedDefinition, undefined],
+      ['any revision once the definition is removed', null, 'r1'],
+      ['no revision while there is no definition', null, undefined]
+    ])('should refuse %s, naming the reason', async (_, definition, revision) => {
+      setupStateModel.findFirst.mockResolvedValueOnce(setupState(definition));
+      await expect(service.assertCurrentCustomFieldsRevision(revision)).rejects.toMatchObject({
+        response: { code: 'CUSTOM_FIELDS_CHANGED' },
+        status: 409
+      });
     });
   });
 
@@ -148,8 +172,22 @@ describe('SubjectIdentificationService', () => {
       expect(savedCustomFields()).toStrictEqual({
         ...definitionData,
         iterations: 600_000,
+        revision: expect.any(String),
         salt: expect.stringMatching(/^[0-9a-f]{64}$/)
       });
+    });
+
+    it('should give the definition a new revision on every save until a subject is identified by it', async () => {
+      const revisions = new Set<string>(['r1']);
+      for (let count = 0; count < 2; count++) {
+        setupStateModel.findFirst.mockResolvedValueOnce(setupState(storedDefinition));
+        await service.updateSettings(
+          { customFields: definitionData, expectedIsCustomFieldsLocked: false, offeredMethods: BUILT_IN_METHODS },
+          currentUser
+        );
+        revisions.add(savedCustomFields().revision);
+      }
+      expect(revisions.size).toBe(3);
     });
 
     it('should give two instances different salts, so their ids are not comparable', async () => {
@@ -297,7 +335,12 @@ describe('SubjectIdentificationService', () => {
           },
           currentUser
         );
-        expect(savedCustomFields()).toStrictEqual({ ...corrected, iterations: 1000, salt: 'ab'.repeat(32) });
+        expect(savedCustomFields()).toStrictEqual({
+          ...corrected,
+          iterations: 1000,
+          revision: 'r1',
+          salt: 'ab'.repeat(32)
+        });
       });
 
       it('should save a first definition despite a cf_ subject no stored definition derived, since that id has none to keep', async () => {

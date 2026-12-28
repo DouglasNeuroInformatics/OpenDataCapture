@@ -9,6 +9,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useCreateSessionMutation } from '../useCreateSessionMutation';
 import { useIsStartingSession } from '../useIsStartingSession';
 
+import '@/services/i18n';
+
 const mocks = vi.hoisted(() => ({ post: vi.fn(), store: { hasSessionDraft: false } }));
 
 vi.mock('axios', () => ({ default: { post: mocks.post } }));

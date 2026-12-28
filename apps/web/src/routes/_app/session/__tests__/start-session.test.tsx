@@ -6,6 +6,8 @@ import type { Group } from '@opendatacapture/schemas/group';
 import type { $CreateSessionData, Session } from '@opendatacapture/schemas/session';
 import type { Subject } from '@opendatacapture/schemas/subject';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { AxiosError } from 'axios';
+import type { AxiosResponse } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Route } from '@/routes/_app/session/start-session';
@@ -135,6 +137,7 @@ const CUSTOM_FIELDS = vi.hoisted(() => ({
   fields: [{ label: { en: 'Animal ID' }, pattern: '[0-9]+' }],
   iterations: 1000,
   label: { en: 'Animal information' },
+  revision: 'r1',
   salt: '0f'.repeat(32)
 }));
 
@@ -534,6 +537,32 @@ describe('Route', () => {
       vi.setSystemTime(submittedAt);
       await act(() => stepProps().onSubmit(answers));
       expect(mocks.mutateAsync.mock.lastCall?.[0].date).toStrictEqual(submittedAt);
+    });
+
+    describe('when the session is refused', () => {
+      const submitAnswers = async (error: Error) => {
+        mocks.mutateAsync.mockRejectedValueOnce(error);
+        render(<StartSessionPage />);
+        await submitDetails();
+        const step = screen.getByTestId('session-instrument-step');
+        await act(() => expect(stepProps().onSubmit(answers)).rejects.toBe(error));
+        return step;
+      };
+
+      it('should return to the details to ask for the custom fields again once they have changed, keeping the answers', async () => {
+        const response = { data: { code: 'CUSTOM_FIELDS_CHANGED' }, status: 409 } as AxiosResponse;
+        const step = await submitAnswers(new AxiosError('Conflict', undefined, undefined, undefined, response));
+        expect(isDetailsFormHidden()).toBe(false);
+        expect(isStepHidden()).toBe(true);
+        // The same element, so the instrument was never remounted and kept what had been answered.
+        expect(screen.getByTestId('session-instrument-step')).toBe(step);
+      });
+
+      it('should stay on the instrument for any other failure, so it can be submitted again', async () => {
+        await submitAnswers(new AxiosError('Network Error'));
+        expect(isDetailsFormHidden()).toBe(true);
+        expect(isStepHidden()).toBe(false);
+      });
     });
 
     it('should offer the details again, not the instrument, for the next session', async () => {

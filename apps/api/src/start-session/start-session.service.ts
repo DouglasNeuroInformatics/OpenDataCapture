@@ -1,6 +1,7 @@
 import { LoggingService } from '@douglasneuroinformatics/libnest';
 import { ForbiddenException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import type { $StartSessionData } from '@opendatacapture/schemas/session';
+import { inferSubjectIdentificationMethod } from '@opendatacapture/subject-utils';
 import type { Session } from '@prisma/client';
 
 import { forcedAppSubject } from '@/auth/ability.utils';
@@ -9,6 +10,7 @@ import { GroupsService } from '@/groups/groups.service';
 import { InstrumentRecordsService } from '@/instrument-records/instrument-records.service';
 import { InstrumentsService } from '@/instruments/instruments.service';
 import { SessionsService } from '@/sessions/sessions.service';
+import { SubjectIdentificationService } from '@/subjects/subject-identification.service';
 import { SubjectsService } from '@/subjects/subjects.service';
 
 /**
@@ -24,10 +26,17 @@ export class StartSessionService {
     private readonly instrumentsService: InstrumentsService,
     private readonly loggingService: LoggingService,
     private readonly sessionsService: SessionsService,
+    private readonly subjectIdentificationService: SubjectIdentificationService,
     private readonly subjectsService: SubjectsService
   ) {}
 
-  async start({ sessionInstrumentAnswers, ...data }: $StartSessionData, ability: AppAbility): Promise<Session> {
+  async start(
+    { customFieldsRevision, sessionInstrumentAnswers, ...data }: $StartSessionData,
+    ability: AppAbility
+  ): Promise<Session> {
+    if (inferSubjectIdentificationMethod(data.subjectData.id) === 'CUSTOM_FIELDS') {
+      await this.subjectIdentificationService.assertCurrentCustomFieldsRevision(customFieldsRevision);
+    }
     const group = data.groupId ? await this.groupsService.findById(data.groupId, { ability }) : null;
     const sessionInstrumentId = group?.settings.sessionInstrumentId;
     if (!group || !sessionInstrumentId) {

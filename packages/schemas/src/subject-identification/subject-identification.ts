@@ -42,10 +42,16 @@ const $CustomFieldsDefinitionData = z.object({
   label: $AuthoredLocalizedString
 });
 
-// The server adds the salt and the iteration count when a definition is first saved; no client
-// supplies either.
+// The server adds the salt and the iteration count when a definition is first saved, and the
+// revision; no client supplies any of them.
 const $CustomFieldsDefinition = $CustomFieldsDefinitionData.extend({
   iterations: z.number().int().positive(),
+  /**
+   * Different after every save until a subject is identified by the fields, and the same from then on,
+   * when their number and order can no longer change. Starting a session for a subject identified by
+   * them sends it back, so an id derived from an earlier definition is refused.
+   */
+  revision: z.string(),
   salt: z.string()
 });
 

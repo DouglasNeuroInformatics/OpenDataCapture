@@ -9,7 +9,7 @@ import { SubjectsService } from './subjects.service';
 
 @Module({
   controllers: [SubjectsController],
-  exports: [SubjectsService],
+  exports: [SubjectIdentificationService, SubjectsService],
   imports: [StorageModule],
   providers: [SubjectIdentificationService, SubjectNamesService, SubjectsService]
 })

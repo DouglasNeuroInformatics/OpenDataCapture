@@ -27,9 +27,21 @@ export const $CreateSessionData = z.object({
 
 export type $StartSessionData = z.infer<typeof $StartSessionData>;
 export const $StartSessionData = $CreateSessionData.extend({
+  /**
+   * The `revision` of the custom fields definition that the subject's id was derived from. Required
+   * exactly when it was derived from one.
+   */
+  customFieldsRevision: z.string().optional(),
   // Required exactly when the session's group has a session instrument.
   sessionInstrumentAnswers: z.object({ data: $Json, instrumentId: z.string() }).optional()
 });
+
+/**
+ * Why a session was not started, for the refusal that the Start Session page explains. Sent in the
+ * response body, beside `message` and `statusCode`.
+ */
+export type StartSessionRefusal = z.infer<typeof $StartSessionRefusal>;
+export const $StartSessionRefusal = z.object({ code: z.literal('CUSTOM_FIELDS_CHANGED') });
 
 export type SessionWithUser = Session & {
   user: null | {

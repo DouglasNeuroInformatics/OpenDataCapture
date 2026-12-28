@@ -33,6 +33,7 @@ const storedSettings = (overrides: Partial<SubjectIdentificationSettings> = {}):
     fields: [{ label: { en: 'Animal ID' }, pattern: '[0-9]+' }],
     iterations: 600_000,
     label: { en: 'Animal information' },
+    revision: 'r1',
     salt: SALT
   },
   isCustomFieldsLocked: false,
@@ -88,7 +89,7 @@ describe('SubjectIdentificationSettingsForm', () => {
     vi.clearAllMocks();
     mockAxios.put.mockImplementation(
       (_url, { customFields, isNameSavingEnabled, offeredMethods }: $UpdateSubjectIdentificationSettingsData) => {
-        const saved = customFields && { ...customFields, iterations: 600_000, salt: SALT };
+        const saved = customFields && { ...customFields, iterations: 600_000, revision: 'r1', salt: SALT };
         return Promise.resolve({
           data: {
             customFields: saved,

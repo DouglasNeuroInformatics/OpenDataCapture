@@ -20,6 +20,7 @@ const settings: SubjectIdentificationSettings = {
     ],
     iterations: 600_000,
     label: { en: 'Animal information' },
+    revision: 'r1',
     salt: 'ab'.repeat(32)
   },
   isCustomFieldsLocked: false,

@@ -19,7 +19,7 @@ const definition = {
 };
 
 const savedSettings = {
-  customFields: { ...definition, iterations: 600_000, salt: 'ab'.repeat(32) },
+  customFields: { ...definition, iterations: 600_000, revision: 'r1', salt: 'ab'.repeat(32) },
   isCustomFieldsLocked: false,
   isNameSavingEnabled: false,
   offeredMethods: ['CUSTOM_ID', 'PERSONAL_INFO']

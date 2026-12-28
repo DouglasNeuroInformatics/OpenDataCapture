@@ -1,14 +1,16 @@
 import type { PropsWithChildren } from 'react';
 import { createElement } from 'react';
 
-import type { $CreateSessionData } from '@opendatacapture/schemas/session';
+import type { $StartSessionData } from '@opendatacapture/schemas/session';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { AxiosError } from 'axios';
+import type { AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod/v4';
 
 import { useCreateSessionMutation } from '../useCreateSessionMutation';
+import { subjectIdentificationSettingsQueryOptions } from '../useSubjectIdentificationSettingsQuery';
 
 const mockAxios = vi.hoisted(() => ({ post: vi.fn() }));
 const addNotification = vi.hoisted(() => vi.fn());
@@ -19,10 +21,11 @@ vi.mock('axios', async (importOriginal) => ({
 }));
 
 vi.mock('@douglasneuroinformatics/libui/hooks', () => ({
-  useNotificationsStore: vi.fn((selector) => selector({ addNotification }))
+  useNotificationsStore: vi.fn((selector) => selector({ addNotification })),
+  useTranslation: () => ({ t: ({ en }: { en: string }) => en })
 }));
 
-const DATA: $CreateSessionData = {
+const DATA: $StartSessionData = {
   date: new Date('2026-01-01T00:00:00.000Z'),
   groupId: 'group-1',
   subjectData: { id: 'subject-1' },
@@ -46,7 +49,7 @@ function renderCreateMutation() {
   const wrapper = ({ children }: PropsWithChildren) => {
     return createElement(QueryClientProvider, { children, client: queryClient });
   };
-  return renderHook(() => useCreateSessionMutation(), { wrapper });
+  return { ...renderHook(() => useCreateSessionMutation(), { wrapper }), queryClient };
 }
 
 describe('useCreateSessionMutation', () => {
@@ -58,7 +61,7 @@ describe('useCreateSessionMutation', () => {
   it('should send the session as the request body', async () => {
     const { result } = renderCreateMutation();
     await result.current.mutateAsync(DATA);
-    expect(mockAxios.post).toHaveBeenCalledWith('/v1/sessions', DATA);
+    expect(mockAxios.post).toHaveBeenCalledWith('/v1/sessions', DATA, expect.anything());
   });
 
   it('should resolve to the parsed session, so its date is a Date rather than a string', async () => {
@@ -92,6 +95,41 @@ describe('useCreateSessionMutation', () => {
       });
     });
     await expect(render).rejects.toThrow(z.ZodError);
+  });
+
+  describe('when the custom fields have changed since the subject was identified', () => {
+    const refusal = new AxiosError('Conflict', undefined, undefined, undefined, {
+      data: { code: 'CUSTOM_FIELDS_CHANGED' },
+      status: 409
+    } as AxiosResponse);
+
+    beforeEach(() => {
+      mockAxios.post.mockRejectedValue(refusal);
+    });
+
+    it('should say so in place of the generic notification of a failed request', async () => {
+      const { result } = renderCreateMutation();
+      await expect(result.current.mutateAsync(DATA)).rejects.toBe(refusal);
+      expect(addNotification).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ title: 'Subject Identification Changed', type: 'warning' })
+      );
+      const [, , { meta }] = mockAxios.post.mock.lastCall!;
+      expect(meta.disableDefaultErrorNotification(refusal)).toBe(true);
+      expect(meta.disableDefaultErrorNotification(new AxiosError('Network Error'))).toBe(false);
+    });
+
+    it('should mark the definition it read as out of date, so the form is given the current one', async () => {
+      const { queryClient, result } = renderCreateMutation();
+      const { queryKey } = subjectIdentificationSettingsQueryOptions();
+      queryClient.setQueryData(queryKey, {
+        customFields: null,
+        isCustomFieldsLocked: false,
+        isNameSavingEnabled: false,
+        offeredMethods: ['CUSTOM_ID']
+      });
+      await expect(result.current.mutateAsync(DATA)).rejects.toBe(refusal);
+      expect(queryClient.getQueryState(queryKey)?.isInvalidated).toBe(true);
+    });
   });
 
   it('should announce success once the session is started', async () => {

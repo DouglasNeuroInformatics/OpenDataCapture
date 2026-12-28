@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Card, Heading } from '@douglasneuroinformatics/libui/components';
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
-import type { $CreateSessionData, $StartSessionData } from '@opendatacapture/schemas/session';
+import type { $StartSessionData } from '@opendatacapture/schemas/session';
 import { encodeScopedSubjectId, formatSubjectFullName, removeSubjectIdScope } from '@opendatacapture/subject-utils';
 import { createFileRoute } from '@tanstack/react-router';
 import { omit } from 'lodash-es';
@@ -24,10 +24,11 @@ import {
 } from '@/hooks/useSubjectIdentificationSettingsQuery';
 import { useAppStore } from '@/store';
 import { requireGroupAccess } from '@/utils/group-access';
+import { isCustomFieldsChangedError } from '@/utils/start-session-refusal';
 import { DEMO_START_SESSION_DATA } from '@/utils/walkthrough';
 
 type PendingSession = {
-  details: $CreateSessionData;
+  details: $StartSessionData;
   /** The clinician went back to the details; the instrument stays mounted behind them with its answers. */
   isEditingDetails: boolean;
   sessionInstrumentId: string;
@@ -96,11 +97,19 @@ const RouteComponent = () => {
 
   const createSession = async (data: $StartSessionData) => {
     const { firstName, lastName } = data.subjectData;
-    const session = await createSessionMutation.mutateAsync(
-      subjectIdentificationSettingsQuery.data.isNameSavingEnabled
-        ? data
-        : { ...data, subjectData: omit(data.subjectData, ['firstName', 'lastName']) }
-    );
+    const session = await createSessionMutation
+      .mutateAsync(
+        subjectIdentificationSettingsQuery.data.isNameSavingEnabled
+          ? data
+          : { ...data, subjectData: omit(data.subjectData, ['firstName', 'lastName']) }
+      )
+      .catch((error: unknown) => {
+        if (isCustomFieldsChangedError(error)) {
+          // The fields are in the details, which a session instrument is shown in place of.
+          setPendingSession((pending) => pending && { ...pending, isEditingDetails: true });
+        }
+        throw error;
+      });
     // Records are filed under the current group, so another group's session must never be the current one.
     if (!isCurrentGroup(data.groupId)) {
       addNotification({

@@ -63,6 +63,7 @@ const customFieldsDefinition: CustomFieldsDefinition = {
   ],
   iterations: 1000,
   label: { en: 'Animal information' },
+  revision: 'r1',
   salt: '0f'.repeat(32)
 };
 
@@ -95,6 +96,33 @@ const renderForm = (
     target: { value: method }
   });
   return form;
+};
+
+/** The form while an administrator changes the definition its custom fields come from. */
+const renderChangingForm = () => {
+  const element = (definition: CustomFieldsDefinition | null) => (
+    <QueryClientProvider client={queryClient}>
+      <StartSessionForm
+        currentGroup={null}
+        customSubjectIds={[]}
+        initialValues={{ sessionType: 'IN_PERSON', subjectIdentificationMethod: 'CUSTOM_FIELDS' }}
+        readOnly={false}
+        subjectIdentificationSettings={{
+          customFields: definition,
+          offeredMethods: definition ? ['CUSTOM_ID', 'CUSTOM_FIELDS'] : ['CUSTOM_ID']
+        }}
+        onAbandon={onAbandon}
+        onDraftChange={onDraftChange}
+        onSubmit={onSubmit}
+      />
+    </QueryClientProvider>
+  );
+  const queryClient = createQueryClient();
+  const { rerender } = render(element(customFieldsDefinition));
+  return {
+    changeDefinition: (definition: CustomFieldsDefinition | null) => rerender(element(definition)),
+    form: screen.getByTestId('start-session-form')
+  };
 };
 
 const identifierInput = () => screen.getByTestId<HTMLInputElement>('subjectId-combobox-input');
@@ -572,7 +600,7 @@ describe('StartSessionForm', () => {
 
     const fillCustomFields = (form: HTMLElement, values: [string, string]) => {
       values.forEach((value, index) => {
-        fireEvent.change(form.querySelector(`[name="customField${index}"]`)!, { target: { value } });
+        fireEvent.change(form.querySelector(`[name="customField${index}_r1"]`)!, { target: { value } });
       });
     };
 
@@ -609,14 +637,45 @@ describe('StartSessionForm', () => {
       });
     });
 
+    it('should ask for the fields again once their definition is replaced, keeping the rest', async () => {
+      const { changeDefinition, form } = renderChangingForm();
+      fillCustomFields(form, ['ab12', '7']);
+      await waitFor(() => expect(get).toHaveBeenCalled());
+      fireEvent.change(dateOfBirthInput(), { target: { value: '1990-06-15' } });
+      const fields = customFieldsDefinition.fields.toReversed();
+      changeDefinition({ ...customFieldsDefinition, fields, revision: 'r2' });
+      const inputs = form.querySelectorAll<HTMLInputElement>('[name^="customField"]');
+      expect(Array.from(inputs, ({ name, value }) => ({ name, value }))).toStrictEqual([
+        { name: 'customField0_r2', value: '' },
+        { name: 'customField1_r2', value: '' }
+      ]);
+      expect(dateOfBirthInput().value).toBe('1990-06-15');
+    });
+
+    it('should ask for another method once the fields are no longer offered, even if they are offered again', async () => {
+      const { changeDefinition, form } = renderChangingForm();
+      changeDefinition(null);
+      changeDefinition(customFieldsDefinition);
+      expect(form.querySelector('[name^="customField"]')).toBeNull();
+      submit(form);
+      await waitFor(() => expect(errorMessages().map(({ field }) => field)).toEqual(['subjectIdentificationMethod']));
+    });
+
+    it('should send the revision of the definition the id was derived from, so an outdated one is refused', async () => {
+      const form = renderWithCustomFields();
+      fillCustomFields(form, ['ab12', '7']);
+      await submitAndSettle(form);
+      expect(onSubmit.mock.lastCall?.[0].customFieldsRevision).toBe('r1');
+    });
+
     it('should show the error of each field the values fail', async () => {
       const form = renderWithCustomFields();
       fillCustomFields(form, ['12', '']);
       submit(form);
       await waitFor(() => {
         expect(errorMessages()).toEqual([
-          { field: 'customField0', message: 'Two letters, then digits' },
-          { field: 'customField1', message: 'This field is required' }
+          { field: 'customField0_r1', message: 'Two letters, then digits' },
+          { field: 'customField1_r1', message: 'This field is required' }
         ]);
       });
       expect(onSubmit).not.toHaveBeenCalled();
