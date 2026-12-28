@@ -5,7 +5,7 @@ import { HybridCrypto } from '@douglasneuroinformatics/libcrypto';
 import { ConfigService, InjectModel, LoggingService } from '@douglasneuroinformatics/libnest';
 import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import { ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { $CreateAssignmentData } from '@opendatacapture/schemas/assignment';
+import { $CreateAssignmentData, isAssignmentOpen } from '@opendatacapture/schemas/assignment';
 import type {
   $BulkAssignmentPreflightData,
   $CreateBulkAssignmentsData,
@@ -162,7 +162,11 @@ export class AssignmentsService {
       where: {
         AND: [accessibleQuery(currentUser.ability, 'delete', 'Assignment')],
         id: { in: ids },
-        status: { in: ['OUTSTANDING', 'EXPIRED'] }
+        // One that expired with part of a series submitted has records, which keep their link to it.
+        OR: [
+          { status: 'OUTSTANDING' },
+          { OR: [{ recordsDate: null }, { recordsDate: { isSet: false } }], status: 'EXPIRED' }
+        ]
       }
     });
 
@@ -254,10 +258,14 @@ export class AssignmentsService {
   }
 
   /** used by the gateway internal system */
-  async updateStatusById(id: string, { completedAt, status }: Pick<Assignment, 'completedAt' | 'status'>) {
+  async updateStatusById(
+    id: string,
+    { completedAt, recordsDate, status }: Pick<Assignment, 'completedAt' | 'recordsDate' | 'status'>
+  ) {
     return this.assignmentModel.update({
       data: {
         completedAt,
+        recordsDate,
         status
       },
       where: {
@@ -332,20 +340,19 @@ export class AssignmentsService {
       issues.push({ kind: 'SUBJECT_UNAVAILABLE', subjectIds: unavailableSubjectIds });
     }
 
-    // A conflict is an assignment this group already has outstanding and unexpired for the same
-    // subject and instrument — reassigning would give the participant two live links to the same
-    // instrument. The caller may accept that, but only by saying so explicitly.
+    // A conflict is an assignment this group already has open for the same subject and instrument —
+    // reassigning would give the participant two live links to the same instrument. The caller may accept that, but only by saying so explicitly.
     if (!allowDuplicates && unavailableInstrumentIds.length === 0 && unavailableSubjectIds.length === 0) {
-      const existing = await this.assignmentModel.findMany({
-        select: { instrumentId: true, subjectId: true },
+      const outstanding = await this.assignmentModel.findMany({
+        select: { expiresAt: true, expiryTimeZone: true, instrumentId: true, status: true, subjectId: true },
         where: {
-          expiresAt: { gt: new Date() },
           groupId,
           instrumentId: { in: instrumentIds },
           status: 'OUTSTANDING',
           subjectId: { in: subjectIds }
         }
       });
+      const existing = outstanding.filter(isAssignmentOpen);
       if (existing.length > 0) {
         issues.push({
           conflicts: existing.map(({ instrumentId, subjectId }) => ({ instrumentId, subjectId })),

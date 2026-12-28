@@ -1,8 +1,9 @@
 import type { UnavailableReason } from '@/components/Unavailable';
+import type { AssignmentExpiry } from '@/lib/assignment-expiry';
 import { prisma } from '@/lib/prisma';
 import { HttpException } from '@/utils/http-exception';
 
-export class AssignmentUnavailableException extends HttpException {
+class AssignmentUnavailableException extends HttpException {
   constructor(
     status: number,
     message: string,
@@ -12,8 +13,11 @@ export class AssignmentUnavailableException extends HttpException {
   }
 }
 
-/** Finds an assignment that still accepts submissions, whether its page is opened or something is sent to it. */
-export async function findOutstandingAssignment(id: string) {
+/**
+ * Finds an assignment that has been neither completed nor closed by its expiry. Its page stops opening
+ * before what one already open sends stops being accepted, so the caller says which applies.
+ */
+async function findOutstandingAssignment(id: string, isClosed: (expiry: AssignmentExpiry) => boolean) {
   const assignment = await prisma.remoteAssignmentModel.findFirst({
     where: { id }
   });
@@ -25,6 +29,10 @@ export async function findOutstandingAssignment(id: string) {
       `Assignment Already Completed with ID: ${id}`,
       'ASSIGNMENT_COMPLETED'
     );
+  } else if (isClosed(assignment)) {
+    throw new AssignmentUnavailableException(410, `Assignment Expired with ID: ${id}`, 'ASSIGNMENT_EXPIRED');
   }
   return assignment;
 }
+
+export { AssignmentUnavailableException, findOutstandingAssignment };

@@ -115,6 +115,7 @@ describe('GatewaySynchronizer', () => {
 
       expect(assignmentsService.updateStatusById).toHaveBeenCalledExactlyOnceWith('assignment-1', {
         completedAt: remoteAssignment.completedAt,
+        recordsDate: remoteAssignment.completedAt,
         status: 'COMPLETE'
       });
     });
@@ -247,13 +248,13 @@ describe('GatewaySynchronizer', () => {
       const cause = new Error('Unreachable');
       gatewayService.updateRemoteSetupState.mockRejectedValue(cause);
       gatewayService.fetchRemoteAssignments.mockResolvedValue([
-        { ...createRemoteAssignment('assignment-1'), status: 'EXPIRED' }
+        { ...createRemoteAssignment('assignment-1'), status: 'CANCELED' }
       ]);
       await gatewaySynchronizer.sync();
       expect(loggingService.error).toHaveBeenCalledWith(new Error('Failed to Update Remote Setup State', { cause }));
       expect(assignmentsService.updateStatusById).toHaveBeenCalledWith(
         'assignment-1',
-        expect.objectContaining({ status: 'EXPIRED' })
+        expect.objectContaining({ status: 'CANCELED' })
       );
     });
 
@@ -289,6 +290,22 @@ describe('GatewaySynchronizer', () => {
     });
   });
 
+  describe('expired assignment', () => {
+    it('should delete one nobody answered from the gateway and record that it expired', async () => {
+      gatewayService.fetchRemoteAssignments.mockResolvedValue([
+        { ...createRemoteAssignment('assignment-1'), completedAt: null, encryptedData: null, status: 'EXPIRED' }
+      ]);
+      await gatewaySynchronizer.sync();
+      expect(sessionsService.create).not.toHaveBeenCalled();
+      expect(gatewayService.deleteRemoteAssignment).toHaveBeenCalledExactlyOnceWith('assignment-1');
+      expect(assignmentsService.updateStatusById).toHaveBeenCalledExactlyOnceWith('assignment-1', {
+        completedAt: null,
+        recordsDate: null,
+        status: 'EXPIRED'
+      });
+    });
+  });
+
   describe('incomplete submission', () => {
     it('should not mark a completed assignment without data as complete, so it is retried', async () => {
       gatewayService.fetchRemoteAssignments.mockResolvedValue([
@@ -301,9 +318,12 @@ describe('GatewaySynchronizer', () => {
       );
     });
 
-    it.each(['completedAt', 'symmetricKey'] as const)(
+    it.each([
+      ['completedAt', 'completed'],
+      ['symmetricKey', 'submitted']
+    ])(
       'should not mark a completed assignment without its %s as complete, so it is retried and the log names the field',
-      async (field) => {
+      async (field, description) => {
         gatewayService.fetchRemoteAssignments.mockResolvedValue([
           { ...createRemoteAssignment('assignment-1'), [field]: null }
         ]);
@@ -313,7 +333,7 @@ describe('GatewaySynchronizer', () => {
         expect(assignmentsService.updateStatusById).not.toHaveBeenCalled();
         expect(loggingService.error).toHaveBeenCalledWith(
           new Error('Failed to synchronize remote assignment with ID: assignment-1', {
-            cause: new Error(`Field '${field}' is null for completed remote assignment with id 'assignment-1'`)
+            cause: new Error(`Field '${field}' is null for ${description} remote assignment with id 'assignment-1'`)
           })
         );
       }
@@ -361,12 +381,47 @@ describe('GatewaySynchronizer', () => {
         .mockResolvedValueOnce({ id: 'record-2' });
     });
 
-    const submit = (encryptedData: string, symmetricKey: string) => {
+    const submit = (encryptedData: string, symmetricKey: string, overrides?: Partial<RemoteAssignment>) => {
       gatewayService.fetchRemoteAssignments.mockResolvedValue([
-        { ...createRemoteAssignment('assignment-1'), encryptedData, symmetricKey }
+        { ...createRemoteAssignment('assignment-1'), encryptedData, symmetricKey, ...overrides }
       ]);
       return gatewaySynchronizer.sync();
     };
+
+    describe('of a link that expired before the series was finished', () => {
+      const createdAt = new Date('2026-01-01T00:00:00Z');
+      const lastSubmittedAt = new Date('2026-01-15T10:00:00Z');
+      const expired = { completedAt: null, createdAt, lastSubmittedAt, status: 'EXPIRED' } as const;
+
+      it('should import the items submitted, dated when the last one was, and record that it expired', async () => {
+        await submit('$first', '$key1', expired);
+        expect(sessionsService.create.mock.lastCall?.[0]).toMatchObject({ date: lastSubmittedAt });
+        expect(instrumentRecordsService.create.mock.calls.map(([record]) => record)).toMatchObject([
+          { date: lastSubmittedAt, instrumentId: 'ITEM_A-1' }
+        ]);
+        expect(gatewayService.deleteRemoteAssignment).toHaveBeenCalledExactlyOnceWith('assignment-1');
+        expect(assignmentsService.updateStatusById).toHaveBeenCalledExactlyOnceWith('assignment-1', {
+          completedAt: null,
+          recordsDate: lastSubmittedAt,
+          status: 'EXPIRED'
+        });
+      });
+
+      it('should date items submitted before the gateway recorded when by the day the link was created', async () => {
+        await submit('$first', '$key1', { ...expired, lastSubmittedAt: null });
+        expect(instrumentRecordsService.create.mock.lastCall?.[0]).toMatchObject({ date: createdAt });
+        // Set all the same, since it is what tells that the expired assignment has records.
+        expect(assignmentsService.updateStatusById.mock.lastCall?.[1]).toMatchObject({ recordsDate: createdAt });
+      });
+
+      it('should keep the copy on the gateway when the import fails, so the next pass tries again', async () => {
+        instrumentRecordsService.create.mockReset();
+        instrumentRecordsService.create.mockRejectedValueOnce(new Error('Invalid'));
+        await submit('$first', '$key1', expired);
+        expect(gatewayService.deleteRemoteAssignment).not.toHaveBeenCalled();
+        expect(assignmentsService.updateStatusById).not.toHaveBeenCalled();
+      });
+    });
 
     it('should create one record per submitted item against that item and attribute it to the series', async () => {
       await submit('$first$second', '$key1$key2');

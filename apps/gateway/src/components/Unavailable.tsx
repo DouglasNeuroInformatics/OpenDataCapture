@@ -21,8 +21,20 @@ const COPY = {
       fr: 'Vous avez déjà rempli ce questionnaire. Vos réponses ont été reçues.'
     }
   },
-  // The gateway forgets an assignment once the API has imported it, so this is also what most
-  // patients who come back to a questionnaire they completed are told.
+  ASSIGNMENT_EXPIRED: {
+    heading: {
+      en: 'Link Expired',
+      es: 'Enlace expirado',
+      fr: 'Lien expiré'
+    },
+    message: {
+      en: 'This link has expired, so the questionnaire can no longer be completed. Any answers you already submitted were kept. If you still need to complete it, contact the person who sent you this link.',
+      es: 'Este enlace expiró, por lo que ya no se puede completar el cuestionario. Las respuestas que ya haya enviado se conservaron. Si todavía necesita completarlo, comuníquese con la persona que le envió este enlace.',
+      fr: 'Ce lien a expiré : le questionnaire ne peut plus être rempli. Les réponses que vous avez déjà envoyées ont été conservées. Si vous devez encore le remplir, communiquez avec la personne qui vous a envoyé ce lien.'
+    }
+  },
+  // The gateway forgets an assignment once the API has imported it or learned that it expired, so this is
+  // also what most patients who come back to a questionnaire they completed, or come too late, are told.
   ASSIGNMENT_NOT_FOUND: {
     heading: {
       en: 'Link Not Active',
@@ -30,9 +42,9 @@ const COPY = {
       fr: 'Lien inactif'
     },
     message: {
-      en: 'This link is not active. If you already completed this questionnaire, your answers were received. If not, contact the person who sent you this link.',
-      es: 'Este enlace no está activo. Si ya completó este cuestionario, sus respuestas se recibieron. De lo contrario, comuníquese con la persona que le envió este enlace.',
-      fr: "Ce lien n'est pas actif. Si vous avez déjà rempli ce questionnaire, vos réponses ont été reçues. Sinon, communiquez avec la personne qui vous a envoyé ce lien."
+      en: 'This link is not active. If you already completed this questionnaire, your answers were received. If not, the link may have expired. Contact the person who sent you this link.',
+      es: 'Este enlace no está activo. Si ya completó este cuestionario, sus respuestas se recibieron. De lo contrario, es posible que el enlace haya expirado. Comuníquese con la persona que le envió este enlace.',
+      fr: "Ce lien n'est pas actif. Si vous avez déjà rempli ce questionnaire, vos réponses ont été reçues. Sinon, le lien a peut-être expiré : communiquez avec la personne qui vous a envoyé ce lien."
     }
   }
 } satisfies { [K in UnavailableReason]: Omit<PageMessageProps, 'data-testid'> };

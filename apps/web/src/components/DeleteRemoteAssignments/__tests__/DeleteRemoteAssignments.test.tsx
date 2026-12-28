@@ -101,7 +101,7 @@ describe('DeleteRemoteAssignments', () => {
   it('should show an empty state when there are no deletable assignments', () => {
     mocks.assignments = [makeAssignment({ id: 'a-1', status: 'COMPLETE' })];
     renderComponent();
-    expect(screen.getByText(/no outstanding or expired/i)).toBeTruthy();
+    expect(screen.getByText(/no assignments in this group can be deleted/i)).toBeTruthy();
     expect(screen.queryByTestId('delete-selected-assignments')).toBeNull();
   });
 
@@ -109,7 +109,7 @@ describe('DeleteRemoteAssignments', () => {
     mocks.assignments = undefined;
     mocks.instrumentInfo = undefined;
     renderComponent();
-    expect(screen.getByText(/no outstanding or expired/i)).toBeTruthy();
+    expect(screen.getByText(/no assignments in this group can be deleted/i)).toBeTruthy();
   });
 
   it('should keep the selected bulk expiry day east of UTC even when the local day has rolled over', () => {
@@ -144,6 +144,16 @@ describe('DeleteRemoteAssignments', () => {
     fireEvent.click(rowCheckbox('a-1'));
     expect(isChecked(rowCheckbox('a-1'))).toBe(true);
     expect(formatCreatedAt).toHaveBeenCalledTimes(callsToRender);
+  });
+
+  it('should not list an assignment that expired after part of a series was submitted, since its records belong to it', () => {
+    mocks.assignments = [
+      makeAssignment({ id: 'a-1', status: 'EXPIRED' }),
+      makeAssignment({ id: 'a-2', recordsDate: new Date('2027-09-01T00:00:00Z'), status: 'EXPIRED' })
+    ];
+    renderComponent();
+    expect(rowCheckbox('a-1')).toBeTruthy();
+    expect(screen.getAllByTestId('assignment-status')).toHaveLength(1);
   });
 
   it('should list outstanding and expired assignments', () => {

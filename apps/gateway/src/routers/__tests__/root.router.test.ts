@@ -23,12 +23,15 @@ let server: Server;
 function storeAssignment(stored: {
   completedAt?: Date;
   encryptedData?: null | string;
+  expiresAt?: Date;
   redirectUrl?: null | string;
   targetStringified?: string;
 }) {
   prisma.remoteAssignmentModel.findFirst.mockResolvedValueOnce({
     completedAt: null,
     encryptedData: null,
+    expiresAt: new Date(Date.now() + 60_000),
+    expiryTimeZone: 'UTC',
     id: 'assignment-1',
     redirectUrl: null,
     targetStringified: JSON.stringify(target),
@@ -88,6 +91,20 @@ describe('rootRouter', () => {
       expect(response.status).toBe(409);
       expect(response.headers.get('Content-Type')).toMatch(/^text\/html/);
       expect(await response.json()).toMatchObject({ kind: 'unavailable', reason: 'ASSIGNMENT_COMPLETED' });
+    });
+
+    it('should tell a patient who opens an expired link so, though a page already open may still submit', async () => {
+      storeAssignment({ expiresAt: new Date() });
+      const response = await fetch(`${baseUrl}/assignments/assignment-1`);
+      expect(response.status).toBe(410);
+      expect(await response.json()).toMatchObject({ kind: 'unavailable', reason: 'ASSIGNMENT_EXPIRED' });
+    });
+
+    it('should call an assignment completed before its link expired completed, not expired', async () => {
+      storeAssignment({ completedAt: new Date(), expiresAt: new Date(0) });
+      await expect(getRootProps('/assignments/assignment-1')).resolves.toMatchObject({
+        reason: 'ASSIGNMENT_COMPLETED'
+      });
     });
 
     it('should fail with a server error when the stored instrument no longer parses, so a corrupt bundle is never rendered', async () => {

@@ -64,7 +64,8 @@ export const DeleteRemoteAssignments = ({ groupId, subjectIdDisplayLength }: Del
     );
     const deletableAssignments = (assignmentsQuery.data ?? []).filter(
       (a): a is Assignment & { status: 'EXPIRED' | 'OUTSTANDING' } => {
-        return a.status === 'OUTSTANDING' || a.status === 'EXPIRED';
+        // One that expired after part of a series was submitted has records, so the API keeps it.
+        return a.status === 'OUTSTANDING' || (a.status === 'EXPIRED' && !a.recordsDate);
       }
     );
     return deletableAssignments.map((assignment) => ({
@@ -121,9 +122,9 @@ export const DeleteRemoteAssignments = ({ groupId, subjectIdDisplayLength }: Del
           </Card.Title>
           <Card.Description>
             {t({
-              en: 'Select outstanding or expired assignments to delete.',
-              es: 'Seleccione las tareas pendientes o expiradas para eliminar.',
-              fr: 'Sélectionnez les tâches en attente ou expirées à supprimer.'
+              en: 'Select outstanding or expired assignments to delete. An assignment with submitted answers that have been imported is kept.',
+              es: 'Seleccione las tareas pendientes o expiradas para eliminar. Una tarea cuyas respuestas enviadas ya se importaron se conserva.',
+              fr: 'Sélectionnez les tâches en attente ou expirées à supprimer. Une tâche dont les réponses envoyées ont été importées est conservée.'
             })}
           </Card.Description>
         </div>
@@ -131,9 +132,9 @@ export const DeleteRemoteAssignments = ({ groupId, subjectIdDisplayLength }: Del
         {rows.length === 0 ? (
           <p className="text-muted-foreground py-8 text-center text-sm italic">
             {t({
-              en: 'No outstanding or expired assignments in this group.',
-              es: 'No hay tareas pendientes o expiradas en este grupo.',
-              fr: 'Aucune tâche en attente ou expirée dans ce groupe.'
+              en: 'No assignments in this group can be deleted.',
+              es: 'Ninguna tarea de este grupo se puede eliminar.',
+              fr: 'Aucune tâche de ce groupe ne peut être supprimée.'
             })}
           </p>
         ) : (

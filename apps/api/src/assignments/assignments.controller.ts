@@ -3,6 +3,7 @@ import type { RequestUser } from '@douglasneuroinformatics/libnest';
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Get,
   HttpCode,
@@ -18,7 +19,8 @@ import {
   $CancelAssignmentData,
   $CreateAssignmentData,
   $CreateBulkAssignmentsData,
-  $DeleteBulkAssignmentsData
+  $DeleteBulkAssignmentsData,
+  isAssignmentOpen
 } from '@opendatacapture/schemas/assignment';
 import type {
   Assignment,
@@ -123,6 +125,7 @@ export class AssignmentsController {
       throw new BadRequestException('Every assignment in one email must belong to the same group');
     }
     const [groupId] = groupIds;
+    this.assertOpen(assignments);
     const result = await this.mailService.sendAssignmentEmail({
       language,
       links: assignments,
@@ -146,6 +149,7 @@ export class AssignmentsController {
   ): Promise<EmailDeliveryResult> {
     const { ability } = currentUser;
     const assignment = await this.assignmentsService.findById(id, { ability });
+    this.assertOpen([assignment]);
     const result = await this.mailService.sendAssignmentEmail({
       language,
       links: [assignment],
@@ -166,6 +170,13 @@ export class AssignmentsController {
   @RouteAccess({ action: 'update', subject: 'Assignment' })
   updateById(@Param('id') id: string, @Body() data: $CancelAssignmentData, @CurrentUser() currentUser: RequestUser) {
     return this.assignmentsService.updateById(id, data, currentUser);
+  }
+
+  /** Refuse to email a link that the recipient could not open. */
+  private assertOpen(assignments: Assignment[]): void {
+    if (!assignments.every(isAssignmentOpen)) {
+      throw new ConflictException('Only the link of an outstanding assignment that has not expired can be emailed');
+    }
   }
 
   /**

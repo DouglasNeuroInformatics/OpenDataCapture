@@ -3,6 +3,7 @@ import type { AssignmentVerificationResult } from '@opendatacapture/schemas/gate
 import { Router } from 'express';
 import { z } from 'zod/v4';
 
+import { isClosedToSubmissions } from '@/lib/assignment-expiry';
 import { cap } from '@/lib/cap';
 import { findOutstandingAssignment } from '@/lib/outstanding-assignment';
 import { ah } from '@/utils/async-handler';
@@ -46,8 +47,8 @@ router.post(
 );
 
 // Exchanges a redeemed Cap token, once, for the token that authorizes submissions to the assignment.
-// That one does not expire and nothing here remembers it, so a patient can submit however long the
-// form took them, and after a restart.
+// That one does not expire and nothing here remembers it, so a patient can submit until the assignment
+// expires, however long the form took them, and after a restart.
 router.post(
   '/verify',
   ah(async (req, res) => {
@@ -59,7 +60,7 @@ router.post(
     if (!(await cap.validateToken(token)).success) {
       throw new HttpException(403, 'Invalid proof-of-work token');
     }
-    const assignment = await findOutstandingAssignment(id);
+    const assignment = await findOutstandingAssignment(id, isClosedToSubmissions);
     res.status(200).json({ token: generateToken(assignment.id) } satisfies AssignmentVerificationResult);
   })
 );

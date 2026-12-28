@@ -19,12 +19,21 @@ const SYNC_TIMEOUT = 15 * gatewayRefreshInterval;
 const CHALLENGE_TIMEOUT = 120_000;
 
 /** Seeds a new group with one subject and an outstanding assignment for it, over the API. */
-async function seedAssignment(api: ApiClient, data: Pick<$CreateAssignmentData, 'instrumentId' | 'redirectUrl'>) {
+async function seedAssignment(
+  api: ApiClient,
+  {
+    millisecondsUntilExpiry = 86_400_000,
+    ...data
+  }: Pick<$CreateAssignmentData, 'instrumentId' | 'redirectUrl'> & { millisecondsUntilExpiry?: number }
+) {
   const group = await api.createGroup();
+  const subjectId = await api.createSubject(group.id);
   return api.createAssignment({
-    expiresAt: new Date(Date.now() + 86_400_000),
+    expiresAt: new Date(Date.now() + millisecondsUntilExpiry),
+    // With a time zone the link expires at that moment; without one it stays open until the day is over everywhere.
+    expiryTimeZone: 'UTC',
     groupId: group.id,
-    subjectId: await api.createSubject(group.id),
+    subjectId,
     ...data
   });
 }
@@ -108,6 +117,34 @@ test.describe('gateway remote assignment', () => {
     });
     await expect(assignmentsPage.assignmentRows).toHaveCount(1);
     await expect(assignmentsPage.assignmentRows).toContainText('Complete');
+  });
+});
+
+test.describe('gateway assignment expiry', () => {
+  test('should stop opening a link once it has expired, but still take the answers of a page already open', async ({
+    api,
+    context
+  }) => {
+    const assignment = await seedAssignment(api, {
+      instrumentId: await api.findInstrumentIdByName('DNP_HAPPINESS_QUESTIONNAIRE'),
+      millisecondsUntilExpiry: 20_000
+    });
+    const { gatewayInstrument, gatewayPage } = await openAssignment(context, assignment.url);
+    await expect(gatewayInstrument.beginButton).toBeVisible();
+
+    const latePage = await context.newPage();
+    await expect(async () => {
+      const response = await latePage.goto(assignment.url);
+      expect(response?.status()).toBe(410);
+    }).toPass({ timeout: 60_000 });
+    await expect(latePage.getByTestId('gateway-unavailable')).toContainText('Link Expired');
+
+    await solveChallenge({ gatewayInstrument, gatewayPage });
+    await expect(gatewayInstrument.beginButton).toBeEnabled({ timeout: CHALLENGE_TIMEOUT });
+    await gatewayInstrument.begin();
+    await gatewayInstrument.completeHappinessQuestionnaire();
+    await gatewayInstrument.submit();
+    await expect(gatewayInstrument.savedNotice).toBeVisible();
   });
 });
 

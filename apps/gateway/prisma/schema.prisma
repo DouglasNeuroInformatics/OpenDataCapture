@@ -18,6 +18,7 @@ model RemoteAssignmentModel {
   expiresAt         DateTime
   expiryTimeZone    String?
   groupId           String?
+  lastSubmittedAt   DateTime?
   rawPublicKey      Bytes
   symmetricKey      String?
   encryptedData     String?
