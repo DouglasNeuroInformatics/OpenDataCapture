@@ -175,14 +175,14 @@ describe('GroupsController', () => {
 
   describe('updateById', () => {
     it('should forward the update with the current user, so it is scoped and recorded', async () => {
-      await groupsController.updateById('123', { name: 'Renamed Group' }, currentUser);
-      expect(groupsService.updateById).toHaveBeenCalledWith('123', { name: 'Renamed Group' }, currentUser);
+      await groupsController.updateById('123', { type: 'RESEARCH' }, currentUser);
+      expect(groupsService.updateById).toHaveBeenCalledWith('123', { type: 'RESEARCH' }, currentUser);
     });
 
     it('should return the group updated by the groups service', async () => {
-      groupsService.updateById.mockResolvedValueOnce({ name: 'Renamed Group' });
-      await expect(groupsController.updateById('123', { name: 'Renamed Group' }, currentUser)).resolves.toMatchObject({
-        name: 'Renamed Group'
+      groupsService.updateById.mockResolvedValueOnce({ type: 'RESEARCH' });
+      await expect(groupsController.updateById('123', { type: 'RESEARCH' }, currentUser)).resolves.toMatchObject({
+        type: 'RESEARCH'
       });
     });
   });

@@ -174,12 +174,6 @@ describe('createAuthSlice', () => {
       expect(store.getState().currentUser?.groups).toEqual([createGroup('a'), saved]);
     });
 
-    it("should keep the user's groups in order when one is renamed, so every group picker still shows them alphabetically", () => {
-      store.getState().login(createAccessToken(createPayload([createGroup('a'), createGroup('b')])));
-      store.getState().refreshGroup(createGroup('a', 'Renamed'));
-      expect(store.getState().currentUser?.groups.map((group) => group.id)).toEqual(['b', 'a']);
-    });
-
     it("should not add a group the user does not belong to, which an administrator may be working in, to the user's groups", () => {
       store.getState().login(createAccessToken(createPayload([createGroup('a')])));
       store.getState().refreshGroup(createGroup('elsewhere'));

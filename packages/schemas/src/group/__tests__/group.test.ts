@@ -30,7 +30,11 @@ describe('$UpdateGroupData', () => {
     expect(result.success).toBe(true);
   });
   it('should accept an update that replaces neither stored list', () => {
-    expect($UpdateGroupData.safeParse({ name: 'New Name' }).success).toBe(true);
+    expect($UpdateGroupData.safeParse({ type: 'RESEARCH' }).success).toBe(true);
+  });
+  it('should refuse a name and say so, since dropping it would answer a rename as though it had worked', () => {
+    const result = $UpdateGroupData.safeParse({ name: 'New Name' });
+    expect(result.error?.issues).toMatchObject([{ message: 'The name of a group cannot be changed', path: ['name'] }]);
   });
   it.each(['confetti', 'fireworks', 'balloons', 'ripple', 'stars', 'none'])(
     'should accept the series completion animation %s',
@@ -47,7 +51,7 @@ describe('$UpdateGroupData', () => {
   it.each([null, '2026-01-01T00:00:00.000Z'])(
     'should drop an archivedAt of %o, so a group manager cannot archive or unarchive a group by updating it',
     (archivedAt) => {
-      expect($UpdateGroupData.parse({ archivedAt, name: 'New Name' })).not.toHaveProperty('archivedAt');
+      expect($UpdateGroupData.parse({ archivedAt, type: 'RESEARCH' })).not.toHaveProperty('archivedAt');
     }
   );
 });

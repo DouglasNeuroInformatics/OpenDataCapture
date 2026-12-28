@@ -30,7 +30,7 @@ export default defineSuite('id validation', function () {
 
   const routesWithId = (id: string): Route[] => [
     { method: 'GET', url: `/v1/groups/${id}` },
-    { method: 'PATCH', payload: { name: 'Renamed' }, url: `/v1/groups/${id}` },
+    { method: 'PATCH', payload: { type: 'RESEARCH' }, url: `/v1/groups/${id}` },
     { method: 'PATCH', url: `/v1/groups/${id}/archive` },
     { method: 'PATCH', url: `/v1/groups/${id}/unarchive` },
     { method: 'GET', url: `/v1/users/${id}` },
