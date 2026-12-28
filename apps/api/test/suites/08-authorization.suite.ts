@@ -373,15 +373,26 @@ export default defineSuite('authorization', function () {
   // A group manager holds `manage Group` for their own groups, and `@RouteAccess` sees only the
   // subject type, so the guard lets this through and the row scoping in `GroupsService` is the whole
   // check. Asserted by effect rather than by status code for that reason.
-  it('should not let a group manager rename a group they do not belong to', async () => {
+  it('should not let a group manager change a group they do not belong to', async () => {
     const response = await request(managerHeaders, {
       method: 'PATCH',
-      payload: { name: `Hijacked ${randomUUID()}` },
+      payload: { settings: { minimumAge: 99 } },
       url: `/v1/groups/${foreignGroup.id}`
     });
     expect(response.statusCode).toBeGreaterThanOrEqual(400);
     const group = await request(adminHeaders, { method: 'GET', url: `/v1/groups/${foreignGroup.id}` });
-    expect(group.json<Group>().name).toBe(foreignGroup.name);
+    expect(group.json<Group>().settings).toStrictEqual(foreignGroup.settings);
+  });
+
+  it('should not let even an administrator rename a group, since its custom subject ids contain its name', async () => {
+    const response = await request(adminHeaders, {
+      method: 'PATCH',
+      payload: { name: `Renamed ${randomUUID()}` },
+      url: `/v1/groups/${ownGroup.id}`
+    });
+    expect(response.statusCode).toBe(400);
+    const group = await request(adminHeaders, { method: 'GET', url: `/v1/groups/${ownGroup.id}` });
+    expect(group.json<Group>().name).toBe(ownGroup.name);
   });
 
   // `create Assignment` is satisfied at the guard by a group manager's rule for their own groups, so

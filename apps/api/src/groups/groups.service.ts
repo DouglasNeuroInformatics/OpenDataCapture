@@ -127,13 +127,6 @@ export class GroupsService {
     // can both pass it. `expectedUpdatedAt` therefore also goes in the update's own `where`, which
     // is what actually makes the write conditional.
     const revisionGuard: { updatedAt?: Date } = expectedUpdatedAt ? { updatedAt: expectedUpdatedAt } : {};
-    // Only guard against a genuine rename collision: check the requested name (not the current one,
-    // which would always match this same group) and skip the check when the name is unchanged.
-    const exists =
-      typeof data.name === 'string' && data.name !== group.name && (await this.groupModel.exists({ name: data.name }));
-    if (exists) {
-      throw new ConflictException(`Group with name '${data.name}' already exists!`);
-    }
     this.validateEmailTemplates(emailTemplates, data.activeAssignmentEmailTemplateId, group);
 
     // Guard against stale client state: an instrument may have been deleted since the client loaded the

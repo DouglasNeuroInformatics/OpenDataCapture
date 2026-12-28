@@ -342,13 +342,12 @@ export default defineSuite('audit log entries', function () {
 
     it('should record which fields a group update changed', async () => {
       const group = await createGroup();
-      const name = `Renamed ${group.name}`;
-      await request(adminHeaders, { method: 'PATCH', payload: { name }, url: `/v1/groups/${group.id}` }, 200);
+      const payload = { type: 'CLINICAL' };
+      await request(adminHeaders, { method: 'PATCH', payload, url: `/v1/groups/${group.id}` }, 200);
 
       const entries = await findAuditLogs({ action: 'UPDATE', entity: 'GROUP' });
-      expect(entries.filter((entry) => entry.group?.name === name).map(({ metadata }) => metadata?.fields)).toEqual([
-        'name'
-      ]);
+      const groupEntries = entries.filter((entry) => entry.group?.name === group.name);
+      expect(groupEntries.map(({ metadata }) => metadata?.fields)).toEqual(['type']);
     });
   });
 });

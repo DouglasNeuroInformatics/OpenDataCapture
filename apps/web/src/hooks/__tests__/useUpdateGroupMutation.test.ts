@@ -47,24 +47,26 @@ describe('useUpdateGroupMutation', () => {
   // alongside it as a double notification.
   it('should patch the group it is given with the default error toast suppressed', async () => {
     const { result } = renderUpdateMutation();
-    await result.current.mutateAsync({ data: { name: 'Renamed' }, groupId: 'group-1' });
+    await result.current.mutateAsync({ data: { type: 'RESEARCH' }, groupId: 'group-1' });
     expect(mockAxios.patch).toHaveBeenCalledWith(
       '/v1/groups/group-1',
-      { name: 'Renamed' },
+      { type: 'RESEARCH' },
       { meta: { disableDefaultErrorNotification: true } }
     );
   });
 
   it('should resolve to the parsed group, so the caller reads dates rather than strings', async () => {
     const { result } = renderUpdateMutation();
-    await expect(result.current.mutateAsync({ data: { name: 'Renamed' }, groupId: 'group-1' })).resolves.toMatchObject({
-      updatedAt: new Date('2026-01-02T00:00:00.000Z')
-    });
+    await expect(result.current.mutateAsync({ data: { type: 'RESEARCH' }, groupId: 'group-1' })).resolves.toMatchObject(
+      {
+        updatedAt: new Date('2026-01-02T00:00:00.000Z')
+      }
+    );
   });
 
   it('should raise a success toast, so a save the caller does not report still shows', async () => {
     const { result } = renderUpdateMutation();
-    await result.current.mutateAsync({ data: { name: 'Renamed' }, groupId: 'group-1' });
+    await result.current.mutateAsync({ data: { type: 'RESEARCH' }, groupId: 'group-1' });
     expect(addNotification).toHaveBeenCalledWith({ type: 'success' });
   });
 });

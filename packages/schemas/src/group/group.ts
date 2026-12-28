@@ -87,7 +87,13 @@ export const $UpdateGroupData = $Group
      * The `updatedAt` of the group revision this update was composed against. The server rejects
      * the write when the group has moved on since.
      */
-    expectedUpdatedAt: $DateLike.optional()
+    expectedUpdatedAt: $DateLike.optional(),
+    /**
+     * Refused rather than dropped, so a client that sends one is not told that it worked. Custom
+     * subject ids are stored with the name of their group in them, so after a rename the ids entered
+     * would no longer be those of the subjects already stored, or could be those of another group's.
+     */
+    name: z.never({ error: 'The name of a group cannot be changed' }).optional()
   })
   .check((ctx) => {
     // `accessibleInstrumentIds` and `emailTemplates` are each replaced wholesale from the client's
