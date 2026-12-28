@@ -78,8 +78,8 @@ model Assignment {
   instrument        Instrument         @relation(fields: [instrumentId], references: [id])
   instrumentId      String
   instrumentRecords InstrumentRecord[]
-  /// The date of the records imported for the assignment, and so unset while it has none
-  lastSubmittedAt   DateTime?
+  /// The date given to the records imported for the assignment, and so unset while none have been
+  recordsDate       DateTime?
   redirectUrl       String?
   status            AssignmentStatus
   subject           Subject            @relation(fields: [subjectId], references: [id])

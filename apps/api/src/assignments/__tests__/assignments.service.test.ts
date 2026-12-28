@@ -607,7 +607,7 @@ describe('AssignmentsService', () => {
           id: { in: ['a-1'] },
           OR: [
             { status: 'OUTSTANDING' },
-            { OR: [{ lastSubmittedAt: null }, { lastSubmittedAt: { isSet: false } }], status: 'EXPIRED' }
+            { OR: [{ recordsDate: null }, { recordsDate: { isSet: false } }], status: 'EXPIRED' }
           ]
         }
       });

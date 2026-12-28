@@ -80,24 +80,24 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
       // A failure for one assignment must not prevent the others from being synchronized. The status
       // is left untouched so the assignment is retried on the next interval.
       try {
-        let lastSubmittedAt: Date | null = null;
+        let recordsDate: Date | null = null;
         if (assignment.status === 'OUTSTANDING') {
           continue;
         } else if (assignment.status === 'COMPLETE') {
           await this.handleAssignmentComplete(assignment);
-          lastSubmittedAt = assignment.completedAt;
+          recordsDate = assignment.completedAt;
         } else if (assignment.status === 'EXPIRED' && assignment.encryptedData) {
           // The items of a series submitted before the link expired are imported as those of one that
           // ended early. If none has been since the gateway began to record when, only the date of the
           // link is known.
-          lastSubmittedAt = assignment.lastSubmittedAt ?? assignment.createdAt;
-          await this.importSubmission(assignment, lastSubmittedAt);
+          recordsDate = assignment.lastSubmittedAt ?? assignment.createdAt;
+          await this.importSubmission(assignment, recordsDate);
         } else {
           await this.gatewayService.deleteRemoteAssignment(assignment.id);
         }
         await this.assignmentsService.updateStatusById(assignment.id, {
           completedAt: assignment.completedAt,
-          lastSubmittedAt,
+          recordsDate,
           status: assignment.status
         });
       } catch (err) {

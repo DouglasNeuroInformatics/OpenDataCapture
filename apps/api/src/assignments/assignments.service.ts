@@ -165,7 +165,7 @@ export class AssignmentsService {
         // One that expired with part of a series submitted has records, which keep their link to it.
         OR: [
           { status: 'OUTSTANDING' },
-          { OR: [{ lastSubmittedAt: null }, { lastSubmittedAt: { isSet: false } }], status: 'EXPIRED' }
+          { OR: [{ recordsDate: null }, { recordsDate: { isSet: false } }], status: 'EXPIRED' }
         ]
       }
     });
@@ -260,12 +260,12 @@ export class AssignmentsService {
   /** used by the gateway internal system */
   async updateStatusById(
     id: string,
-    { completedAt, lastSubmittedAt, status }: Pick<Assignment, 'completedAt' | 'lastSubmittedAt' | 'status'>
+    { completedAt, recordsDate, status }: Pick<Assignment, 'completedAt' | 'recordsDate' | 'status'>
   ) {
     return this.assignmentModel.update({
       data: {
         completedAt,
-        lastSubmittedAt,
+        recordsDate,
         status
       },
       where: {

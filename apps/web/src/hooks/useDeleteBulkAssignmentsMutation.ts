@@ -22,7 +22,7 @@ export function useDeleteBulkAssignmentsMutation() {
         return;
       }
       // Counted rather than read from `failedIds`, which leaves out an assignment the server skipped
-      // because it was completed, canceled or deleted after the list loaded.
+      // because it was completed, canceled or deleted, or expired with answers, after the list loaded.
       addNotification({
         message: tCount(ids.length - deletedCount, {
           one: {

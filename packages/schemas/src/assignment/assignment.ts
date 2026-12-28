@@ -33,8 +33,8 @@ const $Assignment = $BaseModel.extend({
   expiryTimeZone: $TimeZone.nullish(),
   groupId: z.string().min(1).nullish(),
   instrumentId: z.string().min(1),
-  /** When the subject last submitted answers. The API learns it as it imports them. */
-  lastSubmittedAt: $DateLike.nullish(),
+  /** The date given to the records imported for the assignment, and so unset while none have been. */
+  recordsDate: $DateLike.nullish(),
   redirectUrl: $AssignmentRedirectUrl.nullish(),
   status: $AssignmentStatus,
   subjectId: z.string().min(1),
@@ -42,8 +42,10 @@ const $Assignment = $BaseModel.extend({
 });
 
 type RemoteAssignment = z.infer<typeof $RemoteAssignment>;
-const $RemoteAssignment = $Assignment.omit({ instrumentId: true, updatedAt: true }).extend({
+const $RemoteAssignment = $Assignment.omit({ instrumentId: true, recordsDate: true, updatedAt: true }).extend({
   encryptedData: z.string().nullable(),
+  /** When answers were last submitted. A gateway older than this field does not send it. */
+  lastSubmittedAt: $DateLike.nullish(),
   symmetricKey: z.string().nullable()
 });
 

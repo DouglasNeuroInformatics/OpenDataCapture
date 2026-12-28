@@ -115,7 +115,7 @@ describe('GatewaySynchronizer', () => {
 
       expect(assignmentsService.updateStatusById).toHaveBeenCalledExactlyOnceWith('assignment-1', {
         completedAt: remoteAssignment.completedAt,
-        lastSubmittedAt: remoteAssignment.completedAt,
+        recordsDate: remoteAssignment.completedAt,
         status: 'COMPLETE'
       });
     });
@@ -300,7 +300,7 @@ describe('GatewaySynchronizer', () => {
       expect(gatewayService.deleteRemoteAssignment).toHaveBeenCalledExactlyOnceWith('assignment-1');
       expect(assignmentsService.updateStatusById).toHaveBeenCalledExactlyOnceWith('assignment-1', {
         completedAt: null,
-        lastSubmittedAt: null,
+        recordsDate: null,
         status: 'EXPIRED'
       });
     });
@@ -402,7 +402,7 @@ describe('GatewaySynchronizer', () => {
         expect(gatewayService.deleteRemoteAssignment).toHaveBeenCalledExactlyOnceWith('assignment-1');
         expect(assignmentsService.updateStatusById).toHaveBeenCalledExactlyOnceWith('assignment-1', {
           completedAt: null,
-          lastSubmittedAt,
+          recordsDate: lastSubmittedAt,
           status: 'EXPIRED'
         });
       });
@@ -411,7 +411,7 @@ describe('GatewaySynchronizer', () => {
         await submit('$first', '$key1', { ...expired, lastSubmittedAt: null });
         expect(instrumentRecordsService.create.mock.lastCall?.[0]).toMatchObject({ date: createdAt });
         // Set all the same, since it is what tells that the expired assignment has records.
-        expect(assignmentsService.updateStatusById.mock.lastCall?.[1]).toMatchObject({ lastSubmittedAt: createdAt });
+        expect(assignmentsService.updateStatusById.mock.lastCall?.[1]).toMatchObject({ recordsDate: createdAt });
       });
 
       it('should keep the copy on the gateway when the import fails, so the next pass tries again', async () => {
