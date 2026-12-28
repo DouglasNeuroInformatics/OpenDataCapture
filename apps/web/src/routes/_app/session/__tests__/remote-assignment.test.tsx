@@ -292,6 +292,18 @@ describe('Route', () => {
       });
     });
 
+    it('should use the expiry just typed over the default when enter submits the form before it loses focus', async () => {
+      selectInstrument();
+      const input = screen.getByTestId<HTMLInputElement>('date-input');
+      fireEvent.focus(input);
+      fireEvent.change(input, { target: { value: '2026-02-01' } });
+      fireEvent.submit(input.form!);
+      await waitForLink();
+      expect(mocks.mutateAsync).toHaveBeenCalledWith({
+        data: expect.objectContaining({ expiresAt: new Date('2026-02-02T04:59:59.999Z') })
+      });
+    });
+
     it('should create the assignment for the session subject in the current group', async () => {
       await createAssignment();
       expect(mocks.mutateAsync).toHaveBeenCalledWith({

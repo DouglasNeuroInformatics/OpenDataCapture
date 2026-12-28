@@ -62,7 +62,7 @@ export class StartSessionPage extends AppPage {
     await this.fillSessionDetails(sex);
   }
 
-  /** The date input commits what was typed only when it loses focus, so it is blurred explicitly. */
+  /** The date input commits what was typed when it loses focus, so it is blurred explicitly. */
   async fillDateOfBirth(date: string) {
     await this.dateOfBirthField.fill(date);
     await this.dateOfBirthField.blur();

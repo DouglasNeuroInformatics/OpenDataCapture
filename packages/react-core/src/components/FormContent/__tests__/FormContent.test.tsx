@@ -132,7 +132,7 @@ describe('FormContent', () => {
     };
 
     it('should clear every answer, not only the validation errors, when the reset button is clicked', async () => {
-      renderFormContent({ instrument: resettable });
+      const onSubmit = renderFormContent({ instrument: resettable });
       answer('7', 'married');
       await waitFor(() => {
         expect(getMaritalStatus().value).toBe('married');
@@ -141,7 +141,11 @@ describe('FormContent', () => {
       await waitFor(() => {
         expect(screen.getByLabelText<HTMLInputElement>('Favorite Number').value).toBe('');
       });
-      expect(getMaritalStatus().value).toBe('');
+      // An unanswered select holds its first option in the element read above, so only a submission tells.
+      fireEvent.change(screen.getByLabelText('Favorite Number'), { target: { value: '3' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+      await waitFor(() => expect(screen.getAllByTestId('error-message-text')).toHaveLength(1));
+      expect(onSubmit).not.toHaveBeenCalled();
     });
 
     it('should submit the answers given after a reset', async () => {

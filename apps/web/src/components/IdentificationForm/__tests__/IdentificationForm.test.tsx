@@ -63,7 +63,7 @@ const setField = (name: string, value: string) => {
   fireEvent.change(field(name)!, { target: { value } });
 };
 
-/** The date field commits what was typed only once the input loses focus. */
+/** The date field commits what was typed once the input loses focus. */
 const setDateOfBirth = (value: string) => {
   const input = screen.getByTestId('date-input');
   fireEvent.focus(input);
