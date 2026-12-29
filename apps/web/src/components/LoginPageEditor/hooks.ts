@@ -114,6 +114,18 @@ const isSameSnapshot = (a: FormSnapshot, b: FormSnapshot) => {
   return a.otherFields === b.otherFields && a.customLogoSrc === b.customLogoSrc;
 };
 
+/**
+ * The text-colour picker has no enable toggle: it is always shown, seeded with the colour the
+ * panel's own `text-primary-foreground` resolves to. Storing that seed would be an override like
+ * any other — `LoginBrandingPanel`'s `tc` drops every theme class the moment `panelTextColor` is
+ * set — so an admin who never touched the picker would pin the panel to one literal colour. The
+ * untouched seed is therefore stored as no override at all, which renders identically today and
+ * keeps following the token if an instance ever redefines it.
+ */
+const toStoredPanelTextColor = (value: string): null | string => {
+  return !HEX_PATTERN.test(value) || value.toLowerCase() === DEFAULT_PANEL_TEXT_COLOR ? null : value;
+};
+
 const parseDimension = (v: string): null | number => {
   const n = Number.parseInt(v.trim(), 10);
   return !v.trim() || Number.isNaN(n) || n <= 0 || n > 5000 ? null : n;
@@ -347,7 +359,7 @@ export const useBrandingForm = () => {
     logoSource: form.logoSource,
     nameAlignment: form.nameAlignment,
     nameFontSize: form.nameFontSize,
-    panelTextColor: HEX_PATTERN.test(form.panelTextColor) ? form.panelTextColor : null,
+    panelTextColor: toStoredPanelTextColor(form.panelTextColor),
     panelVerticalAlignment: form.panelVerticalAlignment,
     resourceLinks: form.resourceLinks,
     resourceLinksFontSize: form.resourceLinksFontSize,
@@ -401,7 +413,7 @@ export const useBrandingForm = () => {
           logoSource: form.logoSource,
           nameAlignment: form.nameAlignment,
           nameFontSize: form.nameFontSize,
-          panelTextColor: form.panelTextColor,
+          panelTextColor: toStoredPanelTextColor(form.panelTextColor),
           panelVerticalAlignment: form.panelVerticalAlignment,
           resourceLinks,
           resourceLinksFontSize: form.resourceLinksFontSize,

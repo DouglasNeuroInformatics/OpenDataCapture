@@ -140,7 +140,7 @@ type ResourcesSectionProps = {
   lang: Language;
   links: ResourceLink[];
   preview: boolean;
-  tc: (slateClass: string) => null | string;
+  tc: (defaultTextClass: string) => null | string;
   tl: (copy: { [L in Language]: string }) => string;
 };
 
@@ -189,7 +189,7 @@ const ResourcesSection = ({ boldResourceLinks, fontSize, lang, links, preview, t
 type PanelFooterProps = {
   preview: boolean;
   showFooterLinks: boolean;
-  tc: (slateClass: string) => null | string;
+  tc: (defaultTextClass: string) => null | string;
   tl: (copy: { [L in Language]: string }) => string;
 };
 
@@ -270,7 +270,7 @@ export const LoginBrandingPanel = ({
       showLogo: branding?.showLogo !== false,
       showResourceLinks: (branding?.showResourceLinks ?? false) && (branding?.resourceLinks?.length ?? 0) > 0,
       showTagline: branding?.showTagline !== false,
-      tc: (slateClass: string): null | string => (panelTextColor ? null : slateClass)
+      tc: (defaultTextClass: string): null | string => (panelTextColor ? null : defaultTextClass)
     };
   }, [branding, lang]);
 
