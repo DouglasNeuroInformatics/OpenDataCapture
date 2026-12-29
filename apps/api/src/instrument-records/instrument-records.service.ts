@@ -2,7 +2,7 @@ import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 
-import { replacer, reviver } from '@douglasneuroinformatics/libjs';
+import { replacer, reviver, RuntimeException } from '@douglasneuroinformatics/libjs';
 import { InjectModel, InjectPrismaClient, LoggingService } from '@douglasneuroinformatics/libnest';
 import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import { linearRegression } from '@douglasneuroinformatics/libstats';
@@ -52,6 +52,7 @@ import { SubjectsService } from '@/subjects/subjects.service';
 import { UsersService } from '@/users/users.service';
 
 import { InstrumentMeasuresService } from './instrument-measures.service';
+import { NOT_PENDING } from './instrument-records.utils';
 
 import type {
   BeginChunkProcessingMessage,
@@ -116,7 +117,7 @@ export class InstrumentRecordsService {
     { ability }: EntityOperationOptions = {}
   ): Promise<number> {
     return this.instrumentRecordModel.count({
-      where: { AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), filter] }
+      where: { AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), NOT_PENDING, filter] }
     });
   }
 
@@ -224,11 +225,12 @@ export class InstrumentRecordsService {
     try {
       await this.storageService.deleteObjects(storageFiles);
     } catch (error) {
-      this.loggingService.error({
-        error,
-        files: storageFiles,
-        message: `Failed to delete storage objects after deleting record '${id}'; orphaned objects require cleanup`
-      });
+      this.loggingService.error(
+        new RuntimeException(
+          `Failed to delete storage objects after deleting record '${id}'; orphaned objects require cleanup`,
+          { cause: error, details: { files: storageFiles } }
+        )
+      );
     }
     return deletedRecord;
   }
@@ -344,17 +346,14 @@ export class InstrumentRecordsService {
           { seriesInstrumentId },
           accessibleQuery(ability, 'read', 'InstrumentRecord'),
           { subjectId },
-          // records created before the file instrument feature do not have the pending field at all,
-          // and prisma NOT filters on mongodb exclude documents where the field is missing entirely
-          { OR: [{ pending: { isSet: false } }, { pending: null }, { pending: false }] }
+          NOT_PENDING
         ]
       }
     });
 
     // The per-subject, per-instrument and per-series views render the collection method and username
-    // columns; /dashboard fetches every record in the group and reads `instrumentId` alone, so
-    // labelling there would buy a second query with an `$in` as long as the group's record list for
-    // fields it throws away. Any of these filters bounds the set enough to be worth joining.
+    // columns, and each of their filters bounds the set enough to be worth joining. Without one, as when
+    // odc-cli lists every record it can read, the join would need an `$in` as long as that whole list.
     if (!subjectId && !instrumentId && !seriesInstrumentId) {
       return records;
     }
@@ -434,13 +433,8 @@ export class InstrumentRecordsService {
     }
 
     const records = await this.instrumentRecordModel.findMany({
-      include: { instrument: true },
       where: { AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), { groupId }, { instrumentId }] }
     });
-
-    if (3 > records.length) {
-      return {};
-    }
 
     const data: { [key: string]: [x: number[], y: number[]] } = {};
     for (const record of records) {
@@ -459,7 +453,21 @@ export class InstrumentRecordsService {
 
     const results: LinearRegressionResults = {};
     for (const measure in data) {
-      results[measure] = linearRegression(new Float64Array(data[measure]![0]), new Float64Array(data[measure]![1]));
+      const [x, y] = data[measure]!;
+      // linearRegression throws for fewer than three points
+      if (x.length < 3) {
+        continue;
+      }
+      // Fitted from the first timestamp: in epoch milliseconds, linearRegression loses the spread of
+      // records collected close together to rounding, and returns NaN.
+      const origin = x[0]!;
+      const fit = linearRegression(new Float64Array(x.map((time) => time - origin)), new Float64Array(y));
+      const model = { ...fit, intercept: fit.intercept - fit.slope * origin };
+      // A fit is not finite when the values share one timestamp, or are too large to square. JSON would
+      // write it as null, for which the web app refuses the whole response.
+      if (Object.values(model).every(Number.isFinite)) {
+        results[measure] = model;
+      }
     }
     return results;
   }
@@ -594,15 +602,25 @@ export class InstrumentRecordsService {
       }
     }
 
-    // Every record is validated before anything is written, so a malformed record in the middle of a
-    // batch rejects the request without first creating sessions that then have to be rolled back.
-    const validatedRecords = this.parseUploadedRecords(instrument, records);
+    // Every record is validated and its measures computed before anything is written, so a malformed
+    // record or a measure that throws rejects the request without leaving subjects or sessions behind.
+    const recordsToCreate = this.parseUploadedRecords(instrument, records).map((record) => ({
+      computedMeasures: instrument.measures
+        ? this.instrumentMeasuresService.computeMeasures(instrument.measures, record.data)
+        : null,
+      data: this.serializeData(record.data),
+      date: record.date,
+      groupId,
+      instrumentId,
+      pending: false,
+      subjectId: record.subjectId
+    }));
 
     // One batched call rather than one session creation per record, which cost several queries each.
     // Returned in input order, so each record can be paired with its session by index.
     const sessions = await this.sessionsService.createMany(
       {
-        entries: validatedRecords.map((record) => ({
+        entries: recordsToCreate.map((record) => ({
           date: record.date,
           subjectData: { id: record.subjectId }
         })),
@@ -617,18 +635,7 @@ export class InstrumentRecordsService {
     // strand the records that now reference them, so the read-back below sits outside the catch.
     try {
       await this.instrumentRecordModel.createMany({
-        data: validatedRecords.map((record, index) => ({
-          computedMeasures: instrument.measures
-            ? this.instrumentMeasuresService.computeMeasures(instrument.measures, record.data)
-            : null,
-          data: this.serializeData(record.data),
-          date: record.date,
-          groupId,
-          instrumentId,
-          pending: false,
-          sessionId: sessions[index]!.id,
-          subjectId: record.subjectId
-        }))
+        data: recordsToCreate.map((record, index) => ({ ...record, sessionId: sessions[index]!.id }))
       });
     } catch (err) {
       await this.sessionsService.deleteByIds(sessions.map((session) => session.id));

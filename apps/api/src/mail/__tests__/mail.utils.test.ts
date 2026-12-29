@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   describeMailError,
@@ -83,15 +83,31 @@ describe('pickLocale', () => {
 });
 
 describe('formatExpiryDate', () => {
-  it('includes the time and zone rather than truncating to a UTC date', () => {
-    const formatted = formatExpiryDate('2026-08-01T02:00:00Z', 'en');
-    expect(formatted).not.toBe('2026-08-01');
-    expect(formatted).toMatch(/\d{1,2}:\d{2}/);
+  // The process runs in a zone of its own, which must not decide what a recipient is told.
+  beforeEach(() => {
+    vi.stubEnv('TZ', 'Pacific/Auckland');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ['America/Toronto', '2030-01-16T04:59:59.999Z', 'January 15, 2030 at 11:59 PM EST'],
+    ['America/Toronto', '2030-07-16T03:59:59.999Z', 'July 15, 2030 at 11:59 PM EDT'],
+    ['Asia/Tokyo', '2030-01-15T14:59:59.999Z', 'January 15, 2030 at 11:59 PM GMT+9']
+  ])('gives the day, time and zone it was picked in, %s', (expiryTimeZone, expiresAt, expected) => {
+    expect(formatExpiryDate({ expiresAt: new Date(expiresAt), expiryTimeZone }, 'en')).toBe(expected);
+  });
+
+  it.each([null, undefined, 'America/Not_Created_Yet'])('gives an expiry whose zone is %s in UTC', (expiryTimeZone) => {
+    const expiresAt = new Date('2030-01-15T23:59:59.999Z');
+    expect(formatExpiryDate({ expiresAt, expiryTimeZone }, 'en')).toBe('January 15, 2030 at 11:59 PM UTC');
   });
 
   it('renders in the requested language', () => {
-    const date = '2026-08-01T12:00:00Z';
-    expect(formatExpiryDate(date, 'fr')).not.toBe(formatExpiryDate(date, 'en'));
+    const expiry = { expiresAt: new Date('2030-01-16T04:59:59.999Z'), expiryTimeZone: 'America/Toronto' };
+    expect(formatExpiryDate(expiry, 'fr')).toBe('15 janvier 2030 à 23:59 UTC−5');
   });
 });
 

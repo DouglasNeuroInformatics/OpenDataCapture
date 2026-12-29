@@ -5,10 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "imports": {
-    "#runtime/v1/*": {
-      "development": "../../runtime/v1/dist/*",
-      "default": "./dist/runtime/v1/*"
-    }
+    "#runtime/v1/*": "@opendatacapture/runtime-v1/*"
   },
   "scripts": {
     "build": "rm -rf dist && NODE_ENV=production libnest build -c libnest.config.ts",

@@ -63,7 +63,8 @@ beforehand, the subject too, or else takes back the group the session added to i
 (`SubjectsService.removeAddedGroup`). `SessionsService.createMany` rolls back the same way. `SubjectsService.hasCustomFieldsSubjects`
 (whether any id has the custom-fields shape, which locks the instance-wide definition; only a boolean
 leaves it) and `SubjectsService.countByIdentificationMethod` (every group's subjects, behind `ADMIN_ONLY`)
-read across groups on purpose.
+read across groups on purpose. So does `SubjectNamesService`, which counts and deletes the names saved in
+every group: the setting it serves covers the whole instance, and only an `ADMIN_ONLY` route changes it.
 
 ## Layer 2: row scoping
 
@@ -127,6 +128,27 @@ Consequences:
   `username` and `groups` the token lacks are never read. Neither the minting route nor
   `POST /v1/auth/refresh` is marked, or one token could renew itself forever. It expires after an
   hour, or when the sign-in of the login token that minted it ends, whichever is first.
+
+## The null group
+
+A session, record or assignment whose `groupId` is null or absent, and a subject whose `groupIds` is
+empty, belong to no group. In effect that is the administrators' group. It is a legacy design that is
+kept because existing instances hold data filed this way, so neither extend it nor remove it.
+
+- **Only administrators are meant to use it.** An administrator normally belongs to no group, so the
+  web app signs them in with no `currentGroup` and files what they start under none until they choose
+  a group in the group switcher.
+- **Only a rule that is not confined to groups reads it.** The group conditions of the base levels,
+  like every entry of `GROUP_SCOPED_CONDITIONS`, match the ids of real groups, which null never does,
+  so a group manager or standard user cannot see these rows. `manage all` and a grant for every group
+  can.
+- **Starting a session in it is not refused to other users.** The base levels grant `create Session`,
+  `create Subject` and `create InstrumentRecord` with no condition, so a user left without a group can
+  still use it and then cannot read what they saved. That is accepted. An assignment without a
+  group is refused to them (`AssignmentsService.create`), and so is a CSV upload that names their
+  `username` (`InstrumentRecordsService.upload`).
+- **Its custom ids are scoped to `DEFAULT_GROUP_NAME`** (`packages/schemas/src/core/core.ts`), which
+  `GroupsService.create` refuses as the name of a real group.
 
 ## Token lifetime and renewal
 
@@ -200,7 +222,8 @@ that a grantable pair used to reach belongs in the same predicate.
   through `AuditLogger.logUpdate`, which records the names of the changed fields, never their values,
   since every admin reads the log; an update that changed nothing writes no entry.
   `src/audit/audit.utils.ts` names them: `changedRowFields` for a model row, `changedDataFields` for
-  a record's data. Entries are written after the change, not in its transaction.
+  a record's data. Entries are written after the change, not in its transaction, except that of the
+  deletion of subject names, which must not happen unrecorded.
 - **`user.hashedPassword` and `assignment.encryptionKeyPair` are globally omitted** by the client in
   `src/core/prisma.ts`. `UsersService.findByUsername({ includeSignInFields: true })` is how login
   reads the hash; `AssignmentsService.findPrivateKeyById`, called only by the gateway synchronizer,

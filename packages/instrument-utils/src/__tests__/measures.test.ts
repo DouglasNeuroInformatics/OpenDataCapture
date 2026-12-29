@@ -123,4 +123,9 @@ describe('computeInstrumentMeasures', () => {
     const result = computeInstrumentMeasures(formInstrument, {});
     expect(result.favoriteNumber).toEqual({ label: 'Favorite Number', value: undefined });
   });
+
+  it('should keep a measure whose data is null, as JSON writes NaN, so the summary still shows it as missing', () => {
+    const result = computeInstrumentMeasures(formInstrument, { favoriteNumber: null });
+    expect(result.favoriteNumber).toEqual({ label: 'Favorite Number', value: undefined });
+  });
 });

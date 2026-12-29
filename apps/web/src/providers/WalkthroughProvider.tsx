@@ -6,7 +6,7 @@ import type { Language } from '@opendatacapture/schemas/core';
 import { useNavigate } from '@tanstack/react-router';
 import { clamp, mean } from 'lodash-es';
 import { XIcon } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useIsPresent } from 'motion/react';
 import { match } from 'ts-pattern';
 
 import { WalkthroughPicker } from '@/components/WalkthroughPicker';
@@ -17,11 +17,12 @@ import { useIsDesktop } from '@/hooks/useIsDesktop';
 import { useManageGroupWalkthroughSteps } from '@/hooks/useManageGroupWalkthroughSteps';
 import { useRemoteAssignmentWalkthroughSteps } from '@/hooks/useRemoteAssignmentWalkthroughSteps';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
+import { useShownWalkthrough } from '@/hooks/useShownWalkthrough';
 import { useWelcomeWalkthroughSteps } from '@/hooks/useWelcomeWalkthroughSteps';
 import { useAppStore } from '@/store';
 import type { WalkthroughName } from '@/store/types';
 import { canReadCurrentGroup } from '@/utils/group-access';
-import { availableWalkthroughs, waitForTarget } from '@/utils/walkthrough';
+import { availableWalkthroughs, DEMO_SESSION, waitForTarget } from '@/utils/walkthrough';
 import type { WalkthroughStep, WalkthroughStepPosition } from '@/utils/walkthrough';
 
 /** The least room left between the tutorial card and the edge of the viewport */
@@ -143,6 +144,7 @@ type WalkthroughProps = {
 const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
   const setIsWalkthroughComplete = useAppStore((store) => store.setIsWalkthroughComplete);
   const endSession = useAppStore((store) => store.endSession);
+  const startSession = useAppStore((store) => store.startSession);
   const { t } = useTranslation();
   const setActiveWalkthrough = useAppStore((store) => store.setActiveWalkthrough);
   const [index, setIndex] = useState(0);
@@ -155,10 +157,18 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const forwardButtonRef = useRef<HTMLButtonElement | null>(null);
   const navigate = useNavigate();
+  /**
+   * False from the moment the tutorial is dismissed, although its card stays mounted while it fades
+   * out. By then the tutorial has cleaned up after itself, so from here on it must not act again: the
+   * card is inert, none of its clicks reach a control, and the window is no longer listened to. Being
+   * inert is not enough by itself: a button that has just become so keeps focus until the next frame,
+   * and Enter still clicks it.
+   */
+  const isPresent = useIsPresent();
 
   // Closed the same way the card's own dismissal closes it, so the example session never outlives
   // the walkthrough: a store left holding it disables the very menu item that starts a tutorial.
-  useEventListener('resize', () => handleClose(), undefined, { once: true });
+  useEventListener('resize', () => isPresent && handleClose());
 
   /**
    * A tutorial drives real screens, whose own controls take focus as they arrive: the remote
@@ -169,7 +179,7 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
    * card. Only those keys are refused: Escape and the rest still reach the page they are pressed on.
    */
   const refuseActivationOutsideCard = (event: KeyboardEvent) => {
-    if (!ACTIVATION_KEYS.includes(event.key) || popoverRef.current!.contains(document.activeElement)) {
+    if (!isPresent || !ACTIVATION_KEYS.includes(event.key) || popoverRef.current!.contains(document.activeElement)) {
       return;
     }
     event.preventDefault();
@@ -224,6 +234,13 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
     }
   };
 
+  /** The example and no other: a tutorial has no business ending a session the user has started. */
+  const endExampleSession = () => {
+    if (useAppStore.getState().currentSession === DEMO_SESSION) {
+      endSession();
+    }
+  };
+
   // No index reset: the card stays mounted while it animates out, so a reset here would re-run the
   // first step's effect and navigate the user away from the page they closed the walkthrough on. A
   // walkthrough opened again is a new one, which starts at its first step.
@@ -231,7 +248,7 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
     // The card is still mounted while it animates out, so without this the step would go on
     // clicking, spotlighting and scrolling the page the user has just been handed back.
     stepRef.current.abort();
-    endSession();
+    endExampleSession();
     removeSpotlight();
     setActiveWalkthrough(null);
   };
@@ -243,11 +260,12 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
     stepRef.current = controller;
     // Focus immediately, including while navigation or a missing target is still pending.
     forwardButtonRef.current?.focus({ preventScroll: true });
-    currentStep.onBeforeNavigate?.();
+    if (currentStep.startsDemoSession) {
+      startSession(DEMO_SESSION);
+    }
     if (!isAtStepLocation(currentStep.navigateOptions)) {
       void navigate({
         search: currentStep.navigateOptions.search,
-        state: currentStep.navigateOptions.state,
         to: currentStep.navigateOptions.to
       });
     }
@@ -394,13 +412,16 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
         className="pointer-events-auto fixed top-0 left-0 z-60"
         data-testid="walkthrough-card"
         exit={{ opacity: 0 }}
+        inert={!isPresent}
         initial={{ opacity: 0, x: popoverPosition.x, y: popoverPosition.y }}
         ref={popoverRef}
+        onClickCapture={isPresent ? undefined : (event) => event.stopPropagation()}
       >
         <Card className="max-w-md">
           <Card.Header className="pb-4">
             <Card.Title className="mr-4">{currentStep.title}</Card.Title>
             <Button
+              aria-label={t({ en: 'Close Tutorial', es: 'Cerrar el tutorial', fr: 'Fermer le tutoriel' })}
               className="absolute top-2 right-2"
               data-testid="walkthrough-close"
               size="icon"
@@ -438,7 +459,12 @@ const Walkthrough = ({ name, steps: tutorialSteps }: WalkthroughProps) => {
                 data-testid="walkthrough-back"
                 type="button"
                 variant="outline"
-                onClick={() => setIndex(index - 1)}
+                onClick={() => {
+                  if (currentStep.startsDemoSession) {
+                    endExampleSession();
+                  }
+                  setIndex(index - 1);
+                }}
               >
                 {t({
                   en: 'Back',
@@ -492,6 +518,7 @@ export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = (
   const isWalkthroughComplete = useAppStore((store) => store.isWalkthroughComplete);
   const setActiveWalkthrough = useAppStore((store) => store.setActiveWalkthrough);
   const setupStateQuery = useSetupStateQuery();
+  const shownWalkthrough = useShownWalkthrough();
   const isDesktop = useIsDesktop();
   const bulkRemoteAssignmentsSteps = useBulkRemoteAssignmentsWalkthroughSteps();
   const emailTemplatesSteps = useEmailTemplatesWalkthroughSteps();
@@ -505,12 +532,7 @@ export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = (
     }
   }, [isDisclaimerAccepted, isWalkthroughComplete]);
 
-  if (!isDesktop) {
-    return children;
-  }
-
   const ability = currentUser?.ability;
-  const walkthroughName = activeWalkthrough === 'PICKER' ? null : activeWalkthrough;
   const walkthroughs = availableWalkthroughs({
     canCreateRemoteAssignment:
       config.setup.isGatewayEnabled &&
@@ -534,17 +556,24 @@ export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = (
 
   return (
     <React.Fragment>
+      {/* In the same place on a small screen as on any other. React does not match a page returned on its own
+          with the same one among siblings if it is wrapped in a fragment, as the app's is, so it would mount
+          a new page as the window crossed that width and lose whatever had been entered on the old one. */}
       {children}
-      <WalkthroughPicker
-        isOpen={activeWalkthrough === 'PICKER'}
-        walkthroughs={walkthroughs}
-        onDismiss={() => setActiveWalkthrough(null)}
-        onSelect={setActiveWalkthrough}
-      />
+      {isDesktop && (
+        <WalkthroughPicker
+          isOpen={activeWalkthrough === 'PICKER'}
+          walkthroughs={walkthroughs}
+          onDismiss={() => setActiveWalkthrough(null)}
+          onSelect={setActiveWalkthrough}
+        />
+      )}
       <AnimatePresence>
         {/* Keyed, so a tutorial started after another is a new card that begins at its own first step,
             rather than the previous one's fiber reused with the step it was left on. */}
-        {walkthroughName && <Walkthrough key={walkthroughName} name={walkthroughName} steps={steps[walkthroughName]} />}
+        {shownWalkthrough && (
+          <Walkthrough key={shownWalkthrough} name={shownWalkthrough} steps={steps[shownWalkthrough]} />
+        )}
       </AnimatePresence>
     </React.Fragment>
   );

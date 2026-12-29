@@ -1,6 +1,6 @@
 /* eslint-disable perfectionist/sort-objects -- the form renders fields in key order, so they must follow the order the user fills them in */
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 
 import { Form } from '@douglasneuroinformatics/libui/components';
@@ -9,7 +9,7 @@ import type { FormTypes } from '@opendatacapture/runtime-core';
 import type { TokenGroup } from '@opendatacapture/schemas/auth';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import { $SessionType } from '@opendatacapture/schemas/session';
-import type { $CreateSessionData } from '@opendatacapture/schemas/session';
+import type { $StartSessionData } from '@opendatacapture/schemas/session';
 import type { Sex } from '@opendatacapture/schemas/subject';
 import type { SubjectIdentificationSettings } from '@opendatacapture/schemas/subject-identification';
 import { encodeScopedSubjectId, generateSubjectHash } from '@opendatacapture/subject-utils';
@@ -28,7 +28,8 @@ const isNotInFuture = (date: Date) => date <= new Date();
 
 type StartSessionFormValues = FormTypes.PartialData<StartSessionFormData>;
 
-type AutofilledDemographics = Pick<StartSessionFormValues, 'subjectDateOfBirth' | 'subjectSex'>;
+/** The details filled in for an existing subject, and the identity they belong to. */
+type AutofilledDemographics = Pick<StartSessionFormValues, 'subjectDateOfBirth' | 'subjectSex'> & { identity: string };
 
 type StartSessionFormData = CustomFieldsFormData & {
   sessionDate?: Date;
@@ -44,7 +45,11 @@ type StartSessionFormProps = {
   currentGroup: null | TokenGroup;
   customSubjectIds: string[];
   initialValues?: FormTypes.PartialNullableData<StartSessionFormData>;
-  onSubmit: (data: $CreateSessionData) => Promisable<void>;
+  /** Called instead of `onSubmit` when the form is gone by the time its details are ready to be submitted. */
+  onAbandon: () => void;
+  /** Told that there is a draft from the first thing the user enters, and that there is none once the form is gone. */
+  onDraftChange: (hasDraft: boolean) => void;
+  onSubmit: (data: $StartSessionData) => Promisable<void>;
   readOnly: boolean;
   subjectIdentificationSettings: Pick<SubjectIdentificationSettings, 'customFields' | 'offeredMethods'>;
   username?: null | string;
@@ -57,12 +62,17 @@ export const StartSessionForm = ({
   username,
   initialValues,
   readOnly,
+  onAbandon,
+  onDraftChange,
   onSubmit
 }: StartSessionFormProps) => {
   const { resolvedLanguage, t } = useTranslation();
   const lookupDemographics = useSubjectDemographicsLookup();
-  const [autofilled, setAutofilled] = useState<AutofilledDemographics>({});
+  const [autofilled, setAutofilled] = useState<AutofilledDemographics>({ identity: '' });
+  const isMounted = useRef(true);
   const latestIdentity = useRef('');
+  const untouchedValues = useRef<null | string>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const customFields = useCustomIdentificationFields(subjectIdentificationSettings.customFields);
   const { options: methodOptions } = useSubjectIdentificationMethodOptions(subjectIdentificationSettings);
 
@@ -95,12 +105,21 @@ export const StartSessionForm = ({
     return values.subjectId && customSubjectIds.includes(values.subjectId) ? scopeCustomId(values.subjectId) : null;
   };
 
+  const clearAutofilled = <T extends StartSessionFormValues>(values: T): T => ({
+    ...values,
+    subjectDateOfBirth: autofilled.subjectDateOfBirth ? undefined : values.subjectDateOfBirth,
+    subjectSex: autofilled.subjectSex ? undefined : values.subjectSex
+  });
+
   const autofillExistingSubject = async (
     values: StartSessionFormValues,
     setValues: Dispatch<SetStateAction<StartSessionFormValues>>
   ) => {
     const identity = selectIdentity(values);
     latestIdentity.current = identity;
+    // At once, not when the lookup answers: until then they would describe the previous subject.
+    setValues(clearAutofilled);
+    setAutofilled({ identity });
     const subjectId = identity ? await findExistingSubjectId(values) : null;
     const demographics = subjectId ? await lookupDemographics(subjectId) : null;
     // A slower lookup for an identifier the user has since moved on from must not overwrite the newer one.
@@ -108,19 +127,47 @@ export const StartSessionForm = ({
       return;
     }
     const next: AutofilledDemographics = {
+      identity,
       subjectDateOfBirth: demographics?.dateOfBirth ?? undefined,
       subjectSex: demographics?.sex ?? undefined
     };
     setValues((current) => ({
       ...current,
-      subjectDateOfBirth:
-        next.subjectDateOfBirth ?? (autofilled.subjectDateOfBirth ? undefined : current.subjectDateOfBirth),
-      subjectSex: next.subjectSex ?? (autofilled.subjectSex ? undefined : current.subjectSex)
+      subjectDateOfBirth: next.subjectDateOfBirth ?? current.subjectDateOfBirth,
+      subjectSex: next.subjectSex ?? current.subjectSex
     }));
     setAutofilled(next);
   };
 
-  return (
+  const handleValuesChange = async (
+    values: StartSessionFormValues,
+    setValues: Dispatch<SetStateAction<StartSessionFormValues>>
+  ) => {
+    const serializedValues = JSON.stringify(values);
+    untouchedValues.current ??= serializedValues;
+    if (serializedValues !== untouchedValues.current) {
+      onDraftChange(true);
+    }
+    if (values.subjectIdentificationMethod === 'CUSTOM_FIELDS' && !('CUSTOM_FIELDS' in methodOptions)) {
+      // An administrator has stopped offering them, and may have removed them, so there is nothing to
+      // derive an id from and the user has to choose another method.
+      setValues((current) => ({ ...current, subjectIdentificationMethod: undefined }));
+      return;
+    }
+    if (selectIdentity(values) !== latestIdentity.current) {
+      await autofillExistingSubject(values, setValues);
+    }
+  };
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+      onDraftChange(false);
+    };
+  }, []);
+
+  const form = (
     <Form
       preventResetValuesOnReset
       suspendWhileSubmitting
@@ -132,7 +179,7 @@ export const StartSessionForm = ({
           fields: {
             subjectIdentificationMethod: {
               kind: 'string',
-              label: 'Method',
+              label: t('common.method'),
               options: methodOptions,
               variant: 'select'
             }
@@ -237,8 +284,9 @@ export const StartSessionForm = ({
       readOnly={readOnly}
       submitBtnLabel={t('core.submit')}
       subscribe={{
-        onChange: autofillExistingSubject,
-        selector: selectIdentity
+        onChange: handleValuesChange,
+        // The options too, since custom fields can stop being offered while the form is open.
+        selector: (values) => JSON.stringify([values, Object.keys(methodOptions)])
       }}
       validationSchema={z
         .object({
@@ -354,10 +402,15 @@ export const StartSessionForm = ({
           }
         })}
       onSubmit={async (values) => {
-        const { sessionType, sessionDate, subjectFirstName, subjectLastName, subjectDateOfBirth, subjectSex } = values;
+        const { sessionType, sessionDate, subjectFirstName, subjectLastName, subjectDateOfBirth, subjectSex } =
+          // The details of the previous subject are cleared in a render after the one that changes the
+          // identifier, so a submission must not depend on it having happened.
+          selectIdentity(values) === autofilled.identity ? values : clearAutofilled(values);
         let { subjectId } = values;
+        let customFieldsRevision: string | undefined;
         if (values.subjectIdentificationMethod === 'CUSTOM_FIELDS') {
           subjectId = await customFields.deriveSubjectId(values);
+          customFieldsRevision = subjectIdentificationSettings.customFields?.revision;
         } else if (!subjectId) {
           subjectId = await generateSubjectHash({
             firstName: subjectFirstName!,
@@ -368,22 +421,49 @@ export const StartSessionForm = ({
         } else {
           subjectId = scopeCustomId(subjectId);
         }
-        await onSubmit({
-          // Only a retrospective session has a date of its own; an in-person one starts now.
-          date: sessionDate ?? new Date(),
-          groupId: currentGroup?.id ?? null,
-          username: username ?? null,
-          type: sessionType,
-          subjectData: {
-            id: subjectId,
-            firstName: subjectFirstName,
-            lastName: subjectLastName,
-            dateOfBirth: subjectDateOfBirth,
-            sex: subjectSex
-          }
-        });
+        // Deriving an id takes a moment, in which the user may have left and be starting another session.
+        if (!isMounted.current) {
+          onAbandon();
+          return;
+        }
+        setIsSubmitting(true);
+        try {
+          await onSubmit({
+            customFieldsRevision,
+            // Only a retrospective session has a date of its own; an in-person one starts now.
+            date: sessionDate ?? new Date(),
+            groupId: currentGroup?.id ?? null,
+            username: username ?? null,
+            type: sessionType,
+            subjectData: {
+              id: subjectId,
+              firstName: subjectFirstName,
+              lastName: subjectLastName,
+              dateOfBirth: subjectDateOfBirth,
+              sex: subjectSex
+            }
+          });
+        } finally {
+          setIsSubmitting(false);
+        }
       }}
     />
+  );
+
+  // Some fields keep what is typed to themselves until they are left, so their values report a draft too late.
+  return (
+    <div onInput={() => onDraftChange(true)}>
+      {readOnly && !isSubmitting && (
+        <p className="text-muted-foreground mb-6 text-center text-sm" role="status">
+          {t({
+            en: 'A session you asked for is still being started. Please wait.',
+            es: 'Una sesión que solicitó todavía se está iniciando. Espere, por favor.',
+            fr: 'Une session que vous avez demandée est encore en cours de démarrage. Veuillez patienter.'
+          })}
+        </p>
+      )}
+      {form}
+    </div>
   );
 };
 

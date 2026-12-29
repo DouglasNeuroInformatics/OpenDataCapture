@@ -9,14 +9,15 @@ import { unparse } from 'papaparse';
 
 import { CollectedFilterMenu } from '@/components/CollectedFilterMenu';
 import { DataTable } from '@/components/DataTable';
+import { FilterMenuField } from '@/components/FilterMenuField';
 import { InstrumentKindCell } from '@/components/InstrumentKindCell';
 import { InstrumentPreviewDialog } from '@/components/InstrumentPreviewDialog';
 import type { InstrumentPreviewItem } from '@/components/InstrumentPreviewDialog';
 import { SortableHeader } from '@/components/SortableHeader';
 import { TruncatedCell } from '@/components/TruncatedCell';
 import { useDateFormatters } from '@/hooks/useDateFormatters';
-import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useInstrumentKindLabels } from '@/hooks/useInstrumentKindLabels';
+import { useSuspenseInstrumentInfoQuery } from '@/hooks/useSuspenseInstrumentInfoQuery';
 import { DEFAULT_COLLECTED_FILTER, matchesCollectedFilter } from '@/utils/collected-filter';
 import type { CollectedFilter } from '@/utils/collected-filter';
 import { downloadSubjectTableExcel } from '@/utils/excel';
@@ -80,6 +81,7 @@ const Toolbar = ({
   const download = useDownload();
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const kindLabels = useInstrumentKindLabels();
+  const recordsLabel = t({ en: 'Records', es: 'Registros', fr: 'Enregistrements' });
   const [isOpen, setIsOpen] = useState(false);
   const [minRecords, setMinRecords] = useState(controlledMinRecords ? String(controlledMinRecords) : '');
 
@@ -169,13 +171,13 @@ const Toolbar = ({
               </DropdownMenu.CheckboxItem>
             ))}
           </DropdownMenu.Group>
-          <DropdownMenu.Label>{t({ en: 'Records', es: 'Registros', fr: 'Enregistrements' })}</DropdownMenu.Label>
+          <DropdownMenu.Label>{recordsLabel}</DropdownMenu.Label>
           <DropdownMenu.Group>
-            <div className="relative flex items-center justify-between gap-1 rounded-xs px-2 pt-1.5 pb-1 text-sm transition-colors">
-              <span className="pb-1">{t({ en: 'At Least:', es: 'Al menos:', fr: 'Au moins :' })}</span>
+            <FilterMenuField group={recordsLabel} label={t({ en: 'At Least:', es: 'Al menos:', fr: 'Au moins :' })}>
               <input
                 className="bg-popover text-foreground pointer-events-auto w-16 rounded-sm border-b pb-0.5"
                 data-testid="instrument-table-filter-min-records"
+                inputMode="numeric"
                 min={0}
                 placeholder={t({ en: 'Any', es: 'Cualquiera', fr: 'Tous' })}
                 type="number"
@@ -187,7 +189,7 @@ const Toolbar = ({
                   onMinRecordsChange?.(parsed);
                 }}
               />
-            </div>
+            </FilterMenuField>
             <CollectedFilterMenu
               testIdPrefix="instrument-table-filter"
               value={collectedFilter}
@@ -282,12 +284,13 @@ export const InstrumentTable = ({
   const { t } = useTranslation();
   const { formatISODate, formatTimestamp } = useDateFormatters();
   const [highlightedRowId, setHighlightedRowId] = useState<null | string>(null);
-  const [preview, setPreview] = useState<InstrumentPreviewItem | null>(null);
+  const [previewId, setPreviewId] = useState<null | string>(null);
 
   // Every edition, so a row naming an older one previews that one rather than the current version.
-  const instrumentInfoQuery = useInstrumentInfoQuery({ params: { allEditions: true } });
+  // Both pages that show this table hold the list by the time they do, so this never suspends.
+  const instrumentInfoQuery = useSuspenseInstrumentInfoQuery({ params: { allEditions: true } });
   const infoById = useMemo(
-    () => new Map((instrumentInfoQuery.data ?? []).map((info) => [info.id, info])),
+    () => new Map(instrumentInfoQuery.data.map((info) => [info.id, info])),
     [instrumentInfoQuery.data]
   );
 
@@ -308,9 +311,12 @@ export const InstrumentTable = ({
     };
   };
 
+  // Looked up rather than held, so its details follow a language chosen inside the preview.
+  const previewRow = rows.find((row) => row.id === previewId);
+
   /** Consulted only to name a series' children, which are instruments this catalog also holds. */
   const previewableItems = useMemo(
-    () => (instrumentInfoQuery.data ?? []).map((info) => ({ id: info.id, title: info.details.title })),
+    () => instrumentInfoQuery.data.map((info) => ({ id: info.id, title: info.details.title })),
     [instrumentInfoQuery.data]
   );
 
@@ -453,7 +459,7 @@ export const InstrumentTable = ({
           { label: t('common.view'), onSelect: onOpen },
           {
             label: t({ en: 'Preview', es: 'Vista previa', fr: 'Aperçu' }),
-            onSelect: (row) => setPreview(toPreviewItem(row))
+            onSelect: (row) => setPreviewId(row.id)
           }
         ]}
         tableName={tableName}
@@ -461,7 +467,13 @@ export const InstrumentTable = ({
         onRowClick={(row) => setHighlightedRowId(row.id)}
         onRowDoubleClick={onOpen}
       />
-      {preview && <InstrumentPreviewDialog item={preview} items={previewableItems} onClose={() => setPreview(null)} />}
+      {previewRow && (
+        <InstrumentPreviewDialog
+          item={toPreviewItem(previewRow)}
+          items={previewableItems}
+          onClose={() => setPreviewId(null)}
+        />
+      )}
     </div>
   );
 };

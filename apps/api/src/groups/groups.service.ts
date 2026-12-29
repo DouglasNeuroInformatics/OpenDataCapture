@@ -1,20 +1,26 @@
-import { InjectModel } from '@douglasneuroinformatics/libnest';
+import { randomUUID } from 'node:crypto';
+
+import { InjectModel, InjectPrismaClient } from '@douglasneuroinformatics/libnest';
 import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import { $CreateGroupData, $UpdateGroupData } from '@opendatacapture/schemas/group';
 import type { GroupEmailTemplate } from '@opendatacapture/schemas/group';
-import type { Prisma } from '@prisma/client';
-import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
+import { encodeScopedSubjectId } from '@opendatacapture/subject-utils';
+import { Prisma } from '@prisma/client';
 
 import { AuditLogger } from '@/audit/audit.logger';
 import { changedRowFields } from '@/audit/audit.utils';
 import { accessibleQuery } from '@/auth/ability.utils';
+import type { RuntimePrismaClient } from '@/core/prisma';
+import { retryOnWriteConflict } from '@/core/transactions';
 import type { EntityOperationOptions } from '@/core/types';
 import { InstrumentsService } from '@/instruments/instruments.service';
 
 @Injectable()
 export class GroupsService {
   constructor(
+    @InjectPrismaClient() private readonly prismaClient: RuntimePrismaClient,
     @InjectModel('Group') private readonly groupModel: Model<'Group'>,
     @InjectModel('Instrument') private readonly instrumentModel: Model<'Instrument'>,
     private readonly auditLogger: AuditLogger,
@@ -26,10 +32,6 @@ export class GroupsService {
   }
 
   async create({ name, settings, type, ...data }: $CreateGroupData) {
-    const exists = await this.groupModel.exists({ name });
-    if (exists) {
-      throw new ConflictException(`Group with name '${name}' already exists!`);
-    }
     // Connect only instruments that did not come from an instrument repository. Repo-sourced
     // instruments are opt-in: a group manager must select them manually after a repo is assigned.
     //
@@ -44,19 +46,39 @@ export class GroupsService {
         ]
       }
     });
-    return this.groupModel.create({
-      data: {
-        accessibleInstruments: {
-          connect: nonRepoInstruments.map(({ id }) => ({ id }))
-        },
-        name,
-        settings: {
-          defaultIdentificationMethod: type === 'CLINICAL' ? 'PERSONAL_INFO' : 'CUSTOM_ID',
-          ...settings
-        },
-        type,
-        ...data
-      }
+    const subjectIdScope = encodeScopedSubjectId('', { groupName: name });
+    return retryOnWriteConflict(() => {
+      return this.prismaClient.$transaction(async (transaction) => {
+        // MongoDB aborts a transaction for a document another one wrote, not for one it only read. So
+        // every create writes the setup document, a new value each time since rewriting the stored one
+        // is no write, and two at once cannot both miss the name of the other.
+        await transaction.setupState.updateMany({ data: { latestGroupCreateId: randomUUID() } });
+        // Two groups whose names scope custom subject ids alike would share a subject for each id used
+        // in both, merging two people's records. Ids entered with no group are scoped to the default name.
+        const groups = await transaction.group.findMany({ select: { name: true } });
+        const conflictingName = [DEFAULT_GROUP_NAME, ...groups.map((group) => group.name)].find((groupName) => {
+          return encodeScopedSubjectId('', { groupName }) === subjectIdScope;
+        });
+        if (conflictingName) {
+          throw new ConflictException(
+            `The group name '${conflictingName}' is already in use! A space and an underscore count as the same character.`
+          );
+        }
+        return transaction.group.create({
+          data: {
+            accessibleInstruments: {
+              connect: nonRepoInstruments.map(({ id }) => ({ id }))
+            },
+            name,
+            settings: {
+              defaultIdentificationMethod: type === 'CLINICAL' ? 'PERSONAL_INFO' : 'CUSTOM_ID',
+              ...settings
+            },
+            type,
+            ...data
+          }
+        });
+      });
     });
   }
 
@@ -105,13 +127,6 @@ export class GroupsService {
     // can both pass it. `expectedUpdatedAt` therefore also goes in the update's own `where`, which
     // is what actually makes the write conditional.
     const revisionGuard: { updatedAt?: Date } = expectedUpdatedAt ? { updatedAt: expectedUpdatedAt } : {};
-    // Only guard against a genuine rename collision: check the requested name (not the current one,
-    // which would always match this same group) and skip the check when the name is unchanged.
-    const exists =
-      typeof data.name === 'string' && data.name !== group.name && (await this.groupModel.exists({ name: data.name }));
-    if (exists) {
-      throw new ConflictException(`Group with name '${data.name}' already exists!`);
-    }
     this.validateEmailTemplates(emailTemplates, data.activeAssignmentEmailTemplateId, group);
 
     // Guard against stale client state: an instrument may have been deleted since the client loaded the
@@ -161,11 +176,17 @@ export class GroupsService {
         },
         where: { AND: [accessibleQuery(ability, 'update', 'Group')], id, ...revisionGuard }
       })
-      .catch((err: unknown) => {
-        // P2025 is "no record matched the where clause". The findFirst above already matched on id
-        // and ability, so the revision guard is the only filter that can have started failing —
-        // i.e. a concurrent edit. Anything else is a real fault and has to surface.
-        if (revisionGuard.updatedAt && err instanceof PrismaClientKnownRequestError && err.code === 'P2025') {
+      .catch(async (err: unknown) => {
+        // P2025 is "no record matched the where clause", which here means a concurrent edit: the
+        // findFirst above already matched on id and ability, so only the revision guard can have
+        // started failing. It is also what naming a related record that does not exist raises, and
+        // that leaves the revision as it was. Anything but a concurrent edit has to surface.
+        if (
+          revisionGuard.updatedAt &&
+          err instanceof Prisma.PrismaClientKnownRequestError &&
+          err.code === 'P2025' &&
+          !(await this.groupModel.exists({ ...where, ...revisionGuard }))
+        ) {
           throw new ConflictException(`Group with ID '${id}' has been modified since it was loaded`);
         }
         throw err;

@@ -1,3 +1,7 @@
+import { readJson } from './json-reader.ts';
+
+import type { JsonReader } from './json-reader.ts';
+
 const STATUS_LABELS = [
   'Status: Draft',
   'Status: Needs Rebase',
@@ -41,16 +45,6 @@ type PullRequest = {
   number: number;
   reviews: Review[];
   unresolvedThreadCount: number;
-};
-
-type JsonReader = {
-  boolean: () => boolean;
-  field: (key: string) => JsonReader;
-  list: () => JsonReader[];
-  nullable: () => JsonReader | null;
-  number: () => number;
-  path: string;
-  string: () => string;
 };
 
 // The job in .github/workflows/pr-status.yaml. A run dispatched from a pull request's branch is a check on
@@ -98,48 +92,6 @@ query ($owner: String!, $name: String!, $endCursor: String) {
     }
   }
 }`;
-
-function isRecord(value: unknown): value is { [key: string]: unknown } {
-  return typeof value === 'object' && value !== null;
-}
-
-function readJson(value: unknown, path: string): JsonReader {
-  const fail = (expected: string) => new Error(`Expected ${path} to be ${expected}`);
-  return {
-    boolean: () => {
-      if (typeof value !== 'boolean') {
-        throw fail('a boolean');
-      }
-      return value;
-    },
-    field: (key) => {
-      if (!isRecord(value)) {
-        throw fail('an object');
-      }
-      return readJson(value[key], `${path}.${key}`);
-    },
-    list: () => {
-      if (!Array.isArray(value)) {
-        throw fail('an array');
-      }
-      return value.map((item, index) => readJson(item, `${path}[${index}]`));
-    },
-    nullable: () => (value === null ? null : readJson(value, path)),
-    number: () => {
-      if (typeof value !== 'number') {
-        throw fail('a number');
-      }
-      return value;
-    },
-    path,
-    string: () => {
-      if (typeof value !== 'string') {
-        throw fail('a string');
-      }
-      return value;
-    }
-  };
-}
 
 // A truncated connection would label from part of the facts, so it fails instead.
 function completeNodes(connection: JsonReader): JsonReader[] {

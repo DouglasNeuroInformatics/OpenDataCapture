@@ -14,7 +14,12 @@ import type { Language as InterfaceLanguage, Json } from '@opendatacapture/schem
 import { ChevronRightIcon, FullscreenIcon, LanguagesIcon, ZoomInIcon, ZoomOutIcon } from 'lucide-react';
 import type { Promisable } from 'type-fest';
 
+import { useDialogFocus } from '../../hooks/useDialogFocus';
+import { useOpenOutsideFullscreen } from '../../hooks/useOpenOutsideFullscreen';
 import { LANGUAGE_LABELS } from '../../utils/language';
+import { ContentPlaceholder } from '../InstrumentRenderer/ContentPlaceholder';
+
+import type { StaticAssetsError } from '../../types';
 
 const JSON_VALUE_TAGS = ['Array', 'Boolean', 'Null', 'Number', 'Object', 'String', 'Undefined'];
 
@@ -50,8 +55,12 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
   const [selectedLanguage, setSelectedLanguage] = useState(
     !enableLanguageSelect || skipLanguageSelect || supportedLanguages.length <= 1 ? language : null
   );
-  const [lockDialogOpen, setLockDialogOpen] = useState(false);
+  const [isLockDialogRequested, setIsLockDialogRequested] = useState(false);
+  const [hasFailedToLoad, setHasFailedToLoad] = useState(false);
   const iFrameRef = useRef<HTMLIFrameElement>(null);
+  const lockDialogButtonRef = useRef<HTMLButtonElement>(null);
+  const lockDialogFocus = useDialogFocus({ initialFocusRef: lockDialogButtonRef });
+  const isLockDialogOpen = useOpenOutsideFullscreen(isLockDialogRequested);
 
   const hasSelectedLanguage = selectedLanguage !== null;
   const isLocked = Boolean(enableLanguageLock) && hasSelectedLanguage;
@@ -63,6 +72,10 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
   // focused once it loads, since a key-only instrument that never goes fullscreen has the same
   // problem; preventScroll keeps that from moving the page behind it.
   const handleFocusIFrame = useCallback(() => {
+    // An open dialog hides the page behind it from assistive technology, and keeps the focus until it closes.
+    if (iFrameRef.current?.closest('[aria-hidden="true"]')) {
+      return;
+    }
     iFrameRef.current?.focus({ preventScroll: true });
     iFrameRef.current?.contentWindow?.focus();
   }, []);
@@ -84,7 +97,7 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
         return;
       }
       if (isLocked) {
-        setLockDialogOpen(true);
+        setIsLockDialogRequested(true);
         return;
       }
       onChangeLanguage(requested.data);
@@ -125,6 +138,23 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
       void onSubmit({ data, kind: 'INTERACTIVE' });
     },
     [addNotification, onSubmit, t]
+  );
+
+  const staticAssetsErrorMessage = t({
+    en: 'This browser could not prepare the files this instrument needs, so the instrument cannot run correctly. Contact the platform administrator.',
+    es: 'Este navegador no pudo preparar los archivos que necesita este instrumento, por lo que el instrumento no puede funcionar correctamente. Comuníquese con el administrador de la plataforma.',
+    fr: "Ce navigateur n'a pas pu préparer les fichiers dont cet instrument a besoin, donc l'instrument ne peut pas fonctionner correctement. Contactez l'administrateur de la plateforme."
+  });
+
+  const handleStaticAssetsErrorEvent = useCallback(
+    (event: CustomEvent<StaticAssetsError>) => {
+      if (event.detail.isRendered) {
+        addNotification({ message: staticAssetsErrorMessage, type: 'error' });
+      } else {
+        setHasFailedToLoad(true);
+      }
+    },
+    [addNotification, staticAssetsErrorMessage]
   );
 
   const handleToggleFullScreen = async () => {
@@ -177,10 +207,29 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
   }, [handleDoneEvent]);
 
   useEffect(() => {
+    document.addEventListener('staticAssetsError', handleStaticAssetsErrorEvent, false);
+    return () => document.removeEventListener('staticAssetsError', handleStaticAssetsErrorEvent, false);
+  }, [handleStaticAssetsErrorEvent]);
+
+  useEffect(() => {
     const handler = (event: CustomEvent<RuntimeNotification>) => addNotification(event.detail);
     document.addEventListener('addNotification', handler, false);
     return () => document.removeEventListener('addNotification', handler, false);
   }, []);
+
+  // Removing the iframe also ends its fullscreen, or the request for it, which would hide the error.
+  if (hasFailedToLoad) {
+    return (
+      <ContentPlaceholder
+        message={staticAssetsErrorMessage}
+        title={t({
+          en: 'Failed to Load Instrument',
+          es: 'Error al cargar el instrumento',
+          fr: "Échec du chargement de l'instrument"
+        })}
+      />
+    );
+  }
 
   const dimensions = `${(100 / scale) * 100}%`;
 
@@ -191,6 +240,7 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
           <div className="text-muted-foreground mb-2 flex items-center justify-end gap-2">
             <span className="text-foreground-muted text-sm">{scale}%</span>
             <Button
+              aria-label={t({ en: 'Zoom Out', es: 'Alejar', fr: 'Zoom arrière' })}
               size="icon"
               type="button"
               variant="outline"
@@ -202,17 +252,34 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
             >
               <ZoomOutIcon />
             </Button>
-            <Button size="icon" type="button" variant="outline" onClick={() => setScale(scale + 25)}>
+            <Button
+              aria-label={t({ en: 'Zoom In', es: 'Acercar', fr: 'Zoom avant' })}
+              size="icon"
+              type="button"
+              variant="outline"
+              onClick={() => setScale(scale + 25)}
+            >
               <ZoomInIcon />
             </Button>
             <Separator className="mx-1 h-6" orientation="vertical" />
-            <Button size="icon" type="button" variant="outline" onClick={() => void handleToggleFullScreen()}>
+            <Button
+              aria-label={t({ en: 'Full Screen', es: 'Pantalla completa', fr: 'Plein écran' })}
+              size="icon"
+              type="button"
+              variant="outline"
+              onClick={() => void handleToggleFullScreen()}
+            >
               <FullscreenIcon />
             </Button>
             {enableLanguageToggle && supportedLanguages.length > 1 && (
               <DropdownMenu>
                 <DropdownMenu.Trigger asChild>
-                  <Button size="icon" type="button" variant="outline">
+                  <Button
+                    aria-label={t({ en: 'Change Language', es: 'Cambiar idioma', fr: 'Changer la langue' })}
+                    size="icon"
+                    type="button"
+                    variant="outline"
+                  >
                     <LanguagesIcon />
                   </Button>
                 </DropdownMenu.Trigger>
@@ -222,7 +289,7 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
                       key={language}
                       onSelect={() => {
                         if (isLocked) {
-                          setLockDialogOpen(true);
+                          setIsLockDialogRequested(true);
                           return;
                         }
                         onChangeLanguage(language);
@@ -261,7 +328,7 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
                 const otherLanguage = supportedLanguages.find((supported) => supported !== language);
                 return (
                   <button
-                    className="group flex items-center justify-between rounded-lg border border-slate-200 px-5 py-4 text-left transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none dark:border-slate-700 dark:hover:bg-slate-900/50"
+                    className="group flex items-center justify-between rounded-lg border border-slate-200 px-5 py-4 text-left transition-colors hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-900/50"
                     key={language}
                     type="button"
                     onClick={() => {
@@ -285,8 +352,8 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
           </div>
         </div>
       )}
-      <Dialog open={lockDialogOpen} onOpenChange={setLockDialogOpen}>
-        <Dialog.Content onOpenAutoFocus={(event) => event.preventDefault()}>
+      <Dialog open={isLockDialogOpen} onOpenChange={setIsLockDialogRequested}>
+        <Dialog.Content {...lockDialogFocus}>
           <Dialog.Header>
             <Dialog.Title>
               {t({
@@ -304,7 +371,12 @@ const _InteractiveContent = React.memo<InteractiveContentProps>(function _Intera
             </Dialog.Description>
           </Dialog.Header>
           <Dialog.Footer>
-            <Button type="button" variant="primary" onClick={() => setLockDialogOpen(false)}>
+            <Button
+              ref={lockDialogButtonRef}
+              type="button"
+              variant="primary"
+              onClick={() => setIsLockDialogRequested(false)}
+            >
               {t({ en: 'OK', es: 'Aceptar', fr: 'OK' })}
             </Button>
           </Dialog.Footer>

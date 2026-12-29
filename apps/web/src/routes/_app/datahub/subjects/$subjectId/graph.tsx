@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { ActionDropdown, ListboxDropdown } from '@douglasneuroinformatics/libui/components';
 import type { ListboxDropdownOption } from '@douglasneuroinformatics/libui/components';
@@ -44,6 +44,11 @@ const RouteComponent = () => {
   const { t } = useTranslation();
   const measureOptions = useMeasureOptions(instrument);
   const [selectedMeasures, setSelectedMeasures] = useState<ListboxDropdownOption[]>([]);
+  // The selection keeps the labels it was made with, so what is plotted takes the current ones by key.
+  const plottedMeasures = useMemo(
+    () => selectedMeasures.flatMap(({ key }) => measureOptions.filter((option) => option.key === key)),
+    [measureOptions, selectedMeasures]
+  );
 
   const linearModelQuery = useLinearModelQuery({
     enabled: Boolean(instrumentId),
@@ -55,15 +60,15 @@ const RouteComponent = () => {
   const graphData = useGraphData({
     models: linearModelQuery.data,
     records,
-    selectedMeasures
+    selectedMeasures: plottedMeasures
   });
 
-  const lines = useGraphLines({ palette, selectedMeasures });
+  const lines = useGraphLines({ palette, selectedMeasures: plottedMeasures });
 
   const graphContainerRef = useRef<HTMLDivElement>(null);
 
   const handleGraphDownload = async () => {
-    if (!graphContainerRef.current) {
+    if (!graphContainerRef.current || !instrument) {
       return;
     }
     const footnotes = [
@@ -71,17 +76,15 @@ const RouteComponent = () => {
         ? `${t('datahub.downloadInfo.time') + formatISODate(minDate)} - ${formatISODate(new Date())}`
         : t('datahub.downloadInfo.allTime')
     ];
-    if (selectedMeasures.length > 0) {
+    if (plottedMeasures.length > 0) {
       footnotes.unshift(
-        t('datahub.downloadInfo.measurement') + selectedMeasures.map((measure) => measure.label).join(', ')
+        t('datahub.downloadInfo.measurement') + plottedMeasures.map((measure) => measure.label).join(', ')
       );
     }
     try {
       const blob = await renderChartPng(graphContainerRef.current, {
         footnotes,
-        headings: [
-          t('datahub.downloadInfo.subjectText', { args: [instrument?.details.title ?? '', subjectDisplayId] })
-        ],
+        headings: [t('datahub.downloadInfo.subjectText', { args: [instrument.details.title, subjectDisplayId] })],
         // The trend lines carry `legendType: 'none'` on screen and are left out here for the same
         // reason: each one restates the measure it accompanies.
         legend: lines
@@ -136,7 +139,7 @@ const RouteComponent = () => {
                 widthFull
                 checkPosition="right"
                 contentClassName="min-w-72"
-                disabled={!instrumentId}
+                disabled={!instrument}
                 options={measureOptions}
                 selected={selectedMeasures}
                 setSelected={setSelectedMeasures}
@@ -162,7 +165,7 @@ const RouteComponent = () => {
             <div className="relative w-full whitespace-nowrap" data-testid="download-button-container">
               <ActionDropdown
                 widthFull
-                disabled={!instrumentId}
+                disabled={!instrument}
                 options={{
                   png: 'PNG'
                 }}

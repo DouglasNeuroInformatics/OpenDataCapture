@@ -8,6 +8,9 @@ import type { Promisable } from 'type-fest';
 import type { StartSessionFormData } from '@/components/StartSessionForm';
 import type { WalkthroughName } from '@/store/types';
 
+import { toAssignmentExpiry } from './assignment-expiry';
+import { localDayFromToday } from './date-time';
+
 const POLL_INTERVAL = 25;
 
 const CURRENT_DATE = new Date();
@@ -39,16 +42,8 @@ export type WalkthroughStep = {
   /** The page the step describes. The walkthrough goes there unless the user is already on it. */
   navigateOptions: {
     search?: { [key: string]: string };
-    state?: {
-      [key: string]: any;
-    };
     to: string;
   };
-  /**
-   * Puts the store into the state the step's page needs to render at all, ahead of the navigation:
-   * the remote assignment page sends a user with no session in progress back to start one.
-   */
-  onBeforeNavigate?: () => void;
   /**
    * Brings the screen the step describes into view once its page has been navigated to - a dialog
    * opened, a wizard carried forward - for a screen no URL reaches. It runs every time the step is
@@ -63,6 +58,12 @@ export type WalkthroughStep = {
    * it; nothing in it can be clicked, and nothing it shows is created.
    */
   stage?: React.ReactNode;
+  /**
+   * Whether the example session begins at this step. It is started ahead of the navigation, since the
+   * remote assignment page sends a user with no session in progress back to start one, and ended by
+   * going back from here, since the start session page has no form to point at while there is one.
+   */
+  startsDemoSession?: true;
   title: string;
 } & (
   | {
@@ -123,7 +124,7 @@ export const demoAssignments = (instruments: readonly { id: string }[]): Assignm
       {
         completedAt: status === 'COMPLETE' ? new Date(CURRENT_DATE.getTime() - DAY) : null,
         createdAt: assignedAt,
-        expiresAt: new Date(CURRENT_DATE.getTime() + (status === 'EXPIRED' ? -DAY : 30 * DAY)),
+        ...toAssignmentExpiry(localDayFromToday(status === 'EXPIRED' ? -1 : 30)),
         id: `demo-assignment-${status}`,
         instrumentId: instrument.id,
         status,
@@ -137,7 +138,7 @@ export const demoAssignments = (instruments: readonly { id: string }[]): Assignm
 
 /** A month from today, as an expiry field holds it: a drawn screen never shows a date gone by. */
 export const exampleExpiryDate = (): string => {
-  return new Date(Date.now() + 30 * DAY).toISOString().slice(0, 10);
+  return localDayFromToday(30);
 };
 
 /**

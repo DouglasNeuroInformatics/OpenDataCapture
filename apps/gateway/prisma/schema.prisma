@@ -2,9 +2,8 @@
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
 
 generator client {
-  provider      = "prisma-client-js"
-  output        = "../node_modules/@prisma/generated-client"
-  binaryTargets = ["native", "debian-openssl-1.1.x"]
+  provider = "prisma-client-js"
+  output   = "../node_modules/@prisma/generated-client"
 }
 
 datasource db {
@@ -17,7 +16,9 @@ model RemoteAssignmentModel {
   createdAt         DateTime  @default(now())
   completedAt       DateTime?
   expiresAt         DateTime
+  expiryTimeZone    String?
   groupId           String?
+  lastSubmittedAt   DateTime?
   rawPublicKey      Bytes
   symmetricKey      String?
   encryptedData     String?

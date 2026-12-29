@@ -1,12 +1,13 @@
 // Assignment creation has been moved to the dedicated remote assignment page (/session/remote-assignment).
 // This page now only displays existing assignments and allows viewing/canceling them.
 
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
-import { Button, Heading, Input, Label, Sheet } from '@douglasneuroinformatics/libui/components';
+import { Button, Dialog, Heading, Input, Label, Sheet } from '@douglasneuroinformatics/libui/components';
+import type { TanstackTable } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import { CopyButton } from '@opendatacapture/react-core';
+import { CopyButton, useDialogFocus } from '@opendatacapture/react-core';
+import { isAssignmentOpen } from '@opendatacapture/schemas/assignment';
 import type { Assignment, AssignmentStatus } from '@opendatacapture/schemas/assignment';
 import { createFileRoute, redirect } from '@tanstack/react-router';
 
@@ -23,25 +24,49 @@ import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useUpdateAssignment } from '@/hooks/useUpdateAssignment';
 import { useAppStore } from '@/store';
 import { selectRemotelyAssignableInstruments } from '@/utils/administrable-instruments';
-import { getLinkLanguage } from '@/utils/assignment-link';
+import { getExpiryDay } from '@/utils/assignment-expiry';
+import { COPY_LINK_LABEL, getLinkLanguage } from '@/utils/assignment-link';
 import { DEMO_SUBJECT_ID, demoAssignments } from '@/utils/walkthrough';
 
 const AssignmentSlider: React.FC<{
   assignment: Assignment | null;
+  getReturnFocusTarget: () => HTMLElement | null;
   isOpen: boolean;
-  onCancel: (assignment: Assignment) => void;
   setIsOpen: (isOpen: boolean) => void;
-}> = ({ assignment, isOpen, onCancel, setIsOpen }) => {
+}> = ({ assignment, getReturnFocusTarget, isOpen, setIsOpen }) => {
+  const dialogFocus = useDialogFocus();
   const { t } = useTranslation();
+  const [isConfirmCancelOpen, setIsConfirmCancelOpen] = useState(false);
+  const updateAssignmentMutation = useUpdateAssignment();
   const instrument = useInstrument(assignment?.instrumentId ?? null);
   const instrumentInfoQuery = useInstrumentInfoQuery();
   const instrumentLanguages = instrumentInfoQuery.data?.find(
     (i) => i.id === assignment?.instrumentId
   )?.supportedLanguages;
 
+  const handleCancel = () => {
+    updateAssignmentMutation.mutate(
+      { data: { status: 'CANCELED' }, params: { id: assignment!.id } },
+      {
+        onSuccess() {
+          setIsConfirmCancelOpen(false);
+          setIsOpen(false);
+        }
+      }
+    );
+  };
+
   return (
     <Sheet open={Boolean(isOpen && assignment && instrument)} onOpenChange={setIsOpen}>
-      <Sheet.Content className="flex h-full flex-col">
+      <Sheet.Content
+        className="flex h-full flex-col"
+        {...dialogFocus}
+        onCloseAutoFocus={(event) => {
+          // Not to the button that had the focus, which is gone once a refresh has moved its assignment to another row.
+          event.preventDefault();
+          getReturnFocusTarget()?.focus();
+        }}
+      >
         <Sheet.Header>
           <Sheet.Title>{instrument?.details.title}</Sheet.Title>
           <Sheet.Description>{t('datahub.assignments.assignmentSliderDesc')}</Sheet.Description>
@@ -55,13 +80,13 @@ const AssignmentSlider: React.FC<{
             </Label>
             <div className="flex gap-2">
               <Input readOnly className="h-9" id="link" value={assignment?.url} />
-              <CopyButton size="sm" text={assignment?.url ?? ''} variant="outline" />
+              <CopyButton label={COPY_LINK_LABEL} size="sm" text={assignment?.url ?? ''} variant="outline" />
             </div>
             <QRCode url={assignment?.url ?? 'javascript:void(0)'} />
-            {/* Only an outstanding assignment can still be completed, so only it is worth emailing.
+            {/* Only an open assignment can still be completed, so the API emails the link of no other.
                 Keyed per assignment: the sheet is reused across selections, and a template chosen
                 for one assignment must not silently carry over to the next one opened. */}
-            {assignment?.status === 'OUTSTANDING' && (
+            {assignment && isAssignmentOpen(assignment) && (
               <AssignmentEmailForm
                 assignment={assignment}
                 initialLanguage={getLinkLanguage(assignment.url)}
@@ -72,18 +97,56 @@ const AssignmentSlider: React.FC<{
           </div>
         </Sheet.Body>
         <Sheet.Footer>
+          <Dialog
+            open={isConfirmCancelOpen}
+            onOpenChange={(isOpen) => {
+              if (!updateAssignmentMutation.isPending) {
+                setIsConfirmCancelOpen(isOpen);
+              }
+            }}
+          >
+            <Dialog.Trigger asChild>
+              <Button
+                className="w-full text-sm"
+                data-testid="cancel-assignment"
+                disabled={assignment?.status !== 'OUTSTANDING'}
+                label={t('datahub.assignments.cancelAssignment')}
+                variant="danger"
+              />
+            </Dialog.Trigger>
+            <Dialog.Content>
+              <Dialog.Header>
+                <Dialog.Title>{t('datahub.assignments.cancelAssignment')}</Dialog.Title>
+                <Dialog.Description>
+                  {t({
+                    en: 'The link will stop working, and the subject will no longer be able to complete this assignment. This cannot be undone.',
+                    es: 'El enlace dejará de funcionar y el sujeto ya no podrá completar esta tarea. Esta acción no se puede deshacer.',
+                    fr: 'Le lien cessera de fonctionner et le sujet ne pourra plus compléter cette tâche. Cette action est irréversible.'
+                  })}
+                </Dialog.Description>
+              </Dialog.Header>
+              <Dialog.Footer>
+                <Button
+                  disabled={updateAssignmentMutation.isPending}
+                  label={t({ en: 'Keep Assignment', es: 'Conservar la tarea', fr: 'Conserver la tâche' })}
+                  variant="outline"
+                  onClick={() => setIsConfirmCancelOpen(false)}
+                />
+                <Button
+                  data-testid="confirm-cancel-assignment"
+                  disabled={updateAssignmentMutation.isPending}
+                  label={t('datahub.assignments.cancelAssignment')}
+                  variant="danger"
+                  onClick={handleCancel}
+                />
+              </Dialog.Footer>
+            </Dialog.Content>
+          </Dialog>
           <Button
             className="w-full text-sm"
-            disabled={assignment?.status !== 'OUTSTANDING'}
-            label={t('core.cancel')}
-            variant="danger"
-            onClick={() => onCancel(assignment!)}
-          />
-          <Button
-            disabled
-            className="w-full text-sm whitespace-nowrap"
-            label={t('datahub.assignments.resendNotification')}
+            label={t('core.close')}
             variant="secondary"
+            onClick={() => setIsOpen(false)}
           />
         </Sheet.Footer>
       </Sheet.Content>
@@ -91,11 +154,15 @@ const AssignmentSlider: React.FC<{
   );
 };
 
+type AssignmentRow = Assignment & { instrumentTitle: string; isSelected: boolean; statusLabel: string };
+
 const AssignmentsTable: React.FC<{
   assignments: Assignment[];
   onSelection: (assignment: Assignment) => void;
+  /** Follows the selected assignment when it changes rows, and is empty while it is not on the page shown. */
+  selectedButtonRef: React.RefObject<HTMLButtonElement | null>;
   selectedId: null | string;
-}> = ({ assignments, onSelection, selectedId }) => {
+}> = ({ assignments, onSelection, selectedButtonRef, selectedId }) => {
   const { subjectId } = Route.useParams();
   const { t } = useTranslation('datahub');
   const instrumentInfoQuery = useInstrumentInfoQuery();
@@ -120,42 +187,60 @@ const AssignmentsTable: React.FC<{
   const rows = assignments.map((assignment) => ({
     ...assignment,
     instrumentTitle: instruments.get(assignment.instrumentId)?.details.title ?? assignment.instrumentId,
+    isSelected: selectedId === assignment.id,
     statusLabel: formatStatus(assignment.status)
   }));
+
+  // The table remounts the cells of a column whose `cell` is a new function, and a remounted button loses
+  // the focus it has, so neither a refetch nor a selection may rebuild the columns.
+  const columns = useMemo<TanstackTable.ColumnDef<AssignmentRow>[]>(() => {
+    return [
+      {
+        accessorKey: 'instrumentTitle',
+        cell: (ctx) => (
+          <span className="flex items-center">
+            {/* The button has no handler of its own: its click, from the keyboard too, bubbles to the row. Keyed by
+                assignment, since the table reuses a row for whichever assignment a refresh puts there, and the focus
+                must not go with it. */}
+            <button
+              className="cursor-pointer text-left"
+              key={ctx.row.original.id}
+              ref={ctx.row.original.isSelected ? selectedButtonRef : undefined}
+              type="button"
+            >
+              {ctx.getValue<string>()}
+            </button>
+            <span
+              className="hidden"
+              data-row-selected={ctx.row.original.isSelected ? 'true' : 'false'}
+              data-testid="assignment-row-selection"
+            />
+          </span>
+        ),
+        header: ({ column }) => <SortableHeader column={column} label={t('assignments.title')} />
+      },
+      {
+        accessorKey: 'createdAt',
+        cell: (ctx) => formatISODate(ctx.getValue<Date>()),
+        header: ({ column }) => <SortableHeader column={column} label={t('assignments.assignedAt')} />
+      },
+      {
+        accessorFn: getExpiryDay,
+        header: ({ column }) => <SortableHeader column={column} label={t('assignments.expiresAt')} />,
+        id: 'expiresAt',
+        sortDescFirst: true
+      },
+      {
+        accessorKey: 'statusLabel',
+        header: ({ column }) => <SortableHeader column={column} label={t('assignments.status')} />
+      }
+    ];
+  }, [formatISODate, selectedButtonRef, t]);
 
   return (
     <DataTable
       disableSearch
-      columns={[
-        {
-          accessorKey: 'instrumentTitle',
-          cell: (ctx) => (
-            <span className="flex items-center">
-              {ctx.getValue<string>()}
-              <span
-                className="hidden"
-                data-row-selected={selectedId === ctx.row.original.id ? 'true' : 'false'}
-                data-testid="assignment-row-selection"
-              />
-            </span>
-          ),
-          header: ({ column }) => <SortableHeader column={column} label={t('assignments.title')} />
-        },
-        {
-          accessorKey: 'createdAt',
-          cell: (ctx) => formatISODate(ctx.getValue<Date>()),
-          header: ({ column }) => <SortableHeader column={column} label={t('assignments.assignedAt')} />
-        },
-        {
-          accessorKey: 'expiresAt',
-          cell: (ctx) => toBasicISOString(ctx.getValue<Date>()),
-          header: ({ column }) => <SortableHeader column={column} label={t('assignments.expiresAt')} />
-        },
-        {
-          accessorKey: 'statusLabel',
-          header: ({ column }) => <SortableHeader column={column} label={t('assignments.status')} />
-        }
-      ]}
+      columns={columns}
       data={rows}
       tableName={`subject-assignments-${subjectId}`}
       onRowClick={onSelection}
@@ -171,12 +256,13 @@ const RouteComponent = () => {
   const currentGroupDetails = useCurrentGroupDetails();
   const { t } = useTranslation();
   const [isEditSliderOpen, setIsEditSliderOpen] = useState(false);
+  const headingRef = useRef<HTMLDivElement>(null);
+  const selectedButtonRef = useRef<HTMLButtonElement>(null);
 
   const [selectedAssignment, setSelectedAssignment] = useState<Assignment | null>(null);
 
   const assignmentsQuery = useAssignmentsQuery({ params: { subjectId: params.subjectId } });
   const instrumentInfoQuery = useInstrumentInfoQuery();
-  const updateAssignmentMutation = useUpdateAssignment();
 
   // The remote assignment tutorial describes these rows for the invented subject it borrows, which
   // has none: rather than talk about rows over an empty table, it is shown examples built from this
@@ -191,10 +277,13 @@ const RouteComponent = () => {
   return (
     <div>
       <div className="mb-5 flex flex-col items-center justify-start gap-2 md:justify-between lg:flex-row">
-        <Heading variant="h4">{t('datahub.assignments.assignedInstruments')}</Heading>
+        <div ref={headingRef} tabIndex={-1}>
+          <Heading variant="h4">{t('datahub.assignments.assignedInstruments')}</Heading>
+        </div>
       </div>
       <AssignmentsTable
         assignments={assignments}
+        selectedButtonRef={selectedButtonRef}
         selectedId={selectedAssignment?.id ?? null}
         onSelection={(assignment) => {
           setSelectedAssignment(assignment);
@@ -203,12 +292,9 @@ const RouteComponent = () => {
       />
       <AssignmentSlider
         assignment={selectedAssignment}
+        getReturnFocusTarget={() => selectedButtonRef.current ?? headingRef.current}
         isOpen={isEditSliderOpen}
         setIsOpen={setIsEditSliderOpen}
-        onCancel={({ id }) => {
-          updateAssignmentMutation.mutate({ data: { status: 'CANCELED' }, params: { id } });
-          setIsEditSliderOpen(false);
-        }}
       />
     </div>
   );

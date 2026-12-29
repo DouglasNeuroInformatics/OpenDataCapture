@@ -1,12 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button, Dialog } from '@douglasneuroinformatics/libui/components';
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { bundle } from '@opendatacapture/instrument-bundler';
+import { useDialogFocus } from '@opendatacapture/react-core';
 import axios, { isAxiosError } from 'axios';
 import type { AxiosResponse } from 'axios';
 import { z } from 'zod/v4';
 
 import { useAppStore } from '@/store';
+import { editorFileToInput } from '@/utils/file';
 
 const MAX_DISPLAYED_ERRORS = 5;
 
@@ -29,6 +32,7 @@ export type UploadBundleDialogProps = {
 };
 
 export const UploadBundleDialog = ({ isOpen, onLoginRequired, setIsOpen }: UploadBundleDialogProps) => {
+  const dialogFocus = useDialogFocus();
   const addNotification = useNotificationsStore((store) => store.addNotification);
 
   const auth = useAppStore((store) => store.auth);
@@ -36,24 +40,14 @@ export const UploadBundleDialog = ({ isOpen, onLoginRequired, setIsOpen }: Uploa
   const editorErrors = useAppStore((store) => store.editorErrors);
   const revalidateToken = useAppStore((store) => store.revalidateToken);
 
-  const transpilerStateRef = useRef(useAppStore.getState().transpilerState);
+  const [isUploading, setIsUploading] = useState(false);
   const { t } = useTranslation();
 
   useEffect(() => {
     revalidateToken();
   }, [isOpen]);
 
-  useEffect(() => {
-    useAppStore.subscribe(
-      (store) => store.transpilerState,
-      (transpilerState) => {
-        transpilerStateRef.current = transpilerState;
-      }
-    );
-  }, []);
-
   const handleSubmit = async () => {
-    const state = transpilerStateRef.current;
     if (editorErrors.length > 0) {
       addNotification({
         message: t({
@@ -63,16 +57,16 @@ export const UploadBundleDialog = ({ isOpen, onLoginRequired, setIsOpen }: Uploa
         type: 'error'
       });
       return;
-    } else if (state.status === 'building' || state.status === 'initial') {
-      addNotification({
-        message: t({
-          en: 'Upload Failed: Transpilation Incomplete',
-          fr: 'Échec du téléversement : Transpilation incomplète'
-        }),
-        type: 'error'
-      });
+    } else if (!auth) {
+      addNotification({ message: t({ en: 'Login Required', fr: 'Connexion requise' }), type: 'error' });
       return;
-    } else if (state.status === 'error') {
+    }
+
+    let instrumentBundle: string;
+    try {
+      instrumentBundle = await bundle({ inputs: useAppStore.getState().files.map(editorFileToInput) });
+    } catch (err) {
+      console.error(err);
       addNotification({
         message: t({
           en: 'Upload Failed: Transpilation Error',
@@ -81,20 +75,16 @@ export const UploadBundleDialog = ({ isOpen, onLoginRequired, setIsOpen }: Uploa
         type: 'error'
       });
       return;
-    } else if (!auth) {
-      addNotification({ message: t({ en: 'Login Required', fr: 'Connexion requise' }), type: 'error' });
-      return;
     }
 
     const accessToken = auth.accessToken;
-    const bundle = state.bundle;
     const createInstrumentPath = `${apiBaseUrl}/v1/instruments`;
 
     let createInstrumentResponse: AxiosResponse;
     try {
       createInstrumentResponse = await axios.post(
         createInstrumentPath,
-        { bundle },
+        { bundle: instrumentBundle },
         {
           headers: {
             Accept: 'application/json',
@@ -108,7 +98,7 @@ export const UploadBundleDialog = ({ isOpen, onLoginRequired, setIsOpen }: Uploa
       const response = isAxiosError(err) ? err.response : undefined;
       if (!response) {
         addNotification({
-          message: isAxiosError(err) ? err.message : 'Unknown Error',
+          message: isAxiosError(err) ? err.message : t({ en: 'Unknown Error', fr: 'Erreur inconnue' }),
           title: t({ en: 'HTTP Request Failed', fr: 'Échec de la requête HTTP' }),
           type: 'error'
         });
@@ -130,7 +120,7 @@ export const UploadBundleDialog = ({ isOpen, onLoginRequired, setIsOpen }: Uploa
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <Dialog.Content onOpenAutoFocus={(event) => event.preventDefault()}>
+      <Dialog.Content {...dialogFocus}>
         <Dialog.Header>
           <Dialog.Title>{t({ en: 'Upload Bundle', fr: 'Téléverser le paquet' })}</Dialog.Title>
           <Dialog.Description>
@@ -179,9 +169,15 @@ export const UploadBundleDialog = ({ isOpen, onLoginRequired, setIsOpen }: Uploa
             </div>
           )}
           <Button
-            disabled={!auth || editorErrors.length > 0}
+            disabled={!auth || editorErrors.length > 0 || isUploading}
             type="button"
-            onClick={() => void handleSubmit().then(() => setIsOpen(false))}
+            onClick={() => {
+              setIsUploading(true);
+              void handleSubmit().finally(() => {
+                setIsUploading(false);
+                setIsOpen(false);
+              });
+            }}
           >
             {t({ en: 'Upload', fr: 'Téléverser' })}
           </Button>

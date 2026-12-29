@@ -28,7 +28,7 @@ import type {
   SomeInstrument
 } from '@opendatacapture/runtime-core';
 import type { WithID } from '@opendatacapture/schemas/core';
-import { $AnyInstrument, $CreateInstrumentData } from '@opendatacapture/schemas/instrument';
+import { $AnyInstrument, $CreateInstrumentData, $NewFileInstrument } from '@opendatacapture/schemas/instrument';
 import type {
   $CreateSeriesInstrumentData,
   $UpdateSeriesInstrumentData,
@@ -41,11 +41,13 @@ import type {
   SeriesInstrumentOverview
 } from '@opendatacapture/schemas/instrument';
 import { pick } from 'lodash-es';
+import type { z } from 'zod/v4';
 
 import { AuditLogger } from '@/audit/audit.logger';
 import { accessibleQuery } from '@/auth/ability.utils';
 import type { AppAbility } from '@/auth/auth.types';
 import type { EntityOperationOptions } from '@/core/types';
+import { NOT_PENDING } from '@/instrument-records/instrument-records.utils';
 
 /** The localized "series" tag applied to every generated series instrument. */
 const seriesTag = (language: Language): string => (language === 'fr' ? 'Série' : 'Series');
@@ -121,10 +123,7 @@ export class InstrumentsService {
     }
     const parseResult = await $AnyInstrument.safeParseAsync(result.value);
     if (!parseResult.success) {
-      throw new UnprocessableEntityException({
-        issues: parseResult.error.issues,
-        message: 'Instrument validation failed'
-      });
+      throw this.instrumentInvalid(parseResult.error);
     }
     const instance = parseResult.data;
 
@@ -137,6 +136,15 @@ export class InstrumentsService {
       const result = await this.validateSeriesInstrument(instance, seriesGroupId);
       if (!result.success) {
         throw new UnprocessableEntityException(result.message);
+      }
+    }
+
+    // After the conflict above, which is how a repository sync recognizes an instrument it provides:
+    // one stored before these rules would otherwise fail every sync and leave the repository's list.
+    if (instance.kind === 'FILE') {
+      const newInstrumentResult = $NewFileInstrument.safeParse(instance);
+      if (!newInstrumentResult.success) {
+        throw this.instrumentInvalid(newInstrumentResult.error);
       }
     }
 
@@ -729,7 +737,7 @@ export class InstrumentsService {
     const records = await this.instrumentRecordModel.findMany({
       distinct: ['instrumentId'],
       select: { instrumentId: true },
-      where: { AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), { subjectId }] }
+      where: { AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), NOT_PENDING, { subjectId }] }
     });
     return records.map((record) => record.instrumentId);
   }
@@ -798,6 +806,10 @@ export class InstrumentsService {
 
   private instrumentExistsConflict(id: string): ConflictException {
     return new ConflictException(`Instrument with ID '${id}' already exists!`);
+  }
+
+  private instrumentInvalid({ issues }: z.ZodError): UnprocessableEntityException {
+    return new UnprocessableEntityException({ issues, message: 'Instrument validation failed' });
   }
 
   /**

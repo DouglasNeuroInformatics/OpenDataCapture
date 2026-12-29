@@ -85,9 +85,9 @@ export function useManageGroupWalkthroughSteps(): WalkthroughStep[] {
       },
       {
         content: t({
-          en: 'Accessible Instruments is the list of instruments your group may administer. Select the checkbox beside an instrument to add it, and clear the checkbox to take it away. The list is divided into Forms, Interactive Tasks and Series, and the search bar narrows all three at once. Select the eye beside an instrument to read it before you choose it.',
-          es: 'Instrumentos accesibles es la lista de instrumentos que su grupo puede administrar. Marque la casilla junto a un instrumento para añadirlo y desmárquela para quitarlo. La lista se divide en Formularios, Tareas interactivas y Series, y la barra de búsqueda reduce las tres a la vez. Seleccione el ojo junto a un instrumento para leerlo antes de elegirlo.',
-          fr: 'Instruments accessibles est la liste des instruments que votre groupe peut administrer. Cochez la case à côté d’un instrument pour l’ajouter, et décochez-la pour le retirer. La liste est divisée en Formulaires, Tâches interactives et Séries, et la barre de recherche réduit les trois à la fois. Sélectionnez l’œil à côté d’un instrument pour le lire avant de le choisir.'
+          en: 'Accessible Instruments is the list of instruments your group may administer. Select the checkbox beside an instrument to add it, and clear the checkbox to take it away. The list is divided into Forms, Interactive Tasks, File Uploads and Series, and the search bar narrows all four at once. Select the eye beside an instrument to read it before you choose it.',
+          es: 'Instrumentos accesibles es la lista de instrumentos que su grupo puede administrar. Marque la casilla junto a un instrumento para añadirlo y desmárquela para quitarlo. La lista se divide en Formularios, Tareas interactivas, Carga de archivos y Series, y la barra de búsqueda reduce las cuatro a la vez. Seleccione el ojo junto a un instrumento para leerlo antes de elegirlo.',
+          fr: 'Instruments accessibles est la liste des instruments que votre groupe peut administrer. Cochez la case à côté d’un instrument pour l’ajouter, et décochez-la pour le retirer. La liste est divisée en Formulaires, Tâches interactives, Téléversement de fichiers et Séries, et la barre de recherche réduit les quatre à la fois. Sélectionnez l’œil à côté d’un instrument pour le lire avant de le choisir.'
         }),
         navigateOptions: MANAGE_PAGE,
         position: 'bottom-left',

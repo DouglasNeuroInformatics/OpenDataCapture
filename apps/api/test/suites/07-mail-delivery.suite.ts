@@ -92,8 +92,6 @@ export default defineSuite('mail delivery', function () {
     expect(welcomeEmail.message).toContain(username);
   });
 
-  // The bulk route sits beside `:id/email`, which would capture `bulk` as an assignment id if the
-  // two were ever matched in the wrong order.
   it('should report a failed bulk assignment email as a delivery result rather than an error', async () => {
     const prisma = this.app.get<RuntimePrismaClient>(PRISMA_CLIENT_TOKEN);
     const group = await this.app.inject({

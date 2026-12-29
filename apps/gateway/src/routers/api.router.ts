@@ -7,30 +7,106 @@ import {
 import type {
   AssignmentStatus,
   MutateAssignmentResponseBody,
-  RemoteAssignment
+  RemoteAssignment,
+  UpdateRemoteAssignmentData
 } from '@opendatacapture/schemas/assignment';
 import { $RemoteSetupState } from '@opendatacapture/schemas/gateway';
 import type { GatewayHealthcheckSuccessResult } from '@opendatacapture/schemas/gateway';
 import { Router } from 'express';
 
-import { clearAssignmentVerification, isAssignmentVerified } from '@/lib/assignment-verification';
+import { isClosedToSubmissions, resolveAssignmentStatus } from '@/lib/assignment-expiry';
+import { parseAssignmentTarget } from '@/lib/assignment-target';
+import { findOutstandingAssignment } from '@/lib/outstanding-assignment';
 import { prisma } from '@/lib/prisma';
+import { countSubmittedSeriesItems } from '@/lib/series-progress';
 import { updateSetupState } from '@/lib/setup-state';
 import { logger } from '@/logger';
+import { assignmentTokenMiddleware } from '@/middleware/assignment-token.middleware';
 import { ah } from '@/utils/async-handler';
 import { HttpException } from '@/utils/http-exception';
 
 const router = Router();
 
+/** What a patient may reach with the token of their assignment, and so mounted ahead of the API key check. */
+const submissionRouter = Router();
+
+/**
+ * Stores a submission as though the submissions of an assignment arrived one at a time. When another
+ * is stored between the read and the write, this one writes nothing and is judged again.
+ */
+async function storeSubmission(id: string, submission: UpdateRemoteAssignmentData): Promise<void> {
+  const assignment = await findOutstandingAssignment(id, isClosedToSubmissions);
+
+  const target = parseAssignmentTarget(assignment);
+  if (submission.kind === 'SERIES' && target.kind === 'SERIES') {
+    const nextItemIndex = countSubmittedSeriesItems(assignment.encryptedData);
+    if (submission.itemIndex !== nextItemIndex) {
+      throw new HttpException(409, `Expected series item ${nextItemIndex}, not ${submission.itemIndex}`, {
+        code: 'SERIES_ITEM_MISMATCH',
+        nextItemIndex
+      });
+    }
+    const remainingItemCount = target.items.length - submission.itemIndex - 1;
+    // A series may end before its last item, as when consent is declined, but never after it.
+    if (remainingItemCount < 0 || (remainingItemCount === 0 && submission.status !== 'COMPLETE')) {
+      throw new HttpException(400, `Series of ${target.items.length} items must end with its last`);
+    }
+  } else if (submission.kind === 'SERIES' || target.kind === 'SERIES') {
+    throw new HttpException(400, `Cannot store ${submission.kind} submission for instrument of kind ${target.kind}`);
+  }
+
+  const encryptResult = await HybridCrypto.encrypt({
+    plainText: JSON.stringify(submission.data),
+    publicKey: await assignment.getPublicKey()
+  });
+
+  let encryptedData: string, symmetricKey: string;
+  if (submission.kind === 'SCALAR') {
+    encryptedData = Buffer.from(encryptResult.cipherText).toString('base64');
+    symmetricKey = Buffer.from(encryptResult.symmetricKey).toString('base64');
+  } else {
+    encryptedData = (assignment.encryptedData ?? '').concat(
+      '$',
+      Buffer.from(encryptResult.cipherText).toString('base64')
+    );
+    symmetricKey = (assignment.symmetricKey ?? '').concat(
+      '$',
+      Buffer.from(encryptResult.symmetricKey).toString('base64')
+    );
+  }
+
+  const submittedAt = new Date();
+  const { count } = await prisma.remoteAssignmentModel.updateMany({
+    data: {
+      completedAt: submission.status === 'COMPLETE' ? submittedAt : undefined,
+      encryptedData,
+      lastSubmittedAt: submittedAt,
+      status: submission.status,
+      symmetricKey
+    },
+    // Every submission changes `encryptedData`, so an unchanged one means none was stored since the read.
+    where: { encryptedData: assignment.encryptedData, id }
+  });
+  if (count === 0) {
+    await storeSubmission(id, submission);
+  }
+}
+
 router.get(
   '/assignments',
-  ah(async (_, res) => {
+  ah(async (req, res) => {
+    // An API of version 2.7.2 or earlier deletes whatever is reported as expired, without importing the
+    // items submitted of a series. So only one that says it imports them is told of those that have some.
+    const importsExpiredSeries = req.query.importsExpiredSeries === 'true';
     const assignments = await prisma.remoteAssignmentModel.findMany();
     return res.status(200).json(
       assignments.map((assignment) => {
         return {
           ...assignment,
-          status: assignment.status as AssignmentStatus
+          status:
+            assignment.encryptedData && !importsExpiredSeries
+              ? (assignment.status as AssignmentStatus)
+              : resolveAssignmentStatus({ ...assignment, status: assignment.status as AssignmentStatus })
         };
       }) satisfies RemoteAssignment[]
     );
@@ -94,63 +170,17 @@ router.post(
   })
 );
 
-router.patch(
+submissionRouter.patch(
   '/assignments/:id',
+  assignmentTokenMiddleware,
   ah(async (req, res) => {
     const id = req.params.id as string;
-
-    if (!isAssignmentVerified(id)) {
-      throw new HttpException(403, 'Assignment has not passed human verification');
-    }
-
-    const assignment = await prisma.remoteAssignmentModel.findFirst({
-      where: { id }
-    });
-    if (!assignment) {
-      throw new HttpException(404, `Failed to Find Assignment with ID: ${id}`);
-    }
     const result = await $UpdateRemoteAssignmentData.safeParseAsync(req.body);
     if (!result.success) {
       logger.error(result.error.issues);
       throw new HttpException(400, 'Bad Request');
     }
-    const { data, kind, status } = result.data;
-    const publicKey = await assignment.getPublicKey();
-
-    const encryptResult = await HybridCrypto.encrypt({
-      plainText: JSON.stringify(data),
-      publicKey
-    });
-
-    let encryptedData: string, symmetricKey: string;
-    if (kind === 'SCALAR') {
-      encryptedData = Buffer.from(encryptResult.cipherText).toString('base64');
-      symmetricKey = Buffer.from(encryptResult.symmetricKey).toString('base64');
-    } else {
-      encryptedData = (assignment.encryptedData ?? '').concat(
-        '$',
-        Buffer.from(encryptResult.cipherText).toString('base64')
-      );
-      symmetricKey = (assignment.symmetricKey ?? '').concat(
-        '$',
-        Buffer.from(encryptResult.symmetricKey).toString('base64')
-      );
-    }
-
-    await prisma.remoteAssignmentModel.update({
-      data: {
-        completedAt: status === 'COMPLETE' ? new Date() : undefined,
-        encryptedData,
-        status,
-        symmetricKey
-      },
-      where: {
-        id: assignment.id
-      }
-    });
-    if (status === 'COMPLETE') {
-      clearAssignmentVerification(assignment.id);
-    }
+    await storeSubmission(id, result.data);
     res.status(200).json({ success: true } satisfies MutateAssignmentResponseBody);
   })
 );
@@ -196,4 +226,4 @@ router.get('/healthcheck', (_, res) => {
   } satisfies GatewayHealthcheckSuccessResult);
 });
 
-export { router as apiRouter };
+export { router as apiRouter, submissionRouter };

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import type { FrameLocator, Locator, Page } from '@playwright/test';
+import type { CDPSession, FrameLocator, Locator, Page } from '@playwright/test';
 
 import { playgroundURL } from '../../support/env';
 
@@ -9,6 +9,8 @@ import { playgroundURL } from '../../support/env';
  */
 export class PlaygroundPage {
   readonly $ref: Page;
+  /** The lines of code the editor shows, which take the keyboard once clicked. */
+  readonly editorLines: Locator;
   /** The instrument list's search box, inside the popover {@link instrumentSelector} opens. */
   readonly instrumentSearch: Locator;
   /** The header's button that opens the instrument list. */
@@ -19,10 +21,18 @@ export class PlaygroundPage {
 
   constructor(page: Page) {
     this.$ref = page;
+    this.editorLines = page.locator('.monaco-editor .view-lines');
     this.instrumentSelector = page.getByRole('combobox', { name: 'Load an instrument...' });
     this.instrumentSearch = page.getByPlaceholder('Search...');
     this.previewFrame = page.getByTestId('preview-frame');
     this.preview = page.frameLocator('[data-testid="preview-frame"]');
+  }
+
+  /** Adds an empty file through the editor's toolbar, which opens it. */
+  async addFile(filename: string): Promise<void> {
+    await this.$ref.locator('button:has(svg.lucide-file-plus)').click();
+    await this.$ref.locator('button input:not([readonly])').fill(filename);
+    await this.$ref.keyboard.press('Enter');
   }
 
   /**
@@ -46,6 +56,15 @@ export class PlaygroundPage {
     await beginButton.click();
   }
 
+  /** Deletes a file through its menu in the editor's sidebar, which {@link addFile} opens. */
+  async deleteFile(filename: string): Promise<void> {
+    await this.$ref.locator(`button:has(input[value="${filename}"])`).click({ button: 'right' });
+    await this.$ref.getByRole('menuitem', { name: 'Delete' }).click();
+    const dialog = this.$ref.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Delete' }).click();
+    await expect(dialog).toBeHidden();
+  }
+
   /** Opens the editor, or a share link built against {@link playgroundURL}. */
   async goto(url: string = playgroundURL): Promise<void> {
     await this.$ref.goto(url);
@@ -54,6 +73,13 @@ export class PlaygroundPage {
   /** The option for the instrument with this label in the header's instrument list. */
   instrumentOption(label: string): Locator {
     return this.$ref.getByRole('option', { exact: true, name: label });
+  }
+
+  /** Opens a DevTools session on the preview, which has a process and so a session of its own. */
+  async openPreviewSession(): Promise<CDPSession> {
+    const element = await this.previewFrame.elementHandle();
+    const frame = await element.contentFrame();
+    return this.$ref.context().newCDPSession(frame!);
   }
 
   /** Opens the header's instrument list and types `query` into its search box. */
@@ -73,11 +99,27 @@ export class PlaygroundPage {
    * through the header's User Settings dialog.
    */
   async setRefreshInterval(milliseconds: number): Promise<void> {
-    await this.$ref.locator('button:has(svg.lucide-ellipsis-vertical)').click();
+    await this.$ref.getByRole('button', { name: 'More Actions' }).click();
     await this.$ref.getByRole('menuitem', { name: 'User Settings' }).click();
     const dialog = this.$ref.getByRole('dialog');
     await dialog.getByLabel('Refresh Interval').fill(String(milliseconds));
     await dialog.getByRole('button', { name: 'Save Changes' }).click();
     await expect(dialog).toBeHidden();
+  }
+
+  /** Stops the preview's service workers, as the browser does with idle ones, and waits until they have. */
+  async stopServiceWorkers(): Promise<void> {
+    const session = await this.openPreviewSession();
+    const stopped = new Promise<void>((resolve) => {
+      session.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
+        if (versions.some((version) => version.runningStatus === 'stopped')) {
+          resolve();
+        }
+      });
+    });
+    await session.send('ServiceWorker.enable');
+    await session.send('ServiceWorker.stopAllWorkers');
+    await stopped;
+    await session.detach();
   }
 }

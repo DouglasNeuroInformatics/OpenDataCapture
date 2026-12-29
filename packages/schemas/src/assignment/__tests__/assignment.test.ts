@@ -8,7 +8,10 @@ import {
   $CreateAssignmentData,
   $CreateBulkAssignmentsData,
   $CreateRemoteAssignmentsData,
-  BULK_ASSIGNMENT_MAX_SUBJECTS
+  $UpdateRemoteAssignmentData,
+  BULK_ASSIGNMENT_MAX_SUBJECTS,
+  getAssignmentCutoff,
+  isAssignmentOpen
 } from '../assignment.js';
 
 const futureDate = () => new Date(Date.now() + 86_400_000);
@@ -84,6 +87,17 @@ describe('$CreateAssignmentData', () => {
     const data = { expiresAt: futureDate(), instrumentId: 'i', subjectId: 's' };
     expect($CreateAssignmentData.safeParse({ ...data, redirectUrl: 'https://example.com' }).success).toBe(true);
     expect($CreateAssignmentData.safeParse({ ...data, redirectUrl: 'http://example.com' }).success).toBe(false);
+  });
+
+  it('should leave the time zone out when a client sends none, so a client that knows only the instant keeps working', () => {
+    const result = $CreateAssignmentData.safeParse({ expiresAt: futureDate(), instrumentId: 'i', subjectId: 's' });
+    expect(result.data).not.toHaveProperty('expiryTimeZone');
+  });
+
+  it('should reject an abbreviated time zone, which could mean more than one', () => {
+    const data = { expiresAt: futureDate(), instrumentId: 'i', subjectId: 's' };
+    expect($CreateAssignmentData.safeParse({ ...data, expiryTimeZone: 'America/Toronto' }).success).toBe(true);
+    expect($CreateAssignmentData.safeParse({ ...data, expiryTimeZone: 'BST' }).success).toBe(false);
   });
 
   it('should reject an expiry in the past', () => {
@@ -167,6 +181,17 @@ describe('$CreateBulkAssignmentsData', () => {
     expect($CreateBulkAssignmentsData.safeParse({ ...baseRequest, redirectUrl: 'http://example.com' }).success).toBe(
       false
     );
+  });
+
+  it('should hold the time zone of each timepoint to an IANA name', () => {
+    const parse = (expiryTimeZone: string) => {
+      return $CreateBulkAssignmentsData.safeParse({
+        ...baseRequest,
+        timepoints: [{ expiresAt: futureDate(), expiryTimeZone, instrumentId: 'instrument-1' }]
+      });
+    };
+    expect(parse('Asia/Tokyo').data?.timepoints).toMatchObject([{ expiryTimeZone: 'Asia/Tokyo' }]);
+    expect(parse('+09:00').success).toBe(false);
   });
 
   it('should reject a timepoint whose expiry is in the past', () => {
@@ -257,5 +282,58 @@ describe('$CreateRemoteAssignmentsData', () => {
       instruments: [{ instrumentContainer, instrumentId: 'instrument-1' }]
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('$UpdateRemoteAssignmentData', () => {
+  it('should accept a scalar submission, which has no position', () => {
+    expect($UpdateRemoteAssignmentData.safeParse({ data: {}, kind: 'SCALAR', status: 'COMPLETE' }).success).toBe(true);
+  });
+
+  it('should accept a series submission that names the position of its item', () => {
+    expect($UpdateRemoteAssignmentData.safeParse({ data: {}, itemIndex: 1, kind: 'SERIES' }).success).toBe(true);
+  });
+
+  it('should reject a submission without answers, which would be stored as a completed item that cannot be read', () => {
+    expect($UpdateRemoteAssignmentData.safeParse({ kind: 'SCALAR', status: 'COMPLETE' }).success).toBe(false);
+    expect($UpdateRemoteAssignmentData.safeParse({ itemIndex: 0, kind: 'SERIES' }).success).toBe(false);
+  });
+
+  it('should reject a series submission without a position, which could be stored against the wrong item', () => {
+    expect($UpdateRemoteAssignmentData.safeParse({ data: {}, kind: 'SERIES' }).success).toBe(false);
+  });
+});
+
+describe('getAssignmentCutoff', () => {
+  it('should be the stored expiry when it came with the time zone of the day picked', () => {
+    const expiresAt = new Date('2026-03-01T04:59:59.999Z');
+    expect(getAssignmentCutoff({ expiresAt, expiryTimeZone: 'America/Toronto' })).toEqual(expiresAt);
+  });
+
+  // The two forms stored either end of the UTC day picked before they stored its time zone.
+  it.each(['2026-02-28T00:00:00.000Z', '2026-02-28T23:59:59.999Z'])(
+    'should be when the UTC day of %s is over in UTC-12, so no one loses part of the day they were promised',
+    (expiresAt) => {
+      const cutoff = getAssignmentCutoff({ expiresAt: new Date(expiresAt), expiryTimeZone: null });
+      expect(cutoff).toEqual(new Date('2026-03-01T12:00:00.000Z'));
+    }
+  );
+});
+
+describe('isAssignmentOpen', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['OUTSTANDING', -1, true],
+    ['OUTSTANDING', 0, false],
+    ['COMPLETE', -1, false],
+    ['CANCELED', -1, false]
+  ] as const)('should tell whether the link of one that is %s can be opened %i ms from its expiry', (...args) => {
+    const [status, offset, isOpen] = args;
+    const expiresAt = new Date('2026-03-01T04:59:59.999Z');
+    vi.useFakeTimers({ now: expiresAt.getTime() + offset, toFake: ['Date'] });
+    expect(isAssignmentOpen({ expiresAt, expiryTimeZone: 'America/Toronto', status })).toBe(isOpen);
   });
 });

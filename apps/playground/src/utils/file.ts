@@ -66,6 +66,16 @@ export function getImageMIMEType(filename: string) {
   }
 }
 
+/**
+ * The path that identifies a file's model to monaco. It names the instrument too, because the language
+ * worker skips a file whose path and version it has already checked, and every model starts at version 1.
+ * Monaco's `Uri.parse` decodes it, so a `%` is escaped, or `a%20b.ts` and `a b.ts` would share a model. A `#`
+ * and a `?` are not, because the worker would then not find a file that is imported by such a name.
+ */
+export function getModelPath(instrumentId: string, filename: string) {
+  return `${instrumentId}/${filename.replaceAll('%', '%25')}`;
+}
+
 export async function hashFiles(files: EditorFile[]) {
   return sha256(files.map((file) => file.content + file.name).join());
 }

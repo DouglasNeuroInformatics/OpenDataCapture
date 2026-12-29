@@ -1,6 +1,7 @@
 import type React from 'react';
 
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
+import type { ActiveLanguages } from '@opendatacapture/schemas/core';
 import type { BrandingConfig } from '@opendatacapture/schemas/setup';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,14 +11,17 @@ import { FullscreenPreviewDialog } from '../FullscreenPreviewDialog';
 
 import '@/services/i18n';
 
-const mocks = vi.hoisted((): { branding: BrandingConfig | null } => ({ branding: null }));
+const mocks = vi.hoisted((): { activeLanguages: ActiveLanguages; branding: BrandingConfig | null } => ({
+  activeLanguages: ['en', 'es', 'fr'],
+  branding: null
+}));
 
 vi.mock('@/config', () => ({
   config: { meta: { docsUrl: 'https://docs.example.org', githubRepoUrl: 'https://github.com/example/odc' } }
 }));
 
 vi.mock('@/hooks/useSetupStateQuery', () => ({
-  useSetupStateQuery: () => ({ data: { branding: mocks.branding } })
+  useSetupStateQuery: () => ({ data: { activeLanguages: mocks.activeLanguages, branding: mocks.branding } })
 }));
 
 vi.mock('@/hooks/useUpdateSetupStateMutation', () => ({
@@ -74,27 +78,23 @@ describe('FullscreenPreviewDialog', () => {
     expect(getPreviewDialog()).toBeTruthy();
   });
 
-  it('should hint the username field in English', () => {
-    render(<FullscreenPreviewDialogHarness />);
-    expect(screen.getByRole<HTMLInputElement>('textbox').placeholder).toBe('Username');
+  it.each([
+    ['en', 'Username'],
+    ['es', 'Nombre de usuario'],
+    ['fr', "Nom d'utilisateur"]
+  ] as const)('should hint the username field in the preview language (%s)', (previewLang, placeholder) => {
+    render(<FullscreenPreviewDialogHarness previewLang={previewLang} />);
+    expect(screen.getByRole<HTMLInputElement>('textbox').placeholder).toBe(placeholder);
   });
 
-  it('should hint the username field in French when previewing French', () => {
-    render(<FullscreenPreviewDialogHarness previewLang="fr" />);
-    expect(screen.getByRole<HTMLInputElement>('textbox').placeholder).toBe("Nom d'utilisateur");
-  });
-
-  it('should mock the login form in English', () => {
-    render(<FullscreenPreviewDialogHarness />);
-    expect(getLoginFormSide().textContent).toBe('Sign InUsernamePasswordSign In');
-  });
-
-  it('should mock the login form in French when previewing French', () => {
-    render(<FullscreenPreviewDialogHarness previewLang="fr" />);
-    const loginFormSide = within(getPreviewDialog())
-      .getByRole('heading', { name: 'Se connecter' })
-      .closest('.overflow-y-auto');
-    expect(loginFormSide?.textContent).toBe("Se connecterNom d'utilisateurMot de passeSe connecter");
+  it.each([
+    ['en', 'Sign In', 'Sign InUsernamePasswordSign In'],
+    ['es', 'Iniciar sesión', 'Iniciar sesiónNombre de usuarioContraseñaIniciar sesión'],
+    ['fr', 'Se connecter', "Se connecterNom d'utilisateurMot de passeSe connecter"]
+  ] as const)('should mock the login form in the preview language (%s)', (previewLang, title, text) => {
+    render(<FullscreenPreviewDialogHarness previewLang={previewLang} />);
+    const loginFormSide = within(getPreviewDialog()).getByRole('heading', { name: title }).closest('.overflow-y-auto');
+    expect(loginFormSide?.textContent).toBe(text);
   });
 
   it('should keep the mocked login form inert, so the preview cannot be mistaken for a working login', () => {
@@ -109,9 +109,10 @@ describe('FullscreenPreviewDialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it('should not move focus into the dialog on open, so the preview shows no focus ring', () => {
+  it('should focus the dialog itself on open, without an outline, so the preview is announced and shows no focus ring', () => {
     render(<FullscreenPreviewDialogHarness />);
-    expect(getPreviewDialog().contains(document.activeElement)).toBe(false);
+    expect(document.activeElement).toBe(getPreviewDialog());
+    expect([...getPreviewDialog().classList]).toContain('outline-none');
   });
 
   it('should omit the branding panel when branding is disabled', () => {

@@ -24,6 +24,14 @@ import { AssignmentsService } from '../assignments.service';
 
 const GROUP_ID = 'group-1';
 
+const outstandingAssignment = (expiresAt: Date) => ({
+  expiresAt,
+  expiryTimeZone: 'America/Toronto',
+  instrumentId: 'instrument-1',
+  status: 'OUTSTANDING',
+  subjectId: 'subject-1'
+});
+
 const futureDate = () => new Date(Date.now() + 86_400_000);
 
 /**
@@ -220,12 +228,17 @@ describe('AssignmentsService', () => {
     });
 
     it('should report an outstanding unexpired assignment as a conflict', async () => {
-      assignmentModel.findMany.mockResolvedValueOnce([{ instrumentId: 'instrument-1', subjectId: 'subject-1' }]);
+      assignmentModel.findMany.mockResolvedValueOnce([outstandingAssignment(futureDate())]);
       const failure = await failureOf(assignmentsService.bulkPreflight(request(), permissiveUser()));
       expect(failure.issues).toContainEqual({
         conflicts: [{ instrumentId: 'instrument-1', subjectId: 'subject-1' }],
         kind: 'CONFLICT'
       });
+    });
+
+    it('should not report one whose link has expired, though the gateway has yet to say so', async () => {
+      assignmentModel.findMany.mockResolvedValueOnce([outstandingAssignment(new Date(0))]);
+      await expect(assignmentsService.bulkPreflight(request(), permissiveUser())).resolves.toBeDefined();
     });
 
     it('should scope the conflict query to this group, instrument, subjects, and live assignments only', async () => {
@@ -344,6 +357,22 @@ describe('AssignmentsService', () => {
       expect(assignmentModel.create.mock.lastCall?.[0].data.redirectUrl).toBe('https://example.com/done');
     });
 
+    it('should store the time zone the expiry was picked in and send it to the gateway with the assignment', async () => {
+      await assignmentsService.create({ ...data(), expiryTimeZone: 'America/Toronto' }, permissiveUser());
+      expect(assignmentModel.create.mock.lastCall?.[0].data.expiryTimeZone).toBe('America/Toronto');
+      expect(gatewayService.createRemoteAssignment.mock.lastCall?.[0]).toMatchObject({
+        expiryTimeZone: 'America/Toronto'
+      });
+    });
+
+    it('should store the instant as sent and no time zone when a client gives none', async () => {
+      const expiresAt = new Date(Date.now() + 86_400_000);
+      await assignmentsService.create({ ...data(), expiresAt }, permissiveUser());
+      const stored = assignmentModel.create.mock.lastCall?.[0].data;
+      expect(stored?.expiresAt).toBe(expiresAt);
+      expect(stored?.expiryTimeZone).toBeUndefined();
+    });
+
     it('should store no redirect URL when none is given, leaving the subject on the completion screen', async () => {
       await assignmentsService.create(data(), permissiveUser());
       expect(assignmentModel.create.mock.lastCall?.[0].data.redirectUrl).toBeUndefined();
@@ -428,6 +457,25 @@ describe('AssignmentsService', () => {
       ]);
     });
 
+    it('should store the time zone of each timepoint on the assignments created for it', async () => {
+      await assignmentsService.createBulk(
+        request({
+          subjectIds: ['subject-1'],
+          timepoints: [
+            { expiresAt: futureDate(), expiryTimeZone: 'Asia/Tokyo', instrumentId: 'instrument-1' },
+            { expiresAt: futureDate(), instrumentId: 'instrument-2' }
+          ]
+        }),
+        permissiveUser()
+      );
+      // Assignments are staged concurrently, so the order in which they are created varies.
+      expect(
+        Object.fromEntries(
+          assignmentModel.create.mock.calls.map(([{ data }]) => [data.instrument.connect.id, data.expiryTimeZone])
+        )
+      ).toStrictEqual({ 'instrument-1': 'Asia/Tokyo', 'instrument-2': undefined });
+    });
+
     it('should send the whole batch to the gateway in a single call, so one bundle is fetched per instrument', async () => {
       await assignmentsService.createBulk(request(), permissiveUser());
       expect(gatewayService.createRemoteAssignments).toHaveBeenCalledTimes(1);
@@ -435,7 +483,7 @@ describe('AssignmentsService', () => {
     });
 
     it('should re-run the conflict check at create time, closing the race between review and submit', async () => {
-      assignmentModel.findMany.mockResolvedValueOnce([{ instrumentId: 'instrument-1', subjectId: 'subject-1' }]);
+      assignmentModel.findMany.mockResolvedValueOnce([outstandingAssignment(futureDate())]);
       await expect(assignmentsService.createBulk(request(), permissiveUser())).rejects.toBeInstanceOf(
         UnprocessableEntityException
       );
@@ -511,10 +559,9 @@ describe('AssignmentsService', () => {
       const rollbackFailure = new Error('database down');
       assignmentModel.deleteMany.mockRejectedValueOnce(rollbackFailure);
       await expect(assignmentsService.createBulk(request(), permissiveUser())).rejects.toThrow('gateway down');
-      expect(loggingService.error).toHaveBeenCalledExactlyOnceWith({
-        error: rollbackFailure,
-        message: 'ERROR: Failed to roll back staged bulk assignments'
-      });
+      expect(loggingService.error).toHaveBeenCalledExactlyOnceWith(
+        new Error('Failed to roll back staged bulk assignments', { cause: rollbackFailure })
+      );
     });
   });
 
@@ -552,11 +599,17 @@ describe('AssignmentsService', () => {
       expect(result.failedIds).toEqual(['a-1']);
     });
 
-    it('should only find assignments with OUTSTANDING or EXPIRED status', async () => {
+    it('should only find assignments that are outstanding, or that expired with nothing submitted, so no record loses its link', async () => {
       assignmentModel.findMany.mockResolvedValueOnce([]);
       await assignmentsService.deleteBulk(['a-1'], permissiveUser());
       expect(assignmentModel.findMany.mock.lastCall?.[0]).toMatchObject({
-        where: { id: { in: ['a-1'] }, status: { in: ['OUTSTANDING', 'EXPIRED'] } }
+        where: {
+          id: { in: ['a-1'] },
+          OR: [
+            { status: 'OUTSTANDING' },
+            { OR: [{ recordsDate: null }, { recordsDate: { isSet: false } }], status: 'EXPIRED' }
+          ]
+        }
       });
     });
 
@@ -565,10 +618,9 @@ describe('AssignmentsService', () => {
       assignmentModel.findMany.mockResolvedValueOnce([{ id: 'a-1', status: 'OUTSTANDING' }]);
       gatewayService.deleteRemoteAssignment.mockRejectedValueOnce(failure);
       await assignmentsService.deleteBulk(['a-1'], permissiveUser());
-      expect(loggingService.error).toHaveBeenCalledExactlyOnceWith({
-        error: failure,
-        message: 'Failed to delete assignment a-1'
-      });
+      expect(loggingService.error).toHaveBeenCalledExactlyOnceWith(
+        new Error('Failed to delete assignment a-1', { cause: failure })
+      );
     });
 
     it('should scope the assignments it deletes to the caller ability', async () => {

@@ -18,6 +18,9 @@ defaults:
 jobs:
   configure:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read # list the release blockers
     outputs:
       edge: ${{ steps.plan.outputs.edge }}
       latest: ${{ steps.plan.outputs.latest }}
@@ -43,6 +46,12 @@ jobs:
       - name: Plan Release
         id: plan
         run: node scripts/plan-release.ts
+      # The bump's pull request made this check when its CI ran; a blocker labelled since then stops here.
+      - name: Check Release Blockers
+        if: steps.plan.outputs.latest == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-release-blockers.ts
   validate:
     runs-on: ubuntu-latest
     env:
@@ -193,7 +202,7 @@ jobs:
         # must not publish a release with an empty body.
         run: pnpm exec tsx scripts/changelog.ts section "${{ needs.configure.outputs.version }}" > "$RUNNER_TEMP/release-notes.md"
       - name: Create Release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           body_path: ${{ runner.temp }}/release-notes.md
           make_latest: ${{ needs.configure.outputs.latest }}

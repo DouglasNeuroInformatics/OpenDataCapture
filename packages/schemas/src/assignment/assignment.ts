@@ -1,7 +1,7 @@
 import { $Uint8ArrayLike } from '@douglasneuroinformatics/libjs';
 import { z } from 'zod/v4';
 
-import { $BaseModel, $DateLike, $Json, $Language } from '../core/core.js';
+import { $BaseModel, $DateLike, $Json, $Language, $TimeZone } from '../core/core.js';
 import { $InstrumentBundleContainer } from '../instrument/instrument.base.js';
 const $AssignmentStatus = z.enum(['CANCELED', 'COMPLETE', 'EXPIRED', 'OUTSTANDING']);
 
@@ -29,8 +29,12 @@ type Assignment = z.infer<typeof $Assignment>;
 const $Assignment = $BaseModel.extend({
   completedAt: $DateLike.nullable(),
   expiresAt: $DateLike,
+  /** The time zone whose calendar the expiry was picked on, and is shown on. Without one it is shown in UTC. */
+  expiryTimeZone: $TimeZone.nullish(),
   groupId: z.string().min(1).nullish(),
   instrumentId: z.string().min(1),
+  /** The date given to the records imported for the assignment, and so unset while none have been. */
+  recordsDate: $DateLike.nullish(),
   redirectUrl: $AssignmentRedirectUrl.nullish(),
   status: $AssignmentStatus,
   subjectId: z.string().min(1),
@@ -38,9 +42,18 @@ const $Assignment = $BaseModel.extend({
 });
 
 type RemoteAssignment = z.infer<typeof $RemoteAssignment>;
-const $RemoteAssignment = $Assignment.omit({ instrumentId: true, updatedAt: true }).extend({
+const $RemoteAssignment = $Assignment.omit({ instrumentId: true, recordsDate: true, updatedAt: true }).extend({
   encryptedData: z.string().nullable(),
+  /** When answers were last submitted. A gateway older than this field does not send it. */
+  lastSubmittedAt: $DateLike.nullish(),
   symmetricKey: z.string().nullable()
+});
+
+/** What the API sends of an assignment to create it on the gateway: all but what is submitted to it there. */
+const $UnsubmittedRemoteAssignment = $RemoteAssignment.omit({
+  encryptedData: true,
+  lastSubmittedAt: true,
+  symmetricKey: true
 });
 
 /** The largest number of subjects one bulk operation may target. */
@@ -66,6 +79,7 @@ const $UniqueStrings = z
 type $CreateAssignmentData = z.infer<typeof $CreateAssignmentData>;
 const $CreateAssignmentData = z.object({
   expiresAt: $FutureDate,
+  expiryTimeZone: $TimeZone.optional(),
   groupId: z.string().nullish(),
   instrumentId: z.string(),
   /** The language the link opens the gateway in; without one the gateway picks its own. */
@@ -81,6 +95,7 @@ const $CreateAssignmentData = z.object({
  */
 const $BulkAssignmentTimepoint = z.object({
   expiresAt: $FutureDate,
+  expiryTimeZone: $TimeZone.optional(),
   instrumentId: z.string().min(1)
 });
 
@@ -156,7 +171,7 @@ const $BulkAssignmentPreflightResult = z.object({
 
 /** The DTO transferred from the core API to the external gateway when creating an assignment. */
 type CreateRemoteAssignmentInputData = z.input<typeof $CreateRemoteAssignmentData>;
-const $CreateRemoteAssignmentData = $RemoteAssignment.omit({ encryptedData: true, symmetricKey: true }).extend({
+const $CreateRemoteAssignmentData = $UnsubmittedRemoteAssignment.extend({
   instrumentContainer: $InstrumentBundleContainer,
   publicKey: $Uint8ArrayLike
 });
@@ -173,7 +188,7 @@ type CreateRemoteAssignmentsInputData = z.input<typeof $CreateRemoteAssignmentsD
 const $CreateRemoteAssignmentsData = z.object({
   assignments: z
     .array(
-      $RemoteAssignment.omit({ encryptedData: true, symmetricKey: true }).extend({
+      $UnsubmittedRemoteAssignment.extend({
         instrumentId: z.string().min(1),
         publicKey: $Uint8ArrayLike
       })
@@ -216,12 +231,38 @@ const $CancelAssignmentData = $UpdateAssignmentData.extend({
   status: z.literal('CANCELED')
 });
 
-type UpdateRemoteAssignmentData = z.infer<typeof $UpdateRemoteAssignmentData>;
-const $UpdateRemoteAssignmentData = z.object({
-  data: $Json.optional(),
-  kind: z.enum(['SERIES', 'SCALAR']),
+const $UpdateRemoteAssignmentBase = z.object({
+  data: $Json,
   status: z.literal('COMPLETE').optional()
 });
+
+type UpdateRemoteAssignmentData = z.infer<typeof $UpdateRemoteAssignmentData>;
+const $UpdateRemoteAssignmentData = z.discriminatedUnion('kind', [
+  $UpdateRemoteAssignmentBase.extend({
+    kind: z.literal('SCALAR')
+  }),
+  $UpdateRemoteAssignmentBase.extend({
+    itemIndex: z.number().int().nonnegative(),
+    kind: z.literal('SERIES')
+  })
+]);
+
+/**
+ * When the link of an assignment stops opening. Without a time zone, as on every assignment created
+ * before one was stored, the expiry tells only which UTC calendar day was picked, so the link stays
+ * open until that day is over everywhere, which is last in UTC-12.
+ */
+function getAssignmentCutoff({ expiresAt, expiryTimeZone }: Pick<Assignment, 'expiresAt' | 'expiryTimeZone'>): Date {
+  if (expiryTimeZone) {
+    return expiresAt;
+  }
+  return new Date(Date.UTC(expiresAt.getUTCFullYear(), expiresAt.getUTCMonth(), expiresAt.getUTCDate() + 1, 12));
+}
+
+/** Whether the subject can still open the link of an assignment and complete it. */
+function isAssignmentOpen({ status, ...expiry }: Pick<Assignment, 'expiresAt' | 'expiryTimeZone' | 'status'>): boolean {
+  return status === 'OUTSTANDING' && Date.now() < getAssignmentCutoff(expiry).getTime();
+}
 
 export type {
   Assignment,
@@ -256,5 +297,7 @@ export {
   $UpdateAssignmentData,
   $UpdateRemoteAssignmentData,
   BULK_ASSIGNMENT_MAX_SUBJECTS,
-  DEFAULT_ASSIGNMENT_DURATION_DAYS
+  DEFAULT_ASSIGNMENT_DURATION_DAYS,
+  getAssignmentCutoff,
+  isAssignmentOpen
 };

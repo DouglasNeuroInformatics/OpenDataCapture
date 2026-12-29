@@ -21,10 +21,19 @@ import { timeframeMinDate } from '@/utils/timeframe';
 const RouteComponent = () => {
   const navigate = Route.useNavigate();
   const params = Route.useParams();
-  const { dl, editionOptions, instrumentId, instrumentOptions, minDate, records, setInstrumentId, setMinDate } =
-    useInstrumentVisualization({
-      params: { subjectId: params.subjectId }
-    });
+  const {
+    dl,
+    editionOptions,
+    instrument,
+    instrumentId,
+    instrumentOptions,
+    minDate,
+    records,
+    setInstrumentId,
+    setMinDate
+  } = useInstrumentVisualization({
+    params: { subjectId: params.subjectId }
+  });
 
   const { t } = useTranslation();
   const { displayTimeZone, formatISODate, formatTimestamp } = useDateFormatters();
@@ -60,7 +69,7 @@ const RouteComponent = () => {
             <ActionDropdown
               widthFull
               data-spotlight-type="export-data-dropdown"
-              disabled={!instrumentId}
+              disabled={!instrument}
               options={['TSV', 'TSV Long', 'JSON', 'CSV', 'CSV Long', 'Excel', 'Excel Long']}
               title={t('core.download')}
               triggerClassName="min-w-32"

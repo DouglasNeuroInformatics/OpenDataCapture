@@ -25,7 +25,7 @@ catalog:
   '@douglasneuroinformatics/libjs': ^3.2.1
   '@douglasneuroinformatics/libpasswd': '^0.0.4'
   '@douglasneuroinformatics/libstats': '^0.2.1'
-  '@douglasneuroinformatics/libui': ^6.21.2
+  '@douglasneuroinformatics/libui': ^6.21.5
   '@douglasneuroinformatics/libui-form-types': ^1.6.0
   '@microsoft/api-extractor': '^7.59.2'
   '@nestjs/common': '^12.2.0'
@@ -63,7 +63,6 @@ catalog:
   tailwindcss: '4.3.3'
   tsx: '4.23.15'
   typescript: '7.0.x'
-  serialize-error: '^13.0.1'
   vite: '^8.4.1'
   zustand: ^5.0.15
   '@storybook/addon-docs': '^10.6.3'

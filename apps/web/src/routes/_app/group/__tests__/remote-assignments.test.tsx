@@ -115,6 +115,7 @@ describe('Route', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
     vi.useRealTimers();
   });
 
@@ -162,6 +163,15 @@ describe('Route', () => {
       mocks.store.activeWalkthrough = 'WELCOME';
       rerender(<RemoteAssignmentsPage />);
       expect(screen.getByTestId('bulk-wizard')).toBe(beforeTutorial);
+    });
+
+    it('should mount a fresh deletion view when the group changes, so nothing selected in one is deleted from another', () => {
+      mocks.search = { mode: 'delete' };
+      const { rerender } = render(<RemoteAssignmentsPage />);
+      const firstGroupView = screen.getByTestId('delete-assignments');
+      mocks.store.currentGroup = { ...createGroup(), id: 'group-2' };
+      rerender(<RemoteAssignmentsPage />);
+      expect(screen.getByTestId('delete-assignments')).not.toBe(firstGroupView);
     });
 
     it('should follow a later change of the url mode, so navigating from the sidebar resets the view', () => {
@@ -243,11 +253,15 @@ describe('Route', () => {
       expect(wizardProps()).toMatchObject({ instruments: [] });
     });
 
-    it('should prefill the wizard expiry from the instance default assignment duration', () => {
+    it.each([
+      ['America/Toronto', '2026-01-07'],
+      ['Asia/Tokyo', '2026-01-08']
+    ])('should prefill the wizard expiry from the day it is in %s', (timeZone, defaultExpiresAt) => {
+      vi.stubEnv('TZ', timeZone);
       mocks.search = { mode: 'create' };
       render(<RemoteAssignmentsPage />);
       expect(wizardProps()).toMatchObject({
-        defaultExpiresAt: '2026-01-08',
+        defaultExpiresAt,
         groupId: 'group-1',
         groupName: 'Group One'
       });

@@ -109,6 +109,16 @@ describe('Sidebar', () => {
     expect(screen.getByTestId('language-toggle')).toBeTruthy();
   });
 
+  it('should ring its focused toggles in a colour seen on the dark sidebar, which the ring of libui is not in the dark theme', () => {
+    render(<Sidebar />);
+    const languageToggle = screen.getByTestId('language-toggle').querySelector('button')!;
+    const themeToggle = screen.getByTestId('language-toggle').nextElementSibling!;
+    for (const toggle of [languageToggle, themeToggle]) {
+      expect([...toggle.classList]).toContain('focus-visible:ring-slate-400');
+      expect([...toggle.classList]).not.toContain('focus-visible:ring-ring');
+    }
+  });
+
   it('should render a group of links as a collapsible group rather than a link', () => {
     render(<Sidebar />);
     expect(screen.getByRole('button', { name: 'Administration' })).toBeTruthy();
@@ -205,6 +215,20 @@ describe('Sidebar', () => {
     mocks.store.currentSession = sessionFor(subject({ firstName: 'Jane' }));
     render(<Sidebar />);
     expect(sessionInfo()).toBe('ID: abc');
+  });
+
+  it('should show the date of birth and sex of a subject identified by name beside a shortened id when no name is known', () => {
+    mocks.store.currentSession = sessionFor(
+      subject({ dateOfBirth: new Date('1990-06-15'), id: 'a1'.repeat(32), sex: 'FEMALE' })
+    );
+    render(<Sidebar />);
+    expect(sessionInfo()).toBe('ID: a1a1a1a1aDate of Birth: 1990-06-15 Sex at Birth: Female');
+  });
+
+  it('should show the name typed for a subject whose date of birth and sex are not known', () => {
+    mocks.store.currentSession = sessionFor(subject({ firstName: 'Jane', id: 'a1'.repeat(32), lastName: 'Doe' }));
+    render(<Sidebar />);
+    expect(sessionInfo()).toBe('Full Name: Jane Doe');
   });
 
   describe('with a subject identified by custom fields', () => {

@@ -60,6 +60,14 @@ const gamma = createInstrument({
 
 const instruments = [beta, gamma, alpha];
 
+// `motion` caches the media query the first time a component reads it, so its hook is mocked instead.
+const mocks = vi.hoisted(() => ({ prefersReducedMotion: false }));
+
+vi.mock('motion/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('motion/react')>()),
+  useReducedMotion: () => mocks.prefersReducedMotion
+}));
+
 const renderShowcase = (data: TranslatedInstrumentInfo[] = instruments) => {
   const onSelect = vi.fn();
   render(<InstrumentShowcase data={data} onSelect={onSelect} />);
@@ -242,6 +250,38 @@ describe('InstrumentShowcase', () => {
     await expectCardIds(['alpha']);
   });
 
+  describe('when the language changes the tags', () => {
+    const french = instruments.map((instrument) => ({
+      ...instrument,
+      tags: instrument.tags.map((tag) => (tag === 'Mood' ? 'Humeur' : tag))
+    }));
+
+    it('should stop filtering by a tag the menu no longer offers, rather than match nothing', async () => {
+      const { rerender } = render(<InstrumentShowcase data={instruments} onSelect={vi.fn()} />);
+      toggleFilterOption('instrument-tag-filter', 'Mood');
+      await expectCardIds(['beta', 'gamma']);
+      rerender(<InstrumentShowcase data={french} onSelect={vi.fn()} />);
+      await expectCardIds(['alpha', 'beta', 'gamma']);
+    });
+
+    it('should keep filtering by a tag that reads the same in both languages', async () => {
+      const { rerender } = render(<InstrumentShowcase data={instruments} onSelect={vi.fn()} />);
+      toggleFilterOption('instrument-tag-filter', 'Memory');
+      await expectCardIds(['alpha']);
+      rerender(<InstrumentShowcase data={french} onSelect={vi.fn()} />);
+      await expectCardIds(['alpha']);
+      expect(screen.getByRole('menuitemcheckbox', { name: 'Memory' }).getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('should not count a tag the menu no longer offers as a filter, since clearing it would change nothing', async () => {
+      const { rerender } = render(<InstrumentShowcase data={instruments} onSelect={vi.fn()} />);
+      toggleFilterOption('instrument-tag-filter', 'Mood');
+      rerender(<InstrumentShowcase data={[]} onSelect={vi.fn()} />);
+      const emptyState = await screen.findByTestId('instrument-showcase-empty');
+      expect(emptyState.textContent).toBe('No instruments are available.');
+    });
+  });
+
   it('should offer each tag once, sorted, as a tag filter option', () => {
     renderShowcase();
     openFilter('instrument-tag-filter');
@@ -387,5 +427,58 @@ describe('InstrumentShowcase', () => {
     fireEvent.click(screen.getByRole('option', { name: 'French' }));
     fireEvent.click(screen.getByTestId('instrument-card-delta'));
     expect(onSelect).toHaveBeenCalledWith(delta, 'en');
+  });
+
+  describe('a card filtered out of the list', () => {
+    const itemOf = (id: string) => screen.getByTestId(`instrument-card-${id}`).closest('li')!;
+
+    /** Every card has appeared, and what happens to one from here on is animated. */
+    const renderSettledShowcase = async () => {
+      renderShowcase();
+      await waitFor(() => {
+        expect(['alpha', 'beta', 'gamma'].map((id) => itemOf(id).style.opacity)).toEqual(['1', '1', '1']);
+      });
+      MotionGlobalConfig.skipAnimations = false;
+    };
+
+    const transformWhileLeaving = async () => {
+      await renderSettledShowcase();
+      const item = itemOf('alpha');
+      search('Gamma');
+      await waitFor(() => expect(Number(item.style.opacity)).toBeLessThan(1));
+      expect(item.isConnected).toBe(true);
+      return item.style.transform;
+    };
+
+    afterEach(() => {
+      MotionGlobalConfig.skipAnimations = true;
+      mocks.prefersReducedMotion = false;
+    });
+
+    it('should let clicks through from the moment it starts to leave, since it lies over the cards that remain', async () => {
+      const letsClicksThrough = (id: string) => itemOf(id).classList.contains('pointer-events-none');
+      await renderSettledShowcase();
+      expect(letsClicksThrough('alpha')).toBe(false);
+      search('Gamma');
+      expect(letsClicksThrough('alpha')).toBe(true);
+      expect(letsClicksThrough('gamma')).toBe(false);
+    });
+
+    it('should sink as it fades', async () => {
+      expect(await transformWhileLeaving()).toContain('translateY');
+    });
+
+    it('should fade in place under reduced motion, which would otherwise move it aside before it had faded', async () => {
+      mocks.prefersReducedMotion = true;
+      expect(await transformWhileLeaving()).toBe('none');
+    });
+
+    it('should not wait its turn under reduced motion, since the card in its place is already there beneath it', async () => {
+      mocks.prefersReducedMotion = true;
+      await renderSettledShowcase();
+      search('Alpha');
+      // The last card would otherwise wait 0.3 seconds and then fade for 1.5.
+      await waitFor(() => expect(cardIds()).toEqual(['alpha']), { timeout: 1000 });
+    });
   });
 });

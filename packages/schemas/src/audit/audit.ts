@@ -33,7 +33,7 @@ export const AUDITED_ACTIONS = {
   GROUP: ['ARCHIVE', 'CREATE', 'UNARCHIVE', 'UPDATE'],
   INSTRUMENT: ['ARCHIVE', 'CREATE', 'DELETE', 'UNARCHIVE'],
   INSTRUMENT_RECORD: ['DELETE', 'UPDATE'],
-  SUBJECT: ['DELETE'],
+  SUBJECT: ['DELETE', 'UPDATE'],
   USER: ['ARCHIVE', 'CREATE', 'LOGIN', 'UNARCHIVE', 'UPDATE']
 } as const satisfies { [TEntity in $AuditLogEntity]?: readonly $AuditLogAction[] };
 

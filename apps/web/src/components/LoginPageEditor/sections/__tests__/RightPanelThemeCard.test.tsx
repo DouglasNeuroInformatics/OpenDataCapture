@@ -1,4 +1,5 @@
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
+import type { ActiveLanguages } from '@opendatacapture/schemas/core';
 import type { BrandingConfig } from '@opendatacapture/schemas/setup';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,10 +12,13 @@ import { RightPanelThemeCard } from '../RightPanelThemeCard';
 
 import '@/services/i18n';
 
-const mocks = vi.hoisted((): { branding: BrandingConfig | null } => ({ branding: null }));
+const mocks = vi.hoisted((): { activeLanguages: ActiveLanguages; branding: BrandingConfig | null } => ({
+  activeLanguages: ['en', 'fr'],
+  branding: null
+}));
 
 vi.mock('@/hooks/useSetupStateQuery', () => ({
-  useSetupStateQuery: () => ({ data: { branding: mocks.branding } })
+  useSetupStateQuery: () => ({ data: { activeLanguages: mocks.activeLanguages, branding: mocks.branding } })
 }));
 
 vi.mock('@/hooks/useUpdateSetupStateMutation', () => ({
@@ -91,22 +95,22 @@ describe('RightPanelThemeCard', () => {
     render(<EditedRightPanelThemeCard />);
     fireEvent.click(getSwatch('Custom'));
     expect([
-      screen.getByLabelText<HTMLInputElement>('Gradient Start').value,
-      screen.getByLabelText<HTMLInputElement>('Gradient End').value
+      screen.getByRole<HTMLInputElement>('textbox', { name: 'Gradient Start' }).value,
+      screen.getByRole<HTMLInputElement>('textbox', { name: 'Gradient End' }).value
     ]).toEqual(['#123456', '#abcdef']);
   });
 
   it('should repaint the custom swatch from a typed gradient start', () => {
     mocks.branding = CUSTOM_RIGHT_PANEL;
     render(<EditedRightPanelThemeCard />);
-    fireEvent.change(screen.getByLabelText('Gradient Start'), { target: { value: '#ff0000' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Gradient Start' }), { target: { value: '#ff0000' } });
     expect(swatchGradient('Custom')).toBe('linear-gradient(135deg, #ff0000 0%, #abcdef 100%)');
   });
 
   it('should repaint the custom swatch from a typed gradient end', () => {
     mocks.branding = CUSTOM_RIGHT_PANEL;
     render(<EditedRightPanelThemeCard />);
-    fireEvent.change(screen.getByLabelText('Gradient End'), { target: { value: '#00ff00' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Gradient End' }), { target: { value: '#00ff00' } });
     expect(swatchGradient('Custom')).toBe('linear-gradient(135deg, #123456 0%, #00ff00 100%)');
   });
 });

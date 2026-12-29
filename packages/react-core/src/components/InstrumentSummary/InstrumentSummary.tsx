@@ -4,7 +4,7 @@ import { useDownload, useTranslation } from '@douglasneuroinformatics/libui/hook
 import { computeInstrumentMeasures } from '@opendatacapture/instrument-utils';
 import { CopyButton } from '@opendatacapture/react-core';
 import type { AnyUnilingualInstrument } from '@opendatacapture/runtime-core';
-import { isSubjectWithPersonalInfo, removeSubjectIdScope } from '@opendatacapture/subject-utils';
+import { formatSubjectFullName, isSubjectWithPersonalInfo, removeSubjectIdScope } from '@opendatacapture/subject-utils';
 import { filter } from 'lodash-es';
 import { DownloadIcon, PrinterIcon } from 'lucide-react';
 
@@ -85,6 +85,9 @@ export const InstrumentSummary = ({
   });
   const copyText = results.map(({ label, value }) => `${label}: ${value?.toString() ?? 'NA'}`).join('\n');
 
+  // Absent unless the instance saves names, or the name was typed to start the session in progress.
+  const subjectFullName = subject && formatSubjectFullName(subject);
+
   const title = (instrument.clientDetails?.title ?? instrument.details.title).trim();
 
   return (
@@ -116,10 +119,26 @@ export const InstrumentSummary = ({
         {!disableActions && (
           <div className="hidden sm:flex sm:items-center sm:gap-1 print:hidden">
             <CopyButton text={copyText} variant="ghost" />
-            <Button size="icon" type="button" variant="ghost" onClick={handleDownload}>
+            <Button
+              aria-label={t({
+                en: 'Download Results',
+                es: 'Descargar los resultados',
+                fr: 'Télécharger les résultats'
+              })}
+              size="icon"
+              type="button"
+              variant="ghost"
+              onClick={handleDownload}
+            >
               <DownloadIcon />
             </Button>
-            <Button size="icon" type="button" variant="ghost" onClick={print}>
+            <Button
+              aria-label={t({ en: 'Print', es: 'Imprimir', fr: 'Imprimer' })}
+              size="icon"
+              type="button"
+              variant="ghost"
+              onClick={print}
+            >
               <PrinterIcon />
             </Button>
           </div>
@@ -128,28 +147,25 @@ export const InstrumentSummary = ({
       <Separator />
       {subject && (
         <InstrumentSummaryGroup
-          items={
-            isSubjectWithPersonalInfo(subject)
+          items={[
+            {
+              label: 'ID',
+              value: removeSubjectIdScope(subject.id)
+            },
+            ...(subjectFullName
               ? [
-                  {
-                    label: 'ID',
-                    value: subject.id
-                  },
                   {
                     label: t({
                       en: 'Full Name',
                       es: 'Nombre completo',
                       fr: 'Nom et prénom'
                     }),
-                    value:
-                      subject?.firstName && subject.lastName
-                        ? `${subject.firstName} ${subject.lastName}`
-                        : t({
-                            en: 'Anonymous',
-                            es: 'Anónimo',
-                            fr: 'Anonyme'
-                          })
-                  },
+                    value: subjectFullName
+                  }
+                ]
+              : []),
+            ...(isSubjectWithPersonalInfo(subject)
+              ? [
                   {
                     label: t({
                       en: 'Date of Birth',
@@ -178,13 +194,8 @@ export const InstrumentSummary = ({
                           })
                   }
                 ]
-              : [
-                  {
-                    label: 'ID',
-                    value: removeSubjectIdScope(subject.id)
-                  }
-                ]
-          }
+              : [])
+          ]}
           title={t({
             en: 'Subject',
             es: 'Sujeto',

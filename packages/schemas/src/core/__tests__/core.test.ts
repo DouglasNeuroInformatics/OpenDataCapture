@@ -1,15 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod/v4';
 
 import {
+  $CollectionDate,
   $DateLike,
   $GroupScopableSubjectName,
   $Json,
   $LicenseIdentifier,
   $ObjectId,
   $RegexString,
+  $TimeZone,
   $UserPermission,
   isGrantablePermission,
   resolveActiveLanguage,
+  resolveTimeZone,
   toInstrumentAuthoringLanguage
 } from '../core.js';
 
@@ -41,6 +45,95 @@ describe('$DateLike', () => {
     ['an invalid Date', new Date(Number.NaN)]
   ])('should reject %s, rather than read it as some other moment', (_, value) => {
     expect($DateLike.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('$TimeZone', () => {
+  it.each([
+    ...['America/Toronto', 'America/Argentina/Buenos_Aires', 'America/Port-au-Prince', 'Etc/GMT+5'],
+    ...['Asia/Kolkata', 'Asia/Calcutta', 'US/Eastern', 'UTC', 'GMT', 'Etc/UTC']
+  ])('should accept %s, whether it is the current name or an older one a browser still reports', (name) => {
+    expect($TimeZone.parse(name)).toBe(name);
+  });
+
+  it.each([
+    ['CST6CDT', 'America/Chicago'],
+    ['EST5EDT', 'America/New_York'],
+    ['MST7MDT', 'America/Denver'],
+    ['PST8PDT', 'America/Los_Angeles']
+  ])('should read %s, which Chromium can report, as %s, since not every browser knows the first name', (name, city) => {
+    expect($TimeZone.parse(name)).toBe(city);
+  });
+
+  it('should accept every zone this runtime can list', () => {
+    expect(Intl.supportedValuesOf('timeZone').filter((name) => !$TimeZone.safeParse(name).success)).toEqual([]);
+  });
+
+  it('should accept a location it does not know, since a browser can have a newer list of zones than the server', () => {
+    expect($TimeZone.safeParse('America/Not_Created_Yet').success).toBe(true);
+  });
+
+  it('should describe itself in the API reference with a pattern that a real name matches', () => {
+    // JSON Schema has no place for the flags of a regular expression.
+    const { pattern } = z.toJSONSchema($TimeZone, { io: 'input' });
+    expect('America/Toronto').toMatch(new RegExp(String(pattern)));
+  });
+
+  it.each(['', 'Mars/Olympus', 'Etc/Unknown', '-05:00', '+00:00', 'America/'])(
+    'should reject %j, which names no zone',
+    (name) => {
+      expect($TimeZone.safeParse(name).success).toBe(false);
+    }
+  );
+
+  it.each(['BST', 'IST', 'CST', 'SystemV/EST5'])(
+    'should reject %s, which some runtimes read as another place and others refuse',
+    (name) => {
+      expect($TimeZone.safeParse(name).success).toBe(false);
+    }
+  );
+});
+
+describe('resolveTimeZone', () => {
+  it('should keep a time zone this runtime knows', () => {
+    expect(resolveTimeZone('America/Toronto')).toBe('America/Toronto');
+  });
+
+  it.each([null, undefined, 'America/Not_Created_Yet'])(
+    'should read %s as UTC, so a date can still be shown',
+    (name) => {
+      expect(resolveTimeZone(name)).toBe('UTC');
+    }
+  );
+});
+
+describe('$CollectionDate', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['a past date', '2024-01-15T00:00:00.000Z'],
+    ['the current moment', '2026-06-22T10:01:00.000Z']
+  ])('should accept %s', (_, date) => {
+    vi.setSystemTime('2026-06-22T10:01:00.000Z');
+    expect($CollectionDate.parse(date)).toEqual(new Date(date));
+  });
+
+  it("should accept today's date just after midnight in the easternmost time zone, where it is still yesterday in UTC", () => {
+    vi.setSystemTime('2026-06-22T00:01:00.000+14:00');
+    expect($CollectionDate.safeParse('2026-06-22T00:00:00.000Z').success).toBe(true);
+  });
+
+  it('should reject a date more than a day ahead, read against the clock at each parse', () => {
+    vi.setSystemTime('2026-06-22T10:00:00.000Z');
+    expect($CollectionDate.safeParse('2026-06-23T10:00:00.001Z').success).toBe(false);
+    vi.setSystemTime('2026-06-22T10:00:00.001Z');
+    expect($CollectionDate.safeParse('2026-06-23T10:00:00.001Z').success).toBe(true);
   });
 });
 

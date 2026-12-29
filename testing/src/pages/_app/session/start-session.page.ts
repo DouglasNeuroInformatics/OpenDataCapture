@@ -3,6 +3,8 @@ import type { Locator, Page } from '@playwright/test';
 import { AppPage } from '../route.page';
 
 export class StartSessionPage extends AppPage {
+  /** The subject of the session in progress, in the sidebar. */
+  readonly currentSessionCard: Locator;
   readonly dateOfBirthField: Locator;
   readonly errorMessages: Locator;
   readonly pageHeader: Locator;
@@ -22,6 +24,7 @@ export class StartSessionPage extends AppPage {
 
   constructor(page: Page) {
     super(page);
+    this.currentSessionCard = page.getByTestId('current-session-card').filter({ visible: true });
     this.pageHeader = page.getByTestId('page-header');
     this.sessionForm = page.getByTestId('start-session-form');
     this.sessionInstrumentBackButton = page.getByTestId('session-instrument-back');
@@ -39,7 +42,7 @@ export class StartSessionPage extends AppPage {
 
   /** One of the fields an administrator defined for identifying subjects, in the order defined. */
   customField(index: number): Locator {
-    return this.sessionForm.locator(`[name="customField${index}"]`);
+    return this.sessionForm.locator(`[name^="customField${index}_"]`);
   }
 
   /** Clicks outside the identifier combobox, which closes its popup and commits what was typed. */
@@ -59,7 +62,7 @@ export class StartSessionPage extends AppPage {
     await this.fillSessionDetails(sex);
   }
 
-  /** The date input commits what was typed only when it loses focus, so it is blurred explicitly. */
+  /** The date input commits what was typed when it loses focus, so it is blurred explicitly. */
   async fillDateOfBirth(date: string) {
     await this.dateOfBirthField.fill(date);
     await this.dateOfBirthField.blur();

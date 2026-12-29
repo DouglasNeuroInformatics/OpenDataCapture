@@ -32,7 +32,11 @@ describe('SetupService', () => {
   };
 
   beforeEach(async () => {
-    prismaClient = { $runCommandRaw: vi.fn().mockResolvedValue({ ok: 1 }) };
+    prismaClient = {
+      $runCommandRaw: vi.fn((command: object) => {
+        return Promise.resolve('listIndexes' in command ? { cursor: { firstBatch: [] }, ok: 1 } : { ok: 1 });
+      })
+    };
     vi.stubGlobal('__RELEASE__', { buildTime: 0, type: 'test', version: '0.0.0' });
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -282,8 +286,34 @@ describe('SetupService', () => {
       expect(prismaClient.$runCommandRaw).toHaveBeenCalledWith({ dropDatabase: 1 });
       expect(usersService.create).toHaveBeenCalledWith(expect.objectContaining({ basePermissionLevel: 'ADMIN' }));
       expect(demoService.init).not.toHaveBeenCalled();
-      expect(setupStateModel.create).toHaveBeenCalledWith({
+      expect(setupStateModel.create.mock.lastCall?.[0]).toMatchObject({
         data: { isDemo: false, isExperimentalFeaturesEnabled: true, isSetup: true }
+      });
+    });
+
+    it('should rebuild the indexes before the first insert, so a new instance enforces its unique constraints', async () => {
+      stubConfig({ NODE_ENV: 'test' });
+      setupStateModel.findFirst.mockResolvedValue(null);
+      const commandsBeforeAdmin: unknown[] = [];
+      usersService.create.mockImplementationOnce(() => {
+        commandsBeforeAdmin.push(...prismaClient.$runCommandRaw.mock.calls.flat());
+      });
+
+      await setupService.initApp(options);
+
+      expect(commandsBeforeAdmin[0]).toEqual({ dropDatabase: 1 });
+      expect(commandsBeforeAdmin).toContainEqual(expect.objectContaining({ createIndexes: 'UserModel' }));
+    });
+
+    // A missing value is read as an instance set up before the setting existed, which saves names.
+    it('should store that a new instance does not save the names of subjects, rather than leave it unsaid', async () => {
+      stubConfig({ NODE_ENV: 'test' });
+      setupStateModel.findFirst.mockResolvedValue(null);
+
+      await setupService.initApp(options);
+
+      expect(setupStateModel.create.mock.lastCall?.[0].data.subjectIdentificationSettings).toStrictEqual({
+        isNameSavingEnabled: false
       });
     });
 

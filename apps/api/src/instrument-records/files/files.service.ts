@@ -11,6 +11,7 @@ import {
 import type { FileInstrument } from '@opendatacapture/runtime-core';
 import type { $InstrumentRecordFile, $InstrumentRecordFiles } from '@opendatacapture/schemas/instrument-records';
 import type { $FileMetadata, $PresignedUrls, $UploadCompleteData } from '@opendatacapture/schemas/storage';
+import { Prisma } from '@prisma/client';
 import { range } from 'lodash-es';
 
 import { accessibleQuery, forcedAppSubject } from '@/auth/ability.utils';
@@ -103,23 +104,34 @@ export class FilesService {
 
   async setUploadComplete(recordId: string, data: $UploadCompleteData, currentUser: RequestUser): Promise<void> {
     const { groupId, instrument } = await this.getAssociations(recordId, currentUser);
-    await this.instrumentRecordModel.update({
-      data: {
-        files: {
-          create: this.validateFiles(data.uploads, instrument.content.fileGroups).map((file) => ({
-            basename: file.location.basename,
-            group: groupId ? { connect: { id: groupId } } : undefined,
-            index: file.location.index,
-            name: file.name,
-            size: file.size
-          }))
+    const files = this.validateFiles(data.uploads, instrument.content.fileGroups);
+    try {
+      await this.instrumentRecordModel.update({
+        data: {
+          files: {
+            create: files.map((file) => ({
+              basename: file.location.basename,
+              group: groupId ? { connect: { id: groupId } } : undefined,
+              index: file.location.index,
+              name: file.name,
+              size: file.size
+            }))
+          },
+          pending: false
         },
-        pending: false
-      },
-      where: {
-        id: recordId
+        where: {
+          id: recordId,
+          pending: true
+        }
+      });
+    } catch (err) {
+      // P2025 is "no record matched the where clause": since it was read above, the record was completed
+      // by a repeat of this request, or deleted. Reading it again throws the exception for either.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
+        await this.getAssociations(recordId, currentUser);
       }
-    });
+      throw err;
+    }
   }
 
   private async findFileInstrumentById(instrumentId: string): Promise<FileInstrument> {
@@ -169,10 +181,12 @@ export class FilesService {
     uploads: { [id: string]: $FileMetadata[] },
     fileGroups: FileInstrument.FileGroup[]
   ): $FileMetadata[] {
-    const validatedFiles: $FileMetadata[] = [];
+    // Not read off `uploads` itself, where a group left out would find any property that every object
+    // inherits under its basename, such as `constructor`.
+    const uploadsByBasename = new Map(Object.entries(uploads));
     for (const fileGroup of fileGroups) {
-      const uploadedFiles = uploads[fileGroup.basename];
-      const actual = uploadedFiles?.length ?? 0;
+      const uploadedFiles = uploadsByBasename.get(fileGroup.basename) ?? [];
+      const actual = uploadedFiles.length;
       const { max, min } = fileGroup.count;
       if (actual < min || actual > max) {
         const expected = min === max ? `${min}` : `between ${min} and ${max}`;
@@ -180,10 +194,27 @@ export class FilesService {
           `Invalid file count for file group '${fileGroup.basename}': expected ${expected} file(s), but got '${actual}'`
         );
       }
-      for (const file of uploadedFiles!) {
-        validatedFiles.push(file);
+      const indexes = new Set<number>();
+      for (const file of uploadedFiles) {
+        // The location is where a download looks for the file, so it has to be one that an upload url was
+        // issued for in this group, and no two files can share it.
+        const { basename, index } = file.location;
+        if (basename !== fileGroup.basename || index < 0 || index >= max || indexes.has(index)) {
+          throw new BadRequestException(
+            `Invalid location for file '${file.name}' in file group '${fileGroup.basename}': basename '${basename}', index ${index}`
+          );
+        }
+        indexes.add(index);
       }
     }
-    return validatedFiles;
+    // Files sent for a misspelled optional group would otherwise be dropped and the record completed.
+    const basenames = new Set(fileGroups.map(({ basename }) => basename));
+    for (const basename of uploadsByBasename.keys()) {
+      if (!basenames.has(basename)) {
+        throw new BadRequestException(`Instrument has no file group '${basename}'`);
+      }
+    }
+    // Not collected per group: an instrument stored with two groups of one basename checks the same files twice.
+    return Object.values(uploads).flat();
   }
 }

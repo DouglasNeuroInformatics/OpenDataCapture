@@ -3,10 +3,11 @@ import { useMemo, useState } from 'react';
 import { Button, Dialog, Spinner } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { InstrumentRenderer } from '@opendatacapture/react-core';
-import type { ScalarInstrumentInternal } from '@opendatacapture/runtime-core';
+import type { InstrumentKind, ScalarInstrumentInternal } from '@opendatacapture/runtime-core';
 
 import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useInstrumentBundle } from '@/hooks/useInstrumentBundle';
+import { useInstrumentKindLabels } from '@/hooks/useInstrumentKindLabels';
 import type { SeriesAvailability } from '@/utils/series-availability';
 
 type InstrumentSource = { kind: 'manual' } | { kind: 'repo'; name: string };
@@ -21,7 +22,7 @@ type InstrumentPreviewItem = {
   id: string;
   // The scalar instrument identity (name + edition); null for series instruments, which have no edition.
   internal: null | ScalarInstrumentInternal;
-  kind: string;
+  kind: InstrumentKind;
   seriesItems?: { id: string }[];
   source: InstrumentSource;
   title: string;
@@ -60,11 +61,14 @@ type InstrumentPreviewDialogProps = {
 export const InstrumentPreviewDialog = ({ item, items, onClose }: InstrumentPreviewDialogProps) => {
   const { t } = useTranslation();
   const { formatISODate, timeZone } = useDateFormatters();
+  const kindLabels = useInstrumentKindLabels();
   const [showForm, setShowForm] = useState(false);
   // Only the rendered preview needs the bundle. Series composition comes from `item.seriesItems`, which
   // the info query already provides — fetching the bundle for it would pull down the compiled source of
   // every constituent instrument just to list their names.
-  const bundleQuery = useInstrumentBundle(showForm ? item.id : null);
+  // A failure is shown here rather than thrown, so that it leaves the page behind the dialog, and any
+  // unsaved edit on it, in place.
+  const bundleQuery = useInstrumentBundle(showForm ? item.id : null, { throwOnError: false });
   const seriesItemTitles = useMemo(() => {
     return getSeriesPreviewItemTitles({
       fallbackTitle: (index) => t({ en: `Item ${index + 1}`, es: `Elemento ${index + 1}`, fr: `Élément ${index + 1}` }),
@@ -112,7 +116,7 @@ export const InstrumentPreviewDialog = ({ item, items, onClose }: InstrumentPrev
             <div className="min-h-0 space-y-3 overflow-y-auto pr-1">
               <div>
                 <span className="font-medium">{t({ en: 'Kind', es: 'Tipo', fr: 'Type' })}: </span>
-                <span className="text-muted-foreground">{item.kind}</span>
+                <span className="text-muted-foreground">{kindLabels[item.kind]}</span>
               </div>
               {item.description && (
                 <div>

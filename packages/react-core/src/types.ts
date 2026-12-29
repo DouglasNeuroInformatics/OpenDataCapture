@@ -25,12 +25,19 @@ declare global {
     changeLanguage: CustomEvent<Language>;
     changeTheme: CustomEvent<Theme>;
     done: CustomEvent<unknown>;
+    staticAssetsError: CustomEvent<StaticAssetsError>;
   }
 }
 
 /** A localizable string: per-language text that a component resolves with `t()` to the active language. */
 export type LocalizedText = {
   [L in Language]: string;
+};
+
+/** Sent by an interactive instrument whose static assets could not be set up. */
+export type StaticAssetsError = {
+  /** Whether the instrument is already on screen, as it is when a page restored by the browser has lost them. */
+  isRendered: boolean;
 };
 
 export type SubjectDisplayInfo = Pick<Subject, 'dateOfBirth' | 'firstName' | 'id' | 'lastName' | 'sex'>;

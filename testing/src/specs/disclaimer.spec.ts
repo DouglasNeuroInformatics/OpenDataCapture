@@ -21,7 +21,7 @@ test.describe('disclaimer', () => {
     await loginPage.fillLoginForm(credentials);
 
     const dialog = page.getByRole('dialog', { name: 'Disclaimer' });
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeFocused();
     await page.getByRole('button', { name: 'Decline' }).click();
 
     await expect(page).toHaveURL('/auth/login');

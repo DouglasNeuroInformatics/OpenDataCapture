@@ -73,7 +73,7 @@ function renderLoadedSetupState() {
   };
   const { result } = renderHook(
     () => ({
-      mutate: useUpdateSetupStateMutation({ throwOnError: false }).mutate,
+      mutate: useUpdateSetupStateMutation().mutate,
       setupState: useSetupStateQuery().data
     }),
     { wrapper }
@@ -131,16 +131,9 @@ describe('useUpdateSetupStateMutation', () => {
     expect(addNotification).toHaveBeenCalledWith({ message: 'Saved', title: 'Settings', type: 'success' });
   });
 
-  it('should hand a failure to the error boundary by default, as the app does for a submitted form', async () => {
+  it('should keep a failure from the error boundary, so the page keeps the edits that were not saved', async () => {
     mockAxios.patch.mockRejectedValueOnce(new Error('Forbidden'));
     const { onError, result } = renderSetupStateMutation();
-    act(() => result.current.mutate({ isExperimentalFeaturesEnabled: true }));
-    await waitFor(() => expect(onError).toHaveBeenCalledWith(new Error('Forbidden')));
-  });
-
-  it('should keep a failure on the page for a caller that opts out, so an autosave can show it beside the control', async () => {
-    mockAxios.patch.mockRejectedValueOnce(new Error('Forbidden'));
-    const { onError, result } = renderSetupStateMutation({ throwOnError: false });
     act(() => result.current.mutate({ isExperimentalFeaturesEnabled: true }));
     await waitFor(() => expect(result.current.error).toStrictEqual(new Error('Forbidden')));
     expect(onError).not.toHaveBeenCalled();

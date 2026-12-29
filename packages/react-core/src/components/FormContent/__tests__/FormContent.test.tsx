@@ -1,9 +1,11 @@
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import type { AnyUnilingualFormInstrument } from '@opendatacapture/runtime-core';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod/v3';
 
+import { captureUnhandledRejection } from '../../../__tests__/capture-unhandled-rejection';
+import { settleSubmittedForms } from '../../../__tests__/settle-submitted-forms';
 import { FormContent } from '../FormContent';
 
 import type { FormContentProps } from '../FormContent';
@@ -32,13 +34,15 @@ const renderFormContent = (props: Partial<FormContentProps> = {}) => {
   return onSubmit;
 };
 
-const getInfoButton = () => screen.getByRole('heading').parentElement!.querySelector('button')!;
+const getInfoButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Instructions' });
 
 describe('FormContent', () => {
   beforeAll(() => {
     i18n.init({ translations: {} });
     i18n.changeLanguage('en');
   });
+
+  afterAll(settleSubmittedForms);
 
   afterEach(() => {
     cleanup();
@@ -69,7 +73,17 @@ describe('FormContent', () => {
     });
     fireEvent.click(getInfoButton());
     await waitFor(() => {
-      expect(screen.getByText('Answer honestly, Be brief')).toBeTruthy();
+      expect(screen.getByText('Answer honestly')).toBeTruthy();
+    });
+    expect(screen.getByText('Be brief')).toBeTruthy();
+    expect(screen.queryByText('Please complete all questions')).toBeNull();
+  });
+
+  it('should focus the instructions when their dialog opens, so long ones can be scrolled from the keyboard', async () => {
+    renderFormContent();
+    fireEvent.click(getInfoButton());
+    await waitFor(() => {
+      expect(document.activeElement?.textContent).toBe('Please complete all questions');
     });
   });
 
@@ -127,7 +141,7 @@ describe('FormContent', () => {
       await waitFor(() => {
         expect(screen.getByLabelText<HTMLInputElement>('Favorite Number').value).toBe('');
       });
-      expect(getMaritalStatus().value).toBe('');
+      expect(screen.getByTestId('maritalStatus-select-trigger').textContent).toBe('');
     });
 
     it('should submit the answers given after a reset', async () => {
@@ -140,6 +154,19 @@ describe('FormContent', () => {
         expect(onSubmit).toHaveBeenCalledWith({ data: { favoriteNumber: 3, maritalStatus: 'single' }, kind: 'FORM' });
       });
     });
+
+    it('should keep every answer when the save fails, so the subject can retry without entering them again', async () => {
+      const error = new Error('Network Error');
+      renderFormContent({ instrument: resettable, onSubmit: () => Promise.reject(error) });
+      answer('7', 'married');
+      const rejection = await act(() => {
+        return captureUnhandledRejection(() => fireEvent.click(screen.getByRole('button', { name: 'Submit' })));
+      });
+      expect(rejection).toBe(error);
+      await act(settleSubmittedForms);
+      expect(screen.getByLabelText<HTMLInputElement>('Favorite Number').value).toBe('7');
+      expect(getMaritalStatus().value).toBe('married');
+    });
   });
 
   it('should submit the validated answers tagged as form data', async () => {
@@ -149,6 +176,17 @@ describe('FormContent', () => {
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledWith({ data: { favoriteNumber: 7 }, kind: 'FORM' });
     });
+  });
+
+  it('should disable the submit button until the save settles, so a correction cannot be submitted and ignored', async () => {
+    const { promise, reject } = Promise.withResolvers<void>();
+    renderFormContent({ onSubmit: () => promise });
+    const submitButton = screen.getByRole<HTMLButtonElement>('button', { name: 'Submit' });
+    fireEvent.change(screen.getByLabelText('Favorite Number'), { target: { value: '7' } });
+    fireEvent.click(submitButton);
+    await waitFor(() => expect(submitButton.disabled).toBe(true));
+    await act(() => captureUnhandledRejection(() => reject(new Error('Network Error'))));
+    expect(submitButton.disabled).toBe(false);
   });
 
   it('should not summarize errors before the form has been submitted', () => {

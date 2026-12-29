@@ -169,7 +169,7 @@ describe('plugin', () => {
 
     it('should prefix a js/jsx/ts/tsx input with the error-context assignment', () => {
       expect(loadDefault({ path: './index.ts' } as OnLoadArgs)).toEqual({
-        contents: 'globalThis.__ODC_BUNDLER_ERROR_CONTEXT = "index.ts";\nexport default {};',
+        contents: '__ODC_BUNDLER_ERROR_CONTEXT = "index.ts";\nexport default {};',
         loader: 'ts'
       });
     });

@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
     title: 'Happiness Questionnaire'
   },
   infoById: {},
+  instrument: null as null | { kind: 'FORM' },
   openSeriesMember: { current: null as ((row: InstrumentRow) => void) | null },
   records: [] as VisualizationRecord[],
   subjectIdDisplayLength: undefined as number | undefined
@@ -33,7 +34,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { tableColorMode: 'tags' } }) }));
 vi.mock('@/hooks/useInstrumentHubRecords', () => ({
-  useInstrumentHubRecords: () => ({ dl: vi.fn(), records: mocks.records })
+  useInstrumentHubRecords: () => ({ dl: vi.fn(), instrument: mocks.instrument, records: mocks.records })
 }));
 vi.mock('@/hooks/useInstrumentHubFacets', () => ({
   NO_SERIES: '',
@@ -125,6 +126,7 @@ describe('Route', () => {
     mocks.facets.isSeries = false;
     mocks.facets.seriesOptions = new Map();
     mocks.infoById = {};
+    mocks.instrument = { kind: 'FORM' };
     mocks.openSeriesMember.current = null;
     mocks.records = [record()];
     mocks.subjectIdDisplayLength = undefined;
@@ -261,6 +263,15 @@ describe('Route', () => {
       vi.spyOn(Route, 'useSearch').mockReturnValue({ minDateKey: 'pastMonth' });
       renderTable();
       expect(screen.getByTestId('time-dropdown').dataset.value).toBe('pastMonth');
+    });
+
+    it('should disable the export until the instrument has loaded, since it names the file', () => {
+      renderTable();
+      expect(screen.getByRole('button', { name: 'Download' }).hasAttribute('disabled')).toBe(false);
+      cleanup();
+      mocks.instrument = null;
+      renderTable();
+      expect(screen.getByRole('button', { name: 'Download' }).hasAttribute('disabled')).toBe(true);
     });
 
     it('should disable the export when there are no records to export', () => {

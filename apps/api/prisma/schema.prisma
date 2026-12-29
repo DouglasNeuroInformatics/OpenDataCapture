@@ -1,7 +1,6 @@
 generator client {
-  provider      = "prisma-client-js"
-  // output        = "../node_modules/@prisma/generated-client"
-  binaryTargets = ["native", "debian-openssl-1.1.x"]
+  provider = "prisma-client-js"
+  // output   = "../node_modules/@prisma/generated-client"
 }
 
 generator json {
@@ -72,11 +71,15 @@ model Assignment {
   id                String             @id @map("_id")
   completedAt       DateTime?
   expiresAt         DateTime
+  /// The IANA name of the time zone whose calendar the expiry was picked on
+  expiryTimeZone    String?
   group             Group?             @relation(fields: [groupId], references: [id])
   groupId           String?            @db.ObjectId
   instrument        Instrument         @relation(fields: [instrumentId], references: [id])
   instrumentId      String
   instrumentRecords InstrumentRecord[]
+  /// The date given to the records imported for the assignment, and so unset while none have been
+  recordsDate       DateTime?
   redirectUrl       String?
   status            AssignmentStatus
   subject           Subject            @relation(fields: [subjectId], references: [id])
@@ -481,14 +484,9 @@ enum Language {
   fr
 }
 
-type BrandingText {
-  en String?
-  fr String?
-}
-
 type ResourceLink {
   href  String
-  label BrandingText?
+  label LocalizedString?
 }
 
 type BrandingConfig {
@@ -504,9 +502,9 @@ type BrandingConfig {
   customSecondaryColor     String?
   detailsFontSize          Int?
   enableBranding           Boolean?
-  instanceDetails          BrandingText?
-  instanceName             BrandingText?
-  instanceTagline          BrandingText?
+  instanceDetails          LocalizedString?
+  instanceName             LocalizedString?
+  instanceTagline          LocalizedString?
   loginTheme               String?
   logoAlignment            String?
   logoSize                 String?
@@ -563,14 +561,19 @@ type CustomFieldsDefinition {
   fields     CustomIdentificationField[]
   iterations Int
   label      LocalizedString
+  // Replaced whenever the fields change, until a subject is identified by them. Empty on a definition
+  // saved before revisions existed.
+  revision   String                      @default("")
   salt       String
 }
 
 // An empty list of offered methods is one an administrator never chose, which offers the built-in
 // two; once chosen, at least one is offered.
 type SubjectIdentificationSettings {
-  customFields   CustomFieldsDefinition?
-  offeredMethods SubjectIdentificationMethod[]
+  customFields        CustomFieldsDefinition?
+  // Setup turns it off. Absent on an instance set up before the field existed, which saved names.
+  isNameSavingEnabled Boolean?
+  offeredMethods      SubjectIdentificationMethod[]
 }
 
 model SetupState {
@@ -585,11 +588,18 @@ model SetupState {
   isDemo                        Boolean
   isExperimentalFeaturesEnabled Boolean?
   isSetup                       Boolean
+  // Rewritten by every transaction that saves the name of a subject, so that it conflicts with one
+  // turning the saving of names off, which writes this document too.
+  latestSubjectNameWriteId      String?
   mailConfig                    MailConfig?
   newUserEmailTemplate          MailTemplate?
   seriesCompletionAnimation     SeriesCompletionAnimation?
   subjectIdentificationSettings SubjectIdentificationSettings?
   tableColorMode                TableColorMode?
+
+  // Rewritten by every transaction that creates a group, so that two at once conflict and the second
+  // sees the name of the first.
+  latestGroupCreateId String?
 
   @@map("SetupStateModel")
 }

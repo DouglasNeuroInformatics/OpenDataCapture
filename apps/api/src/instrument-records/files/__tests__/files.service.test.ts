@@ -12,6 +12,7 @@ import {
 import { Test } from '@nestjs/testing';
 import type { FileInstrument } from '@opendatacapture/runtime-core';
 import type { $FileLocation, $FileMetadata } from '@opendatacapture/schemas/storage';
+import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod/v4';
 
@@ -262,8 +263,49 @@ describe('FilesService', () => {
           },
           pending: false
         },
-        where: { id: RECORD_ID }
+        where: { id: RECORD_ID, pending: true }
       });
+    });
+
+    describe('when the record is no longer there to complete', () => {
+      const notFoundError = new Prisma.PrismaClientKnownRequestError('No record was found for an update', {
+        clientVersion: '6.19.3',
+        code: 'P2025'
+      });
+
+      beforeEach(() => {
+        mockPendingRecord('group-1');
+        instrumentsService.findById.mockResolvedValue(createInstrument([]));
+        instrumentRecordModel.update.mockRejectedValueOnce(notFoundError);
+      });
+
+      it('should answer with a conflict when a repeated request lost to the first', async () => {
+        instrumentRecordModel.findUnique.mockResolvedValueOnce({ groupId: 'group-1', pending: false });
+        await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toBeInstanceOf(
+          ConflictException
+        );
+      });
+
+      it('should answer that the record does not exist when it was deleted, since the browser takes a conflict for a saved record', async () => {
+        instrumentRecordModel.findUnique.mockResolvedValueOnce(null);
+        await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toBeInstanceOf(
+          NotFoundException
+        );
+      });
+
+      it('should propagate the error when the record is still pending, since something else was not found', async () => {
+        mockPendingRecord('group-1');
+        await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toBe(notFoundError);
+      });
+    });
+
+    it('should not disguise an unrelated database error as a conflict', async () => {
+      mockPendingRecord('group-1');
+      instrumentsService.findById.mockResolvedValueOnce(createInstrument([]));
+      instrumentRecordModel.update.mockRejectedValueOnce(new Error('connection lost'));
+      await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toThrow(
+        'connection lost'
+      );
     });
 
     it('should create files without a group for a record collected outside any group', async () => {
@@ -321,12 +363,72 @@ describe('FilesService', () => {
       });
     });
 
-    it('should crash with a type error when an optional group is omitted, documenting a bug in validateFiles', async () => {
+    it('should complete the upload with no files when an optional group is omitted', async () => {
       mockPendingRecord('group-1');
       instrumentsService.findById.mockResolvedValueOnce(
         createInstrument([createFileGroup('notes', { max: 2, min: 0 })])
       );
-      await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toThrow(TypeError);
+      await filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser);
+      expect(instrumentRecordModel.update.mock.lastCall?.[0]).toMatchObject({
+        data: { files: { create: [] }, pending: false }
+      });
+    });
+
+    it('should count no files for an omitted group named after a property every object inherits', async () => {
+      mockPendingRecord('group-1');
+      instrumentsService.findById.mockResolvedValueOnce(
+        createInstrument([createFileGroup('constructor', { max: 1, min: 1 })])
+      );
+      await expect(filesService.setUploadComplete(RECORD_ID, { uploads: {} }, adminUser)).rejects.toThrow(
+        new BadRequestException("Invalid file count for file group 'constructor': expected 1 file(s), but got '0'")
+      );
+    });
+
+    it('should reject files for a group the instrument does not have, so a misspelled optional group does not lose them', async () => {
+      mockPendingRecord('group-1');
+      instrumentsService.findById.mockResolvedValueOnce(
+        createInstrument([createFileGroup('notes', { max: 2, min: 0 })])
+      );
+      const uploads = { note: [createUpload({ basename: 'notes', index: 0 })] };
+      await expect(filesService.setUploadComplete(RECORD_ID, { uploads }, adminUser)).rejects.toThrow(
+        new BadRequestException("Instrument has no file group 'note'")
+      );
+      expect(instrumentRecordModel.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['another group', [{ basename: 'note', index: 0 }]],
+      ['a negative index', [{ basename: 'notes', index: -1 }]],
+      ['an index past the last upload url', [{ basename: 'notes', index: 2 }]],
+      [
+        'the location of another file',
+        [
+          { basename: 'notes', index: 0 },
+          { basename: 'notes', index: 0 }
+        ]
+      ]
+    ])('should reject a file with %s, since no download would find it there', async (_, locations) => {
+      mockPendingRecord('group-1');
+      instrumentsService.findById.mockResolvedValueOnce(
+        createInstrument([createFileGroup('notes', { max: 2, min: 0 })])
+      );
+      const uploads = { notes: locations.map(createUpload) };
+      await expect(filesService.setUploadComplete(RECORD_ID, { uploads }, adminUser)).rejects.toThrow(
+        /^Invalid location for file .+ in file group 'notes'/
+      );
+      expect(instrumentRecordModel.update).not.toHaveBeenCalled();
+    });
+
+    it('should store a file once for a stored instrument with two groups of the same basename', async () => {
+      mockPendingRecord('group-1');
+      instrumentsService.findById.mockResolvedValueOnce(
+        createInstrument([createFileGroup('scan', { max: 1, min: 1 }), createFileGroup('scan', { max: 2, min: 1 })])
+      );
+      const uploads = { scan: [createUpload({ basename: 'scan', index: 0 })] };
+      await filesService.setUploadComplete(RECORD_ID, { uploads }, adminUser);
+      expect(instrumentRecordModel.update.mock.lastCall?.[0]).toMatchObject({
+        data: { files: { create: [{ basename: 'scan', index: 0 }] } }
+      });
     });
 
     it('should not mark the record complete when the file count is invalid', async () => {

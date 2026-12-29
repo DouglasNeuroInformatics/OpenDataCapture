@@ -13,15 +13,28 @@ test.describe('start session', () => {
     await expect(startSessionPage.sessionForm).toBeVisible();
   });
 
-  test('should start a session using personal information', async ({ getPageModel, uniqueId }) => {
+  // The suite sets the instance up afresh, so it saves no names; `apps/api/test/suites/12-subject-names.suite.ts`
+  // tests the setting. The name still identifies the subject on screen until the session ends.
+  test('should start a session using personal information, sending no name but showing the one typed', async ({
+    getPageModel,
+    page,
+    uniqueId
+  }) => {
     const startSessionPage = await getPageModel('/session/start-session');
     await startSessionPage.sessionForm.waitFor({ state: 'visible' });
 
     await startSessionPage.selectIdentificationMethod('PERSONAL_INFO');
     await startSessionPage.fillSessionForm(`First${uniqueId}`, `Last${uniqueId}`, 'Male');
+    const sessionCreated = page.waitForRequest(
+      (request) => request.url().endsWith('/v1/sessions') && request.method() === 'POST'
+    );
     await startSessionPage.submitForm();
 
+    const { subjectData } = (await sessionCreated).postDataJSON() as { subjectData: { [key: string]: unknown } };
+    expect(Object.keys(subjectData).toSorted()).toEqual(['dateOfBirth', 'id', 'sex']);
     await expect(startSessionPage.successMessage).toBeVisible();
+    await expect(startSessionPage.currentSessionCard).toContainText(`First${uniqueId} Last${uniqueId}`);
+    await expect(startSessionPage.currentSessionCard).toContainText('1990-01-01');
   });
 
   // The pattern is a group setting the form reads through the API, so it is seeded on the group
@@ -129,6 +142,56 @@ test.describe('session instrument', () => {
 
     const records = await api.findRecordsBySubject(session.subjectId);
     expect(records).toMatchObject([{ instrumentId, sessionId: session.id }]);
+  });
+
+  // A tutorial would take the user away from both, and a tablet that is rotated crosses the width below
+  // which the app is laid out for a phone.
+  test("should keep the subject's details and the answers given for them while the session is being started", async ({
+    api,
+    authenticateAs,
+    page,
+    uniqueId
+  }) => {
+    const group = await api.createGroup({ settings: { defaultIdentificationMethod: 'CUSTOM_ID' } });
+    const instrumentId = await api.findInstrumentIdByName('DNP_HAPPINESS_QUESTIONNAIRE');
+    await api.updateGroup(group.id, { settings: { sessionInstrumentId: instrumentId } });
+    const { credentials } = await api.createUser({ groupIds: [group.id] });
+    await authenticateAs(credentials);
+
+    const startSessionPage = new StartSessionPage(page);
+    const instrumentPage = new RenderInstrumentPage(page);
+    const tutorialItem = page.getByTestId('user-dropup-tutorial');
+    await startSessionPage.goto('/session/start-session');
+    await startSessionPage.sidebar.getByTestId('user-dropup-trigger').click();
+    await expect(tutorialItem).toBeEnabled();
+    await page.keyboard.press('Escape');
+    // A click on the menu's button does not reopen it while it is still fading out.
+    await expect(tutorialItem).toBeHidden();
+
+    await startSessionPage.typeSubjectId(`rotated-${uniqueId}`);
+    await startSessionPage.dismissSubjectIdOptions();
+    await startSessionPage.sidebar.getByTestId('user-dropup-trigger').click();
+    await expect(tutorialItem).toBeDisabled();
+    await page.keyboard.press('Escape');
+
+    await startSessionPage.submitForm();
+    await instrumentPage.begin();
+    await instrumentPage.completeHappinessQuestionnaire();
+    const { height, width } = page.viewportSize()!;
+    await page.setViewportSize({ height, width: 700 });
+    await expect(startSessionPage.sidebar).toBeHidden();
+    await page.setViewportSize({ height, width });
+    await expect(startSessionPage.sidebar).toBeVisible();
+
+    await expect(instrumentPage.happinessSatisfiedRadio).toBeChecked();
+    const sessionRequested = page.waitForRequest(
+      (request) => request.url().endsWith('/v1/sessions') && request.method() === 'POST'
+    );
+    await instrumentPage.submit();
+    expect((await sessionRequested).postDataJSON()).toMatchObject({
+      subjectData: { id: expect.stringContaining(`rotated-${uniqueId}`) as unknown }
+    });
+    await expect(startSessionPage.successMessage).toBeVisible();
   });
 });
 

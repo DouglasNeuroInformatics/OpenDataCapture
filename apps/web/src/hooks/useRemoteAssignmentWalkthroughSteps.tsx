@@ -4,8 +4,7 @@ import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 
 import { AssignmentPreview } from '@/components/AssignmentPreview';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
-import { useAppStore } from '@/store';
-import { DEMO_SESSION, DEMO_START_SESSION_DATA, DEMO_SUBJECT_ID } from '@/utils/walkthrough';
+import { DEMO_SUBJECT_ID } from '@/utils/walkthrough';
 import type { WalkthroughStep } from '@/utils/walkthrough';
 
 /** The showcase numbers its list items, so the walkthrough can point at one without naming an instrument. */
@@ -16,7 +15,6 @@ const ASSIGNMENT_PREVIEW = '[data-testid="assignment-preview"]';
 
 /** Creating one remote assignment, from the session it belongs to through to the link it produces. */
 export function useRemoteAssignmentWalkthroughSteps(): WalkthroughStep[] {
-  const startSession = useAppStore((store) => store.startSession);
   const { resolvedLanguage, t } = useTranslation();
   const { data: setupState } = useSetupStateQuery();
 
@@ -29,9 +27,6 @@ export function useRemoteAssignmentWalkthroughSteps(): WalkthroughStep[] {
           fr: 'Pour créer une tâche à distance pour un sujet, choisissez d’abord Démarrer une session dans la barre latérale. Identifiez le sujet et démarrez sa session. La tâche lui permettra de compléter un instrument à la maison.'
         }),
         navigateOptions: {
-          state: {
-            initialValues: DEMO_START_SESSION_DATA
-          },
           to: '/session/start-session'
         },
         position: 'bottom-left',
@@ -51,10 +46,8 @@ export function useRemoteAssignmentWalkthroughSteps(): WalkthroughStep[] {
         navigateOptions: {
           to: '/session/remote-assignment'
         },
-        onBeforeNavigate() {
-          startSession(DEMO_SESSION);
-        },
         position: 'bottom-left',
+        startsDemoSession: true,
         target: 'button[data-nav-url="/session/remote-assignment"]',
         title: t({
           en: 'Remote Assignment',
@@ -204,9 +197,9 @@ export function useRemoteAssignmentWalkthroughSteps(): WalkthroughStep[] {
       },
       {
         content: t({
-          en: 'Opening a row in Assignments shows its link and QR code again. For an outstanding assignment, Cancel stops the subject from completing it through that link. Completed, expired and cancelled assignments cannot be cancelled again. Resend Notification is currently unavailable; when email is enabled, use the email form to send the link instead.',
-          es: 'Al abrir una fila en Tareas, vuelve a ver el enlace y el código QR. Para una tarea pendiente, Cancelar impide que el sujeto la complete mediante ese enlace. Las tareas completadas, vencidas o canceladas no se pueden volver a cancelar. Reenviar notificación no está disponible actualmente; cuando el correo está habilitado, use el formulario para enviar el enlace.',
-          fr: 'Ouvrir une ligne dans Tâches affiche de nouveau son lien et son code QR. Pour une tâche à compléter, Annuler empêche le sujet de la compléter avec ce lien. Les tâches terminées, expirées ou annulées ne peuvent pas être annulées de nouveau. Renvoyer la notification est actuellement indisponible ; lorsque le courriel est activé, utilisez le formulaire pour envoyer le lien.'
+          en: 'Opening a row in Assignments shows its link and QR code again. For an outstanding assignment, Cancel Assignment stops the subject from completing it through that link, once you confirm. Completed, expired and cancelled assignments cannot be cancelled again. When email is enabled, use the email form to send the link.',
+          es: 'Al abrir una fila en Tareas, vuelve a ver el enlace y el código QR. Para una tarea pendiente, Cancelar la tarea impide que el sujeto la complete mediante ese enlace, una vez que lo confirme. Las tareas completadas, vencidas o canceladas no se pueden volver a cancelar. Cuando el correo está habilitado, use el formulario para enviar el enlace.',
+          fr: 'Ouvrir une ligne dans Tâches affiche de nouveau son lien et son code QR. Pour une tâche à compléter, Annuler la tâche empêche le sujet de la compléter avec ce lien, une fois que vous avez confirmé. Les tâches terminées, expirées ou annulées ne peuvent pas être annulées de nouveau. Lorsque le courriel est activé, utilisez le formulaire pour envoyer le lien.'
         }),
         navigateOptions: { to: `/datahub/subjects/${DEMO_SUBJECT_ID}/assignments` },
         position: 'left-top',

@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
+import { $LinearRegressionResults } from '@opendatacapture/schemas/instrument-records';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod/v4';
 
@@ -29,6 +30,7 @@ import { SessionsService } from '../../sessions/sessions.service';
 import { SubjectsService } from '../../subjects/subjects.service';
 import { InstrumentMeasuresService } from '../instrument-measures.service';
 import { InstrumentRecordsService } from '../instrument-records.service';
+import { NOT_PENDING } from '../instrument-records.utils';
 
 import type { RecordType } from '../thread-types';
 
@@ -180,11 +182,26 @@ describe('InstrumentRecordsService', () => {
       const error = new Error('storage failed');
       storageService.deleteObjects.mockRejectedValueOnce(error);
       await expect(instrumentRecordsService.deleteById('record-1')).resolves.toEqual({ id: 'record-1' });
-      expect(loggingService.error).toHaveBeenCalledWith({
-        error,
-        files: [storageFile],
-        message: expect.stringContaining('orphaned objects require cleanup')
-      });
+      expect(loggingService.error).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cause: error,
+          details: { files: [storageFile] },
+          message: expect.stringContaining('orphaned objects require cleanup')
+        })
+      );
+    });
+
+    // Read from the real logger, since what it leaves out of an error cannot be seen from the call.
+    it('should write to the log why storage was not cleaned up and which objects remain', async () => {
+      const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+      const logger = new LoggingService(instrumentRecordsService);
+      loggingService.error.mockImplementationOnce((message: unknown) => logger.error(message));
+      storageService.deleteObjects.mockRejectedValueOnce(new Error('storage failed'));
+      await instrumentRecordsService.deleteById('record-1');
+      const written = stderr.mock.calls.join('\n');
+      stderr.mockRestore();
+      expect(written).toContain('storage failed');
+      expect(written).toContain('"basename": "file"');
     });
 
     it('should delete records without files', async () => {
@@ -557,6 +574,26 @@ describe('InstrumentRecordsService', () => {
 
       expect(sessionsService.createMany).not.toHaveBeenCalled();
       expect(instrumentRecordModel.createMany).not.toHaveBeenCalled();
+    });
+
+    it('should create no session when a measure of any record throws, so no subject is left without records', async () => {
+      const measures = { score: { kind: 'computed', label: 'Score', value: () => 1 } };
+      instrumentsService.findById.mockResolvedValue({ ...mockInstrument, measures });
+      instrumentMeasuresService.computeMeasures.mockReturnValueOnce({ score: 1 }).mockImplementationOnce(() => {
+        throw new Error('measure failed');
+      });
+
+      await expect(
+        instrumentRecordsService.upload({
+          ...baseUploadData,
+          records: [
+            { data: { answer: 1 }, date: new Date(), subjectId: 'subject-1' },
+            { data: { answer: 2 }, date: new Date(), subjectId: 'subject-2' }
+          ]
+        })
+      ).rejects.toThrow('measure failed');
+
+      expect(sessionsService.createMany).not.toHaveBeenCalled();
     });
 
     it('should report which record failed and why, so a rejected batch can be corrected', async () => {
@@ -1272,16 +1309,16 @@ describe('InstrumentRecordsService', () => {
       await expect(instrumentRecordsService.count({ subjectId: 'subject-1' }, { ability })).resolves.toBe(3);
 
       expect(instrumentRecordModel.count).toHaveBeenCalledWith({
-        where: { AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), { subjectId: 'subject-1' }] }
+        where: { AND: [accessibleQuery(ability, 'read', 'InstrumentRecord'), NOT_PENDING, { subjectId: 'subject-1' }] }
       });
     });
 
-    it('should count every record when given no filter or ability', async () => {
+    it('should count every record whose upload finished when given no filter or ability, so an abandoned file upload stays out of the total', async () => {
       instrumentRecordModel.count.mockResolvedValueOnce(7);
 
       await expect(instrumentRecordsService.count()).resolves.toBe(7);
 
-      expect(instrumentRecordModel.count).toHaveBeenCalledWith({ where: { AND: [{}, {}] } });
+      expect(instrumentRecordModel.count).toHaveBeenCalledWith({ where: { AND: [{}, NOT_PENDING, {}] } });
     });
   });
 
@@ -1341,7 +1378,6 @@ describe('InstrumentRecordsService', () => {
       await instrumentRecordsService.linearModel({ groupId: 'group-1', instrumentId: 'instrument-1' }, { ability });
 
       expect(instrumentRecordModel.findMany).toHaveBeenCalledWith({
-        include: { instrument: true },
         where: {
           AND: [
             accessibleQuery(ability, 'read', 'InstrumentRecord'),
@@ -1357,6 +1393,63 @@ describe('InstrumentRecordsService', () => {
       instrumentRecordModel.findMany.mockResolvedValueOnce([recordAt(1, { score: 1 }), recordAt(2, { score: 2 })]);
 
       await expect(instrumentRecordsService.linearModel({ instrumentId: 'instrument-1' })).resolves.toStrictEqual({});
+    });
+
+    it('should skip a measure that is numeric in fewer than three records and fit the others', async () => {
+      useInstrument({ kind: 'FORM', measures });
+      instrumentRecordModel.findMany.mockResolvedValueOnce([
+        recordAt(1, { score: 2, sparse: 1 }),
+        recordAt(2, { score: 4, sparse: 2 }),
+        recordAt(3, { score: 6, sparse: null })
+      ]);
+
+      const results = await instrumentRecordsService.linearModel({ instrumentId: 'instrument-1' });
+
+      expect(Object.keys(results)).toStrictEqual(['score']);
+    });
+
+    it('should skip a measure whose values share one timestamp, which no line fits, and fit the others', async () => {
+      useInstrument({ kind: 'FORM', measures });
+      instrumentRecordModel.findMany.mockResolvedValueOnce([
+        recordAt(1, { score: 2, simultaneous: 1 }),
+        recordAt(1, { score: 4, simultaneous: 2 }),
+        recordAt(1, { score: 6, simultaneous: 3 }),
+        recordAt(2, { score: 8 })
+      ]);
+
+      const results = await instrumentRecordsService.linearModel({ instrumentId: 'instrument-1' });
+
+      expect(Object.keys(results)).toStrictEqual(['score']);
+    });
+
+    it('should skip a measure whose fit overflows, so the response is one the web app can parse', async () => {
+      useInstrument({ kind: 'FORM', measures });
+      instrumentRecordModel.findMany.mockResolvedValueOnce([
+        recordAt(1000, { ratio: 1, score: 1 }),
+        recordAt(2000, { ratio: 1, score: 2 }),
+        recordAt(3000, { ratio: 1e160, score: 3 })
+      ]);
+
+      const results = await instrumentRecordsService.linearModel({ instrumentId: 'instrument-1' });
+
+      const response = $LinearRegressionResults.parse(JSON.parse(JSON.stringify(results)));
+      expect(Object.keys(response)).toStrictEqual(['score']);
+    });
+
+    it('should fit records collected seconds apart, whose spread is lost to rounding in epoch milliseconds', async () => {
+      const start = Date.UTC(2026, 0, 1);
+      useInstrument({ kind: 'FORM', measures });
+      instrumentRecordModel.findMany.mockResolvedValueOnce([
+        recordAt(start, { score: 2 }),
+        recordAt(start + 1000, { score: 4 }),
+        recordAt(start + 2000, { score: 6 })
+      ]);
+
+      const { score } = await instrumentRecordsService.linearModel({ instrumentId: 'instrument-1' });
+
+      expect(score!.slope * 1000).toBeCloseTo(2);
+      expect(score!.intercept + score!.slope * start).toBeCloseTo(2);
+      expect(score!.stdErr).toBeCloseTo(0);
     });
 
     it('should fit each numeric measure against the record date, ignoring non-numeric measures', async () => {

@@ -5,19 +5,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { updateSetupState } from '@/lib/setup-state';
 import type { RootProps } from '@/Root';
-import { generateToken } from '@/utils/auth';
 
 import { rootRouter } from '../root.router';
 
-const { loadRoot, logger, prisma } = vi.hoisted(() => ({
+const { loadRoot, prisma } = vi.hoisted(() => ({
   loadRoot: vi.fn((props: unknown) => JSON.stringify(props)),
-  logger: { error: vi.fn() },
   prisma: { remoteAssignmentModel: { findFirst: vi.fn() } }
 }));
 
-vi.mock('@/config', () => ({ config: { apiKey: 'k'.repeat(32) } }));
 vi.mock('@/lib/prisma', () => ({ prisma }));
-vi.mock('@/logger', () => ({ logger }));
 
 const target = { bundle: 'export default {}', id: 'instrument-1', kind: 'FORM' };
 
@@ -27,12 +23,15 @@ let server: Server;
 function storeAssignment(stored: {
   completedAt?: Date;
   encryptedData?: null | string;
+  expiresAt?: Date;
   redirectUrl?: null | string;
   targetStringified?: string;
 }) {
   prisma.remoteAssignmentModel.findFirst.mockResolvedValueOnce({
     completedAt: null,
     encryptedData: null,
+    expiresAt: new Date(Date.now() + 60_000),
+    expiryTimeZone: 'UTC',
     id: 'assignment-1',
     redirectUrl: null,
     targetStringified: JSON.stringify(target),
@@ -73,21 +72,38 @@ describe('rootRouter', () => {
   });
 
   describe('GET /assignments/:id', () => {
-    it('should fall through to not found for an unknown assignment rather than render an empty page', async () => {
+    it('should explain an unknown assignment in a page of its own, since a patient who reopens an imported one lands here', async () => {
       prisma.remoteAssignmentModel.findFirst.mockResolvedValueOnce(null);
-      const response = await fetch(`${baseUrl}/assignments/missing`);
+      const response = await fetch(`${baseUrl}/assignments/missing?lang=fr`);
       expect(response.status).toBe(404);
-      expect(loadRoot).not.toHaveBeenCalled();
+      expect(response.headers.get('Content-Type')).toMatch(/^text\/html/);
+      expect(await response.json()).toEqual({
+        activeLanguages: ['en', 'fr'],
+        kind: 'unavailable',
+        language: 'fr',
+        reason: 'ASSIGNMENT_NOT_FOUND'
+      });
     });
 
-    it('should refuse a completed assignment, so a patient cannot submit it twice', async () => {
+    it('should tell a patient who reopens a completed assignment so, rather than let them submit it twice', async () => {
       storeAssignment({ completedAt: new Date() });
       const response = await fetch(`${baseUrl}/assignments/assignment-1`);
       expect(response.status).toBe(409);
-      expect(await response.json()).toEqual({
-        error: 'Conflict',
-        message: 'Assignment already completed',
-        statusCode: 409
+      expect(response.headers.get('Content-Type')).toMatch(/^text\/html/);
+      expect(await response.json()).toMatchObject({ kind: 'unavailable', reason: 'ASSIGNMENT_COMPLETED' });
+    });
+
+    it('should tell a patient who opens an expired link so, though a page already open may still submit', async () => {
+      storeAssignment({ expiresAt: new Date() });
+      const response = await fetch(`${baseUrl}/assignments/assignment-1`);
+      expect(response.status).toBe(410);
+      expect(await response.json()).toMatchObject({ kind: 'unavailable', reason: 'ASSIGNMENT_EXPIRED' });
+    });
+
+    it('should call an assignment completed before its link expired completed, not expired', async () => {
+      storeAssignment({ completedAt: new Date(), expiresAt: new Date(0) });
+      await expect(getRootProps('/assignments/assignment-1')).resolves.toMatchObject({
+        reason: 'ASSIGNMENT_COMPLETED'
       });
     });
 
@@ -95,19 +111,25 @@ describe('rootRouter', () => {
       storeAssignment({ targetStringified: JSON.stringify({ id: 'instrument-1' }) });
       const response = await fetch(`${baseUrl}/assignments/assignment-1`);
       expect(response.status).toBe(500);
-      expect(logger.error).toHaveBeenCalled();
       expect(loadRoot).not.toHaveBeenCalled();
     });
 
-    it('should render the assignment with a token scoped to it, so the page can submit only this assignment', async () => {
+    it('should not call a link inactive when the lookup itself fails, since the assignment may still be open', async () => {
+      prisma.remoteAssignmentModel.findFirst.mockRejectedValueOnce(new Error('database is locked'));
+      const response = await fetch(`${baseUrl}/assignments/assignment-1`);
+      expect(response.status).toBe(500);
+      expect(loadRoot).not.toHaveBeenCalled();
+    });
+
+    it('should render the assignment without the token that authorizes submissions, which only verification gives out', async () => {
       storeAssignment({});
       expect(await getRootProps('/assignments/assignment-1?lang=fr')).toEqual({
         activeLanguages: ['en', 'fr'],
         id: 'assignment-1',
+        initialSeriesIndex: 0,
         kind: 'assignment',
         language: 'fr',
-        target,
-        token: generateToken('assignment-1')
+        target
       });
     });
 
@@ -134,11 +156,6 @@ describe('rootRouter', () => {
     it('should resume a series after the items already submitted, so a returning patient does not repeat them', async () => {
       storeAssignment({ encryptedData: '$item-1$item-2' });
       expect(await getRootProps('/assignments/assignment-1')).toMatchObject({ initialSeriesIndex: 2 });
-    });
-
-    it('should not resume from data that was not written as a series', async () => {
-      storeAssignment({ encryptedData: 'scalar-data' });
-      expect(await getRootProps('/assignments/assignment-1')).not.toHaveProperty('initialSeriesIndex');
     });
   });
 

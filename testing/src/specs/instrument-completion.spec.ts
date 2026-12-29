@@ -14,6 +14,8 @@ const INSTRUMENT_TITLE = 'Happiness Questionnaire';
 // sections (select, radio and number inputs), unlike the flat Happiness Questionnaire.
 const DEMOGRAPHICS_INSTRUMENT_TITLE = 'Enhanced Demographics Questionnaire';
 
+const FILE_INSTRUMENT_TITLE = 'Arbitrary File Upload';
+
 /**
  * Starts a session for a new subject and begins the instrument with this card title. The active
  * session lives in memory, so every step navigates via the sidebar; a hard navigation would drop
@@ -99,6 +101,55 @@ test.describe('instrument completion', () => {
     await expect(page.getByTestId('subject-table-cell-causesOfDissatisfaction').first()).toHaveText('MONEY, FRIENDS');
   });
 
+  test.describe('on a touch screen', () => {
+    test.use({ hasTouch: true });
+
+    // Without `touch-action: none` in the task's stylesheet, which the unit tests load as an empty module,
+    // the browser takes this drag as a pan and stops reporting it after the first move.
+    test('should keep the Breakout Task paddle over a finger that is dragged below the canvas', async ({
+      getPageModel,
+      page,
+      uniqueId
+    }) => {
+      await beginInstrument(getPageModel, page, `Breakout${uniqueId}`, 'Breakout Task');
+      const frame = page.frameLocator('iframe[name="interactive-instrument"]');
+      await frame.getByRole('button', { name: 'Start' }).tap();
+
+      const canvas = frame.locator('canvas');
+      const box = (await canvas.boundingBox())!;
+
+      // `page.touchscreen` can only tap.
+      const cdpSession = await page.context().newCDPSession(page);
+      const touch = (type: 'touchMove' | 'touchStart', offset: number) => {
+        return cdpSession.send('Input.dispatchTouchEvent', {
+          touchPoints: [{ x: box.x + offset, y: box.y + box.height + 10 }],
+          type
+        });
+      };
+      await touch('touchStart', box.width * 0.5);
+      await touch('touchMove', box.width * 0.4);
+
+      // The paddle is all that is drawn in the bottom row of the canvas.
+      const paddleCenter = () => {
+        return canvas.evaluate((element: HTMLCanvasElement) => {
+          const { data } = element.getContext('2d')!.getImageData(0, element.height - 1, element.width, 1);
+          const isPainted = Array.from({ length: element.width }, (_, x) => data[x * 4 + 3]! > 0);
+          const center = (isPainted.indexOf(true) + isPainted.lastIndexOf(true)) / 2;
+          return (center * element.clientWidth) / element.width;
+        });
+      };
+      // The finger moves before each reading, since the paddle returns to the center when a life is lost.
+      let fingerOffset = box.width * 0.25;
+      await expect
+        .poll(async () => {
+          fingerOffset += 1;
+          await touch('touchMove', fingerOffset);
+          return (await paddleCenter()) - fingerOffset;
+        })
+        .toBeCloseTo(0, -1);
+    });
+  });
+
   test('should report validation errors localized and under their own fields, focusing the first', async ({
     getPageModel,
     page,
@@ -168,6 +219,38 @@ test.describe('instrument completion', () => {
     await openSubjectRecords(page, DEMOGRAPHICS_INSTRUMENT_TITLE);
     await expect(page.getByTestId('subject-table-cell-postalCode').first()).toHaveText('H4H 1R3');
     await expect(page.getByTestId('subject-table-cell-ageAtImmigration').first()).toHaveText('0');
+  });
+
+  // The browser sends a file straight to the object store, which CI does not run, so its answers are
+  // routed. Reading the subject's records back would prove nothing: the api hides an unfinished one.
+  test('should finish the same record when a file upload that lost its connection is submitted again', async ({
+    getPageModel,
+    page,
+    uniqueId
+  }) => {
+    const instrumentPage = await beginInstrument(getPageModel, page, `FileRetry${uniqueId}`, FILE_INSTRUMENT_TITLE);
+    const createRequests: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/v1/instrument-records')) {
+        createRequests.push(request.url());
+      }
+    });
+    await page.route(/\/files\/file_0\?/, (route) => route.abort('connectionreset'), { times: 1 });
+
+    await instrumentPage.fileInputs.setInputFiles({
+      buffer: Buffer.from('scan'),
+      mimeType: 'text/plain',
+      name: 'scan.txt'
+    });
+    await instrumentPage.submit();
+    await expect(instrumentPage.uploadFailure).toBeVisible();
+
+    await page.route(/\/files\/file_0\?/, (route) => {
+      return route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, status: 200 });
+    });
+    await instrumentPage.submit();
+    await expect(instrumentPage.savedNotice).toBeVisible();
+    expect(createRequests).toHaveLength(1);
   });
 
   // Records collected in person carry no assignmentId, and MongoDB indexes a missing field as null,

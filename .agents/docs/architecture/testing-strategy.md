@@ -13,6 +13,11 @@ What is tested where, and what CI blocks a merge on. Writing an e2e test is
 | End-to-end  | Playwright | `testing/src/specs/`                                                  | `pnpm test:e2e`      |
 | Type-check  | oxlint     | code that fails to compile if the type breaks, e.g. `*.test-d.ts`     | `pnpm lint`          |
 
+**No tier runs a production image.** The e2e suite starts each app outside Docker, so a change confined
+to a `Dockerfile`, a container entrypoint such as `apps/gateway/scripts/run.sh`, or
+`docker-compose.yaml` cannot have a test here. Verify it on the built image and report what you ran,
+and what it showed, in the PR.
+
 `apps/api` unit tests mock the Prisma layer entirely. The integration suites boot the real app on an
 in-memory replica set (`apps/api/AGENTS.md` §Tests), so a permissions or row-scoping change is tested
 there, at a few milliseconds a case; an e2e spec is for what needs the browser and the other apps.
@@ -153,7 +158,9 @@ counts their functions twice in the merged report.
 ## What CI gates
 
 `.github/workflows/ci.yaml`, one job, on `pull_request` to `main` or a `release/**` branch and
-`workflow_dispatch` only — a push alone runs nothing. In order: `./scripts/generate-env.sh`, `pnpm install --frozen-lockfile`,
+`workflow_dispatch` only — a push alone runs nothing. In order: the release blocker check, which acts only
+on a pull request to `main` that raises the version (`release-channels.md`),
+`./scripts/generate-env.sh`, `pnpm install --frozen-lockfile`,
 `pnpm lint`, `pnpm test:coverage`, Playwright install (chromium, capped at 10 minutes, after
 lint and unit tests so a hung download cannot hide them), `pnpm test:e2e`. `actions/cache` restores
 `.turbo/cache` before the first of them: a pull request reads the caches its own earlier runs saved

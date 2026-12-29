@@ -1,6 +1,6 @@
 import React from 'react';
 
-import type { Assignment } from '@opendatacapture/schemas/assignment';
+import type { Assignment, DeleteBulkAssignmentsResult } from '@opendatacapture/schemas/assignment';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,7 @@ import { DeleteRemoteAssignments } from '@/components/DeleteRemoteAssignments/De
 
 import '@/services/i18n';
 
-type DeleteMutationOptions = { onSuccess: () => void };
+type DeleteMutationOptions = { onSuccess: (result: DeleteBulkAssignmentsResult) => void };
 
 type MockState = {
   assignments?: Assignment[];
@@ -64,12 +64,7 @@ const wrapper = ({ children }: { children: React.ReactNode }) => {
 };
 
 const renderComponent = (props: Partial<React.ComponentProps<typeof DeleteRemoteAssignments>> = {}) => {
-  const onBack = vi.fn();
-  const result = render(
-    <DeleteRemoteAssignments groupId="group-1" subjectIdDisplayLength={9} onBack={onBack} {...props} />,
-    { wrapper }
-  );
-  return { ...result, onBack };
+  return render(<DeleteRemoteAssignments groupId="group-1" subjectIdDisplayLength={9} {...props} />, { wrapper });
 };
 
 const rowCheckbox = (id: string) => screen.getByTestId(`delete-select-assignment-${id}`);
@@ -84,6 +79,10 @@ const renderedRowIds = () => {
     .map((element) => element.getAttribute('data-testid')!.replace('delete-select-assignment-', ''));
 };
 
+const mockDeleteResult = (result: DeleteBulkAssignmentsResult) => {
+  mocks.deleteMutate.mockImplementation((_, options) => options.onSuccess(result));
+};
+
 const openConfirmation = (...ids: string[]) => {
   ids.forEach((id) => fireEvent.click(rowCheckbox(id)));
   fireEvent.click(deleteSelectedButton());
@@ -93,6 +92,7 @@ describe('DeleteRemoteAssignments', () => {
   beforeEach(() => {
     cleanup();
     vi.resetAllMocks();
+    vi.unstubAllEnvs();
     mocks.assignments = [];
     mocks.instrumentInfo = [];
     mocks.isPending = false;
@@ -101,7 +101,7 @@ describe('DeleteRemoteAssignments', () => {
   it('should show an empty state when there are no deletable assignments', () => {
     mocks.assignments = [makeAssignment({ id: 'a-1', status: 'COMPLETE' })];
     renderComponent();
-    expect(screen.getByText(/no outstanding or expired/i)).toBeTruthy();
+    expect(screen.getByText(/no assignments in this group can be deleted/i)).toBeTruthy();
     expect(screen.queryByTestId('delete-selected-assignments')).toBeNull();
   });
 
@@ -109,7 +109,7 @@ describe('DeleteRemoteAssignments', () => {
     mocks.assignments = undefined;
     mocks.instrumentInfo = undefined;
     renderComponent();
-    expect(screen.getByText(/no outstanding or expired/i)).toBeTruthy();
+    expect(screen.getByText(/no assignments in this group can be deleted/i)).toBeTruthy();
   });
 
   it('should keep the selected bulk expiry day east of UTC even when the local day has rolled over', () => {
@@ -124,6 +124,36 @@ describe('DeleteRemoteAssignments', () => {
     renderComponent();
     expect(screen.getByText('2027-09-02')).toBeTruthy();
     expect(screen.getByText('2027-09-10')).toBeTruthy();
+  });
+
+  it('should show the day picked in Toronto to a reader in Tokyo, where the link stops a day later', () => {
+    vi.stubEnv('TZ', 'Asia/Tokyo');
+    mocks.assignments = [
+      makeAssignment({ expiresAt: new Date('2030-01-16T04:59:59.999Z'), expiryTimeZone: 'America/Toronto', id: 'a-1' })
+    ];
+    renderComponent();
+    expect(screen.getByText('2030-01-15')).toBeTruthy();
+  });
+
+  it('should not format the dates of every row again when one is selected, which would slow each click', () => {
+    const assignment = makeAssignment({ id: 'a-1' });
+    const formatCreatedAt = vi.spyOn(assignment.createdAt, 'getTimezoneOffset');
+    mocks.assignments = [assignment];
+    renderComponent();
+    const callsToRender = formatCreatedAt.mock.calls.length;
+    fireEvent.click(rowCheckbox('a-1'));
+    expect(isChecked(rowCheckbox('a-1'))).toBe(true);
+    expect(formatCreatedAt).toHaveBeenCalledTimes(callsToRender);
+  });
+
+  it('should not list an assignment that expired after part of a series was submitted, since its records belong to it', () => {
+    mocks.assignments = [
+      makeAssignment({ id: 'a-1', status: 'EXPIRED' }),
+      makeAssignment({ id: 'a-2', recordsDate: new Date('2027-09-01T00:00:00Z'), status: 'EXPIRED' })
+    ];
+    renderComponent();
+    expect(rowCheckbox('a-1')).toBeTruthy();
+    expect(screen.getAllByTestId('assignment-status')).toHaveLength(1);
   });
 
   it('should list outstanding and expired assignments', () => {
@@ -262,36 +292,25 @@ describe('DeleteRemoteAssignments', () => {
     expect(mocks.deleteMutate.mock.lastCall?.[0]).toEqual({ ids: ['a-1'] });
   });
 
-  it('should clear the selection, close the dialog and go back once the deletion succeeds', () => {
-    mocks.deleteMutate.mockImplementation((_, options) => options.onSuccess());
+  it('should clear the selection and close the dialog once the deletion succeeds', () => {
+    mockDeleteResult({ deletedCount: 1, failedIds: [] });
     mocks.assignments = [makeAssignment({ id: 'a-1' })];
-    const { onBack } = renderComponent();
+    renderComponent();
     openConfirmation('a-1');
     fireEvent.click(confirmButton());
     expect(screen.queryByTestId('confirm-delete-assignments')).toBeNull();
     expect(deleteSelectedButton().disabled).toBe(true);
-    expect(onBack).toHaveBeenCalledOnce();
   });
 
-  it('should stay on the page after a successful deletion when there is nowhere to go back to', () => {
-    mocks.deleteMutate.mockImplementation((_, options) => options.onSuccess());
-    mocks.assignments = [makeAssignment({ id: 'a-1' })];
-    renderComponent({ onBack: undefined });
-    openConfirmation('a-1');
+  it('should keep only the failed assignments selected, so Delete Selected retries them', () => {
+    mockDeleteResult({ deletedCount: 1, failedIds: ['a-2'] });
+    mocks.assignments = [makeAssignment({ id: 'a-1' }), makeAssignment({ id: 'a-2' })];
+    renderComponent();
+    openConfirmation('a-1', 'a-2');
     fireEvent.click(confirmButton());
-    expect(screen.getByTestId('delete-remote-assignments')).toBeTruthy();
     expect(screen.queryByTestId('confirm-delete-assignments')).toBeNull();
-  });
-
-  it('should go back when the back button is clicked', () => {
-    const { onBack } = renderComponent();
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    expect(onBack).toHaveBeenCalledOnce();
-  });
-
-  it('should hide the back button when there is nowhere to go back to', () => {
-    renderComponent({ onBack: undefined });
-    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    expect(isChecked(rowCheckbox('a-1'))).toBe(false);
+    expect(isChecked(rowCheckbox('a-2'))).toBe(true);
   });
 
   it('should disable confirmation while a deletion is in flight, so it is not submitted twice', () => {

@@ -3,7 +3,7 @@
 import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import axios, { isAxiosError } from 'axios';
-import type { InternalAxiosRequestConfig } from 'axios';
+import type { AxiosError, InternalAxiosRequestConfig } from 'axios';
 
 import { config } from '@/config';
 import { useAppStore } from '@/store';
@@ -14,8 +14,9 @@ declare module 'axios' {
     meta?: {
       disableDefaultAuth?: boolean;
       // Suppress the generic "HTTP Request Failed" toast so a caller can show its own specific error
-      // message (e.g. a mutation onError) without the user seeing two notifications.
-      disableDefaultErrorNotification?: boolean;
+      // message (e.g. a mutation onError) without the user seeing two notifications. A function
+      // suppresses it only for the errors it returns true for.
+      disableDefaultErrorNotification?: ((error: AxiosError) => boolean) | boolean;
       // Let a 401 reject like any other error instead of holding the request until the user has
       // signed in again. For the request that renews the token, which is how the app learns it cannot.
       disableDefaultReauthentication?: boolean;
@@ -206,7 +207,11 @@ axios.interceptors.response.use(
       }
     }
 
-    if (isAxiosError(error) && error.config?.meta?.disableDefaultErrorNotification) {
+    const isNotificationDisabled = requestConfig?.meta?.disableDefaultErrorNotification;
+    if (
+      isAxiosError(error) &&
+      (typeof isNotificationDisabled === 'function' ? isNotificationDisabled(error) : isNotificationDisabled)
+    ) {
       return Promise.reject(error);
     }
     const notifications = useNotificationsStore.getState();

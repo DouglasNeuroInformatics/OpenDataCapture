@@ -13,11 +13,24 @@ export function useUpdateSubjectIdentificationSettingsMutation() {
   return useMutation({
     mutationFn: async (data: $UpdateSubjectIdentificationSettingsData) => {
       const response = await axios.put('/v1/subjects/identification/settings', data, {
-        meta: { disableDefaultErrorNotification: true }
+        meta: {
+          disableDefaultErrorNotification: true,
+          // Turning off the saving of names deletes one from every subject in the instance.
+          disableDefaultTimeout: data.isNameSavingEnabled === false
+        }
       });
       return $SubjectIdentificationSettings.parseAsync(response.data);
     },
-    onSuccess(data) {
+    onSettled(_data, _error, { isNameSavingEnabled }) {
+      // Removed rather than invalidated, which would show a deleted name until the subject is fetched
+      // again. On failure too, since the names are gone if only the answer was lost.
+      if (isNameSavingEnabled === false) {
+        queryClient.removeQueries({ queryKey: ['subjects'] });
+      }
+    },
+    async onSuccess(data) {
+      // A read that began before the save would otherwise put the old settings back when it ends.
+      await queryClient.cancelQueries({ queryKey: subjectIdentificationSettingsQueryOptions().queryKey });
       // Seeded from the response rather than invalidated: the tab decides whether to ask for
       // confirmation from whether a definition is stored, which must be true right after the first save.
       queryClient.setQueryData(subjectIdentificationSettingsQueryOptions().queryKey, data);

@@ -21,12 +21,14 @@ const mocks = vi.hoisted(() => {
     logout: vi.fn(),
     setActiveWalkthrough: vi.fn()
   };
-  return { navigate: vi.fn(), store };
+  return { isStartingSession: false, navigate: vi.fn(), store };
 });
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => mocks.navigate
 }));
+
+vi.mock('@/hooks/useIsStartingSession', () => ({ useIsStartingSession: () => mocks.isStartingSession }));
 
 vi.mock('@/store', () => ({
   useAppStore: (selector: (store: typeof mocks.store) => unknown) => selector(mocks.store)
@@ -39,6 +41,7 @@ const openMenu = () => {
 
 describe('UserDropup', () => {
   beforeEach(() => {
+    mocks.isStartingSession = false;
     mocks.store.currentSession = null;
     mocks.store.currentUser = { username: 'jane.doe' };
     mocks.navigate.mockReset();
@@ -89,6 +92,12 @@ describe('UserDropup', () => {
 
   it('should disable the tutorial during a session, since the walkthrough would navigate away from it', () => {
     mocks.store.currentSession = { id: 'session-1' };
+    openMenu();
+    expect(screen.getByTestId('user-dropup-tutorial').hasAttribute('data-disabled')).toBe(true);
+  });
+
+  it('should disable the tutorial while a session is being started, since it would take the user away from the details', () => {
+    mocks.isStartingSession = true;
     openMenu();
     expect(screen.getByTestId('user-dropup-tutorial').hasAttribute('data-disabled')).toBe(true);
   });

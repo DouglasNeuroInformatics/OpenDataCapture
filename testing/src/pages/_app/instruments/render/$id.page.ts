@@ -18,6 +18,8 @@ export class RenderInstrumentPage extends AppPage {
   readonly errorMessages: Locator;
   /** The red notice under the submit button after a submission fails validation. */
   readonly errorSummary: Locator;
+  /** The hidden input behind the drop area of each file group, in the instrument's order. */
+  readonly fileInputs: Locator;
   /** The first field, in render order, that libui marked with an error message. */
   readonly firstInvalidField: Locator;
   /** The Happiness Questionnaire's affirmative answer to "are you satisfied with your life?". */
@@ -30,6 +32,8 @@ export class RenderInstrumentPage extends AppPage {
   readonly seriesCompletionHeading: Locator;
   readonly submitButton: Locator;
   readonly summaryHeading: Locator;
+  /** Shown above the submit button of a file instrument when its last submission did not go through. */
+  readonly uploadFailure: Locator;
 
   constructor(page: Page) {
     super(page);
@@ -44,6 +48,8 @@ export class RenderInstrumentPage extends AppPage {
     this.summaryHeading = page.getByRole('heading', { name: /Summary of Results/i });
     this.errorMessages = page.getByTestId('error-message-text');
     this.errorSummary = page.getByTestId('form-error-summary');
+    this.fileInputs = page.getByTestId('dropzone').locator('input[type="file"]');
+    this.uploadFailure = page.getByTestId('error-box').filter({ hasText: 'Something Went Wrong' });
     this.firstInvalidField = page.locator('[data-field-group]:has([data-testid="error-message-text"])').first();
   }
 

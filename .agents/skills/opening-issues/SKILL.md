@@ -17,7 +17,7 @@ only labels that already exist.
 | Priority   | exactly one                                  | `Priority: Critical`, `Priority: High`, `Priority: Medium`, `Priority: Low`                                                                  |
 | Difficulty | one, except a `Discussion` or a `Needs Info` | `Difficulty: Low`, `Difficulty: Medium`, `Difficulty: High`, `Difficulty: Very High`                                                         |
 | Area       | one or more — where the fix lands            | `Area: API`, `Area: Web`, `Area: Gateway`, `Area: Playground`, `Area: Instruments`, `Area: Shared`, `Area: Outreach`, `Area: Infrastructure` |
-| Flags      | every one that is true                       | `Performance`, `Security`, `Good First Issue`, `Needs Info`, `Needs Decision`, `Upstream`                                                    |
+| Flags      | every one that is true                       | `Performance`, `Security`, `Good First Issue`, `Needs Info`, `Needs Decision`, `Upstream`, `Release Blocker`                                 |
 
 Estimate difficulty against the current code, counting the unit tests that keep coverage at 100%.
 

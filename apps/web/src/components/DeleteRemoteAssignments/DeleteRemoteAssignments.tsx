@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 
-import { toBasicISOString } from '@douglasneuroinformatics/libjs';
 import { Button, Card, Checkbox, Dialog } from '@douglasneuroinformatics/libui/components';
 import { useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { Assignment } from '@opendatacapture/schemas/assignment';
@@ -15,6 +14,7 @@ import { useAssignmentsQuery } from '@/hooks/useAssignmentsQuery';
 import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useDeleteBulkAssignmentsMutation } from '@/hooks/useDeleteBulkAssignmentsMutation';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
+import { getExpiryDay } from '@/utils/assignment-expiry';
 import { resolveTheme } from '@/utils/chart-theme';
 import { getAssignmentStatusColor } from '@/utils/tag-colors';
 
@@ -45,11 +45,10 @@ const StatusCell = ({ status }: { status: 'EXPIRED' | 'OUTSTANDING' }) => {
 
 export type DeleteRemoteAssignmentsProps = {
   groupId: string;
-  onBack?: () => void;
   subjectIdDisplayLength: number;
 };
 
-export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLength }: DeleteRemoteAssignmentsProps) => {
+export const DeleteRemoteAssignments = ({ groupId, subjectIdDisplayLength }: DeleteRemoteAssignmentsProps) => {
   const { t } = useTranslation();
   const { formatISODate } = useDateFormatters();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -59,22 +58,25 @@ export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLengt
   const instrumentInfoQuery = useInstrumentInfoQuery();
   const deleteMutation = useDeleteBulkAssignmentsMutation();
 
-  const instrumentMap = new Map<string, UnilingualInstrumentInfo>(
-    (instrumentInfoQuery.data ?? []).map((info) => [info.id, info])
-  );
-
-  const deletableAssignments = (assignmentsQuery.data ?? []).filter(
-    (a): a is Assignment & { status: 'EXPIRED' | 'OUTSTANDING' } => a.status === 'OUTSTANDING' || a.status === 'EXPIRED'
-  );
-
-  const rows: AssignmentRow[] = deletableAssignments.map((assignment) => ({
-    createdAt: formatISODate(assignment.createdAt),
-    expiresAt: toBasicISOString(assignment.expiresAt),
-    id: assignment.id,
-    instrument: instrumentMap.get(assignment.instrumentId)?.details.title ?? assignment.instrumentId,
-    status: assignment.status,
-    subject: removeSubjectIdScope(assignment.subjectId).slice(0, subjectIdDisplayLength)
-  }));
+  const rows = useMemo<AssignmentRow[]>(() => {
+    const instrumentMap = new Map<string, UnilingualInstrumentInfo>(
+      (instrumentInfoQuery.data ?? []).map((info) => [info.id, info])
+    );
+    const deletableAssignments = (assignmentsQuery.data ?? []).filter(
+      (a): a is Assignment & { status: 'EXPIRED' | 'OUTSTANDING' } => {
+        // One that expired after part of a series was submitted has records, so the API keeps it.
+        return a.status === 'OUTSTANDING' || (a.status === 'EXPIRED' && !a.recordsDate);
+      }
+    );
+    return deletableAssignments.map((assignment) => ({
+      createdAt: formatISODate(assignment.createdAt),
+      expiresAt: getExpiryDay(assignment),
+      id: assignment.id,
+      instrument: instrumentMap.get(assignment.instrumentId)?.details.title ?? assignment.instrumentId,
+      status: assignment.status,
+      subject: removeSubjectIdScope(assignment.subjectId).slice(0, subjectIdDisplayLength)
+    }));
+  }, [assignmentsQuery.data, formatISODate, instrumentInfoQuery.data, subjectIdDisplayLength]);
 
   const toggle = (id: string) => {
     const next = new Set(selectedIds);
@@ -103,10 +105,9 @@ export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLengt
     deleteMutation.mutate(
       { ids: [...selectedIds] },
       {
-        onSuccess() {
-          setSelectedIds(new Set());
+        onSuccess({ failedIds }) {
+          setSelectedIds(new Set(failedIds));
           setIsConfirmOpen(false);
-          onBack?.();
         }
       }
     );
@@ -121,9 +122,9 @@ export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLengt
           </Card.Title>
           <Card.Description>
             {t({
-              en: 'Select outstanding or expired assignments to delete.',
-              es: 'Seleccione las tareas pendientes o expiradas para eliminar.',
-              fr: 'Sélectionnez les tâches en attente ou expirées à supprimer.'
+              en: 'Select outstanding or expired assignments to delete. An assignment with submitted answers that have been imported is kept.',
+              es: 'Seleccione las tareas pendientes o expiradas para eliminar. Una tarea cuyas respuestas enviadas ya se importaron se conserva.',
+              fr: 'Sélectionnez les tâches en attente ou expirées à supprimer. Une tâche dont les réponses envoyées ont été importées est conservée.'
             })}
           </Card.Description>
         </div>
@@ -131,9 +132,9 @@ export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLengt
         {rows.length === 0 ? (
           <p className="text-muted-foreground py-8 text-center text-sm italic">
             {t({
-              en: 'No outstanding or expired assignments in this group.',
-              es: 'No hay tareas pendientes o expiradas en este grupo.',
-              fr: 'Aucune tâche en attente ou expirée dans ce groupe.'
+              en: 'No assignments in this group can be deleted.',
+              es: 'Ninguna tarea de este grupo se puede eliminar.',
+              fr: 'Aucune tâche de ce groupe ne peut être supprimée.'
             })}
           </p>
         ) : (
@@ -234,11 +235,6 @@ export const DeleteRemoteAssignments = ({ groupId, onBack, subjectIdDisplayLengt
         )}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t px-6 py-3">
-        {onBack && (
-          <Button className="mr-auto" type="button" variant="outline" onClick={onBack}>
-            {t({ en: 'Back', es: 'Volver', fr: 'Retour' })}
-          </Button>
-        )}
         {rows.length > 0 && (
           <Button
             data-testid="delete-selected-assignments"

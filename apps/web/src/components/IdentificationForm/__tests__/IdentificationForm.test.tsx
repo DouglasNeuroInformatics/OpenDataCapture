@@ -63,7 +63,7 @@ const setField = (name: string, value: string) => {
   fireEvent.change(field(name)!, { target: { value } });
 };
 
-/** The date field commits what was typed only once the input loses focus. */
+/** The date field commits what was typed once the input loses focus. */
 const setDateOfBirth = (value: string) => {
   const input = screen.getByTestId('date-input');
   fireEvent.focus(input);
@@ -182,6 +182,7 @@ describe('IdentificationForm', () => {
         fields: [{ label: { en: 'Animal ID' }, pattern: '[A-Z]{2}[0-9]+' }],
         iterations: 1000,
         label: { en: 'Animal information' },
+        revision: 'r1',
         salt: '0f'.repeat(32)
       };
       settings.offeredMethods = ['CUSTOM_ID', 'PERSONAL_INFO', 'CUSTOM_FIELDS'];
@@ -190,13 +191,13 @@ describe('IdentificationForm', () => {
 
     it('should ask only for the fields the administrator defined', () => {
       renderForm();
-      expect(field('customField0')).toBeTruthy();
+      expect(field('customField0_r1')).toBeTruthy();
       expect(['id', 'firstName', 'lastName', 'dateOfBirth', 'sex'].some((name) => field(name))).toBe(false);
     });
 
     it('should identify the subject by the id derived from the fields, as Start Session does', async () => {
       const onSubmit = renderForm();
-      setField('customField0', 'ab-12');
+      setField('customField0_r1', 'ab-12');
       submit();
       const id = await deriveCustomFieldsSubjectId(['ab-12'], { iterations: 1000, salt: '0f'.repeat(32) });
       await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ id }));
@@ -204,9 +205,9 @@ describe('IdentificationForm', () => {
 
     it('should refuse a value the field rejects', async () => {
       const onSubmit = renderForm();
-      setField('customField0', '12');
+      setField('customField0_r1', '12');
       submit();
-      await waitFor(() => expect(fieldsWithErrors()).toEqual(['customField0']));
+      await waitFor(() => expect(fieldsWithErrors()).toEqual(['customField0_r1']));
       expect(onSubmit).not.toHaveBeenCalled();
     });
   });

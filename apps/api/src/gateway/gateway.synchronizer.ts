@@ -63,20 +63,14 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
     try {
       await this.gatewayService.updateRemoteSetupState({ activeLanguages: setupState.activeLanguages });
     } catch (err) {
-      this.loggingService.error({
-        cause: err,
-        error: 'Failed to Update Remote Setup State'
-      });
+      this.loggingService.error(new Error('Failed to Update Remote Setup State', { cause: err }));
     }
 
     let remoteAssignments: RemoteAssignment[];
     try {
       remoteAssignments = await this.gatewayService.fetchRemoteAssignments();
     } catch (err) {
-      this.loggingService.error({
-        cause: err,
-        error: 'Failed to Fetch Remote Assignments'
-      });
+      this.loggingService.error(new Error('Failed to Fetch Remote Assignments', { cause: err }));
       return;
     }
 
@@ -86,22 +80,30 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
       // A failure for one assignment must not prevent the others from being synchronized. The status
       // is left untouched so the assignment is retried on the next interval.
       try {
+        let recordsDate: Date | null = null;
         if (assignment.status === 'OUTSTANDING') {
           continue;
         } else if (assignment.status === 'COMPLETE') {
           await this.handleAssignmentComplete(assignment);
+          recordsDate = assignment.completedAt;
+        } else if (assignment.status === 'EXPIRED' && assignment.encryptedData) {
+          // The items of a series submitted before the link expired are imported as those of one that
+          // ended early. If none has been since the gateway began to record when, only the date of the
+          // link is known.
+          recordsDate = assignment.lastSubmittedAt ?? assignment.createdAt;
+          await this.importSubmission(assignment, recordsDate);
         } else {
           await this.gatewayService.deleteRemoteAssignment(assignment.id);
         }
         await this.assignmentsService.updateStatusById(assignment.id, {
           completedAt: assignment.completedAt,
+          recordsDate,
           status: assignment.status
         });
       } catch (err) {
-        this.loggingService.error({
-          cause: err,
-          error: `Failed to synchronize remote assignment with ID: ${assignment.id}`
-        });
+        this.loggingService.error(
+          new Error(`Failed to synchronize remote assignment with ID: ${assignment.id}`, { cause: err })
+        );
       }
     }
   }
@@ -124,29 +126,30 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
         await this.gatewayService.deleteRemoteAssignment(id);
         this.loggingService.log(`Deleted orphaned remote assignment with ID: ${id}`);
       } catch (err) {
-        this.loggingService.error({
-          cause: err,
-          error: `Failed to delete orphaned remote assignment with ID: ${id}`
-        });
+        this.loggingService.error(
+          new Error(`Failed to delete orphaned remote assignment with ID: ${id}`, { cause: err })
+        );
       }
     }
     return remoteAssignments.filter(({ id }) => existingIds.has(id));
   }
 
   private async handleAssignmentComplete(remoteAssignment: RemoteAssignment) {
-    if (!remoteAssignment.encryptedData) {
-      throw new Error(`Data is undefined for completed remote assignment with id '${remoteAssignment.id}'`);
-    }
-    const assignment = await this.assignmentsService.findById(remoteAssignment.id);
-
     if (!remoteAssignment.completedAt) {
-      this.loggingService.error(`Field 'completedAt' is null for assignment '${assignment.id}'`);
-      return;
+      throw new Error(`Field 'completedAt' is null for completed remote assignment with id '${remoteAssignment.id}'`);
+    }
+    await this.importSubmission(remoteAssignment, remoteAssignment.completedAt);
+  }
+
+  /** Creates the session and records of what was submitted, then deletes the gateway's copy. */
+  private async importSubmission(remoteAssignment: RemoteAssignment, submittedAt: Date) {
+    if (!remoteAssignment.encryptedData) {
+      throw new Error(`Data is undefined for submitted remote assignment with id '${remoteAssignment.id}'`);
     } else if (!remoteAssignment.symmetricKey) {
-      this.loggingService.error(`Field 'symmetricKey' is null for assignment '${assignment.id}'`);
-      return;
+      throw new Error(`Field 'symmetricKey' is null for submitted remote assignment with id '${remoteAssignment.id}'`);
     }
 
+    const assignment = await this.assignmentsService.findById(remoteAssignment.id);
     const instrument = await this.instrumentsService.findById(assignment.instrumentId);
 
     // Checked before anything is written: only the catch below deletes the session, so a throw
@@ -192,7 +195,7 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
     // must fail this import, not be created again as an empty subject in the group.
     const session = await this.sessionsService.create(
       {
-        date: remoteAssignment.completedAt,
+        date: submittedAt,
         groupId: assignment.groupId,
         subjectData: {
           id: assignment.subjectId
@@ -228,16 +231,17 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
         let data: Json;
         try {
           data = await $Json.parseAsync(JSON.parse(decryptedData));
-        } catch (err) {
+        } catch {
           this.loggingService.error({ instrumentId, message: 'Failed to parse decrypted data' });
-          throw err;
+          // The syntax error is left out because it quotes the text, which is the subject's answers.
+          throw new Error('Decrypted data is not valid JSON');
         }
 
         try {
           const record = await this.instrumentRecordsService.create({
             assignmentId: assignment.id,
             data,
-            date: remoteAssignment.completedAt,
+            date: submittedAt,
             groupId: assignment.groupId ?? undefined,
             instrumentId,
             // Preserve which series orchestrated this remote collection in the record's metadata
@@ -277,10 +281,9 @@ export class GatewaySynchronizer implements OnApplicationBootstrap, OnApplicatio
       await this.syncWithTimeout();
       this.loggingService.log(`Done synchronizing with gateway in ${Date.now() - startedAt}ms`);
     } catch (err) {
-      this.loggingService.error({
-        cause: err,
-        error: `Gateway synchronization failed after ${Date.now() - startedAt}ms`
-      });
+      this.loggingService.error(
+        new Error(`Gateway synchronization failed after ${Date.now() - startedAt}ms`, { cause: err })
+      );
     } finally {
       if (!this.isStopped) {
         this.scheduleNextSync();

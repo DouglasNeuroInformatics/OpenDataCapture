@@ -63,6 +63,29 @@ test.describe('subject detail', () => {
     await expect(graphPage.measureDots(MEASURE)).toBeVisible();
   });
 
+  test('should download the graph as a png named after the unscoped subject id', async ({
+    api,
+    isolatedGroupManager,
+    page,
+    uniqueId
+  }) => {
+    const group = await isolatedGroupManager();
+    const subjectId = `Lab$graph-${uniqueId}`;
+    await api.uploadRecords(group.id, await api.findInstrumentIdByName('DNP_HAPPINESS_QUESTIONNAIRE'), [
+      { data: HAPPINESS_RECORD, date: new Date(), subjectId }
+    ]);
+
+    await page.goto(`/datahub/subjects/${subjectId}/graph`);
+    const graphPage = new SubjectGraphPage(page);
+    await graphPage.selectInstrument(INSTRUMENT_TITLE);
+
+    const downloadStarted = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download' }).click();
+    const download = await downloadStarted;
+    // The group's `Lab` prefix is dropped, so the file is named after `graph-<id>` alone.
+    expect(download.suggestedFilename()).toMatch(new RegExp(`^graph-${uniqueId}_.+\\.png$`));
+  });
+
   test('should show the subject, instrument and results sections of a record', async ({
     api,
     isolatedGroupManager,

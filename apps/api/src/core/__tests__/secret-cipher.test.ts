@@ -28,7 +28,7 @@ describe('decryptSecret', () => {
   it('should throw when the key differs, which is what a rotated SECRET_KEY looks like', () => {
     const encrypted = encryptSecret('hunter2', SECRET_KEY);
     expect(() => decryptSecret(encrypted, 'a-completely-different-key')).toThrow(
-      'Unsupported state or unable to authenticate data'
+      'Failed to decrypt secret: it was altered, or encrypted under a different SECRET_KEY'
     );
   });
 
@@ -47,7 +47,7 @@ describe('decryptSecret', () => {
     const flipped = Buffer.from(ciphertext, 'base64');
     flipped[0] = (flipped[0] ?? 0) ^ 0xff;
     expect(() => decryptSecret([iv, authTag, flipped.toString('base64')].join('.'), SECRET_KEY)).toThrow(
-      'Unsupported state or unable to authenticate data'
+      'Failed to decrypt secret: it was altered, or encrypted under a different SECRET_KEY'
     );
   });
 });

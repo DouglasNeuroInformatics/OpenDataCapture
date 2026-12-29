@@ -8,21 +8,24 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { ContextMenu } from '../ContextMenu';
 
+// Test scaffolding rather than copy, so it is not translated -- `jsx-no-literals` still applies here.
+const LABELS = { cancel: 'Cancel', confirm: 'Confirm', delete: 'Delete', file: 'File' };
+
 const MenuWithDialog = () => {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
       <ContextMenu>
-        <ContextMenu.Trigger>File</ContextMenu.Trigger>
+        <ContextMenu.Trigger>{LABELS.file}</ContextMenu.Trigger>
         <ContextMenu.Content>
-          <ContextMenu.Item onSelect={() => setIsOpen(true)}>Delete</ContextMenu.Item>
+          <ContextMenu.Item onSelect={() => setIsOpen(true)}>{LABELS.delete}</ContextMenu.Item>
         </ContextMenu.Content>
       </ContextMenu>
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <Dialog.Content>
-          <Dialog.Title>Confirm</Dialog.Title>
+          <Dialog.Title>{LABELS.confirm}</Dialog.Title>
           <button type="button" onClick={() => setIsOpen(false)}>
-            Cancel
+            {LABELS.cancel}
           </button>
         </Dialog.Content>
       </Dialog>
@@ -37,9 +40,9 @@ describe('ContextMenu', () => {
 
   it('should leave the page clickable after a dialog opened from it closes', async () => {
     render(<MenuWithDialog />);
-    fireEvent.contextMenu(screen.getByText('File'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    fireEvent.contextMenu(screen.getByText(LABELS.file));
+    fireEvent.click(screen.getByRole('menuitem', { name: LABELS.delete }));
+    fireEvent.click(await screen.findByRole('button', { name: LABELS.cancel }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.body.style.pointerEvents).toBe('');
   });

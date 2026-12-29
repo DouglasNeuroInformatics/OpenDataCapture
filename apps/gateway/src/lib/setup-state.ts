@@ -29,10 +29,9 @@ const parseAcceptLanguage = (header: string): string[] => {
 /**
  * The setup state of the instance this gateway serves, as last pushed by `apps/api`.
  *
- * Held in memory, consistent with the verification set in `assignment-verification.ts`. It is a
- * copy of state the API owns rather than a record of anything that happens here, and the API
- * re-sends it every `GATEWAY_REFRESH_INTERVAL`, so a restart costs at most one interval on the
- * defaults below.
+ * Held in memory. It is a copy of state the API owns rather than a record of anything that happens
+ * here, and the API re-sends it every `GATEWAY_REFRESH_INTERVAL`, so a restart costs at most one
+ * interval on the defaults below.
  */
 let setupState: null | RemoteSetupState = null;
 

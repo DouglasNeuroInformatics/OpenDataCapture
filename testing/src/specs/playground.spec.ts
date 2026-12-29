@@ -1,9 +1,10 @@
+import { ok } from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 import { generatePlaygroundURL } from '@opendatacapture/playground-url';
-import type { Page } from '@playwright/test';
+import type { FrameLocator, Locator, Page } from '@playwright/test';
 
 import { PlaygroundPage } from '../pages/playground/index.page';
 import { playgroundURL } from '../support/env';
@@ -62,6 +63,33 @@ export default defineInstrument({
 `;
 }
 
+/** A form with too many instructions to fit the preview, the second of which spans two lines. */
+function instructionsInstrumentSource(title: string): string {
+  return `
+import { defineInstrument } from '/runtime/v1/@opendatacapture/runtime-core';
+import { z } from '/runtime/v1/zod@3.x';
+
+export default defineInstrument({
+  kind: 'FORM',
+  language: 'en',
+  tags: ['Instructions'],
+  internal: { edition: 1, name: 'INSTRUCTIONS' },
+  clientDetails: {
+    estimatedDuration: 1,
+    instructions: [
+      'Read each question.',
+      'Answer\\nhonestly.',
+      ...Array.from({ length: 50 }, (_, index) => \`Rest after question \${index + 1}.\`)
+    ]
+  },
+  content: {},
+  details: { description: 'Many instructions', license: 'Apache-2.0', title: '${title}' },
+  measures: {},
+  validationSchema: z.object({})
+});
+`;
+}
+
 /**
  * An SVG with a bare `%` and a `#` on a child. esbuild emits it as percent-encoded text
  * (`data:image/svg+xml,<svg …>`) that escapes `#` but leaves the `%`, which only a lenient,
@@ -93,6 +121,38 @@ export default defineInstrument({
     staticAssets: { '/icon.svg': icon }
   },
   details: { description: 'SVG static asset', license: 'Apache-2.0', title: '${title}' },
+  measures: {},
+  validationSchema: z.object({})
+});
+`;
+}
+
+/**
+ * An interactive instrument with a button that finishes it, which leaves the preview a weak reference to
+ * an object of its own frame. The reference is made by the preview's `WeakRef`, since one made by the
+ * frame's own would keep the frame in memory.
+ */
+function finishableInstrumentSource(title: string): string {
+  return `
+import { defineInstrument } from '/runtime/v1/@opendatacapture/runtime-core';
+import { z } from '/runtime/v1/zod@3.x';
+
+export default defineInstrument({
+  kind: 'INTERACTIVE',
+  language: 'en',
+  tags: ['Memory'],
+  internal: { edition: 1, name: 'FINISHABLE' },
+  clientDetails: { estimatedDuration: 1, instructions: ['Click the button'] },
+  content: {
+    render(done) {
+      window.parent.finishedTask = new window.parent.WeakRef(done);
+      const button = document.createElement('button');
+      button.textContent = 'Finish';
+      button.addEventListener('click', () => done({}));
+      document.body.append(button);
+    }
+  },
+  details: { description: 'Finishes on a click', license: 'Apache-2.0', title: '${title}' },
   measures: {},
   validationSchema: z.object({})
 });
@@ -204,6 +264,58 @@ test.describe('playground', () => {
     await expect(playground.$ref.locator('body')).not.toHaveAttribute('data-probe', /./);
   });
 
+  test('should open the instrument a share link already added when the page is reloaded, rather than add another', async ({
+    uniqueId
+  }) => {
+    const title = `Reload ${uniqueId}`;
+    const preview = playground.preview.getByRole('heading', { name: title });
+    // Sharing an edited template gives the link the template's label, so its instrument is added under another one
+    await playground.goto(
+      generatePlaygroundURL({
+        baseURL: playgroundURL,
+        files: [{ content: probeInstrumentSource(title), name: 'index.ts' }],
+        label: 'Unilingual Form'
+      })
+    );
+    await expect(preview).toBeVisible({ timeout: PREVIEW_TIMEOUT });
+    await expect(playground.instrumentSelector).toHaveText('Unilingual Form (1)');
+
+    await playground.$ref.reload();
+    await expect(preview).toBeVisible({ timeout: PREVIEW_TIMEOUT });
+    await expect(playground.instrumentSelector).toHaveText('Unilingual Form (1)');
+    await playground.searchInstruments('Unilingual Form');
+    await expect(playground.instrumentOption('Unilingual Form (1)')).toBeVisible();
+    await expect(playground.instrumentOption('Unilingual Form (2)')).toHaveCount(0);
+    await playground.$ref.keyboard.press('Escape');
+  });
+
+  test("should run a preview link's own code and return to the instrument that the editor holds", async ({
+    uniqueId
+  }) => {
+    const [editorTitle, previewTitle] = [`Editor ${uniqueId}`, `Preview ${uniqueId}`];
+    const createLink = (title: string, options?: { fullscreen: boolean }) => {
+      return generatePlaygroundURL({
+        ...options,
+        baseURL: playgroundURL,
+        files: [{ content: probeInstrumentSource(title), name: 'index.ts' }],
+        label: title
+      });
+    };
+    await playground.goto(createLink(editorTitle));
+    await expect(playground.instrumentSelector).toHaveText(editorTitle);
+
+    await playground.goto(createLink(previewTitle, { fullscreen: true }));
+    await expect(playground.preview.getByRole('heading', { name: previewTitle })).toBeVisible({
+      timeout: PREVIEW_TIMEOUT
+    });
+
+    await playground.$ref.goBack();
+    await expect(playground.instrumentSelector).toHaveText(editorTitle);
+    await expect(playground.preview.getByRole('heading', { name: editorTitle })).toBeVisible({
+      timeout: PREVIEW_TIMEOUT
+    });
+  });
+
   test('should serve an SVG static asset through the service worker, so the image in its HTML loads', async ({
     uniqueId
   }) => {
@@ -231,6 +343,68 @@ test.describe('playground', () => {
         timeout: PREVIEW_TIMEOUT
       })
       .toBeGreaterThan(0);
+  });
+
+  // A browser stops a service worker that has been idle for about 30 s, and starts it again for the next request.
+  test('should still serve a static asset after the browser stops the idle service worker', async ({ uniqueId }) => {
+    const title = `Stopped Worker ${uniqueId}`;
+    await playground.goto(
+      generatePlaygroundURL({
+        baseURL: playgroundURL,
+        files: [
+          { content: staticSvgInstrumentSource(title), name: 'index.ts' },
+          { content: ICON_SVG, name: 'icon.svg' }
+        ],
+        label: title
+      })
+    );
+
+    await expect(playground.preview.getByRole('heading', { name: title })).toBeVisible({ timeout: PREVIEW_TIMEOUT });
+    await playground.begin();
+    const task = playground.preview.frameLocator('iframe[name="interactive-instrument"]');
+    await expect(task.getByRole('img', { name: 'Icon' })).toBeVisible({ timeout: PREVIEW_TIMEOUT });
+
+    await playground.stopServiceWorkers();
+    // The image is already loaded, so request it again. The server answers a path it does not have with HTML.
+    const contentType = await task.locator('body').evaluate(async () => {
+      const response = await fetch('icon.svg');
+      return response.headers.get('Content-Type');
+    });
+    expect(contentType).toBe('image/svg+xml');
+  });
+
+  // The task ends with the preview's own document still open, as a session in `apps/web` does. Only a real
+  // browser collects the frame, and what releases it is a `pagehide` that browsers dispatch when an iframe
+  // is removed although the HTML specification does not ask them to.
+  test('should release an interactive instrument from memory once it is done', async ({ uniqueId }) => {
+    const title = `Release ${uniqueId}`;
+    await playground.goto(
+      generatePlaygroundURL({
+        baseURL: playgroundURL,
+        files: [{ content: finishableInstrumentSource(title), name: 'index.ts' }],
+        label: title
+      })
+    );
+
+    await expect(playground.preview.getByRole('heading', { name: title })).toBeVisible({ timeout: PREVIEW_TIMEOUT });
+    await playground.begin();
+
+    // Reached through the preview, because a locator into the task's frame can itself keep it in memory.
+    const task = playground.preview.locator('iframe[name="interactive-instrument"]');
+    const finish = () => {
+      return task.evaluate((iframe: HTMLIFrameElement) => iframe.contentDocument!.querySelector('button')!.click());
+    };
+    const message = await readAlert(playground.$ref, () => expect(finish).toPass({ timeout: PREVIEW_TIMEOUT }));
+    expect(message).toContain('The following data will be submitted');
+    await expect(task).toBeHidden();
+
+    const previewSession = await playground.openPreviewSession();
+    const isInMemory = async () => {
+      await previewSession.send('HeapProfiler.collectGarbage');
+      return playground.preview.locator('body').evaluate('window.finishedTask.deref() !== undefined');
+    };
+    await expect.poll(isInMemory).toBe(false);
+    await previewSession.detach();
   });
 
   // `test:e2e` builds `@opendatacapture/playground-url` first, so its CLI is in `dist`. The React
@@ -280,6 +454,59 @@ test.describe('playground', () => {
     });
   });
 
+  // The instrument's index file stays open throughout, because closing the last file resets the editor.
+  test("should open a new file empty when it takes a deleted file's name, rather than bring back the old code", async () => {
+    await playground.selectInstrument('Multilingual Form');
+    await playground.addFile('helpers.ts');
+    await expect(playground.editorLines).toHaveText('');
+    await playground.editorLines.click();
+    await playground.$ref.keyboard.type('export const a = 1;');
+    await expect(playground.editorLines).toHaveText('export const a = 1;');
+
+    await playground.deleteFile('helpers.ts');
+    await expect(playground.editorLines).toContainText('defineInstrument');
+    await playground.addFile('helpers.ts');
+    await expect(playground.editorLines).toHaveText('');
+  });
+
+  // happy-dom lays nothing out, so only a browser shows whether the line break within an entry is kept, and
+  // whether a dialog of long instructions fits the screen.
+  test('should show each instruction on its own, keeping its line breaks, and let long ones be scrolled in their dialog', async ({
+    uniqueId
+  }) => {
+    const title = `Instructions ${uniqueId}`;
+    await playground.goto(
+      generatePlaygroundURL({
+        baseURL: playgroundURL,
+        files: [{ content: instructionsInstrumentSource(title), name: 'index.ts' }],
+        label: title
+      })
+    );
+    await expect(playground.preview.getByRole('heading', { name: title })).toBeVisible({ timeout: PREVIEW_TIMEOUT });
+
+    const expectInstructions = async (container: FrameLocator | Locator) => {
+      // Without `exact`, an entry would also match a paragraph that holds both.
+      await expect(container.getByText('Read each question.', { exact: true })).toBeVisible();
+      // `toHaveText` ignores line breaks when given a string.
+      await expect(container.getByText('Answer honestly.', { exact: true })).toHaveText(/^Answer\nhonestly\.$/, {
+        useInnerText: true
+      });
+    };
+    await expectInstructions(playground.preview);
+
+    await playground.begin();
+    await playground.preview.getByRole('button', { name: 'Instructions' }).click();
+    const dialog = playground.preview.getByRole('dialog');
+    await expectInstructions(dialog);
+
+    const lastInstruction = dialog.getByText('Rest after question 50.', { exact: true });
+    await expect(lastInstruction).not.toBeInViewport();
+    await playground.$ref.keyboard.press('End');
+    await expect(lastInstruction).toBeInViewport();
+    await expect(dialog.getByRole('heading', { name: 'Instructions' })).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole('button')).toBeInViewport({ ratio: 1 });
+  });
+
   for (const [label, title] of Object.entries(EXAMPLE_TITLES)) {
     test(`should submit the ${label} example when its Submit button is clicked`, async () => {
       await playground.selectInstrument(label);
@@ -295,6 +522,69 @@ test.describe('playground', () => {
       expect(message).toContain('"message": "Hello"');
     });
   }
+
+  test('should move the Interactive With Vanilla paddle during a touch drag', async () => {
+    await playground.selectInstrument('Interactive With Vanilla');
+    await expect(playground.preview.getByRole('heading', { name: 'Breakout Task' })).toBeVisible({
+      timeout: PREVIEW_TIMEOUT
+    });
+    await playground.begin();
+
+    const task = playground.preview.frameLocator('iframe[name="interactive-instrument"]');
+    const canvas = task.locator('canvas');
+    await expect(canvas).toBeVisible({ timeout: PREVIEW_TIMEOUT });
+    const bounds = await canvas.boundingBox();
+    ok(bounds, 'The instrument canvas has visible bounds');
+
+    const targetX = Math.round(bounds.width / 4);
+    const startX = Math.round(bounds.x + bounds.width / 3);
+    const endX = Math.round(bounds.x + targetX);
+    // The preview iframe can clip the lower portion of the canvas.
+    const y = Math.round(bounds.y + Math.min(90, bounds.height / 3));
+    const paddleReachedTarget = () => {
+      return canvas.evaluate((element: HTMLCanvasElement, x) => {
+        const pixels = element.getContext('2d')?.getImageData(x - 25, element.height - 5, 51, 1).data;
+        return pixels?.[3] === 255 && pixels[203] === 255;
+      }, targetX);
+    };
+    await playground.$ref.mouse.move(startX, y);
+    // Wait for the nested preview to receive input rather than its parent frame.
+    await expect.poll(() => canvas.evaluate((element) => element.matches(':hover'))).toBe(true);
+    expect(await paddleReachedTarget()).toBe(false);
+
+    const touch = await playground.$ref.context().newCDPSession(playground.$ref);
+    try {
+      await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+      await touch.send('Input.dispatchTouchEvent', {
+        touchPoints: [{ x: startX, y }],
+        type: 'touchStart'
+      });
+      await touch.send('Input.dispatchTouchEvent', {
+        touchPoints: [{ x: Math.round((startX + endX) / 2), y }],
+        type: 'touchMove'
+      });
+      await touch.send('Input.dispatchTouchEvent', {
+        touchPoints: [{ x: endX, y }],
+        type: 'touchMove'
+      });
+      // A lost life resets the paddle, so refresh its position while waiting for it to draw.
+      let offset = 1;
+      await expect
+        .poll(async () => {
+          await touch.send('Input.dispatchTouchEvent', {
+            touchPoints: [{ x: endX + offset, y }],
+            type: 'touchMove'
+          });
+          offset = 1 - offset;
+          return paddleReachedTarget();
+        })
+        .toBe(true);
+    } finally {
+      await touch.send('Input.dispatchTouchEvent', { touchPoints: [], type: 'touchEnd' });
+      await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+      await touch.detach();
+    }
+  });
 
   // The task only submits once the respondent has pressed through every trial, and the preview
   // reports a submission only if it passes the example's own schema, an array of trials.

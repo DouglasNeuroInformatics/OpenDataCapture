@@ -393,7 +393,7 @@ export const SourceStep = ({
 
         {/* Last in the body, so a refusal sits directly above the action that produced it rather
             than above the input the user is still looking at. */}
-        <ErrorList errors={errors} />
+        <ErrorList errors={errors.map(({ message, row }) => ({ message: t(message), row }))} />
       </div>
     </StepLayout>
   );

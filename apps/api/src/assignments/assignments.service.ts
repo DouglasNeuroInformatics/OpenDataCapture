@@ -5,7 +5,7 @@ import { HybridCrypto } from '@douglasneuroinformatics/libcrypto';
 import { ConfigService, InjectModel, LoggingService } from '@douglasneuroinformatics/libnest';
 import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import { ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { $CreateAssignmentData } from '@opendatacapture/schemas/assignment';
+import { $CreateAssignmentData, isAssignmentOpen } from '@opendatacapture/schemas/assignment';
 import type {
   $BulkAssignmentPreflightData,
   $CreateBulkAssignmentsData,
@@ -77,7 +77,7 @@ export class AssignmentsService {
   }
 
   async create(
-    { expiresAt, groupId, instrumentId, language, redirectUrl, subjectId }: $CreateAssignmentData,
+    { expiresAt, expiryTimeZone, groupId, instrumentId, language, redirectUrl, subjectId }: $CreateAssignmentData,
     currentUser: RequestUser
   ): Promise<Assignment> {
     if (groupId) {
@@ -95,6 +95,7 @@ export class AssignmentsService {
     }
     const { assignment, publicKey } = await this.stageAssignment({
       expiresAt,
+      expiryTimeZone,
       groupId,
       instrumentId,
       language,
@@ -127,8 +128,8 @@ export class AssignmentsService {
       // Bounded concurrency: key generation is CPU-bound, and a 500-subject batch spawning every
       // keypair at once would starve the event loop for the rest of the process.
       for (const batch of chunk(
-        timepoints.flatMap(({ expiresAt, instrumentId }) => {
-          return subjectIds.map((subjectId) => ({ expiresAt, instrumentId, subjectId }));
+        timepoints.flatMap((timepoint) => {
+          return subjectIds.map((subjectId) => ({ ...timepoint, subjectId }));
         }),
         BULK_KEYPAIR_CONCURRENCY
       )) {
@@ -161,7 +162,11 @@ export class AssignmentsService {
       where: {
         AND: [accessibleQuery(currentUser.ability, 'delete', 'Assignment')],
         id: { in: ids },
-        status: { in: ['OUTSTANDING', 'EXPIRED'] }
+        // One that expired with part of a series submitted has records, which keep their link to it.
+        OR: [
+          { status: 'OUTSTANDING' },
+          { OR: [{ recordsDate: null }, { recordsDate: { isSet: false } }], status: 'EXPIRED' }
+        ]
       }
     });
 
@@ -176,10 +181,7 @@ export class AssignmentsService {
         await this.assignmentModel.delete({ where: { id: assignment.id } });
         deleted.push(assignment);
       } catch (err) {
-        this.loggingService.error({
-          error: err,
-          message: `Failed to delete assignment ${assignment.id}`
-        });
+        this.loggingService.error(new Error(`Failed to delete assignment ${assignment.id}`, { cause: err }));
         failedIds.push(assignment.id);
       }
     }
@@ -256,10 +258,14 @@ export class AssignmentsService {
   }
 
   /** used by the gateway internal system */
-  async updateStatusById(id: string, { completedAt, status }: Pick<Assignment, 'completedAt' | 'status'>) {
+  async updateStatusById(
+    id: string,
+    { completedAt, recordsDate, status }: Pick<Assignment, 'completedAt' | 'recordsDate' | 'status'>
+  ) {
     return this.assignmentModel.update({
       data: {
         completedAt,
+        recordsDate,
         status
       },
       where: {
@@ -278,10 +284,7 @@ export class AssignmentsService {
         where: { id: { in: staged.map(({ assignment }) => assignment.id) } }
       });
     } catch (err) {
-      this.loggingService.error({
-        error: err,
-        message: 'ERROR: Failed to roll back staged bulk assignments'
-      });
+      this.loggingService.error(new Error('Failed to roll back staged bulk assignments', { cause: err }));
     }
   }
 
@@ -337,20 +340,19 @@ export class AssignmentsService {
       issues.push({ kind: 'SUBJECT_UNAVAILABLE', subjectIds: unavailableSubjectIds });
     }
 
-    // A conflict is an assignment this group already has outstanding and unexpired for the same
-    // subject and instrument — reassigning would give the participant two live links to the same
-    // instrument. The caller may accept that, but only by saying so explicitly.
+    // A conflict is an assignment this group already has open for the same subject and instrument —
+    // reassigning would give the participant two live links to the same instrument. The caller may accept that, but only by saying so explicitly.
     if (!allowDuplicates && unavailableInstrumentIds.length === 0 && unavailableSubjectIds.length === 0) {
-      const existing = await this.assignmentModel.findMany({
-        select: { instrumentId: true, subjectId: true },
+      const outstanding = await this.assignmentModel.findMany({
+        select: { expiresAt: true, expiryTimeZone: true, instrumentId: true, status: true, subjectId: true },
         where: {
-          expiresAt: { gt: new Date() },
           groupId,
           instrumentId: { in: instrumentIds },
           status: 'OUTSTANDING',
           subjectId: { in: subjectIds }
         }
       });
+      const existing = outstanding.filter(isAssignmentOpen);
       if (existing.length > 0) {
         issues.push({
           conflicts: existing.map(({ instrumentId, subjectId }) => ({ instrumentId, subjectId })),
@@ -371,6 +373,7 @@ export class AssignmentsService {
   /** Create the Mongo row and keypair for a single assignment. */
   private async stageAssignment({
     expiresAt,
+    expiryTimeZone,
     groupId,
     instrumentId,
     language,
@@ -378,6 +381,7 @@ export class AssignmentsService {
     subjectId
   }: {
     expiresAt: Date;
+    expiryTimeZone?: string;
     groupId?: null | string;
     instrumentId: string;
     language?: Language;
@@ -394,6 +398,7 @@ export class AssignmentsService {
           publicKey: Buffer.from(await HybridCrypto.serializePublicKey(publicKey))
         },
         expiresAt,
+        expiryTimeZone,
         group: groupId ? { connect: { id: groupId } } : undefined,
         id,
         instrument: { connect: { id: instrumentId } },

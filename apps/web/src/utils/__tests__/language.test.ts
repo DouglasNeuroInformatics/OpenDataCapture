@@ -1,7 +1,13 @@
 import type { LocalizedString } from '@opendatacapture/schemas/core';
 import { describe, expect, it } from 'vitest';
 
-import { authoredLanguages, getValueForLanguage, omitBlankLanguages, sendableLanguages } from '../language';
+import {
+  authoredLanguages,
+  getValueForLanguage,
+  omitBlankLanguages,
+  omitBlankOptionalText,
+  sendableLanguages
+} from '../language';
 import { UploadError } from '../upload';
 
 describe('authoredLanguages', () => {
@@ -33,6 +39,16 @@ describe('omitBlankLanguages', () => {
   it('should drop a key that is not a known language, so it never reaches the API', () => {
     const value = { en: 'Hello', xx: 'Junk' } as LocalizedString;
     expect(omitBlankLanguages(value)).toEqual({ en: 'Hello' });
+  });
+});
+
+describe('omitBlankOptionalText', () => {
+  it('should keep only the authored languages', () => {
+    expect(omitBlankOptionalText({ en: 'Hello', fr: ' ' })).toEqual({ en: 'Hello' });
+  });
+
+  it('should be null when no language was authored, so the text is stored as absent rather than empty', () => {
+    expect(omitBlankOptionalText({ en: '', fr: ' ' })).toBeNull();
   });
 });
 

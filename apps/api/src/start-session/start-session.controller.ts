@@ -14,7 +14,7 @@ export class StartSessionController {
 
   @ApiOperation({
     description:
-      "Create a session. When the session's group requires a session instrument, the answers to it are created as a record of the session in the same request, or neither is created.",
+      "Create a session. When the session's group requires a session instrument, the answers to it are created as a record of the session in the same request, or neither is created. The first and last name of a new subject are saved only while the subject identification settings say so, and are otherwise ignored. A subject id derived from the custom identifying fields needs the revision of the definition it was derived from, and is refused if the definition has changed since.",
     summary: 'Create Session'
   })
   @Post()

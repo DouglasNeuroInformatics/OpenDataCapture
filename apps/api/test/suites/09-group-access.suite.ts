@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { Group } from '@opendatacapture/schemas/group';
 import type { Session } from '@opendatacapture/schemas/session';
-import { beforeAll, expect, it } from 'vitest';
+import { beforeAll, expect, it, onTestFinished, vi } from 'vitest';
 
 import { InstrumentsService } from '@/instruments/instruments.service';
 
@@ -121,6 +121,38 @@ export default defineSuite('group access', function () {
 
     expect(update.statusCode).toBe(400);
     expect((await readGroup(group.id, managerHeaders)).json<Group>().accessibleInstrumentIds).not.toHaveLength(0);
+  });
+
+  // A save compares the revision it names with the stored one before it writes. Another save can land after
+  // that comparison, and then only the write itself can refuse it. The save here looks up the session
+  // instrument it names in between, which is where the other one is made to land.
+  it('should refuse a save with a conflict when another one lands between its revision check and its write', async () => {
+    const instrumentsService = this.app.get(InstrumentsService);
+    const instrument = await instrumentsService.create({ bundle: scoreFormBundle('GROUP_ACCESS_CONFLICT') });
+    const group = await createGroup();
+    const managerHeaders = await login(await createManager(group));
+    const save = (settings: Partial<Group['settings']>) => {
+      return this.app.inject({
+        headers: managerHeaders,
+        method: 'PATCH',
+        payload: { expectedUpdatedAt: group.updatedAt, settings },
+        url: `/v1/groups/${group.id}`
+      });
+    };
+
+    const findInstrument = instrumentsService.findById.bind(instrumentsService);
+    const findInstrumentSpy = vi.spyOn(instrumentsService, 'findById').mockImplementationOnce(async (...args) => {
+      await save({ subjectIdDisplayLength: 6 });
+      return findInstrument(...args);
+    });
+    onTestFinished(() => findInstrumentSpy.mockRestore());
+
+    const response = await save({ sessionInstrumentId: instrument.id });
+
+    expect(response.statusCode).toBe(409);
+    const { settings } = (await readGroup(group.id, managerHeaders)).json<Group>();
+    expect(settings.subjectIdDisplayLength).toBe(6);
+    expect(settings.sessionInstrumentId ?? null).toBeNull();
   });
 
   // An archive reaches a member only through the token they are issued next, so each read signs in

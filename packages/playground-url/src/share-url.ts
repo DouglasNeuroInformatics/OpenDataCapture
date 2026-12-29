@@ -17,8 +17,23 @@ type EncodeShareURLOptions = PlaygroundInstrument & {
   fullscreen?: boolean;
 };
 
+/** Thrown for a share URL whose files or label cannot be read, as when a link is cut off in the middle of one. */
+class InvalidShareURLError extends Error {
+  override name = 'InvalidShareURLError';
+}
+
 function decodeFiles(encodedFiles: string): EditorFile[] {
   return $EditorFiles.parse(JSON.parse(lz.decompressFromEncodedURIComponent(encodedFiles)));
+}
+
+function decodeLabel(encodedLabel: string): string {
+  const label = lz.decompressFromEncodedURIComponent(encodedLabel);
+  // lz-string does not throw for a label that was cut off or malformed: it returns null, '' or part of the label.
+  // It reads a space as the '+' that URLSearchParams decoded.
+  if (lz.compressToEncodedURIComponent(label) !== encodedLabel.replaceAll(' ', '+')) {
+    throw new Error('Cannot decompress label');
+  }
+  return label;
 }
 
 function encodeFiles(files: EditorFile[]): string {
@@ -65,7 +80,19 @@ function isFullscreenShareURL(url: URL): boolean {
   return getShareParams(url).get('fullscreen') === '1';
 }
 
-/** Decode an instrument from a playground share URL, or `null` if the URL carries no instrument. */
+/**
+ * Returns `true` if the URL is a share link, even one that has lost its label.
+ * The files come first in a link, so one with its end cut off still has them.
+ */
+function isShareURL(url: URL): boolean {
+  return getShareParams(url).has('files');
+}
+
+/**
+ * Decode an instrument from a playground share URL, or `null` if the URL has no files or no label.
+ *
+ * @throws {InvalidShareURLError} if the files or the label cannot be read
+ */
 function decodeShareURL(url: URL): null | PlaygroundInstrument {
   const params = getShareParams(url);
   const encodedFiles = params.get('files');
@@ -73,7 +100,11 @@ function decodeShareURL(url: URL): null | PlaygroundInstrument {
   if (!(encodedFiles && encodedLabel)) {
     return null;
   }
-  return { files: decodeFiles(encodedFiles), label: lz.decompressFromEncodedURIComponent(encodedLabel) };
+  try {
+    return { files: decodeFiles(encodedFiles), label: decodeLabel(encodedLabel) };
+  } catch (err) {
+    throw new InvalidShareURLError('Share URL is incomplete or malformed', { cause: err });
+  }
 }
 
 /**
@@ -84,5 +115,13 @@ function generatePlaygroundURL(options: EncodeShareURLOptions): string {
   return encodeShareURL(options).href;
 }
 
-export { decodeShareURL, DEFAULT_PLAYGROUND_URL, encodeShareURL, generatePlaygroundURL, isFullscreenShareURL };
+export {
+  decodeShareURL,
+  DEFAULT_PLAYGROUND_URL,
+  encodeShareURL,
+  generatePlaygroundURL,
+  InvalidShareURLError,
+  isFullscreenShareURL,
+  isShareURL
+};
 export type { EncodeShareURLOptions, ShareURL };

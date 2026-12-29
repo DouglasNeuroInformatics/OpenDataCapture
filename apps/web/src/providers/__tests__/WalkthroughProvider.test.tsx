@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react';
+import type { MouseEventHandler, ReactNode, Ref } from 'react';
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => {
   const store: {
     activeWalkthrough: ActiveWalkthrough;
     currentGroup: null | { id: string };
+    currentSession: unknown;
     currentUser: null | {
       ability: {
         can: (action: string, subject: string) => boolean;
@@ -42,13 +43,18 @@ const mocks = vi.hoisted(() => {
   } = {
     activeWalkthrough: 'WELCOME',
     currentGroup: { id: 'group-1' },
+    currentSession: null,
     currentUser: { ability: { can, rulesFor } },
-    endSession: vi.fn(),
+    endSession: vi.fn(() => {
+      store.currentSession = null;
+    }),
     isDisclaimerAccepted: true,
     isWalkthroughComplete: false,
     setActiveWalkthrough: vi.fn(),
     setIsWalkthroughComplete: vi.fn(),
-    startSession: vi.fn()
+    startSession: vi.fn((session) => {
+      store.currentSession = session;
+    })
   };
   return {
     can,
@@ -57,6 +63,7 @@ const mocks = vi.hoisted(() => {
       setup: { isGatewayEnabled: false }
     },
     isDesktop: true,
+    isExitHeld: false,
     navigate: vi.fn(),
     rulesFor,
     setupState: { isBulkRemoteAssignmentsEnabled: true, isDemo: false, isMailEnabled: false },
@@ -72,26 +79,48 @@ vi.mock('qrcode', () => ({ default: { toCanvas: vi.fn() } }));
 vi.mock('@/config', () => ({ config: mocks.config }));
 vi.mock('@/hooks/useIsDesktop', () => ({ useIsDesktop: () => mocks.isDesktop }));
 vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: mocks.setupState }) }));
+vi.mock('@/hooks/useIsStartingSession', () => ({ useIsStartingSession: () => false }));
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (store: typeof mocks.store) => unknown) => selector(mocks.store)
+  useAppStore: Object.assign((selector: (store: typeof mocks.store) => unknown) => selector(mocks.store), {
+    getState: () => mocks.store
+  })
 }));
 // happy-dom has no layout or animation, so the popover exposes the position it is animated to instead.
-vi.mock('motion/react', () => {
+vi.mock('motion/react', async (importOriginal) => {
+  const { AnimatePresence, useIsPresent, usePresence } = await importOriginal<typeof import('motion/react')>();
+  /** Never reports that it has finished leaving, so a card dismissed stays mounted as it does while it fades. */
+  const HeldExit = () => {
+    usePresence();
+    return null;
+  };
   type MotionDivProps = {
     animate?: { x?: number; y?: number };
     children: ReactNode;
     className?: string;
+    inert?: boolean;
+    onClickCapture?: MouseEventHandler;
     ref?: Ref<HTMLDivElement>;
   };
   return {
-    AnimatePresence: ({ children }: { children: ReactNode }) => children,
+    AnimatePresence: ({ children }: { children: ReactNode }) => {
+      return mocks.isExitHeld ? <AnimatePresence>{children}</AnimatePresence> : children;
+    },
     motion: {
-      div: ({ animate, children, className, ref }: MotionDivProps) => (
-        <div className={className} data-x={animate?.x} data-y={animate?.y} ref={ref}>
+      div: ({ animate, children, className, inert, onClickCapture, ref }: MotionDivProps) => (
+        <div
+          className={className}
+          data-x={animate?.x}
+          data-y={animate?.y}
+          inert={inert}
+          ref={ref}
+          onClickCapture={onClickCapture}
+        >
           {children}
+          {mocks.isExitHeld && <HeldExit />}
         </div>
       )
-    }
+    },
+    useIsPresent
   };
 });
 
@@ -148,7 +177,7 @@ const popoverPosition = (title: string) => {
   return { x: Number(popover.getAttribute('data-x')), y: Number(popover.getAttribute('data-y')) };
 };
 
-const closeButton = () => document.querySelector('.lucide-x')!.closest('button')!;
+const closeButton = () => screen.getByRole('button', { name: 'Close Tutorial' });
 
 /**
  * Lets a step's effect run to the end: it puts the app into the state the step needs before it
@@ -250,11 +279,13 @@ describe('WalkthroughProvider', () => {
     mocks.config.dev.disableTutorial = false;
     mocks.config.setup.isGatewayEnabled = false;
     mocks.isDesktop = true;
+    mocks.isExitHeld = false;
     mocks.setupState.isBulkRemoteAssignmentsEnabled = true;
     mocks.setupState.isDemo = false;
     mocks.setupState.isMailEnabled = false;
     mocks.store.activeWalkthrough = 'WELCOME';
     mocks.store.currentGroup = { id: 'group-1' };
+    mocks.store.currentSession = null;
     mocks.rulesFor.mockReturnValue([{}]);
     mocks.store.currentUser = { ability: { can: mocks.can, rulesFor: mocks.rulesFor } };
     mocks.store.isDisclaimerAccepted = true;
@@ -324,6 +355,25 @@ describe('WalkthroughProvider', () => {
     renderProvider();
     expect(screen.getByText(CHILD_TEXT)).toBeTruthy();
     expect(screen.queryByText('Welcome to Open Data Capture 👋')).toBeNull();
+  });
+
+  it('should keep the page mounted as the window crosses the width of a small screen, so nothing entered on it is lost', () => {
+    mocks.store.activeWalkthrough = null;
+    // In a fragment, as the app passes it.
+    const renderApp = () => (
+      <WalkthroughProvider>
+        <>
+          <p>{CHILD_TEXT}</p>
+        </>
+      </WalkthroughProvider>
+    );
+    const { rerender } = render(renderApp());
+    const page = screen.getByText(CHILD_TEXT);
+    for (const isDesktop of [false, true]) {
+      mocks.isDesktop = isDesktop;
+      rerender(renderApp());
+      expect(screen.getByText(CHILD_TEXT)).toBe(page);
+    }
   });
 
   describe('WalkthroughPicker', () => {
@@ -425,7 +475,7 @@ describe('WalkthroughProvider', () => {
     it("should navigate to the step's page when the user is elsewhere", async () => {
       renderProvider();
       await waitFor(() => {
-        expect(mocks.navigate).toHaveBeenCalledWith({ search: undefined, state: undefined, to: '/dashboard' });
+        expect(mocks.navigate).toHaveBeenCalledWith({ search: undefined, to: '/dashboard' });
       });
     });
 
@@ -434,21 +484,6 @@ describe('WalkthroughProvider', () => {
       renderProvider();
       await flushStep();
       expect(mocks.navigate).not.toHaveBeenCalled();
-    });
-
-    it('should pass the example session values to the start session page, so the form shows a filled-in example', async () => {
-      renderProvider();
-      clickNext(6);
-      expect(screen.getByText('Start Session')).toBeTruthy();
-      await waitFor(() => {
-        expect(mocks.navigate).toHaveBeenLastCalledWith({
-          search: undefined,
-          state: {
-            initialValues: { sessionType: 'IN_PERSON', subjectId: '123', subjectIdentificationMethod: 'CUSTOM_ID' }
-          },
-          to: '/session/start-session'
-        });
-      });
     });
 
     it('should spotlight the element the step describes', async () => {
@@ -627,8 +662,35 @@ describe('WalkthroughProvider', () => {
       expect(screen.getByText('Welcome to Open Data Capture 👋')).toBeTruthy();
     });
 
+    it('should end the example session on the way back from the step that starts it, since the steps before it point at the form a session hides', () => {
+      renderProvider();
+      clickNext(10);
+      expect(screen.getByText('Session in Progress')).toBeTruthy();
+      expect(mocks.store.endSession).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      expect(screen.getByText('Type of Assessment')).toBeTruthy();
+      expect(mocks.store.endSession).toHaveBeenCalledOnce();
+    });
+
+    it('should keep the example session on the way back from a later step, since the step arrived at is still in it', () => {
+      renderProvider();
+      clickNext(11);
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      expect(screen.getByText('Session in Progress')).toBeTruthy();
+      expect(mocks.store.endSession).not.toHaveBeenCalled();
+    });
+
+    it('should leave a session the user has started alone when it closes', () => {
+      renderProvider();
+      mocks.store.currentSession = { id: 'session-1' };
+      fireEvent.click(closeButton());
+      expect(mocks.store.setActiveWalkthrough).toHaveBeenCalledWith(null);
+      expect(mocks.store.endSession).not.toHaveBeenCalled();
+    });
+
     it('should end the example session and close when the user dismisses the walkthrough', () => {
       renderProvider();
+      clickNext(10);
       fireEvent.click(closeButton());
       expect(mocks.store.endSession).toHaveBeenCalledOnce();
       expect(mocks.store.setActiveWalkthrough).toHaveBeenCalledWith(null);
@@ -722,11 +784,78 @@ describe('WalkthroughProvider', () => {
 
     it('should close when the window is resized, since the spotlight positions would be stale', () => {
       renderProvider();
+      clickNext(10);
       act(() => {
         window.dispatchEvent(new Event('resize'));
       });
       expect(mocks.store.setActiveWalkthrough).toHaveBeenCalledWith(null);
       expect(mocks.store.endSession).toHaveBeenCalledOnce();
+    });
+
+    describe('while its card fades out', () => {
+      const dismissByResizing = () => {
+        mocks.isExitHeld = true;
+        mocks.store.activeWalkthrough = 'REMOTE_ASSIGNMENT';
+        const { rerender } = renderProvider();
+        mocks.navigate.mockClear();
+        act(() => {
+          window.dispatchEvent(new Event('resize'));
+        });
+        mocks.isDesktop = false;
+        mocks.store.activeWalkthrough = null;
+        rerender(
+          <WalkthroughProvider>
+            <p>{CHILD_TEXT}</p>
+          </WalkthroughProvider>
+        );
+      };
+
+      it('should take its card out of use', () => {
+        dismissByResizing();
+        expect(screen.getByTestId('walkthrough-next').closest('[inert]')).toBeTruthy();
+      });
+
+      it('should not count as completed for a press of Done that still reaches it', () => {
+        mocks.isExitHeld = true;
+        const { rerender } = renderProvider();
+        clickNext(STEP_COUNT_WITHOUT_GATEWAY);
+        mocks.store.activeWalkthrough = null;
+        rerender(
+          <WalkthroughProvider>
+            <p>{CHILD_TEXT}</p>
+          </WalkthroughProvider>
+        );
+        fireEvent.click(screen.getByRole('button', { hidden: true, name: 'Done' }));
+        expect(mocks.store.setIsWalkthroughComplete).not.toHaveBeenCalled();
+        expect(mocks.store.setActiveWalkthrough).not.toHaveBeenCalledWith(null);
+      });
+
+      it('should ignore a resize, which could close the next tutorial', () => {
+        mocks.isExitHeld = true;
+        const { rerender } = renderProvider();
+        mocks.store.activeWalkthrough = null;
+        rerender(
+          <WalkthroughProvider>
+            <p>{CHILD_TEXT}</p>
+          </WalkthroughProvider>
+        );
+        act(() => {
+          window.dispatchEvent(new Event('resize'));
+        });
+        expect(mocks.store.setActiveWalkthrough).not.toHaveBeenCalledWith(null);
+      });
+
+      it('should run no step for a press of Next that still reaches it, as Enter can until the card loses focus', () => {
+        dismissByResizing();
+        clickNext();
+        expect(mocks.store.startSession).not.toHaveBeenCalled();
+        expect(mocks.navigate).not.toHaveBeenCalled();
+      });
+
+      it('should leave the keyboard to the page', () => {
+        dismissByResizing();
+        expect(fireEvent.keyDown(addFocusedPageControl(), { key: 'Enter' })).toBe(true);
+      });
     });
 
     it('should stop the step it was setting up when dismissed, so the page it hands back is left alone', async () => {
@@ -773,7 +902,6 @@ describe('WalkthroughProvider', () => {
       await waitFor(() => {
         expect(mocks.navigate).toHaveBeenLastCalledWith({
           search: undefined,
-          state: undefined,
           to: '/session/remote-assignment'
         });
       });
@@ -850,7 +978,6 @@ describe('WalkthroughProvider', () => {
       await waitFor(() => {
         expect(mocks.navigate).toHaveBeenCalledWith({
           search: {},
-          state: undefined,
           to: '/group/remote-assignments'
         });
       });
@@ -869,7 +996,6 @@ describe('WalkthroughProvider', () => {
       await waitFor(() => {
         expect(mocks.navigate).toHaveBeenLastCalledWith({
           search: { mode: 'create' },
-          state: undefined,
           to: '/group/remote-assignments'
         });
       });
@@ -917,7 +1043,6 @@ describe('WalkthroughProvider', () => {
       await waitFor(() => expect(isSpotlit('[data-testid="bulk-links-preview-email"]')).toBe(true));
       expect(mocks.navigate).toHaveBeenLastCalledWith({
         search: {},
-        state: undefined,
         to: '/group/remote-assignments'
       });
       clickNext();
@@ -1042,7 +1167,6 @@ describe('WalkthroughProvider', () => {
       await waitFor(() => {
         expect(mocks.navigate).toHaveBeenLastCalledWith({
           search: {},
-          state: undefined,
           to: '/group/remote-assignments'
         });
       });
@@ -1102,7 +1226,6 @@ describe('WalkthroughProvider', () => {
       await waitFor(() => {
         expect(mocks.navigate).toHaveBeenLastCalledWith({
           search: {},
-          state: undefined,
           to: '/group/remote-assignments'
         });
       });
@@ -1146,7 +1269,7 @@ describe('WalkthroughProvider', () => {
       renderProvider();
       await waitFor(() => expect(isSpotlit('[data-testid="group-switcher"]')).toBe(true));
       expect(screen.getByText('Your Group')).toBeTruthy();
-      expect(mocks.navigate).toHaveBeenCalledWith({ search: undefined, state: undefined, to: '/dashboard' });
+      expect(mocks.navigate).toHaveBeenCalledWith({ search: undefined, to: '/dashboard' });
     });
 
     it('should say that a deployed demo shows a group rather than opening it for editing', () => {
@@ -1167,7 +1290,6 @@ describe('WalkthroughProvider', () => {
       await waitFor(() => {
         expect(mocks.navigate).toHaveBeenLastCalledWith({
           search: undefined,
-          state: undefined,
           to: '/group/manage'
         });
       });
@@ -1224,7 +1346,6 @@ describe('WalkthroughProvider', () => {
       expect(screen.getByText('Email Templates')).toBeTruthy();
       expect(mocks.navigate).toHaveBeenCalledWith({
         search: undefined,
-        state: undefined,
         to: '/group/email-templates'
       });
     });

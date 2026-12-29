@@ -21,7 +21,10 @@ import { StorageService } from './storage.service';
           },
           endpoint: configService.get('STORAGE_ENDPOINT'),
           forcePathStyle: true,
-          region: configService.get('STORAGE_REGION')
+          region: configService.get('STORAGE_REGION'),
+          // By default the SDK signs the checksum of an empty body into every upload URL, and a store that
+          // verifies it refuses the file with BadDigest: https://github.com/aws/aws-sdk-js-v3/issues/6810
+          requestChecksumCalculation: 'WHEN_REQUIRED'
         });
       }
     },

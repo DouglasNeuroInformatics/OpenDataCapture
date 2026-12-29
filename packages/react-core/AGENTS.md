@@ -17,8 +17,9 @@ other workspaces, not in this one.
 
 - **Creating a folder under `src/components/` publishes nothing.** It becomes importable only once
   you add an `export * from './components/X';` line to `src/index.ts`.
-- **Four components are deliberately absent from that list** — `FormContent`, `InteractiveContent`,
-  `FileInstrumentContent`, `InstrumentOverview` — along with `src/hooks/useInterpretedInstrument.ts`.
+- **Five components are deliberately absent from that list** — `FormContent`, `InteractiveContent`,
+  `FileInstrumentContent`, `InstrumentOverview`, `InstrumentInstructions` (which `FormContent` and
+  `InstrumentOverview` share).
   They are internal parts of `InstrumentRenderer`. Do not export one unless a consumer needs it.
 - **There are no deep import paths.** The exports map is exactly `.` and `./globals.css`, so
   `@opendatacapture/react-core/components/Foo` will not resolve.
@@ -43,8 +44,8 @@ keyed calls that are safe are libui's own namespace —
 
 Copy supplied by the host app arrives as a prop typed `LocalizedText` (`src/types.ts`), a total
 record keyed by `Language` — every interface language is required — that the component resolves with
-`t()`. `submitButtonLabel` is the only prop using it today; follow that shape rather than inventing a
-namespace.
+`t()`. `submitButtonLabel` and `CopyButton`'s `label` use it today; follow that shape rather than
+inventing a namespace.
 
 ## Validation messages
 
@@ -89,9 +90,9 @@ host-specific behaviour the same way, as an injected component or callback.
 `InteractiveContent` renders
 `<iframe src="/runtime/v1/@opendatacapture/runtime-internal/interactive/iframe.html">` and passes the
 bundle through the `data-bundle` attribute. The iframe talks back by dispatching `CustomEvent`s on
-`window.parent.document` — `done`, `changeLanguage`, `changeTheme`, `addNotification` — whose payload
-types are the `declare global` / `GlobalEventHandlersEventMap` block in `src/types.ts`. Adding an
-event means editing that block, or the listener will not typecheck.
+`window.parent.document` — `done`, `changeLanguage`, `changeTheme`, `addNotification`,
+`staticAssetsError` — whose payload types are the `declare global` / `GlobalEventHandlersEventMap`
+block in `src/types.ts`. Adding an event means editing that block, or the listener will not typecheck.
 
 That absolute `/runtime/v1` URL only resolves in a host that installs the runtime Vite plugin.
 Background: `.agents/docs/architecture/runtime-and-vendor.md` and
@@ -118,8 +119,8 @@ item's questions rendering until the next bundle resolves.
 `src/globals.css` is the Tailwind v4 entry every frontend imports — `apps/web/src/styles.css`,
 `apps/gateway/src/entry-client.tsx`, `apps/playground/src/main.tsx`, and
 `storybook/config/globals.css`, which `@import`s it and then adds `@source` directives for the apps
-whose stories it hosts. It holds three directives: the libui globals `@import` plus `@source`
-directives for libui and this package's `src`.
+whose stories it hosts. It holds the libui globals `@import`, `@source` directives for libui and
+this package's `src`, the `color-scheme` rules and the reduced-motion reset.
 Those paths are relative to this file, so consumers do not declare their own `@source` for
 react-core, and anything added outside `src/` would not be scanned.
 

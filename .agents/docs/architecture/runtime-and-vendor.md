@@ -32,12 +32,8 @@ The same artifact is addressed three ways. They are not interchangeable.
 | Spelling                      | Resolved by                 | Declared in                                                                                                                                                                                                   |
 | ----------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/runtime/v1/<pkg>`           | the browser, over HTTP      | served by `vite-plugin-runtime` (dev middleware, or the `dist/runtime/v1` copy it makes at build); type-checked via `paths` in each instrument-importing workspace's `tsconfig.json` (`runtime/v1/AGENTS.md`) |
-| `#runtime/v1/*`               | Node subpath imports        | `apps/api/package.json` `imports` **and** `apps/api/tsconfig.json` `paths`; `apps/api/libnest.config.ts` copies `dist` into `dist/runtime/v1` at build                                                        |
+| `#runtime/v1/*`               | Node subpath imports        | `apps/api/package.json` `imports`; in the image, the `package.json` that `apps/api/Dockerfile` writes, over the copy `apps/api/libnest.config.ts` makes at build                                              |
 | `@opendatacapture/runtime-v1` | ordinary package resolution | a `dependencies` entry, used to locate `dist` on disk                                                                                                                                                         |
-
-`apps/api/src/instrument-records/export-worker.js` tries a `#runtime/v1/...` import and falls back to
-`@opendatacapture/runtime-v1/...`, because the subpath import does not resolve the same way from
-source as from the built `dist`.
 
 Instrument source always uses the first form. `packages/instrument-bundler` marks every
 `/runtime/v1/...` specifier external **without checking that it resolves** (rewriting rules: its

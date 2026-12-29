@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { asyncResultify } from '@douglasneuroinformatics/libjs';
 import { Dialog, Form } from '@douglasneuroinformatics/libui/components';
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
+import { useDialogFocus } from '@opendatacapture/react-core';
 import type { $LoginCredentials } from '@opendatacapture/schemas/auth';
 import axios from 'axios';
 import { CheckIcon, XIcon } from 'lucide-react';
@@ -26,6 +27,7 @@ export type LoginDialogProps = {
 };
 
 export const LoginDialog = ({ isOpen, setIsOpen }: LoginDialogProps) => {
+  const { onBlur, onCloseAutoFocus, ref } = useDialogFocus();
   const apiBaseUrl = useAppStore((store) => store.settings.apiBaseUrl);
   const isAuthorized = useAppStore((store) => !!store.auth);
   const updateSettings = useAppStore((store) => store.updateSettings);
@@ -34,6 +36,7 @@ export const LoginDialog = ({ isOpen, setIsOpen }: LoginDialogProps) => {
 
   const addNotification = useNotificationsStore((store) => store.addNotification);
   const { t } = useTranslation();
+  const unknownErrorMessage = t({ en: 'Unknown Error', fr: 'Erreur inconnue' });
 
   useEffect(() => {
     revalidateToken();
@@ -57,7 +60,7 @@ export const LoginDialog = ({ isOpen, setIsOpen }: LoginDialogProps) => {
         return ok(await z.object({ accessToken: z.jwt() }).parseAsync(response.data));
       } catch (error) {
         console.error(error);
-        return err('Unknown Error');
+        return err(unknownErrorMessage);
       }
     });
   };
@@ -78,7 +81,7 @@ export const LoginDialog = ({ isOpen, setIsOpen }: LoginDialogProps) => {
         return ok(await z.object({ accessToken: z.jwt() }).parseAsync(response.data));
       } catch (error) {
         console.error(error);
-        return err('Unknown Error');
+        return err(unknownErrorMessage);
       }
     });
   };
@@ -115,7 +118,7 @@ export const LoginDialog = ({ isOpen, setIsOpen }: LoginDialogProps) => {
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <Dialog.Content onOpenAutoFocus={(event) => event.preventDefault()}>
+      <Dialog.Content ref={ref} onBlur={onBlur} onCloseAutoFocus={onCloseAutoFocus}>
         <Dialog.Header>
           <Dialog.Title>{t({ en: 'Login', fr: 'Connexion' })}</Dialog.Title>
           <Dialog.Description>
@@ -154,7 +157,10 @@ export const LoginDialog = ({ isOpen, setIsOpen }: LoginDialogProps) => {
                     }),
                     kind: 'string',
                     label: t({ en: 'API Base URL', fr: "URL de base de l'API" }),
-                    placeholder: 'e.g., https://demo.opendatacapture.org/api',
+                    placeholder: t({
+                      en: 'e.g., https://demo.opendatacapture.org/api',
+                      fr: 'p. ex. https://demo.opendatacapture.org/api'
+                    }),
                     variant: 'input'
                   },
                   legacyLogin: {

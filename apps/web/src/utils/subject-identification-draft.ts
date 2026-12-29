@@ -1,4 +1,3 @@
-import type { LocalizedString } from '@opendatacapture/schemas/core';
 import type { SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
 import {
   $CustomFieldsDefinitionData,
@@ -11,7 +10,7 @@ import type {
   SubjectIdentificationSettings
 } from '@opendatacapture/schemas/subject-identification';
 
-import { authoredLanguages, omitBlankLanguages } from './language';
+import { omitBlankLanguages, omitBlankOptionalText } from './language';
 
 /** A field being edited. Its `key` keeps the field's inputs with it when the fields are reordered. */
 type CustomFieldDraft = CustomIdentificationField & { key: string };
@@ -27,6 +26,12 @@ type SubjectIdentificationDraft = {
   customFields: CustomFieldsDraft | null;
   /** The lock the field list was read under, which the editor may have reordered within. */
   expectedIsCustomFieldsLocked: boolean;
+  /**
+   * What the administrator chose in place of the stored value, or undefined while they chose nothing.
+   * Turning it off deletes the saved names, so a value only read from the settings, which another
+   * administrator may since have changed, is never held here to be sent back.
+   */
+  isNameSavingEnabled: boolean | undefined;
   offeredMethods: SubjectIdentificationMethod[];
 };
 
@@ -58,16 +63,14 @@ const toSubjectIdentificationDraft = ({
     label: customFields.label
   },
   expectedIsCustomFieldsLocked: isCustomFieldsLocked,
+  isNameSavingEnabled: undefined,
   offeredMethods
 });
-
-const omitBlankOptionalText = (value: LocalizedString | null | undefined): LocalizedString | null => {
-  return authoredLanguages(value).length > 0 ? omitBlankLanguages(value) : null;
-};
 
 const toUpdateSubjectIdentificationSettingsData = ({
   customFields,
   expectedIsCustomFieldsLocked,
+  isNameSavingEnabled,
   offeredMethods
 }: SubjectIdentificationDraft): UncheckedSubjectIdentificationSettingsData => ({
   customFields: customFields && {
@@ -80,6 +83,7 @@ const toUpdateSubjectIdentificationSettingsData = ({
     label: omitBlankLanguages(customFields.label)
   },
   expectedIsCustomFieldsLocked,
+  ...(isNameSavingEnabled !== undefined && { isNameSavingEnabled }),
   offeredMethods
 });
 

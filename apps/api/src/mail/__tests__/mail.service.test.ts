@@ -502,5 +502,22 @@ describe('MailService', () => {
       expect(result.message).toContain('2026');
       expect(result.message).not.toContain('2027');
     });
+
+    it('renders the soonest expiry in the time zone that link was given, not that of another link', async () => {
+      setupStateModel.findFirst.mockResolvedValue({ mailConfig: stored(validConfig) });
+      const result = await mailService.sendAssignmentEmail({
+        ...assignmentArgs,
+        links: [
+          {
+            expiresAt: new Date('2030-01-16T04:59:59.999Z'),
+            expiryTimeZone: 'America/Toronto',
+            url: 'https://assign/late'
+          },
+          { expiresAt: new Date('2030-01-15T14:59:59.999Z'), expiryTimeZone: 'Asia/Tokyo', url: 'https://assign/soon' }
+        ],
+        template: template('{{url}} expires {{expiresAt}}')
+      });
+      expect(result.message).toContain('expires January 15, 2030 at 11:59 PM GMT+9');
+    });
   });
 });

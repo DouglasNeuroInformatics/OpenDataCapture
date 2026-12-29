@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 
 import { Dialog, Heading, Spinner, StatisticCard } from '@douglasneuroinformatics/libui/components';
 import { useTheme, useTranslation } from '@douglasneuroinformatics/libui/hooks';
@@ -6,7 +6,7 @@ import type { Theme } from '@douglasneuroinformatics/libui/hooks';
 import { cn } from '@douglasneuroinformatics/libui/utils';
 import { ClipboardDocumentIcon, DocumentTextIcon, UserIcon, UsersIcon } from '@heroicons/react/24/solid';
 import type { InstrumentKind } from '@opendatacapture/runtime-core';
-import type { AppSubjectName } from '@opendatacapture/schemas/core';
+import type { AppSubjectName, Language } from '@opendatacapture/schemas/core';
 import type { Summary, SummaryTrendWindow } from '@opendatacapture/schemas/summary';
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
 import { Area, AreaChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -20,7 +20,7 @@ import { TruncatedCell } from '@/components/TruncatedCell';
 import { useCurrentGroupDetails } from '@/hooks/useCurrentGroupDetails';
 import { useDateFormatters } from '@/hooks/useDateFormatters';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
-import { useInstrumentRecords } from '@/hooks/useInstrumentRecords';
+import { useInstrumentRecordSummaryQuery } from '@/hooks/useInstrumentRecordSummaryQuery';
 import { summaryQueryOptions, useSummaryQuery } from '@/hooks/useSummaryQuery';
 import { useUsersQuery } from '@/hooks/useUsersQuery';
 import { useAppStore } from '@/store';
@@ -109,11 +109,62 @@ const ChartCard = ({
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
 /** A chart axis label: day and month within a year, month and year for a trend reaching further back. */
-const formatTrendTick = (timestamp: number, trend: Summary['trends']['records'], timeZone?: string) => {
+const formatTrendTick = (
+  timestamp: number,
+  trend: Summary['trends']['records'],
+  { language, timeZone }: { language: Language; timeZone: string | undefined }
+) => {
   const spansYears = trend[0]!.timestamp - trend.at(-1)!.timestamp > ONE_YEAR_MS;
   return new Date(timestamp).toLocaleDateString(
-    undefined,
+    language,
     spansYears ? { month: 'short', timeZone, year: 'numeric' } : { day: 'numeric', month: 'short', timeZone }
+  );
+};
+
+type RecordCountTableProps = {
+  groupId: string | undefined;
+  instruments: { id: string; title: string }[];
+  toInstrumentKey: (instrumentId: string) => string;
+};
+
+/** Its counts are requested when it mounts, so the page renders it only inside the open dialog. */
+const RecordCountTable = ({ groupId, instruments, toInstrumentKey }: RecordCountTableProps) => {
+  const { t } = useTranslation();
+  const summaryQuery = useInstrumentRecordSummaryQuery({ params: { groupId } });
+
+  const recordCounts = new Map<string, number>();
+  for (const { instrumentId, recordCount } of summaryQuery.data) {
+    const key = toInstrumentKey(instrumentId);
+    recordCounts.set(key, (recordCounts.get(key) ?? 0) + recordCount);
+  }
+
+  return (
+    <div className={TEXT_ONLY_TABLE}>
+      <DataTable
+        columns={[
+          {
+            accessorKey: 'title',
+            cell: ({ getValue }) => <TruncatedCell title={getValue<string>()} value={getValue<string>()} />,
+            header: ({ column }) => (
+              <SortableHeader column={column} label={t({ en: 'Title', es: 'Título', fr: 'Titre' })} />
+            ),
+            id: 'instrumentTitle'
+          },
+          {
+            accessorKey: 'count',
+            header: ({ column }) => (
+              <SortableHeader column={column} label={t({ en: 'Number', es: 'Número', fr: 'Nombre' })} />
+            ),
+            id: 'count',
+            // The longest translated header in this table's large bold type, plus the sort icon.
+            size: 140
+          }
+        ]}
+        data={instruments.map(({ id, title }) => ({ count: recordCounts.get(toInstrumentKey(id)) ?? 0, id, title }))}
+        initialState={{ columnPinning: { right: ['count'] }, sorting: [{ desc: true, id: 'count' }] }}
+        tableName="dashboard-record-counts"
+      />
+    </div>
   );
 };
 
@@ -121,7 +172,7 @@ const RouteComponent = () => {
   const { timeZone } = useDateFormatters();
   const currentGroup = useAppStore((store) => store.currentGroup);
   const currentGroupDetails = useCurrentGroupDetails();
-  const { t } = useTranslation();
+  const { resolvedLanguage, t } = useTranslation();
   const [theme] = useTheme();
   const [recordTrendWindow, setRecordTrendWindow] = useState<SummaryTrendWindow>('default');
   const [subjectTrendWindow, setSubjectTrendWindow] = useState<SummaryTrendWindow>('default');
@@ -135,13 +186,6 @@ const RouteComponent = () => {
   const instrumentInfoQuery = useInstrumentInfoQuery();
   const allEditionsQuery = useInstrumentInfoQuery({ params: { allEditions: true } });
   const userInfoQuery = useUsersQuery({
-    params: {
-      groupId: currentGroup?.id
-    }
-  });
-
-  const recordsQuery = useInstrumentRecords({
-    enabled: true,
     params: {
       groupId: currentGroup?.id
     }
@@ -173,17 +217,6 @@ const RouteComponent = () => {
   );
   const instrumentKey = (instrumentId: string) => instrumentKeyById.get(instrumentId) ?? instrumentId;
 
-  const recordKeys = recordsQuery.data?.map((record) => instrumentKey(record.instrumentId));
-
-  const recordCounter =
-    instrumentInfo?.map((title) => {
-      return {
-        count: recordKeys?.filter((key) => key === instrumentKey(title.id)).length ?? 0,
-        id: title.id,
-        instrumentTitle: title.title
-      };
-    }) ?? [];
-
   const chartColors = {
     records: {
       fill: theme === 'dark' ? 'rgba(59, 130, 246, 0.1)' : 'rgba(37, 99, 235, 0.1)',
@@ -205,6 +238,15 @@ const RouteComponent = () => {
   const strokeColors: { [K in Theme]: string } = {
     dark: '#cbd5e1', // slate-300
     light: '#475569' // slate-600
+  };
+
+  const formatTooltipDate = (timestamp: number) => {
+    return new Date(timestamp).toLocaleDateString(resolvedLanguage, {
+      day: 'numeric',
+      month: 'long',
+      timeZone,
+      year: 'numeric'
+    });
   };
 
   const tooltipStyles: { [K in Theme]: React.CSSProperties } = {
@@ -474,34 +516,13 @@ const RouteComponent = () => {
                     </Dialog.Title>
                   </Dialog.Header>
                   {instrumentInfo ? (
-                    <div className={TEXT_ONLY_TABLE}>
-                      <DataTable
-                        columns={[
-                          {
-                            accessorKey: 'instrumentTitle',
-                            cell: ({ getValue }) => (
-                              <TruncatedCell title={getValue<string>()} value={getValue<string>()} />
-                            ),
-                            header: ({ column }) => (
-                              <SortableHeader column={column} label={t({ en: 'Title', es: 'Título', fr: 'Titre' })} />
-                            ),
-                            id: 'instrumentTitle'
-                          },
-                          {
-                            accessorKey: 'count',
-                            header: ({ column }) => (
-                              <SortableHeader column={column} label={t({ en: 'Number', es: 'Número', fr: 'Nombre' })} />
-                            ),
-                            id: 'count',
-                            // The longest translated header in this table's large bold type, plus the sort icon.
-                            size: 140
-                          }
-                        ]}
-                        data={recordCounter}
-                        initialState={{ columnPinning: { right: ['count'] }, sorting: [{ desc: true, id: 'count' }] }}
-                        tableName="dashboard-record-counts"
+                    <Suspense fallback={<Spinner />}>
+                      <RecordCountTable
+                        groupId={currentGroup?.id}
+                        instruments={instrumentInfo}
+                        toInstrumentKey={instrumentKey}
                       />
-                    </div>
+                    </Suspense>
                   ) : (
                     <p>
                       {t({
@@ -567,7 +588,10 @@ const RouteComponent = () => {
                     stroke={strokeColors[theme]}
                     tick={{ fontSize: 12 }}
                     tickFormatter={(timestamp: number) => {
-                      return formatTrendTick(timestamp, summaryQuery.data.trends.records, timeZone);
+                      return formatTrendTick(timestamp, summaryQuery.data.trends.records, {
+                        language: resolvedLanguage,
+                        timeZone
+                      });
                     }}
                     tickLine={false}
                     type="number"
@@ -582,17 +606,9 @@ const RouteComponent = () => {
                   <Tooltip
                     content={({ active, label, payload }) => {
                       if (active && payload?.length) {
-                        const date = new Date(label as number);
                         return (
                           <div style={tooltipStyles[theme]}>
-                            <p className="mb-2 text-sm font-medium">
-                              {date.toLocaleDateString(undefined, {
-                                day: 'numeric',
-                                month: 'long',
-                                timeZone,
-                                year: 'numeric'
-                              })}
-                            </p>
+                            <p className="mb-2 text-sm font-medium">{formatTooltipDate(label as number)}</p>
                             <div className="space-y-1">
                               <p className="font-semibold text-blue-600 dark:text-blue-400">
                                 {recordsLabel}: {payload.find((p) => p.dataKey === 'records')?.value ?? 0}
@@ -683,7 +699,10 @@ const RouteComponent = () => {
                   stroke={strokeColors[theme]}
                   tick={{ fontSize: 12 }}
                   tickFormatter={(timestamp: number) => {
-                    return formatTrendTick(timestamp, summaryQuery.data.trends.subjects, timeZone);
+                    return formatTrendTick(timestamp, summaryQuery.data.trends.subjects, {
+                      language: resolvedLanguage,
+                      timeZone
+                    });
                   }}
                   tickLine={false}
                   type="number"
@@ -698,17 +717,9 @@ const RouteComponent = () => {
                 <Tooltip
                   content={({ active, label, payload }) => {
                     if (active && payload?.length) {
-                      const date = new Date(label as number);
                       return (
                         <div style={tooltipStyles[theme]}>
-                          <p className="mb-2 text-sm font-medium">
-                            {date.toLocaleDateString(undefined, {
-                              day: 'numeric',
-                              month: 'long',
-                              timeZone,
-                              year: 'numeric'
-                            })}
-                          </p>
+                          <p className="mb-2 text-sm font-medium">{formatTooltipDate(label as number)}</p>
                           <p className="font-semibold text-amber-600 dark:text-amber-400">
                             {t({
                               en: 'Subjects',

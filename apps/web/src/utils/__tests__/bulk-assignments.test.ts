@@ -1,6 +1,6 @@
 import { generateSubjectHash } from '@opendatacapture/subject-utils';
 import { describe, expect, it, vi } from 'vitest';
-import { read, utils, write } from 'xlsx';
+import { CFB, read, utils, write } from 'xlsx';
 
 import {
   assertFileSize,
@@ -21,8 +21,15 @@ import {
 
 import type { CanonicalField } from '../bulk-assignments';
 
-vi.mock('xlsx', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('xlsx')>();
+// Set before `xlsx` loads, which keeps the zone it started in. Paris is east of UTC, and SheetJS puts the
+// `Date` of a date cell 21 seconds before midnight there, so its local day is wrong as well.
+vi.hoisted(() => {
+  process.env.TZ = 'Europe/Paris';
+});
+
+// The build a browser loads. Node would pick the CommonJS one, whose named exports leave out `CFB`.
+vi.mock('xlsx', async () => {
+  const actual = await vi.importActual<typeof import('xlsx')>('xlsx/xlsx.mjs');
   return { ...actual, read: vi.fn(actual.read) };
 });
 
@@ -94,37 +101,44 @@ describe('parseDelimitedText', () => {
 
   it('should reject two columns claiming the same field, which would make the mapping ambiguous', async () => {
     const errors = await failureOf(() => parseDelimitedText('nom,lastName\nTremblay,Smith'));
-    expect(errors[0]?.message).toContain('lastName');
+    expect(errors[0]?.message).toEqual({
+      en: 'Columns "nom" and "lastName" both map to Last Name',
+      es: 'Las columnas "nom" y "lastName" corresponden al mismo campo: Apellido',
+      fr: 'Les colonnes « nom » et « lastName » correspondent au même champ : Nom'
+    });
   });
 
   it('should reject content with no recognizable subject column', async () => {
     const errors = await failureOf(() => parseDelimitedText('height,weight\n180,80'));
-    expect(errors[0]?.message).toContain('Could not find a subject ID column');
+    expect(errors[0]?.message.en).toContain('Could not find a subject ID column');
   });
 
   it('should reject partial PII, since a hash cannot be derived from some of the four fields', async () => {
     const errors = await failureOf(() => parseDelimitedText('firstName,lastName\nJean,Tremblay'));
-    expect(errors[0]?.message).toContain('Could not find a subject ID column');
+    expect(errors[0]?.message.en).toContain('Could not find a subject ID column');
   });
 
   it('should reject headers with no data rows', async () => {
     const errors = await failureOf(() => parseDelimitedText('subjectId\n'));
-    expect(errors[0]?.message).toContain('no data rows');
+    expect(errors[0]?.message.en).toContain('no data rows');
   });
 
   it('should reject empty input, which has no header row to map', async () => {
     const errors = await failureOf(() => parseDelimitedText('   '));
-    expect(errors[0]?.message).toContain('No columns were found');
+    expect(errors[0]?.message.en).toContain('No columns were found');
   });
 
-  it("should reject malformed quoting with the parser's error message", async () => {
-    const errors = await failureOf(() => parseDelimitedText('subjectId\n"subject-1'));
-    expect(errors).toEqual([{ message: 'Quoted field unterminated', row: 2 }]);
+  it.each([
+    ['is never closed', '"subject-1', 'Quoted field unterminated'],
+    ['goes on after its closing quote', '"subject"-1"', 'Trailing quote on quoted field is malformed']
+  ])('should reject a quoted field that %s', async (_, field, message) => {
+    const errors = await failureOf(() => parseDelimitedText(`subjectId\n${field}`));
+    expect(errors[0]).toMatchObject({ message: { en: message }, row: 2 });
   });
 
   it('should number a malformed line as the user sees it in their file, counting the header as row 1', async () => {
     const errors = await failureOf(() => parseDelimitedText('subjectId\na\nb\n"c'));
-    expect(errors).toEqual([{ message: 'Quoted field unterminated', row: 4 }]);
+    expect(errors).toMatchObject([{ message: { en: 'Quoted field unterminated' }, row: 4 }]);
   });
 });
 
@@ -170,12 +184,12 @@ describe('resolveSubjectIds', () => {
   it('should reject an unknown sex value rather than guessing', async () => {
     const errors = await failureOf(() => resolve('firstName,lastName,dateOfBirth,sex\nJean,Tremblay,2000-01-01,X'));
     expect(errors[0]).toMatchObject({ row: 2 });
-    expect(errors[0]?.message).toContain('male or female');
+    expect(errors[0]?.message.en).toContain('male or female');
   });
 
   it('should reject an ambiguous date, since 03/04 means different days in different locales', async () => {
     const errors = await failureOf(() => resolve('firstName,lastName,dateOfBirth,sex\nJean,Tremblay,03/04/2001,M'));
-    expect(errors[0]).toMatchObject({ message: 'Date of birth must be written as YYYY-MM-DD', row: 2 });
+    expect(errors[0]).toMatchObject({ message: { en: 'Date of birth must be written as YYYY-MM-DD' }, row: 2 });
   });
 
   it('should reject an ISO-shaped date that is not a real day', async () => {
@@ -185,7 +199,7 @@ describe('resolveSubjectIds', () => {
 
   it('should reject a date that Date normalizes silently, like Feb 29 in a non-leap year', async () => {
     const errors = await failureOf(() => resolve('firstName,lastName,dateOfBirth,sex\nJean,Tremblay,2001-02-29,M'));
-    expect(errors[0]).toMatchObject({ message: 'Date of birth is not a real date', row: 2 });
+    expect(errors[0]).toMatchObject({ message: { en: 'Date of birth is not a real date' }, row: 2 });
   });
 
   it('should number errors by the row of the user file, counting the header as row 1', async () => {
@@ -197,24 +211,24 @@ describe('resolveSubjectIds', () => {
 
   it('should reject a PII row with a blank field, since a hash cannot be derived from it', async () => {
     const errors = await failureOf(() => resolve('firstName,lastName,dateOfBirth,sex\nJean,,2000-01-01,M'));
-    expect(errors[0]).toMatchObject({ message: 'Missing first name, last name, date of birth or sex', row: 2 });
+    expect(errors[0]).toMatchObject({ message: { en: 'Missing first name, last name, date of birth or sex' }, row: 2 });
   });
 
   it('should reject a missing id in ID mode', async () => {
     const errors = await failureOf(() => resolve('subjectId,notes\n,hello'));
-    expect(errors[0]).toMatchObject({ message: 'Missing subject ID', row: 2 });
+    expect(errors[0]).toMatchObject({ message: { en: 'Missing subject ID' }, row: 2 });
   });
 
   it('should reject duplicate ids', async () => {
     const errors = await failureOf(() => resolve('subjectId\nsubject-1\nsubject-1'));
-    expect(errors[0]?.message).toContain('more than once');
+    expect(errors[0]?.message.en).toContain('more than once');
   });
 
   it('should reject two PII rows describing the same person, which resolve to one id', async () => {
     const errors = await failureOf(() => {
       return resolve('firstName,lastName,dateOfBirth,sex\nJean,Tremblay,2000-01-01,M\nJean,Tremblay,2000-01-01,M');
     });
-    expect(errors[0]?.message).toContain('more than once');
+    expect(errors[0]?.message.en).toContain('more than once');
   });
 
   it('should accept exactly the maximum number of subjects', async () => {
@@ -225,12 +239,12 @@ describe('resolveSubjectIds', () => {
   it('should reject one subject beyond the maximum', async () => {
     const rows = Array.from({ length: 501 }, (_, index) => `subject-${index}`).join('\n');
     const errors = await failureOf(() => resolve(`subjectId\n${rows}`, 500));
-    expect(errors[0]?.message).toContain('limited to 500 subjects');
+    expect(errors[0]?.message.en).toContain('limited to 500 subjects');
   });
 
   it('should never surface personal information in an error message', async () => {
     const errors = await failureOf(() => resolve('firstName,lastName,dateOfBirth,sex\nJean,Tremblay,2000-01-01,X'));
-    const combined = errors.map(({ message }) => message).join(' ');
+    const combined = errors.flatMap(({ message }) => Object.values(message)).join(' ');
     expect(combined).not.toContain('Jean');
     expect(combined).not.toContain('Tremblay');
     expect(combined).not.toContain('2000-01-01');
@@ -421,6 +435,16 @@ describe('buildResultRows', () => {
     expect(row?.expiresAt).toBe('2027-09-10');
   });
 
+  it('should export the day picked where the batch was created, not the UTC day it ends on', () => {
+    const expiry = { expiresAt: '2027-09-11T03:59:59.999Z', expiryTimeZone: 'America/Toronto' };
+    const [row] = buildResultRows({
+      assignments: [{ ...assignment, ...expiry }],
+      groupName: 'Depression Clinic',
+      instrumentTitleById: {}
+    });
+    expect(row?.expiresAt).toBe('2027-09-10');
+  });
+
   it('should name the instrument rather than exporting its id, which reads as noise', () => {
     const [row] = buildResultRows({
       assignments: [assignment],
@@ -569,18 +593,36 @@ describe('assertFileSize', () => {
 
   it('should refuse a file over the size limit before it is read, so the tab cannot lock up', async () => {
     const errors = await failureOf(() => assertFileSize(new File([new Uint8Array(5_000_001)], 'subjects.csv')));
-    expect(errors[0]?.message).toBe('File is larger than the 5 MB limit.');
+    expect(errors[0]?.message.en).toBe('File is larger than the 5 MB limit.');
   });
 });
 
 describe('parseWorkbook', () => {
   /** A real .xlsx file whose first sheet holds the given rows, the first of which is the header. */
-  const workbookFile = (rows: unknown[][]) => {
+  const workbookFile = (
+    rows: unknown[][],
+    { cellDates, date1904 }: { cellDates?: boolean; date1904?: boolean } = {}
+  ) => {
     const workbook = utils.book_new();
-    utils.book_append_sheet(workbook, utils.aoa_to_sheet(rows, { cellDates: true }), 'Subjects');
-    const bytes: ArrayBuffer = write(workbook, { bookType: 'xlsx', type: 'array' });
+    workbook.Workbook = { WBProps: { date1904 } };
+    utils.book_append_sheet(workbook, utils.aoa_to_sheet(rows, { cellDates }), 'Subjects');
+    const bytes: ArrayBuffer = write(workbook, { bookType: 'xlsx', cellDates, type: 'array' });
     return new File([bytes], 'subjects.xlsx');
   };
+
+  /** The same file with the XML of one of its parts changed, for what SheetJS itself never writes. */
+  const editPart = async (file: File, path: string, edit: (xml: string) => string) => {
+    const archive = CFB.read(new Uint8Array(await file.arrayBuffer()), { type: 'array' });
+    const part = CFB.find(archive, path);
+    part.content = Buffer.from(edit(Buffer.from(part.content).toString()));
+    const bytes: ArrayBuffer = CFB.write(archive, { fileType: 'zip', type: 'array' });
+    return new File([bytes], file.name);
+  };
+
+  const subjectBornOn = (dateOfBirth: unknown) => [
+    ['firstName', 'lastName', 'dateOfBirth', 'sex'],
+    ['Jean', 'Tremblay', dateOfBirth, 'M']
+  ];
 
   it('should parse the first sheet of a workbook', async () => {
     const result = await parseWorkbook(workbookFile([['subjectId'], ['subject-1'], ['subject-2']]));
@@ -594,15 +636,56 @@ describe('parseWorkbook', () => {
     expect(result.rows).toEqual([{ 'Subject ID': 'subject-1' }]);
   });
 
-  it('should write a date cell as an ISO date, so it passes the date of birth validation', async () => {
+  it('should read a date cell as the day it shows east of UTC, so the subject hash does not change with the browser', async () => {
+    const result = await parseWorkbook(workbookFile(subjectBornOn({ t: 'n', v: 30024, z: 'm/d/yyyy' })));
+    expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
+  });
+
+  it('should count from 1904 in a workbook that does, so its dates are not read four years early', async () => {
+    const file = workbookFile(subjectBornOn({ t: 'n', v: 28562, z: 'm/d/yyyy' }), { date1904: true });
+    const result = await parseWorkbook(file);
+    expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
+  });
+
+  it('should keep the day of a time just before midnight, rather than round it to the next one', async () => {
+    const file = workbookFile(subjectBornOn({ t: 'n', v: 30025 - 1e-10, z: 'm/d/yyyy h:mm' }));
+    const result = await parseWorkbook(file);
+    expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
+  });
+
+  it('should read a date stored as ISO text as the day it names, wherever the workbook counts from', async () => {
+    const file = workbookFile(subjectBornOn(new Date(1982, 2, 14)), { cellDates: true, date1904: true });
+    const result = await parseWorkbook(file);
+    expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
+  });
+
+  it.each([" t='d'", ' t = "d"'])('should read a date stored as ISO text whose type is written as%s', async (type) => {
+    const file = workbookFile(subjectBornOn(new Date(1982, 2, 14)), { cellDates: true, date1904: true });
     const result = await parseWorkbook(
-      workbookFile([
-        ['firstName', 'lastName', 'dateOfBirth', 'sex'],
-        ['Jean', 'Tremblay', new Date(Date.UTC(1982, 2, 14)), 'M']
-      ])
+      await editPart(file, '/xl/worksheets/sheet1.xml', (xml) => xml.replace(' t="d"', type))
     );
     expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
   });
+
+  it('should recognize a date in a format Excel leaves out of the file, as it does for East Asian ones', async () => {
+    const file = workbookFile(subjectBornOn({ t: 'n', v: 30024, z: 'm/d/yy' }));
+    const result = await parseWorkbook(
+      await editPart(file, '/xl/styles.xml', (xml) => xml.replace('numFmtId="14"', 'numFmtId="31"'))
+    );
+    expect(result.rows[0]?.dateOfBirth).toBe('1982-03-14');
+  });
+
+  it.each([
+    [2_958_465, '9999-12-31'],
+    [2_958_466, '2958466'],
+    [987_654_321, '987654321']
+  ])(
+    'should read %d formatted as a date as %s, so an identifier too large to be a date still works',
+    async (v, text) => {
+      const result = await parseWorkbook(workbookFile([['subjectId'], [{ t: 'n', v, z: 'm/d/yyyy' }]]));
+      expect(result.rows).toEqual([{ subjectId: text }]);
+    }
+  );
 
   it('should stringify number and boolean cells', async () => {
     const result = await parseWorkbook(
@@ -626,27 +709,46 @@ describe('parseWorkbook', () => {
     expect(result.rows).toEqual([{ score: '', subjectId: 'subject-1' }]);
   });
 
-  it('should reject a sheet holding only a header row', async () => {
-    const errors = await failureOf(() => parseWorkbook(workbookFile([['subjectId']])));
-    expect(errors[0]?.message).toContain('No columns were found');
+  it.each([
+    ['one header', ['subjectId']],
+    ['a blank, a numeric and an error cell beside a header', ['subjectId', null, 2024, { t: 'e', v: 0 }]]
+  ])('should say that a sheet holding only %s has no data rows, as it does for a CSV file', async (_, headers) => {
+    const errors = await failureOf(() => parseWorkbook(workbookFile([headers])));
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.message.en).toContain('no data rows');
+  });
+
+  it.each([
+    ['holding nothing', []],
+    ['whose only row is blank', [[' ']]]
+  ])('should say that a sheet %s has no columns', async (_, rows) => {
+    const errors = await failureOf(() => parseWorkbook(workbookFile(rows)));
+    expect(errors[0]?.message.en).toContain('No columns were found');
   });
 
   it('should reject a file that cannot be read as a workbook', async () => {
     const corrupt = new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4, 5, 6, 7, 8, 9])], 'subjects.xlsx');
     const errors = await failureOf(() => parseWorkbook(corrupt));
-    expect(errors[0]?.message).toBe('The file could not be read as a workbook. It may be corrupt or unsupported.');
+    expect(errors[0]?.message.en).toBe('The file could not be read as a workbook. It may be corrupt or unsupported.');
   });
 
   it('should reject a workbook without any sheets', async () => {
     vi.mocked(read).mockReturnValueOnce({ SheetNames: [], Sheets: {} });
     const errors = await failureOf(() => parseWorkbook(workbookFile([['subjectId'], ['subject-1']])));
-    expect(errors[0]?.message).toBe('The workbook contains no sheets.');
+    expect(errors[0]?.message.en).toBe('The workbook contains no sheets.');
+  });
+
+  it('should reject a workbook whose first sheet is damaged, which SheetJS names but does not return', async () => {
+    const damaged = { SheetNames: ['Subjects'], Sheets: {} };
+    vi.mocked(read).mockReturnValueOnce(damaged).mockReturnValueOnce(damaged).mockReturnValueOnce(damaged);
+    const errors = await failureOf(() => parseWorkbook(workbookFile([['subjectId'], ['subject-1']])));
+    expect(errors[0]?.message.en).toContain('No columns were found');
   });
 
   it('should refuse an oversized file without reading it', async () => {
     vi.mocked(read).mockClear();
     const errors = await failureOf(() => parseWorkbook(new File([new Uint8Array(5_000_001)], 'subjects.xlsx')));
-    expect(errors[0]?.message).toContain('5 MB limit');
+    expect(errors[0]?.message.en).toContain('5 MB limit');
     expect(read).not.toHaveBeenCalled();
   });
 });
@@ -807,13 +909,18 @@ describe('parseEmailListWorkbook', () => {
     ]);
   });
 
+  it('should say that a workbook holding only a header row has no data rows', async () => {
+    const errors = await failureOf(() => parseEmailListWorkbook(emailWorkbook([['subject_id', 'email']])));
+    expect(errors[0]?.message.en).toContain('no data rows');
+  });
+
   it('should reject an empty workbook', async () => {
     const workbook = utils.book_new();
     utils.book_append_sheet(workbook, utils.aoa_to_sheet([]), 'Empty');
     const bytes: ArrayBuffer = write(workbook, { bookType: 'xlsx', type: 'array' });
     const file = new File([bytes], 'empty.xlsx');
     const errors = await failureOf(() => parseEmailListWorkbook(file));
-    expect(errors[0]?.message).toContain('No columns');
+    expect(errors[0]?.message.en).toContain('No columns');
   });
 
   it('should reject a corrupt file', async () => {
@@ -822,14 +929,14 @@ describe('parseEmailListWorkbook', () => {
     });
     const file = new File([new Uint8Array(10)], 'corrupt.xlsx');
     const errors = await failureOf(() => parseEmailListWorkbook(file));
-    expect(errors[0]?.message).toContain('could not be read');
+    expect(errors[0]?.message.en).toContain('could not be read');
   });
 
   it('should reject a workbook with no sheets', async () => {
     vi.mocked(read).mockReturnValueOnce({ SheetNames: [], Sheets: {} });
     const file = new File([new Uint8Array(10)], 'no-sheets.xlsx');
     const errors = await failureOf(() => parseEmailListWorkbook(file));
-    expect(errors[0]?.message).toContain('no sheets');
+    expect(errors[0]?.message.en).toContain('no sheets');
   });
 
   describe('cell values', () => {
@@ -851,21 +958,18 @@ describe('parseEmailListWorkbook', () => {
     });
 
     it('should read a date cell as a basic ISO date, so an ISO check can be applied to it', async () => {
-      // A date is why `cellDates` is set: a locale-formatted "3/14/1982" would fail that check.
       const result = await parseEmailListWorkbook(
         workbookOf([
           ['subject_id', 'dob'],
-          ['alice', new Date('1982-03-14T00:00:00.000Z')]
+          ['alice', { t: 'n', v: 30024, z: 'm/d/yyyy' }]
         ])
       );
       expect(result.rows[0]?.dob).toBe('1982-03-14');
     });
 
     it('should read a cell of an unsupported type as empty, rather than as the word for it', async () => {
-      vi.mocked(read).mockReturnValueOnce({
-        SheetNames: ['Sheet1'],
-        Sheets: { Sheet1: utils.aoa_to_sheet([['subject_id', 'odd']]) }
-      });
+      const workbook = { SheetNames: ['Sheet1'], Sheets: { Sheet1: utils.aoa_to_sheet([['subject_id', 'odd']]) } };
+      vi.mocked(read).mockReturnValueOnce(workbook).mockReturnValueOnce(workbook);
       vi.spyOn(utils, 'sheet_to_json').mockReturnValueOnce([{ odd: { nested: true }, subject_id: 'alice' }]);
       const result = await parseEmailListWorkbook(new File([new Uint8Array(10)], 'odd.xlsx'));
       expect(result.rows[0]).toEqual({ odd: '', subject_id: 'alice' });

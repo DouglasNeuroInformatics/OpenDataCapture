@@ -95,12 +95,12 @@ describe('InstrumentPreviewDialog', () => {
 
   it('should not fetch the bundle until the form is previewed, so browsing details downloads no source', () => {
     renderDialog(scalarItem);
-    expect(bundle.useInstrumentBundle).toHaveBeenLastCalledWith(null);
+    expect(bundle.useInstrumentBundle).toHaveBeenLastCalledWith(null, { throwOnError: false });
   });
 
-  it('should show the instrument kind', () => {
+  it('should show the instrument kind as a label rather than its stored value', () => {
     renderDialog(scalarItem);
-    expect(detailText('Kind')).toBe('Kind: FORM');
+    expect(detailText('Kind')).toBe('Kind: Form');
   });
 
   it('should show the description when the instrument has one', () => {
@@ -209,7 +209,7 @@ describe('InstrumentPreviewDialog', () => {
   it('should fetch the bundle of the instrument once the form is previewed', () => {
     renderDialog(scalarItem);
     previewForm();
-    expect(bundle.useInstrumentBundle).toHaveBeenLastCalledWith('instrument-1');
+    expect(bundle.useInstrumentBundle).toHaveBeenLastCalledWith('instrument-1', { throwOnError: false });
   });
 
   it('should replace the details with the form when the form is previewed', () => {

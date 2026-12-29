@@ -3,6 +3,7 @@ import type { FC } from 'react';
 import type { InstrumentSubmitHandler } from '@opendatacapture/react-core';
 import type { SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { Session } from '@opendatacapture/schemas/session';
+import type { $UploadCompleteData } from '@opendatacapture/schemas/storage';
 import type { Subject } from '@opendatacapture/schemas/subject';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,7 +24,10 @@ type InstrumentRendererProps = {
   timeCollected?: number;
 };
 
-type AxiosRequestConfigStub = { onUploadProgress: (event: { loaded: number }) => void };
+type AxiosRequestConfigStub = {
+  onUploadProgress: (event: { loaded: number }) => void;
+  validateStatus: (status: number) => boolean;
+};
 
 type MockState = {
   bundle: unknown;
@@ -271,10 +275,11 @@ describe('Route', () => {
       await submit({
         complete: false,
         data: {},
-        index: 0,
         instrumentId: 'item-1',
+        itemIndex: 0,
         kind: 'SERIES',
-        seriesInstrumentId: 'series-1'
+        seriesInstrumentId: 'series-1',
+        skipProgress: false
       });
       expect(mocks.axios.post).toHaveBeenCalledWith(
         '/v1/instrument-records',
@@ -320,14 +325,17 @@ describe('Route', () => {
     it('should confirm the uploads with the location, name and size of every file', async () => {
       mocks.axios.get.mockResolvedValue({ data: { scans: [presignedUrl(0), presignedUrl(1)] } });
       await submit(createFileContext({ scans: [scanA, scanB] }));
-      expect(mocks.axios.post).toHaveBeenLastCalledWith('/v1/instrument-records/record-1/files/upload-complete', {
-        uploads: {
-          scans: [
-            { location: { basename: 'scans', index: 0 }, name: 'a.nii', size: 1 },
-            { location: { basename: 'scans', index: 1 }, name: 'b.nii', size: 2 }
-          ]
+      expect(mocks.axios.post.mock.lastCall?.slice(0, 2)).toEqual([
+        '/v1/instrument-records/record-1/files/upload-complete',
+        {
+          uploads: {
+            scans: [
+              { location: { basename: 'scans', index: 0 }, name: 'a.nii', size: 1 },
+              { location: { basename: 'scans', index: 1 }, name: 'b.nii', size: 2 }
+            ]
+          }
         }
-      });
+      ]);
     });
 
     it('should refuse to upload anything when a file group has more files than presigned urls', async () => {
@@ -352,6 +360,108 @@ describe('Route', () => {
         "Files to upload (2) for file group with basename 'scans' exceeds available presigned URLs (1)"
       );
       expect(mocks.axios.put).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('submitting files again after a failed attempt', () => {
+    const context = createFileContext({ scans: [scanA] });
+
+    const createdRecords = () => {
+      return mocks.axios.post.mock.calls.filter(([url]) => url === '/v1/instrument-records');
+    };
+
+    /** Settles a request as axios does for this status, or for `null`, as when no response arrives. */
+    const answer = (status: null | number, config: AxiosRequestConfigStub) => {
+      if (status === null) {
+        return Promise.reject(new Error('Network Error'));
+      }
+      return config.validateStatus(status)
+        ? Promise.resolve({ status })
+        : Promise.reject(new Error(`Request failed with status code ${status}`));
+    };
+
+    /** Answers the requests to complete the record with these statuses, in turn. */
+    const answerCompletions = (...statuses: (null | number)[]) => {
+      mocks.axios.post.mockImplementation((url: string, _data: unknown, config: AxiosRequestConfigStub) => {
+        return url === '/v1/instrument-records'
+          ? Promise.resolve({ data: { id: 'record-1' } })
+          : answer(statuses.shift()!, config);
+      });
+    };
+
+    beforeEach(() => {
+      mocks.axios.get.mockResolvedValue({ data: { scans: [presignedUrl(0)] } });
+      render(<InstrumentRenderPage />);
+    });
+
+    it('should upload to the record of the failed attempt, so the retry does not create a second record', async () => {
+      answerCompletions(201);
+      mocks.axios.put.mockRejectedValueOnce(new Error('Network Error'));
+      await expect(rendererProps().onSubmit(context)).rejects.toThrow('Network Error');
+
+      await rendererProps().onSubmit(context);
+
+      expect(createdRecords()).toHaveLength(1);
+      expect(mocks.axios.put).toHaveBeenCalledTimes(2);
+      expect(mocks.axios.post.mock.lastCall?.[0]).toBe('/v1/instrument-records/record-1/files/upload-complete');
+    });
+
+    // A record's storage keys are the same on every attempt, so the store below keeps what a download would return.
+    it('should give other files a record of their own, so no record describes contents that another selection replaced', async () => {
+      const stored = new Map<string, File>();
+      const completed = new Map<string, string[]>();
+      let recordCount = 0;
+      mocks.axios.get.mockImplementation((url: string) => {
+        const recordId = url.split('/')[3];
+        const scans = [0, 1].map((index) => ({ location: { basename: 'scans', index }, url: `${recordId}/${index}` }));
+        return Promise.resolve({ data: { scans } });
+      });
+      mocks.axios.put.mockImplementation((url: string, file: File) => {
+        stored.set(url, file);
+        return Promise.resolve({});
+      });
+      mocks.axios.post.mockImplementation((url: string, data: $UploadCompleteData) => {
+        if (url === '/v1/instrument-records') {
+          recordCount += 1;
+          return Promise.resolve({ data: { id: `record-${recordCount}` } });
+        }
+        const recordId = url.split('/')[3]!;
+        completed.set(
+          recordId,
+          data.uploads.scans!.map(({ name }) => name)
+        );
+        return completed.size === 1 ? Promise.reject(new Error('Network Error')) : Promise.resolve({ status: 201 });
+      });
+      await expect(rendererProps().onSubmit(createFileContext({ scans: [scanA, scanB] }))).rejects.toThrow(
+        'Network Error'
+      );
+
+      await rendererProps().onSubmit(createFileContext({ scans: [scanB] }));
+
+      for (const [recordId, names] of completed) {
+        const contents = [...stored].filter(([key]) => key.startsWith(`${recordId}/`)).map(([, file]) => file.name);
+        expect(contents).toEqual(names);
+      }
+      expect([...completed.values()]).toEqual([['a.nii', 'b.nii'], ['b.nii']]);
+    });
+
+    it.each([
+      ['was completed, but the response was lost', 409],
+      ['was not completed', 201]
+    ])('should finish without another upload when the record %s', async (_, status) => {
+      answerCompletions(null, status);
+      await expect(rendererProps().onSubmit(context)).rejects.toThrow('Network Error');
+
+      await rendererProps().onSubmit(context);
+
+      expect(createdRecords()).toHaveLength(1);
+      expect(mocks.axios.put).toHaveBeenCalledOnce();
+    });
+
+    it('should fail again when the request to complete the record is refused for any reason other than a completed record', async () => {
+      answerCompletions(null, 500);
+      await expect(rendererProps().onSubmit(context)).rejects.toThrow('Network Error');
+      await expect(rendererProps().onSubmit(context)).rejects.toThrow('Request failed with status code 500');
     });
   });
 });

@@ -1,11 +1,12 @@
 import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
-import { getModelToken } from '@douglasneuroinformatics/libnest';
+import { getModelToken, PRISMA_CLIENT_TOKEN } from '@douglasneuroinformatics/libnest';
 import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
+import { Prisma } from '@prisma/client';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditLogger } from '@/audit/audit.logger';
 import { createAppAbility } from '@/auth/ability.utils';
@@ -34,9 +35,17 @@ describe('GroupsService', () => {
   let instrumentsService: MockedInstance<InstrumentsService>;
 
   beforeEach(async () => {
+    const setupState = { updateMany: vi.fn() };
     const moduleRef = await Test.createTestingModule({
       providers: [
         GroupsService,
+        {
+          inject: [getModelToken('Group')],
+          provide: PRISMA_CLIENT_TOKEN,
+          useFactory: (group: Model<'Group'>) => ({
+            $transaction: (run: (transaction: unknown) => Promise<unknown>) => run({ group, setupState })
+          })
+        },
         MockFactory.createForModelToken(getModelToken('Group')),
         MockFactory.createForModelToken(getModelToken('Instrument')),
         MockFactory.createForService(AuditLogger),
@@ -48,6 +57,7 @@ describe('GroupsService', () => {
     instrumentModel = moduleRef.get(getModelToken('Instrument'));
     groupsService = moduleRef.get(GroupsService);
     instrumentsService = moduleRef.get(InstrumentsService);
+    groupModel.findMany.mockResolvedValue([]);
     instrumentModel.findMany.mockResolvedValue([]);
   });
 
@@ -99,10 +109,31 @@ describe('GroupsService', () => {
     });
 
     it('should throw a ConflictException if a group with the same name already exists in the db', async () => {
-      groupModel.exists.mockResolvedValueOnce(true);
+      groupModel.findMany.mockResolvedValueOnce([{ name: 'Test Group' }]);
       await expect(groupsService.create({ name: 'Test Group', type: 'CLINICAL' })).rejects.toBeInstanceOf(
         ConflictException
       );
+    });
+
+    it.each([
+      ['My_Group', 'My Group'],
+      ['My Group', 'My_Group']
+    ])(
+      "should refuse to create '%s' when '%s' exists, since one custom id would name the same subject in both",
+      async (name, existingName) => {
+        groupModel.findMany.mockResolvedValueOnce([{ name: 'Other Group' }, { name: existingName }]);
+        await expect(groupsService.create({ name, type: 'RESEARCH' })).rejects.toThrow(
+          `The group name '${existingName}' is already in use`
+        );
+        expect(groupModel.create).not.toHaveBeenCalled();
+      }
+    );
+
+    it('should refuse the name that scopes the custom ids entered with no group, though no group has it', async () => {
+      await expect(groupsService.create({ name: DEFAULT_GROUP_NAME, type: 'RESEARCH' })).rejects.toBeInstanceOf(
+        ConflictException
+      );
+      expect(groupModel.create).not.toHaveBeenCalled();
     });
   });
 
@@ -192,15 +223,15 @@ describe('GroupsService', () => {
       groupModel.findFirst.mockResolvedValueOnce(
         groupRow({
           accessibleInstrumentIds: ['a', 'b'],
-          name: 'Old Name',
-          settings: {}
+          settings: {},
+          type: 'CLINICAL'
         })
       );
       groupModel.update.mockResolvedValueOnce(
-        groupRow({ accessibleInstrumentIds: ['b', 'a'], name: 'New Name', settings: {} })
+        groupRow({ accessibleInstrumentIds: ['b', 'a'], settings: {}, type: 'RESEARCH' })
       );
-      await groupsService.updateById('123', { name: 'New Name' }, admin);
-      expect(auditLogger.logUpdate).toHaveBeenCalledExactlyOnceWith('GROUP', ['name'], {
+      await groupsService.updateById('123', { type: 'RESEARCH' }, admin);
+      expect(auditLogger.logUpdate).toHaveBeenCalledExactlyOnceWith('GROUP', ['type'], {
         groupId: '123',
         userId: admin.id
       });
@@ -208,20 +239,20 @@ describe('GroupsService', () => {
 
     it("should name only the fields the write sets, since a change in any other is another writer's", async () => {
       groupModel.findFirst.mockResolvedValueOnce(
-        groupRow({ accessibleInstrumentIds: ['a', 'b'], name: 'Old Name', settings: {}, userIds: ['user-1'] })
+        groupRow({ accessibleInstrumentIds: ['a', 'b'], settings: {}, type: 'CLINICAL', userIds: ['user-1'] })
       );
       groupModel.update.mockResolvedValueOnce(
         groupRow({
           accessibleInstrumentIds: ['a'],
           archivedAt: new Date(),
-          name: 'New Name',
           settings: {},
           subjectIds: ['subject-1'],
+          type: 'RESEARCH',
           userIds: ['user-1', 'user-2']
         })
       );
-      await groupsService.updateById('123', { name: 'New Name' }, admin);
-      expect(auditLogger.logUpdate.mock.lastCall?.[1]).toEqual(['name']);
+      await groupsService.updateById('123', { type: 'RESEARCH' }, admin);
+      expect(auditLogger.logUpdate.mock.lastCall?.[1]).toEqual(['type']);
     });
 
     it('should record no update that lost to a concurrent edit', async () => {
@@ -229,7 +260,7 @@ describe('GroupsService', () => {
         groupRow({ settings: {}, updatedAt: new Date('2026-07-01T00:00:00Z') })
       );
       groupModel.update.mockRejectedValueOnce(
-        new PrismaClientKnownRequestError('No record was found for an update', {
+        new Prisma.PrismaClientKnownRequestError('No record was found for an update', {
           clientVersion: '6.19.3',
           code: 'P2025'
         })
@@ -242,9 +273,7 @@ describe('GroupsService', () => {
 
     it('should throw a NotFoundException when no accessible group has the provided id', async () => {
       groupModel.findFirst.mockResolvedValueOnce(null);
-      await expect(groupsService.updateById('123', { name: 'Test Group' }, admin)).rejects.toBeInstanceOf(
-        NotFoundException
-      );
+      await expect(groupsService.updateById('123', { settings: {} }, admin)).rejects.toBeInstanceOf(NotFoundException);
       expect(groupModel.update).not.toHaveBeenCalled();
     });
 
@@ -271,14 +300,6 @@ describe('GroupsService', () => {
       expect(groupModel.update.mock.lastCall?.[0]).toMatchObject({
         data: { accessibleInstruments: { set: [{ id: 'live-1' }, { id: 'live-2' }] } }
       });
-    });
-
-    it('should not throw when the name is unchanged', async () => {
-      groupModel.findFirst.mockResolvedValueOnce(groupRow({ name: 'Test Group', settings: {} }));
-      await groupsService.updateById('123', { name: 'Test Group' }, admin);
-      // The current name must not be treated as a collision with itself.
-      expect(groupModel.exists).not.toHaveBeenCalled();
-      expect(groupModel.update).toHaveBeenCalled();
     });
 
     it('should write the email template list as a composite set', async () => {
@@ -403,7 +424,7 @@ describe('GroupsService', () => {
       const expectedUpdatedAt = new Date('2026-07-01T00:00:00Z');
       groupModel.findFirst.mockResolvedValueOnce(groupRow({ settings: {}, updatedAt: expectedUpdatedAt }));
       groupModel.update.mockRejectedValueOnce(
-        new PrismaClientKnownRequestError('No record was found for an update', {
+        new Prisma.PrismaClientKnownRequestError('No record was found for an update', {
           clientVersion: '6.19.3',
           code: 'P2025'
         })
@@ -411,6 +432,22 @@ describe('GroupsService', () => {
       await expect(
         groupsService.updateById('123', { emailTemplates: [], expectedUpdatedAt }, admin)
       ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    // Naming an instrument repository that does not exist fails with P2025 as well.
+    it('should not disguise a missing related record as a conflict while the group is at the expected revision', async () => {
+      const expectedUpdatedAt = new Date('2026-07-01T00:00:00Z');
+      const error = new Prisma.PrismaClientKnownRequestError('Expected 1 records to be connected, found only 0.', {
+        clientVersion: '6.19.3',
+        code: 'P2025'
+      });
+      groupModel.findFirst.mockResolvedValueOnce(groupRow({ settings: {}, updatedAt: expectedUpdatedAt }));
+      groupModel.update.mockRejectedValueOnce(error);
+      groupModel.exists.mockResolvedValueOnce(true);
+      await expect(
+        groupsService.updateById('123', { expectedUpdatedAt, instrumentRepoIds: ['repo-1'] }, admin)
+      ).rejects.toBe(error);
+      expect(groupModel.exists.mock.lastCall?.[0]).toMatchObject({ id: '123', updatedAt: expectedUpdatedAt });
     });
 
     it('should not disguise an unrelated database error as a conflict', async () => {
@@ -424,17 +461,8 @@ describe('GroupsService', () => {
 
     it('should leave the where clause unconstrained when no revision is supplied', async () => {
       groupModel.findFirst.mockResolvedValueOnce(groupRow({ settings: {} }));
-      await groupsService.updateById('123', { name: 'Test Group' }, admin);
+      await groupsService.updateById('123', { settings: {} }, admin);
       expect(groupModel.update.mock.lastCall?.[0].where).not.toHaveProperty('updatedAt');
-    });
-
-    it('should throw a ConflictException when renaming to an existing name', async () => {
-      groupModel.findFirst.mockResolvedValueOnce(groupRow({ name: 'Old Name', settings: {} }));
-      groupModel.exists.mockResolvedValueOnce(true);
-      await expect(groupsService.updateById('123', { name: 'Taken Name' }, admin)).rejects.toBeInstanceOf(
-        ConflictException
-      );
-      expect(groupModel.exists).toHaveBeenCalledWith({ name: 'Taken Name' });
     });
   });
 

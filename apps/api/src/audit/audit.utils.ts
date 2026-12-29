@@ -6,7 +6,7 @@ type RowWithIdLists<TIdListField extends string> = { [field: string]: unknown; u
 
 const fieldValues = (value: unknown): Map<string, unknown> => {
   if (typeof value !== 'object' || value === null) {
-    throw new TypeError(`Cannot name the changed fields of ${String(value)}, which has no fields`);
+    throw new TypeError('Cannot name the changed fields of a value that is not an object');
   }
   return new Map(Object.entries(value));
 };

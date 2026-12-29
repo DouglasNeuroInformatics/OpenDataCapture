@@ -9,6 +9,8 @@ import type { SetNonNullable } from 'type-fest';
 
 type SubjectPersonalInfo = Pick<Subject, 'dateOfBirth' | 'firstName' | 'id' | 'lastName' | 'sex'>;
 
+type SubjectDemographicInfo = Required<SetNonNullable<Pick<SubjectPersonalInfo, 'dateOfBirth' | 'sex'>>>;
+
 const CUSTOM_FIELDS_SUBJECT_ID_PREFIX = 'cf_';
 
 /**
@@ -80,16 +82,25 @@ export async function generateSubjectHash(data: ClinicalSubjectIdentificationDat
   return sha256(source);
 }
 
+export function formatSubjectFullName({
+  firstName,
+  lastName
+}: Pick<SubjectPersonalInfo, 'firstName' | 'lastName'>): null | string {
+  return firstName && lastName ? `${firstName} ${lastName}` : null;
+}
+
+/**
+ * Whether to describe the subject by their date of birth and sex, not by their id alone. The id
+ * tells, since the instance may save no names. A custom-id subject qualifies only with a name saved.
+ */
 export function isSubjectWithPersonalInfo<T extends SubjectPersonalInfo>(
   subject: T
-): subject is Required<SetNonNullable<SubjectPersonalInfo>> & T {
-  const requiredProperties = ['dateOfBirth', 'firstName', 'id', 'lastName', 'sex'] as const;
-  for (const property of requiredProperties) {
-    if (subject[property] === undefined || subject[property] === null) {
-      return false;
-    }
-  }
-  return true;
+): subject is SubjectDemographicInfo & T {
+  const isNamed = formatSubjectFullName(subject) !== null;
+  return (
+    Boolean(subject.dateOfBirth && subject.sex) &&
+    (isNamed || inferSubjectIdentificationMethod(subject.id) === 'PERSONAL_INFO')
+  );
 }
 
 export function encodeScopedSubjectId(id: string, options: { groupName: string }) {

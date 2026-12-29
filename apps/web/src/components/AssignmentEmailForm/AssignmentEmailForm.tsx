@@ -164,7 +164,16 @@ export const AssignmentEmailForm = ({ assignment, initialLanguage, instrumentLan
             {t({ en: 'Email Language', es: 'Idioma del correo', fr: 'Langue du courriel' })}
           </Label>
           <Tooltip>
-            <Tooltip.Trigger className="p-0 hover:bg-transparent" size="icon" variant="ghost">
+            <Tooltip.Trigger
+              aria-label={t({
+                en: 'About the Email Language',
+                es: 'Acerca del idioma del correo',
+                fr: 'À propos de la langue du courriel'
+              })}
+              className="p-0 hover:bg-transparent"
+              size="icon"
+              variant="ghost"
+            >
               <CircleHelpIcon className="text-muted-foreground h-4 w-4" />
             </Tooltip.Trigger>
             <Tooltip.Content className="max-w-xs">

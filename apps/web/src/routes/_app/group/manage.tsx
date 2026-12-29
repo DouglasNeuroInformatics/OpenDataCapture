@@ -13,7 +13,7 @@ import {
   TextArea
 } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
-import type { ScalarInstrumentInternal } from '@opendatacapture/runtime-core';
+import type { InstrumentKind, ScalarInstrumentInternal } from '@opendatacapture/runtime-core';
 import { $RegexString, toInstrumentAuthoringLanguage } from '@opendatacapture/schemas/core';
 import type { SeriesCompletionAnimation } from '@opendatacapture/schemas/core';
 import type { $CreateSeriesInstrumentData } from '@opendatacapture/schemas/instrument';
@@ -22,6 +22,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import { EyeIcon, TrashIcon } from 'lucide-react';
 import { z } from 'zod/v4';
 
+import { EmptyState } from '@/components/EmptyState';
 import { HelpBubble } from '@/components/HelpBubble';
 import { InstrumentPreviewDialog } from '@/components/InstrumentPreviewDialog';
 import type { InstrumentPreviewItem, InstrumentSource } from '@/components/InstrumentPreviewDialog';
@@ -67,10 +68,9 @@ type InstrumentItem = InstrumentPreviewItem & {
 
 type SeriesInstrumentItem = InstrumentItem & { seriesItems: { id: string }[] };
 
+// Keyed by kind, so that a kind added to the enum fails to compile rather than being listed nowhere.
 type CategorizedInstruments = {
-  form: InstrumentItem[];
-  interactive: InstrumentItem[];
-  series: SeriesInstrumentItem[];
+  [K in InstrumentKind]: K extends 'SERIES' ? SeriesInstrumentItem[] : InstrumentItem[];
 };
 
 const expandSelectedSeriesIds = ({
@@ -200,17 +200,16 @@ const InstrumentSection = ({
                 checked={selectedIds.has(item.id)}
                 data-testid={`instrument-checkbox-${item.title}`}
                 disabled={readOnly}
+                id={`instrument-${item.id}`}
                 onCheckedChange={() => onToggle(item.id)}
               />
-              <button
-                className="cursor-pointer truncate bg-transparent p-0 text-left text-sm disabled:cursor-default"
-                disabled={readOnly}
+              <label
+                className="cursor-pointer truncate text-sm peer-disabled:cursor-default"
+                htmlFor={`instrument-${item.id}`}
                 title={item.title}
-                type="button"
-                onClick={() => onToggle(item.id)}
               >
                 {item.title}
-              </button>
+              </label>
               {/* A line of its own under the title on a phone; from `sm` up, `contents` hands the two
                   tags back to the section's grid as columns of their own. */}
               <div className="col-start-2 row-start-2 flex gap-3 sm:contents">
@@ -616,7 +615,7 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
   } = data;
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
-  const [previewItem, setPreviewItem] = useState<InstrumentItem | null>(null);
+  const [previewId, setPreviewId] = useState<null | string>(null);
   const [showCreateSeries, setShowCreateSeries] = useState(false);
   const [deletingItem, setDeletingItem] = useState<InstrumentItem | null>(null);
   // What the user has changed and not yet saved, as a difference against the `accessibleIds` the API
@@ -670,6 +669,8 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
   };
 
   const handleToggle = (id: string) => (selectedIds.has(id) ? handleDeselect(id) : handleSelect(id));
+
+  const handlePreview = (item: InstrumentItem) => setPreviewId(item.id);
 
   const handleSubmit = async (update: RevisionPinnedUpdate, submittedSettings: GroupSettingsUpdate) => {
     const result = await onSubmit(update);
@@ -746,14 +747,13 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
 
   // The preview dialog resolves a series' item titles against the full list; a fresh array each render
   // would invalidate the memo it does that lookup in.
-  const allItems = useMemo(
-    () => [...instruments.form, ...instruments.interactive, ...instruments.series],
-    [instruments]
-  );
+  const allItems = useMemo(() => Object.values(instruments).flat(), [instruments]);
+  // Looked up rather than held, so its details follow a language chosen inside the preview.
+  const previewItem = allItems.find((item) => item.id === previewId);
 
   // Only a form the group will be able to access may be required, so the options follow the selection.
   // The list holds the latest edition of each form, so a shared title is two forms, told apart by name.
-  const selectedForms = instruments.form.filter((item) => selectedIds.has(item.id));
+  const selectedForms = instruments.FORM.filter((item) => selectedIds.has(item.id));
   const sessionInstrumentOptions = Object.fromEntries(
     selectedForms.map((item) => {
       const isTitleShared = selectedForms.some((other) => other !== item && other.title === item.title);
@@ -765,12 +765,12 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
   return (
     <div className="mx-auto max-w-4xl">
       {previewItem && (
-        <InstrumentPreviewDialog item={previewItem} items={allItems} onClose={() => setPreviewItem(null)} />
+        <InstrumentPreviewDialog item={previewItem} items={allItems} onClose={() => setPreviewId(null)} />
       )}
       {showCreateSeries && (
         <CreateSeriesInstrumentDialog
           existingTitles={existingTitles}
-          forms={[...instruments.form, ...instruments.interactive]}
+          forms={[...instruments.FORM, ...instruments.INTERACTIVE]}
           groupId={groupId}
           onClose={() => setShowCreateSeries(false)}
           onCreated={handleSelect}
@@ -803,21 +803,30 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
         </div>
       </div>
       <InstrumentSection
-        items={instruments.form}
+        items={instruments.FORM}
         readOnly={readOnly}
         search={search}
         selectedIds={selectedIds}
         title={t('group.manage.forms')}
-        onPreview={setPreviewItem}
+        onPreview={handlePreview}
         onToggle={handleToggle}
       />
       <InstrumentSection
-        items={instruments.interactive}
+        items={instruments.INTERACTIVE}
         readOnly={readOnly}
         search={search}
         selectedIds={selectedIds}
         title={t('group.manage.interactive')}
-        onPreview={setPreviewItem}
+        onPreview={handlePreview}
+        onToggle={handleToggle}
+      />
+      <InstrumentSection
+        items={instruments.FILE}
+        readOnly={readOnly}
+        search={search}
+        selectedIds={selectedIds}
+        title={t({ en: 'File Uploads', es: 'Carga de archivos', fr: 'Téléversement de fichiers' })}
+        onPreview={handlePreview}
         onToggle={handleToggle}
       />
       {/* The same right padding the rows carry, so the button ends on the eye's line rather than the
@@ -843,13 +852,13 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
         )}
       </div>
       <InstrumentSection
-        items={instruments.series}
+        items={instruments.SERIES}
         readOnly={readOnly}
         search={search}
         selectedIds={selectedIds}
         title=""
         onDelete={setDeletingItem}
-        onPreview={setPreviewItem}
+        onPreview={handlePreview}
         onToggle={handleToggle}
       />
       <Form
@@ -1064,7 +1073,7 @@ const ManageGroupForm = ({ data, identificationMethodOptions, onSubmit, readOnly
                 ...hiddenAccessibleIds.filter((id) => !pending.revoked.has(id)),
                 ...expandSelectedSeriesIds({
                   selectedIds,
-                  series: instruments.series
+                  series: instruments.SERIES
                 })
               ],
               expectedUpdatedAt,
@@ -1085,7 +1094,7 @@ const RouteComponent = () => {
   const { resolvedLanguage, t } = useTranslation('group');
   const instrumentInfoQuery = useInstrumentInfoQuery();
   const currentGroupId = useAppStore((store) => store.currentGroup?.id);
-  const refreshCurrentGroup = useAppStore((store) => store.refreshCurrentGroup);
+  const refreshGroup = useAppStore((store) => store.refreshGroup);
   const setupState = useSetupStateQuery();
   const { save: saveGroup } = useSaveGroupRevision({
     conflictMessage: t({
@@ -1109,13 +1118,13 @@ const RouteComponent = () => {
   const availableInstruments = instrumentInfoQuery.data;
   const currentGroup = groupQuery.data;
 
-  // The session pages read the group's settings off the store, so what this page has just read, and
-  // what it saves, is pushed there rather than waited for on the next token renewal.
+  // The session pages read the group's settings off the store, so what this page has just read is
+  // pushed there rather than waited for on the next token renewal. A save pushes its own result.
   useEffect(() => {
     if (currentGroup) {
-      refreshCurrentGroup(currentGroup);
+      refreshGroup(currentGroup);
     }
-  }, [currentGroup, refreshCurrentGroup]);
+  }, [currentGroup, refreshGroup]);
 
   // A default the instance no longer offers would leave the select empty, so it shows the first offered.
   // The form saves only the settings a manager changed, so that stand-in never replaces the group's
@@ -1130,7 +1139,7 @@ const RouteComponent = () => {
     const accessibleSet = new Set(currentGroup.accessibleInstrumentIds);
     const assignedRepos = new Set(currentGroup.instrumentRepoIds);
 
-    const instruments: CategorizedInstruments = { form: [], interactive: [], series: [] };
+    const instruments: CategorizedInstruments = { FILE: [], FORM: [], INTERACTIVE: [], SERIES: [] };
     const visibleIds = new Set<string>();
 
     for (const instrument of availableInstruments) {
@@ -1172,12 +1181,10 @@ const RouteComponent = () => {
         source,
         title: instrument.details.title
       };
-      if (instrument.kind === 'FORM') {
-        instruments.form.push(item);
-      } else if (instrument.kind === 'INTERACTIVE') {
-        instruments.interactive.push(item);
-      } else if (instrument.kind === 'SERIES') {
-        instruments.series.push({ ...item, seriesItems: instrument.seriesItems });
+      if (instrument.kind === 'SERIES') {
+        instruments.SERIES.push({ ...item, seriesItems: instrument.seriesItems });
+      } else {
+        instruments[instrument.kind].push(item);
       }
     }
 
@@ -1197,9 +1204,9 @@ const RouteComponent = () => {
       subjectIdDisplayLength: settings.subjectIdDisplayLength
     };
 
-    const existingTitles = [...instruments.form, ...instruments.interactive, ...instruments.series].map(
-      (item) => item.title
-    );
+    const existingTitles = Object.values(instruments)
+      .flat()
+      .map((item) => item.title);
 
     return {
       accessibleIds,
@@ -1221,21 +1228,33 @@ const RouteComponent = () => {
           {t('manage.pageTitle')}
         </Heading>
       </PageHeader>
-      {/* The key remounts the form on a group switch, which discards the difference the user has
-          built up: it describes the instruments of the group they were in. */}
-      <WithFallback
-        Component={ManageGroupForm}
-        key={currentGroupId}
-        props={{
-          data,
-          identificationMethodOptions,
-          // The user's edit is held as a difference, so the group the save hook reads back after a
-          // conflict is enough: saving again applies that same edit over the revision that refused it
-          // instead of discarding what it conflicted with.
-          onSubmit: saveGroup,
-          readOnly: Boolean(setupState.data?.isDemo && import.meta.env.PROD)
-        }}
-      />
+      {currentGroupId ? (
+        // The key remounts the form on a group switch, which discards the difference the user has
+        // built up: it describes the instruments of the group they were in.
+        <WithFallback
+          Component={ManageGroupForm}
+          key={currentGroupId}
+          props={{
+            data,
+            identificationMethodOptions,
+            // The user's edit is held as a difference, so the group the save hook reads back after a
+            // conflict is enough: saving again applies that same edit over the revision that refused it
+            // instead of discarding what it conflicted with.
+            onSubmit: (update) => saveGroup({ data: update, groupId: currentGroupId }),
+            readOnly: Boolean(setupState.data?.isDemo && import.meta.env.PROD)
+          }}
+        />
+      ) : (
+        <div className="mx-auto w-full max-w-4xl">
+          <EmptyState>
+            {t({
+              en: 'Select a group to manage it.',
+              es: 'Seleccione un grupo para gestionarlo.',
+              fr: 'Sélectionnez un groupe pour le gérer.'
+            })}
+          </EmptyState>
+        </div>
+      )}
     </React.Fragment>
   );
 };

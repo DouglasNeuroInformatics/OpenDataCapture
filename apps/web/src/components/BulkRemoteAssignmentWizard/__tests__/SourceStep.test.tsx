@@ -2,11 +2,11 @@ import React from 'react';
 
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import type { Subject } from '@opendatacapture/schemas/subject';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BulkParseFailure, parseWorkbook } from '@/utils/bulk-assignments';
-import type { BulkParseResult } from '@/utils/bulk-assignments';
+import type { BulkParseError, BulkParseResult } from '@/utils/bulk-assignments';
 
 import { SourceStep } from '../SourceStep';
 import { captureUnhandledRejection } from './capture-unhandled-rejection';
@@ -37,6 +37,14 @@ const subjects = [
   subject('Depression_Clinic$001', { sex: 'MALE' }),
   subject('c'.repeat(64))
 ];
+
+const NO_SHEETS_ERROR: BulkParseError = {
+  message: {
+    en: 'The workbook contains no sheets.',
+    es: 'El libro de Excel no contiene ninguna hoja.',
+    fr: 'Le classeur ne contient aucune feuille.'
+  }
+};
 
 const workbookResult: BulkParseResult = {
   headers: ['subject_id'],
@@ -381,9 +389,7 @@ describe('SourceStep', () => {
     });
 
     it('should list the reasons a file could not be parsed instead of continuing', async () => {
-      vi.mocked(parseWorkbook).mockRejectedValue(
-        new BulkParseFailure([{ message: 'The workbook contains no sheets.' }])
-      );
+      vi.mocked(parseWorkbook).mockRejectedValue(new BulkParseFailure([NO_SHEETS_ERROR]));
       const { onParsed } = renderSourceStep();
       switchTo('FILE');
       dropFile(workbookFile());
@@ -392,9 +398,7 @@ describe('SourceStep', () => {
     });
 
     it('should render the refusal below the input, so it sits with the action rather than above the file the user chose', async () => {
-      vi.mocked(parseWorkbook).mockRejectedValue(
-        new BulkParseFailure([{ message: 'The workbook contains no sheets.' }])
-      );
+      vi.mocked(parseWorkbook).mockRejectedValue(new BulkParseFailure([NO_SHEETS_ERROR]));
       renderSourceStep();
       switchTo('FILE');
       dropFile(workbookFile());
@@ -404,9 +408,7 @@ describe('SourceStep', () => {
     });
 
     it('should clear parse errors when the user switches to another source', async () => {
-      vi.mocked(parseWorkbook).mockRejectedValue(
-        new BulkParseFailure([{ message: 'The workbook contains no sheets.' }])
-      );
+      vi.mocked(parseWorkbook).mockRejectedValue(new BulkParseFailure([NO_SHEETS_ERROR]));
       renderSourceStep();
       switchTo('FILE');
       dropFile(workbookFile());
@@ -451,6 +453,16 @@ describe('SourceStep', () => {
       fireEvent.click(screen.getByTestId('bulk-parse-pasted'));
       expect((await screen.findByTestId('bulk-error-list')).textContent).toContain('Quoted field unterminated');
       expect(onParsed).not.toHaveBeenCalled();
+    });
+
+    it('should show a refusal already on screen in the interface language chosen after it', async () => {
+      renderSourceStep();
+      switchTo('PASTE');
+      fireEvent.change(screen.getByTestId('bulk-paste-input'), { target: { value: 'subject_id\n"001' } });
+      fireEvent.click(screen.getByTestId('bulk-parse-pasted'));
+      const errorList = await screen.findByTestId('bulk-error-list');
+      act(() => i18n.changeLanguage('fr'));
+      expect(errorList.textContent).toContain("Ligne 2 : Il manque le guillemet fermant d'un champ");
     });
   });
 });

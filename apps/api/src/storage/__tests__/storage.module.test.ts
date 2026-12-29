@@ -17,6 +17,15 @@ type StorageEnv = {
   STORAGE_SECRET_KEY?: string;
 };
 
+const enabledEnv: StorageEnv = {
+  STORAGE_ACCESS_KEY: 'access-key',
+  STORAGE_BUCKET: 'odc',
+  STORAGE_ENABLED: true,
+  STORAGE_ENDPOINT: 'http://minio:9000',
+  STORAGE_REGION: 'ca-central-1',
+  STORAGE_SECRET_KEY: 'secret-key'
+};
+
 /** Compile `StorageModule` against a global `ConfigService` answering from `env`, as libnest provides it. */
 async function compileStorageModule(env: StorageEnv) {
   const configService = MockFactory.createMock(ConfigService);
@@ -37,14 +46,7 @@ describe('StorageModule', () => {
   });
 
   it('should configure the client from the environment, addressing buckets by path as MinIO requires', async () => {
-    const moduleRef = await compileStorageModule({
-      STORAGE_ACCESS_KEY: 'access-key',
-      STORAGE_BUCKET: 'odc',
-      STORAGE_ENABLED: true,
-      STORAGE_ENDPOINT: 'http://minio:9000',
-      STORAGE_REGION: 'ca-central-1',
-      STORAGE_SECRET_KEY: 'secret-key'
-    });
+    const moduleRef = await compileStorageModule(enabledEnv);
     const client = moduleRef.get(S3Client);
 
     expect(client).toBeInstanceOf(S3Client);
@@ -55,5 +57,17 @@ describe('StorageModule', () => {
       secretAccessKey: 'secret-key'
     });
     await expect(client.config.endpoint!()).resolves.toMatchObject({ hostname: 'minio', port: 9000 });
+  });
+
+  it('should sign uploads without a checksum, since the file is unknown when the url is signed', async () => {
+    const moduleRef = await compileStorageModule(enabledEnv);
+
+    const { url } = await moduleRef.get(StorageService).getPresignedUploadUrl({
+      groupId: 'group-1',
+      location: { basename: 'scan', index: 0 },
+      recordId: 'record-1'
+    });
+
+    expect([...new URL(url).searchParams.keys()].filter((key) => key.includes('checksum'))).toEqual([]);
   });
 });

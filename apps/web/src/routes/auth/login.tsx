@@ -9,6 +9,7 @@ import { LoginBrandingPanel } from '@/components/LoginBranding';
 import { LoginForm } from '@/components/LoginForm';
 import { useLoginMutation } from '@/hooks/useLoginMutation';
 import { setupStateQueryOptions, useSetupStateQuery } from '@/hooks/useSetupStateQuery';
+import { reconcileInterfaceLanguage } from '@/services/i18n';
 import { useAppStore } from '@/store';
 import { getRightPanelGradient } from '@/utils/branding';
 import { getValueForLanguage } from '@/utils/language';
@@ -139,5 +140,8 @@ const RouteComponent = () => {
 
 export const Route = createFileRoute('/auth/login')({
   component: RouteComponent,
-  loader: ({ context }) => context.queryClient.ensureQueryData(setupStateQueryOptions())
+  loader: async ({ context }) => {
+    const { activeLanguages } = await context.queryClient.ensureQueryData(setupStateQueryOptions());
+    reconcileInterfaceLanguage(activeLanguages);
+  }
 });
