@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { $BrandingConfig, $InitAppOptions, $SetupState, $UpdateSetupStateData } from '../setup.js';
+import {
+  $BrandingConfig,
+  $InitAppOptions,
+  $SetupState,
+  $UpdateSetupStateData,
+  PANEL_VERTICAL_ALIGNMENTS
+} from '../setup.js';
 
 describe('$BrandingConfig', () => {
   describe('customLogoSrc', () => {
@@ -116,6 +122,16 @@ describe('$BrandingConfig', () => {
     });
     it('should reject a font size not in the supported list', () => {
       expect($BrandingConfig.safeParse({ resourceLinksFontSize: 13 }).success).toBe(false);
+    });
+  });
+
+  describe('panelVerticalAlignment', () => {
+    it.each(PANEL_VERTICAL_ALIGNMENTS)('should accept the alignment %s', (panelVerticalAlignment) => {
+      expect($BrandingConfig.safeParse({ panelVerticalAlignment }).success).toBe(true);
+    });
+
+    it('should reject an alignment the panel cannot draw', () => {
+      expect($BrandingConfig.safeParse({ panelVerticalAlignment: 'middle' }).success).toBe(false);
     });
   });
 

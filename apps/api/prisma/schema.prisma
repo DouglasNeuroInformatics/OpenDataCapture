@@ -512,6 +512,7 @@ type BrandingConfig {
   nameAlignment            String?
   nameFontSize             Int?
   panelTextColor           String?
+  panelVerticalAlignment   String?
   resourceLinks            ResourceLink[]
   resourceLinksFontSize    Int?
   rightPanelPrimaryColor   String?

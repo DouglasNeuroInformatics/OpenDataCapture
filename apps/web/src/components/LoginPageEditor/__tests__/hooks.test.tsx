@@ -62,6 +62,7 @@ const FULL_BRANDING: BrandingConfig = {
   nameAlignment: 'right',
   nameFontSize: 32,
   panelTextColor: '#333333',
+  panelVerticalAlignment: 'bottom',
   resourceLinks: [{ href: 'https://example.com', label: { fr: 'Lien' } }],
   resourceLinksFontSize: 12,
   rightPanelPrimaryColor: '#444444',
@@ -177,6 +178,7 @@ describe('useBrandingForm', () => {
         nameAlignment: 'left',
         nameFontSize: null,
         panelTextColor: DEFAULT_PANEL_TEXT_COLOR,
+        panelVerticalAlignment: 'top',
         resourceLinks: [],
         resourceLinksFontSize: null,
         rightPanelOption: 'none',
@@ -217,6 +219,7 @@ describe('useBrandingForm', () => {
         nameAlignment: 'right',
         nameFontSize: 32,
         panelTextColor: '#333333',
+        panelVerticalAlignment: 'bottom',
         resourceLinks: FULL_FORM_LINKS,
         resourceLinksFontSize: 12,
         rightPanelOption: 'ocean',
@@ -738,6 +741,19 @@ describe('useBrandingForm', () => {
       };
       const { result } = renderBrandingForm(customized);
       expect(await submitAndCapture(result)).toEqual(customized);
+    });
+
+    // `LoginBrandingPanel`'s `tc` drops every theme class once `panelTextColor` is set, so storing
+    // the seed the picker is prefilled with would pin a panel nobody styled to one literal colour.
+    it('should save a text color left at the default as no override, so the panel keeps its theme classes', async () => {
+      const { result } = renderBrandingForm();
+      expect((await submitAndCapture(result)).panelTextColor).toBeNull();
+    });
+
+    it('should save a text color the admin chose, so an override still reaches the panel', async () => {
+      const { result } = renderBrandingForm();
+      act(() => result.current.update('panelTextColor', '#abcdef'));
+      expect((await submitAndCapture(result)).panelTextColor).toBe('#abcdef');
     });
 
     it('should send the branding to the setup endpoint', async () => {

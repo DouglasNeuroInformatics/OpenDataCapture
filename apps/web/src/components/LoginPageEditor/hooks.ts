@@ -60,6 +60,7 @@ const buildFormState = (saved: BrandingConfig | null | undefined): FormState => 
     nameAlignment: saved?.nameAlignment ?? 'left',
     nameFontSize: saved?.nameFontSize ?? null,
     panelTextColor: saved?.panelTextColor ?? DEFAULT_PANEL_TEXT_COLOR,
+    panelVerticalAlignment: saved?.panelVerticalAlignment ?? 'top',
     resourceLinks: saved?.resourceLinks?.length
       ? saved.resourceLinks.map((l) => ({ href: l.href, label: toFormText(l.label) }))
       : [],
@@ -111,6 +112,18 @@ const snapshotForm = ({ customLogoSrc, ...otherFields }: FormState): FormSnapsho
 
 const isSameSnapshot = (a: FormSnapshot, b: FormSnapshot) => {
   return a.otherFields === b.otherFields && a.customLogoSrc === b.customLogoSrc;
+};
+
+/**
+ * The text-colour picker has no enable toggle: it is always shown, seeded with the colour the
+ * panel's own `text-primary-foreground` resolves to. Storing that seed would be an override like
+ * any other — `LoginBrandingPanel`'s `tc` drops every theme class the moment `panelTextColor` is
+ * set — so an admin who never touched the picker would pin the panel to one literal colour. The
+ * untouched seed is therefore stored as no override at all, which renders identically today and
+ * keeps following the token if an instance ever redefines it.
+ */
+const toStoredPanelTextColor = (value: string): null | string => {
+  return !HEX_PATTERN.test(value) || value.toLowerCase() === DEFAULT_PANEL_TEXT_COLOR ? null : value;
 };
 
 const parseDimension = (v: string): null | number => {
@@ -346,7 +359,8 @@ export const useBrandingForm = () => {
     logoSource: form.logoSource,
     nameAlignment: form.nameAlignment,
     nameFontSize: form.nameFontSize,
-    panelTextColor: HEX_PATTERN.test(form.panelTextColor) ? form.panelTextColor : null,
+    panelTextColor: toStoredPanelTextColor(form.panelTextColor),
+    panelVerticalAlignment: form.panelVerticalAlignment,
     resourceLinks: form.resourceLinks,
     resourceLinksFontSize: form.resourceLinksFontSize,
     rightPanelPrimaryColor: form.rightPanelOption === 'custom' ? form.rightPanelPrimaryColor : null,
@@ -399,7 +413,8 @@ export const useBrandingForm = () => {
           logoSource: form.logoSource,
           nameAlignment: form.nameAlignment,
           nameFontSize: form.nameFontSize,
-          panelTextColor: form.panelTextColor,
+          panelTextColor: toStoredPanelTextColor(form.panelTextColor),
+          panelVerticalAlignment: form.panelVerticalAlignment,
           resourceLinks,
           resourceLinksFontSize: form.resourceLinksFontSize,
           rightPanelPrimaryColor: form.rightPanelOption === 'custom' ? form.rightPanelPrimaryColor : null,

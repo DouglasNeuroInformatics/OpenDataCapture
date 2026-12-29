@@ -14,6 +14,7 @@ import {
   KeyRoundIcon,
   LayersIcon,
   LockIcon,
+  LogInIcon,
   LogsIcon,
   MailIcon,
   PackageIcon,
@@ -247,13 +248,23 @@ export function useNavItems() {
                 url: '/admin/settings'
               },
               {
+                children: [
+                  {
+                    icon: LogInIcon,
+                    label: t({
+                      en: 'Login Page',
+                      es: 'Página de inicio de sesión',
+                      fr: 'Page de connexion'
+                    }),
+                    url: '/admin/branding/login-page'
+                  }
+                ],
                 icon: PaletteIcon,
                 label: t({
                   en: 'Branding',
                   es: 'Imagen de marca',
                   fr: 'Image de marque'
-                }),
-                url: '/admin/branding'
+                })
               }
             ],
             icon: ServerIcon,

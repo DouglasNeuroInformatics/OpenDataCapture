@@ -1,5 +1,12 @@
 import type { Language } from '@opendatacapture/schemas/core';
-import type { LoginTheme, LogoAlignment, LogoSize, LogoSource, PanelSection } from '@opendatacapture/schemas/setup';
+import type {
+  LoginTheme,
+  LogoAlignment,
+  LogoSize,
+  LogoSource,
+  PanelSection,
+  PanelVerticalAlignment
+} from '@opendatacapture/schemas/setup';
 
 import type { RightPanelOption } from './constants';
 
@@ -36,6 +43,8 @@ export type FormState = {
   nameFontSize: null | number;
   /** Hex color applied to all left-panel text (always set; seeded with the default). */
   panelTextColor: string;
+  /** Where the left panel's content stack sits vertically */
+  panelVerticalAlignment: PanelVerticalAlignment;
   resourceLinks: { href: string; label: FormText }[];
   resourceLinksFontSize: null | number;
   /** 'none' means no right-panel override; otherwise one of LoginTheme */

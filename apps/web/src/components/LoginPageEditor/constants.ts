@@ -1,4 +1,10 @@
-import type { LoginTheme, LogoAlignment, LogoSize, PanelSection } from '@opendatacapture/schemas/setup';
+import type {
+  LoginTheme,
+  LogoAlignment,
+  LogoSize,
+  PanelSection,
+  PanelVerticalAlignment
+} from '@opendatacapture/schemas/setup';
 
 /**
  * Options for the right-panel theme picker: 'default' (no override) + a curated
@@ -53,6 +59,14 @@ export const LOGO_ALIGNMENT_LABELS: { [K in LogoAlignment]: { en: string; es: st
   right: { en: 'Right', es: 'Derecha', fr: 'Droite' }
 };
 
+export const PANEL_VERTICAL_ALIGNMENT_LABELS: {
+  [K in PanelVerticalAlignment]: { en: string; es: string; fr: string };
+} = {
+  bottom: { en: 'Bottom', es: 'Abajo', fr: 'Bas' },
+  center: { en: 'Center', es: 'Centro', fr: 'Centre' },
+  top: { en: 'Top', es: 'Arriba', fr: 'Haut' }
+};
+
 export const SECTION_TITLES: { [K in PanelSection]: { en: string; es: string; fr: string } } = {
   details: { en: 'Details', es: 'Detalles', fr: 'Détails' },
   logo: { en: 'Login Image', es: 'Imagen de inicio de sesión', fr: 'Image de connexion' },
@@ -75,5 +89,5 @@ export const ACCEPTED_LOGO_MIME_TYPES = ['image/png', 'image/jpeg', 'image/svg+x
 export const FORM_ID = 'branding-form';
 /** Sentinel Select value representing "no override — use the default font size". */
 export const FONT_SIZE_DEFAULT = 'default';
-/** Seed color for the left-panel text picker — matches the panel's default `text-slate-100`. */
+/** Seed color for the left-panel text picker — the value of the panel's default `text-primary-foreground`. */
 export const DEFAULT_PANEL_TEXT_COLOR = '#f1f5f9';

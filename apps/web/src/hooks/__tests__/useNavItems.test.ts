@@ -262,6 +262,8 @@ describe('useNavItems', () => {
       ]);
       const instance = panel?.children?.find((child) => child.label === 'Instancia');
       expect(instance?.children?.find((child) => child.url === '/admin/settings')?.label).toBe('Configuración');
+      const branding = instance?.children?.find((child) => child.label === 'Imagen de marca');
+      expect(branding?.children?.map((child) => child.label)).toStrictEqual(['Página de inicio de sesión']);
     });
   });
 
@@ -296,7 +298,18 @@ describe('useNavItems', () => {
   // The mail server is a tab of the settings page, so it has no link of its own.
   it('should gather the instance-wide configuration pages under instance', () => {
     const instance = adminPanel()?.children?.find((child) => child.label === 'Instance');
-    expect(instance?.children?.map((child) => child.url)).toStrictEqual(['/admin/settings', '/admin/branding']);
+    expect(instance?.children?.map((child) => child.label)).toStrictEqual(['Settings', 'Branding']);
+  });
+
+  // Branding carries no url of its own: an item with children renders as a collapsible group, so a
+  // url on it would never be reachable.
+  it('should open branding as a group listing the pages it brands, rather than as a link', () => {
+    const instance = adminPanel()?.children?.find((child) => child.label === 'Instance');
+    const branding = instance?.children?.find((child) => child.label === 'Branding');
+    expect(branding?.url).toBeUndefined();
+    expect(branding?.children?.map(({ label, url }) => ({ label, url }))).toStrictEqual([
+      { label: 'Login Page', url: '/admin/branding/login-page' }
+    ]);
   });
 
   it('should leave no admin page at the top level of the sidebar, so admin links never mix with clinical ones', () => {

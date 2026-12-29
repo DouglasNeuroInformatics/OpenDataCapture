@@ -22,11 +22,12 @@ const renderPanel = (
 const panel = () => screen.getByTestId('login-branding-panel');
 const heading = () => screen.getByRole('heading', { level: 1 });
 const logoImage = () => screen.getByRole('img');
+const contentStack = () => panel().children[1]! as HTMLElement;
 const builtInLogo = () => panel().querySelector('svg[viewBox="0 0 320 259"]');
 const sourceCodeMark = () => {
   return screen.getByRole('link', { name: 'Source Code' }).querySelector('svg[viewBox="0 0 16 16"]')!;
 };
-const sectionTexts = () => [...panel().children[1]!.children].map((section) => section.textContent);
+const sectionTexts = () => [...contentStack().children].map((section) => section.textContent);
 
 describe('LoginBrandingPanel', () => {
   afterEach(() => {
@@ -377,18 +378,40 @@ describe('LoginBrandingPanel', () => {
       expect(panel().style.backgroundImage).toBe('linear-gradient(135deg, #10b981 0%, #064e3b 100%)');
     });
 
-    it('should use the default slate text colors when no text color is configured', () => {
+    it("should draw its text in the theme's own foreground color when no text color is configured", () => {
       renderPanel({ instanceTagline: { en: 'Tagline' } });
-      expect([...panel().classList]).toContain('text-slate-100');
-      expect([...screen.getByText('Tagline').classList]).toContain('text-slate-200/90');
+      expect([...panel().classList]).toContain('text-primary-foreground');
+      expect([...screen.getByText('Tagline').classList]).toContain('text-primary-foreground/90');
     });
 
-    it('should color all text with the configured color instead of the slate defaults, so the override is not masked', () => {
+    it('should color all text with the configured color instead of the theme default, so the override is not masked', () => {
       renderPanel({ instanceTagline: { en: 'Tagline' }, panelTextColor: '#ff0000' });
       expect(panel().style.color).toBe('#ff0000');
-      expect([...panel().classList]).not.toContain('text-slate-100');
-      expect([...screen.getByText('Tagline').classList]).not.toContain('text-slate-200/90');
+      expect([...panel().classList]).not.toContain('text-primary-foreground');
+      expect([...screen.getByText('Tagline').classList]).not.toContain('text-primary-foreground/90');
     });
+
+    it('should align the content to the top when no vertical alignment is configured', () => {
+      renderPanel();
+      expect([...contentStack().classList]).toContain('justify-start');
+    });
+
+    it.each([
+      ['center', 'justify-center'],
+      ['bottom', 'justify-end']
+    ] as const)('should align the content %s as configured', (panelVerticalAlignment, expected) => {
+      renderPanel({ panelVerticalAlignment });
+      expect([...contentStack().classList]).toContain(expected);
+    });
+
+    it.each(['top', 'center', 'bottom'] as const)(
+      'should leave the footer last in the panel with the content aligned %s, so it reads as a footer',
+      (panelVerticalAlignment) => {
+        renderPanel({ panelVerticalAlignment });
+        const footer = screen.getByText(`© ${new Date().getFullYear()} Douglas Neuroinformatics`).parentElement!;
+        expect(footer).toBe(panel().lastElementChild);
+      }
+    );
 
     it('should use the compact padding in preview mode', () => {
       renderPanel(null, { preview: true });
