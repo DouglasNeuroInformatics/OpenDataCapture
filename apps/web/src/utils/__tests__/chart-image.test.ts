@@ -140,6 +140,11 @@ describe('chartImageFilename', () => {
     expect(chartImageFilename('A/B: "C"')).toMatch(/^A_B_C_.+\.png$/);
   });
 
+  it('should keep the letters of any script, so two labels differing only by an accent stay apart', () => {
+    expect(chartImageFilename('É001')).toMatch(/^É001_.+\.png$/);
+    expect(chartImageFilename('Zoë-患者01')).toMatch(/^Zoë-患者01_.+\.png$/);
+  });
+
   it('should fall back to a generic stem when the label contributes nothing', () => {
     expect(chartImageFilename('///')).toMatch(/^chart_.+\.png$/);
   });

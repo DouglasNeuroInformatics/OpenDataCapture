@@ -169,7 +169,7 @@ async function renderChartPng(
 
 /** A filesystem-safe stem for a chart capture, stamped so repeated downloads do not collide. */
 function chartImageFilename(label: string): string {
-  const stem = label.replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '') || 'chart';
+  const stem = label.replace(/[^\p{L}\p{M}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '') || 'chart';
   return `${stem}_${new Date().toISOString()}.png`;
 }
 

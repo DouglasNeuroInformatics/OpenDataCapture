@@ -36,7 +36,7 @@ vi.mock('@/store', () => ({
   useAppStore: (
     selector: (store: { currentGroup: { id: string; settings: { subjectIdDisplayLength: number } } }) => unknown
   ) => {
-    return selector({ currentGroup: { id: 'group-1', settings: { subjectIdDisplayLength: 9 } } });
+    return selector({ currentGroup: { id: 'group-1', settings: { subjectIdDisplayLength: 4 } } });
   }
 }));
 vi.mock('@douglasneuroinformatics/libui/hooks', async (importOriginal) => ({
@@ -382,8 +382,8 @@ describe('Route', () => {
       expect(options).toEqual({ blobType: 'image/png' });
     });
 
-    // The group form accepts a group with an empty name, so the scope is `$` and the id follows it.
-    it('should name the downloaded graph after the id alone when the group name is empty', async () => {
+    // A group may be named `$Lab`, so only what follows the last `$` is the id.
+    it('should name the downloaded graph after the id alone when the group name begins with `$`', async () => {
       vi.spyOn(Route, 'useParams').mockReturnValue({ subjectId: '$Lab$001' });
       renderGraph();
       await downloadGraph();
@@ -391,7 +391,7 @@ describe('Route', () => {
       expect(filename).toMatch(/^001_.+\.png$/);
     });
 
-    it('should caption the capture with the id alone when the group name is empty', async () => {
+    it('should caption the capture with the id alone when the group name begins with `$`', async () => {
       vi.spyOn(Route, 'useParams').mockReturnValue({ subjectId: '$Lab$001' });
       renderGraph();
       await downloadGraph();
@@ -403,7 +403,7 @@ describe('Route', () => {
       selectAllMeasures();
       await downloadGraph();
       expect(drawnText).toEqual([
-        'Unilingual Form of Subject: STUDY-000',
+        'Unilingual Form of Subject: STUD',
         'Score',
         'Measures: Score, Mood',
         'Timeframe: All Time'
@@ -422,7 +422,7 @@ describe('Route', () => {
     it('should leave out the measures caption when none is selected', async () => {
       renderGraph();
       await downloadGraph();
-      expect(drawnText).toEqual(['Unilingual Form of Subject: STUDY-000', 'Score', 'Timeframe: All Time']);
+      expect(drawnText).toEqual(['Unilingual Form of Subject: STUD', 'Score', 'Timeframe: All Time']);
     });
 
     it('should report a failure that is not an error, rather than letting it escape unreported', async () => {
