@@ -188,4 +188,12 @@ describe('Route', () => {
     mocks.store.currentUser = { ability: { rulesFor: () => [] } };
     expect(() => (Route.options.beforeLoad as () => void)()).toThrow(GroupAccessDeniedError);
   });
+
+  it('should deny a user who may create records only in another group the page, before they complete an instrument the API refuses', () => {
+    const rulesFor = (_action: string, subject: string) => {
+      return subject === 'InstrumentRecord' ? [{ conditions: { groupId: { in: ['group-2'] } } }] : [{}];
+    };
+    mocks.store.currentUser = { ability: { rulesFor } };
+    expect(() => (Route.options.beforeLoad as () => void)()).toThrow(GroupAccessDeniedError);
+  });
 });

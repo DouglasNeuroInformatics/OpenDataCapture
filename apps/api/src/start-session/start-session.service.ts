@@ -39,6 +39,15 @@ export class StartSessionService {
     }
     const { ability } = currentUser;
     const group = data.groupId ? await this.groupsService.findById(data.groupId, { ability }) : null;
+    // Checked against the session's group, as the record of its session instrument is below: a rule
+    // confined to other groups passes the route guard, which checks the type alone.
+    if (!ability.can('create', forcedAppSubject('Session', { groupId: group?.id ?? null }))) {
+      throw new ForbiddenException(
+        group
+          ? `Insufficient permissions to start a session in group '${group.name}'`
+          : 'Insufficient permissions to start a session outside a group'
+      );
+    }
     const sessionInstrumentId = group?.settings.sessionInstrumentId;
     if (!group || !sessionInstrumentId) {
       if (sessionInstrumentAnswers) {

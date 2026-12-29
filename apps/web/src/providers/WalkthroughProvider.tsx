@@ -21,7 +21,7 @@ import { useShownWalkthrough } from '@/hooks/useShownWalkthrough';
 import { useWelcomeWalkthroughSteps } from '@/hooks/useWelcomeWalkthroughSteps';
 import { useAppStore } from '@/store';
 import type { WalkthroughName } from '@/store/types';
-import { canReadCurrentGroup } from '@/utils/group-access';
+import { canReadCurrentGroup, canStartSession } from '@/utils/group-access';
 import { availableWalkthroughs, DEMO_SESSION, waitForTarget } from '@/utils/walkthrough';
 import type { WalkthroughStep, WalkthroughStepPosition } from '@/utils/walkthrough';
 
@@ -541,7 +541,7 @@ export const WalkthroughProvider: React.FC<{ children: React.ReactElement }> = (
     canManageGroup: Boolean(ability?.can('manage', 'Group')),
     canReadCurrentGroup: canReadCurrentGroup({ currentGroup, currentUser }),
     canReadSubjects: Boolean(ability?.can('read', 'Subject')),
-    canStartSession: Boolean(ability?.can('create', 'Session')),
+    canStartSession: canStartSession({ currentGroup, currentUser }),
     hasGroup: currentGroup !== null,
     isBulkRemoteAssignmentsEnabled: Boolean(setupStateQuery.data.isBulkRemoteAssignmentsEnabled),
     isGroupEmailEnabled: Boolean(setupStateQuery.data.isMailEnabled) && config.setup.isGatewayEnabled

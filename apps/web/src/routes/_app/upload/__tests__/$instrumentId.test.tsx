@@ -4,12 +4,16 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Route } from '@/routes/_app/upload/$instrumentId';
+import { GroupAccessDeniedError } from '@/utils/group-access';
 import { UploadError } from '@/utils/upload';
 
 import '@/services/i18n';
 
 type StoreUser = {
-  ability: { can: (action: string, subject: string) => boolean };
+  ability: {
+    can: (action: string, subject: string) => boolean;
+    rulesFor: (action: string, subject: string) => { conditions?: object }[];
+  };
   groups: { id: string; name: string }[];
   username: string;
 };
@@ -67,7 +71,9 @@ vi.mock('@/hooks/useUsersQuery', () => ({
   }
 }));
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (store: typeof mocks.store) => unknown) => selector(mocks.store)
+  useAppStore: Object.assign((selector: (store: typeof mocks.store) => unknown) => selector(mocks.store), {
+    getState: () => mocks.store
+  })
 }));
 vi.mock('@/utils/upload', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/utils/upload')>()),
@@ -119,7 +125,7 @@ describe('Route', () => {
     });
     mocks.store.currentGroup = group;
     mocks.store.currentUser = {
-      ability: { can: () => false },
+      ability: { can: () => false, rulesFor: () => [{}] },
       groups: [group, { id: 'group-2', name: 'Group Two' }],
       username: 'jane'
     };
@@ -334,7 +340,7 @@ describe('Route', () => {
   });
 
   it('should hide the group filter from a user who belongs to no group', () => {
-    mocks.store.currentUser = { ability: { can: () => false }, groups: [], username: 'jane' };
+    mocks.store.currentUser!.groups = [];
     renderPage();
     expect(screen.queryByText('Filter users by group.')).toBeNull();
     expect(screen.getAllByRole('combobox')).toHaveLength(1);
@@ -410,8 +416,8 @@ describe('Route', () => {
     const upload = { groupId: group.id, instrumentId: instrument.id, records: rows, username: 'jane' };
 
     const allowReadingRecords = () => {
-      mocks.store.currentUser!.ability = {
-        can: (action, subject) => action === 'read' && subject === 'InstrumentRecord'
+      mocks.store.currentUser!.ability.can = (action, subject) => {
+        return action === 'read' && subject === 'InstrumentRecord';
       };
     };
 
@@ -562,6 +568,21 @@ describe('Route', () => {
       await openDialog({ existing: [0] });
       fireEvent.click(screen.getByRole('button', { name: 'Upload All Rows' }));
       expect(await errorHeading('Request Failed')).toBeTruthy();
+    });
+  });
+
+  describe('beforeLoad', () => {
+    const beforeLoad = Route.options.beforeLoad as () => void;
+
+    it('should let a user who may create records in the current group open the page', () => {
+      expect(() => beforeLoad()).not.toThrow();
+    });
+
+    it('should deny a user who may create records only in another group the page, before they prepare a file', () => {
+      mocks.store.currentUser!.ability.rulesFor = (_action, subject) => {
+        return subject === 'InstrumentRecord' ? [{ conditions: { groupId: { in: ['group-2'] } } }] : [{}];
+      };
+      expect(() => beforeLoad()).toThrow(GroupAccessDeniedError);
     });
   });
 });

@@ -18,7 +18,12 @@ type TooltipPayloadItem = { dataKey: string; value: number };
 type TooltipProps = { active: boolean; label?: number; payload?: TooltipPayloadItem[] };
 
 /** The token's copy of the group, which a test may give a stale instrument list the page must ignore. */
-type CurrentGroup = { accessibleInstrumentIds?: string[]; id: string; type: 'CLINICAL' | 'RESEARCH' };
+type CurrentGroup = {
+  accessibleInstrumentIds?: string[];
+  id: string;
+  settings: { sessionInstrumentId?: string };
+  type: 'CLINICAL' | 'RESEARCH';
+};
 
 type QueryResult<TData> = { data?: TData; isError?: boolean; isLoading?: boolean };
 
@@ -53,7 +58,7 @@ const ALL_EDITIONS = [
   { details: { title: 'Gamma Series' }, id: 'gamma', kind: 'SERIES' }
 ];
 
-const RESEARCH_GROUP: CurrentGroup = { id: 'group-1', type: 'RESEARCH' };
+const RESEARCH_GROUP: CurrentGroup = { id: 'group-1', settings: {}, type: 'RESEARCH' };
 
 type DashboardMocks = {
   allEditions: QueryResult<typeof ALL_EDITIONS>;
@@ -633,9 +638,13 @@ describe('Route', () => {
   describe('dashboard loader', () => {
     const READABLE_SUBJECTS = ['Instrument', 'InstrumentRecord', 'Session', 'Subject', 'User'];
 
-    const grantRead = (subjects: string[]) => {
+    /** Reads these, and starts sessions in these groups. */
+    const grant = ({ read, sessionGroupIds = [] }: { read: string[]; sessionGroupIds?: string[] }) => {
       mocks.store.currentUser = {
-        ability: { can: (action, subject) => action === 'read' && subjects.includes(subject) }
+        ability: {
+          can: (action, subject) => action === 'read' && read.includes(subject),
+          rulesFor: (action) => (action === 'read' ? [{}] : [{ conditions: { groupId: { in: sessionGroupIds } } }])
+        }
       };
     };
 
@@ -645,22 +654,31 @@ describe('Route', () => {
       mocks.ensureQueryData.mockResolvedValue(SUMMARY);
     });
 
-    it('should send a user without a session to start a session, since the dashboard needs their permissions', async () => {
-      mocks.store.currentUser = null;
-      const thrown = await runLoader();
-      expect(isRedirect(thrown)).toBe(true);
-      expect(thrown).toMatchObject({ options: { to: '/session/start-session' } });
-    });
+    const withoutUser = READABLE_SUBJECTS.filter((subject) => subject !== 'User');
 
-    it('should send a user who cannot read every summarized resource to start a session instead', async () => {
-      grantRead(READABLE_SUBJECTS.filter((subject) => subject !== 'User'));
-      const thrown = await runLoader();
-      expect(isRedirect(thrown)).toBe(true);
-      expect(mocks.ensureQueryData).not.toHaveBeenCalled();
+    // Signing in opens the dashboard, so these are also the pages such a user lands on.
+    it.each([
+      { read: withoutUser, sessionGroupIds: ['group-1'], to: '/session/start-session', why: 'may start one' },
+      { read: withoutUser, sessionGroupIds: ['group-2'], to: '/datahub/subjects', why: 'may not start one here' },
+      { read: ['Subject'], sessionGroupIds: [], to: '/about', why: 'cannot open the data hub either' }
+    ])(
+      'should send a user who cannot read every summarized resource to $to when they $why',
+      async ({ read, sessionGroupIds, to }) => {
+        grant({ read, sessionGroupIds });
+        const thrown = await runLoader();
+        expect(isRedirect(thrown)).toBe(true);
+        expect(thrown).toMatchObject({ options: { to } });
+        expect(mocks.ensureQueryData).not.toHaveBeenCalled();
+      }
+    );
+
+    it('should send a visitor who is not signed in to a page that needs no permission', async () => {
+      mocks.store.currentUser = null;
+      expect(await runLoader()).toMatchObject({ options: { to: '/about' } });
     });
 
     it('should prefetch the summary of the current group for a user who can read everything', async () => {
-      grantRead(READABLE_SUBJECTS);
+      grant({ read: READABLE_SUBJECTS });
       expect(await runLoader()).toBeNull();
       expect(mocks.ensureQueryData).toHaveBeenCalledWith(
         expect.objectContaining({ queryKey: ['summary', 'group-1', 'default', 'default'] })
@@ -668,7 +686,7 @@ describe('Route', () => {
     });
 
     it('should prefetch the application-wide summary when no group is selected', async () => {
-      grantRead(READABLE_SUBJECTS);
+      grant({ read: READABLE_SUBJECTS });
       mocks.store.currentGroup = null;
       await runLoader();
       expect(mocks.ensureQueryData).toHaveBeenCalledWith(

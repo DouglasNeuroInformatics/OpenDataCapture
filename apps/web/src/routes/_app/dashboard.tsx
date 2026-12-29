@@ -24,7 +24,7 @@ import { useInstrumentRecordSummaryQuery } from '@/hooks/useInstrumentRecordSumm
 import { summaryQueryOptions, useSummaryQuery } from '@/hooks/useSummaryQuery';
 import { useUsersQuery } from '@/hooks/useUsersQuery';
 import { useAppStore } from '@/store';
-import { requireGroupAccess } from '@/utils/group-access';
+import { canStartSession, requireGroupAccess } from '@/utils/group-access';
 
 // A dialog's table is shown as plain text: libui's frame, row and cell borders are removed, and the
 // column headers are set larger and bold to stand apart from the rows without them.
@@ -760,12 +760,17 @@ export const Route = createFileRoute('/_app/dashboard')({
   loader: async ({ context }) => {
     const { currentGroup, currentUser } = useAppStore.getState();
 
-    const ability = currentUser?.ability;
-    const subjects: AppSubjectName[] = ['Instrument', 'InstrumentRecord', 'Session', 'Subject', 'User'];
-    const isAuthorized = subjects.every((subject) => ability?.can('read', subject));
+    const canRead = (...subjects: AppSubjectName[]) => {
+      return subjects.every((subject) => currentUser?.ability.can('read', subject));
+    };
 
-    if (!isAuthorized) {
-      throw redirect({ to: '/session/start-session' });
+    // Signing in opens this page, so a user it is not for goes to one they can use. None of these
+    // redirects here, and the last takes no permission.
+    if (!canRead('Instrument', 'InstrumentRecord', 'Session', 'Subject', 'User')) {
+      if (canStartSession({ currentGroup, currentUser })) {
+        throw redirect({ to: '/session/start-session' });
+      }
+      throw redirect({ to: canRead('InstrumentRecord', 'Subject') ? '/datahub/subjects' : '/about' });
     }
 
     await context.queryClient.ensureQueryData(

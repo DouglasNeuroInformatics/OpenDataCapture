@@ -12,6 +12,8 @@ import { SortableHeader } from '@/components/SortableHeader';
 import { TruncatedCell } from '@/components/TruncatedCell';
 import { useInstrumentInfoQuery } from '@/hooks/useInstrumentInfoQuery';
 import { useSearch } from '@/hooks/useSearch';
+import { useAppStore } from '@/store';
+import { requireRecordAccess } from '@/utils/group-access';
 
 type UploadSelectTableProps = {
   data: UnilingualInstrumentInfo[];
@@ -95,5 +97,8 @@ const RouteComponent = () => {
 };
 
 export const Route = createFileRoute('/_app/upload/')({
+  beforeLoad: () => {
+    requireRecordAccess(useAppStore.getState());
+  },
   component: RouteComponent
 });

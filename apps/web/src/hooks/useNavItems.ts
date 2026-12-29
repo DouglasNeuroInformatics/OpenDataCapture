@@ -31,7 +31,7 @@ import {
 
 import { config } from '@/config';
 import { useAppStore } from '@/store';
-import { canReadCurrentGroup } from '@/utils/group-access';
+import { canCreateInCurrentGroup, canReadCurrentGroup, canStartSession } from '@/utils/group-access';
 
 import { useSetupStateQuery } from './useSetupStateQuery';
 
@@ -67,6 +67,7 @@ export function useNavItems() {
   useEffect(() => {
     const ability = currentUser?.ability;
     const canReadGroup = canReadCurrentGroup({ currentGroup, currentUser });
+    const canCreateRecord = canCreateInCurrentGroup('InstrumentRecord', { currentGroup, currentUser });
     const globalItems: NavItem[] = [];
     if (
       canReadGroup &&
@@ -105,11 +106,7 @@ export function useNavItems() {
         label: t('layout.navLinks.datahub')
       });
     }
-    if (
-      ability?.can('read', 'Subject') &&
-      ability.can('create', 'InstrumentRecord') &&
-      setupStateQuery.data.isExperimentalFeaturesEnabled
-    ) {
+    if (ability?.can('read', 'Subject') && canCreateRecord && setupStateQuery.data.isExperimentalFeaturesEnabled) {
       globalItems.push({
         icon: UploadIcon,
         label: t(`layout.navLinks.upload`),
@@ -277,7 +274,7 @@ export function useNavItems() {
     }
 
     const sessionItems: NavItem[] = [];
-    if (canReadGroup && ability?.can('create', 'Session')) {
+    if (canStartSession({ currentGroup, currentUser })) {
       sessionItems.push({
         disabled: currentSession !== null,
         icon: CirclePlayIcon,
@@ -285,7 +282,7 @@ export function useNavItems() {
         url: '/session/start-session'
       });
     }
-    if (canReadGroup && ability?.can('create', 'InstrumentRecord')) {
+    if (canReadGroup && canCreateRecord) {
       sessionItems.push({
         disabled: currentSession === null,
         icon: ComputerIcon,
@@ -316,6 +313,7 @@ export function useNavItems() {
     }
     setNavItems([globalItems, adminItems, sessionItems].filter((arr) => arr.length));
   }, [
+    currentGroup,
     currentSession,
     currentUser,
     resolvedLanguage,

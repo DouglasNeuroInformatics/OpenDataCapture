@@ -755,5 +755,20 @@ describe('Route', () => {
       mocks.store.currentUser = { ability: { rulesFor: () => [] }, username: 'admin' };
       expect(() => beforeLoad()).toThrow(GroupAccessDeniedError);
     });
+
+    it('should deny a user who may start sessions only in another group the page, before they fill in a form the API refuses', () => {
+      const rulesFor = (_action: string, subject: string) => {
+        return subject === 'Session' ? [{ conditions: { groupId: { in: ['group-2'] } } }] : [{}];
+      };
+      mocks.store.currentUser = { ability: { rulesFor }, username: 'admin' };
+      expect(() => beforeLoad()).toThrow(GroupAccessDeniedError);
+    });
+
+    it("should deny a user who may not create the record of the group's session instrument the page, before they complete it", () => {
+      mocks.store.currentGroup = { ...group, settings: { ...group.settings, sessionInstrumentId: 'form-1' } };
+      const rulesFor = (_action: string, subject: string) => (subject === 'InstrumentRecord' ? [] : [{}]);
+      mocks.store.currentUser = { ability: { rulesFor }, username: 'admin' };
+      expect(() => beforeLoad()).toThrow(GroupAccessDeniedError);
+    });
   });
 });

@@ -81,7 +81,8 @@ the check.
 API that made or read them themselves (the gateway synchronizer, `StartSessionService`, the demo
 seeder). `POST /v1/instrument-records` goes through `createForCaller` instead, which first checks that
 the session is one the caller may add a record to (`SessionsService.findRecordableById`, unscoped
-because that is wider than `read Session`) and that the subject and group sent are the session's own.
+because that is wider than `read Session`), that the subject and group sent are the session's own, and
+that the caller may create records in that group.
 
 `SubjectsService.hasCustomFieldsSubjects` (whether any id has the custom-fields shape, which locks the
 instance-wide definition; only a boolean leaves it) and `SubjectsService.countByIdentificationMethod` (every group's subjects, behind `ADMIN_ONLY`)
@@ -104,6 +105,16 @@ Call `accessibleBy` only through `accessibleQuery`. `@casl/prisma` 2 signals "no
 `{ OR: [] }`, which Prisma ignores inside an `AND` (prisma/prisma#17367), so passing it on lifts the
 restriction. `accessibleQuery` throws on it instead, which is also why `src/core/prisma.ts` wires no
 `createCaslExtension()`.
+
+**A `create` rule has no row to filter, so the service checks it against the group the new row goes
+in**, null included: `ability.can('create', forcedAppSubject('Session', { groupId }))`. The guard has
+seen only the type, which a rule confined to one group satisfies for every group.
+`StartSessionService.start`, `InstrumentRecordsService.upload` and `AssignmentsService` refuse with 403
+once the group is found readable, so that one the caller cannot read still answers 404;
+`InstrumentRecordsService.createForCaller` keeps one 404 for every refusal. The web app asks the same
+before it offers or opens a page that ends in a session or a record (`canStartSession` and
+`canCreateInCurrentGroup` in `apps/web/src/utils/group-access.ts`). An upload creates a session for each
+record under `create InstrumentRecord` alone, so an account without `create Session` may upload.
 
 Write `where: { AND: [accessibleQuery(...)], id }`, never `{ ...accessibleQuery(...), id }`: a
 spread silently drops a condition when the generated query and the literal share a key.
@@ -168,7 +179,8 @@ kept because existing instances hold data filed this way, so neither extend it n
   `create Subject` and `create InstrumentRecord` with no condition, so a user left without a group can
   still use it and then cannot read what they saved. That is accepted. An assignment without a
   group is refused to them (`AssignmentsService.create`), and so is a CSV upload that names their
-  `username` (`InstrumentRecordsService.upload`).
+  `username` (`InstrumentRecordsService.upload`). A `create` grant confined to groups does not cover the
+  null group.
 - **Its custom ids are scoped to `DEFAULT_GROUP_NAME`** (`packages/schemas/src/core/core.ts`), which
   `GroupsService.create` refuses as the name of a real group.
 

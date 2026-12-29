@@ -19,6 +19,7 @@ import { useGroupQuery } from '@/hooks/useGroupQuery';
 import { useInstrumentBundle } from '@/hooks/useInstrumentBundle';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useAppStore } from '@/store';
+import { requireRecordAccess } from '@/utils/group-access';
 
 type FileContext = Extract<InstrumentSubmitHandler.AnyContext, { kind: 'FILE' }>;
 
@@ -176,6 +177,9 @@ const RouteComponent = () => {
 };
 
 export const Route = createFileRoute('/_app/instruments/render/$id')({
+  beforeLoad: () => {
+    requireRecordAccess(useAppStore.getState());
+  },
   component: RouteComponent,
   validateSearch: z.object({ language: $Language.optional() })
 });

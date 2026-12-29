@@ -11,7 +11,7 @@ import { useInstrumentSearchFocus } from '@/hooks/useInstrumentSearchFocus';
 import { useSetupStateQuery } from '@/hooks/useSetupStateQuery';
 import { useAppStore } from '@/store';
 import { selectAdministrableInstruments } from '@/utils/administrable-instruments';
-import { requireGroupAccess } from '@/utils/group-access';
+import { requireRecordAccess } from '@/utils/group-access';
 
 const RouteComponent = () => {
   const currentGroupDetails = useCurrentGroupDetails();
@@ -49,7 +49,7 @@ const RouteComponent = () => {
 
 export const Route = createFileRoute('/_app/instruments/accessible-instruments')({
   beforeLoad: () => {
-    requireGroupAccess(useAppStore.getState());
+    requireRecordAccess(useAppStore.getState());
   },
   component: RouteComponent
 });
