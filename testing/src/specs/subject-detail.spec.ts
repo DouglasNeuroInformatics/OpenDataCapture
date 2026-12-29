@@ -81,6 +81,7 @@ test.describe('subject detail', () => {
 
     const downloadStarted = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download' }).click();
+    await page.getByRole('menuitem', { exact: true, name: 'PNG' }).click();
     const download = await downloadStarted;
     // The group's `Lab` prefix is dropped, so the file is named after `graph-<id>` alone.
     expect(download.suggestedFilename()).toMatch(new RegExp(`^graph-${uniqueId}_.+\\.png$`));
