@@ -1,5 +1,5 @@
 import { HybridCrypto } from '@douglasneuroinformatics/libcrypto';
-import { ConfigService, LoggingService } from '@douglasneuroinformatics/libnest';
+import { ConfigService, LoggingService, PRISMA_CLIENT_TOKEN } from '@douglasneuroinformatics/libnest';
 import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { NotFoundException, UnprocessableEntityException } from '@nestjs/common';
@@ -27,6 +27,13 @@ vi.mock('@douglasneuroinformatics/libcrypto', () => ({
 
 const CURRENT_EDITION_ID = 'instrument-edition-1';
 const PRIVATE_KEY = new Uint8Array([1, 2, 3]);
+
+const transaction = {};
+
+/** Undoes nothing when it fails: that is the database's part, which the integration suite covers. */
+const $transaction = vi.fn((run: (client: typeof transaction) => Promise<unknown>) => run(transaction));
+
+const prismaClientProvider = { provide: PRISMA_CLIENT_TOKEN, useValue: { $transaction } };
 
 describe('GatewaySynchronizer', () => {
   let gatewaySynchronizer: GatewaySynchronizer;
@@ -60,6 +67,7 @@ describe('GatewaySynchronizer', () => {
     const moduleRef = await Test.createTestingModule({
       providers: [
         GatewaySynchronizer,
+        prismaClientProvider,
         MockFactory.createForService(AssignmentsService),
         MockFactory.createForService(ConfigService),
         MockFactory.createForService(GatewayService),
@@ -80,7 +88,7 @@ describe('GatewaySynchronizer', () => {
     setupService = moduleRef.get(SetupService);
 
     setupService.getState.mockResolvedValue({ isSetup: true });
-    assignmentsService.findExistingIds.mockImplementation((ids: string[]) => Promise.resolve(ids));
+    assignmentsService.findOutstandingIds.mockImplementation((ids: string[]) => Promise.resolve(ids));
     assignmentsService.findById.mockImplementation((id: string) => Promise.resolve(createAssignment(id)));
     assignmentsService.findPrivateKeyById.mockResolvedValue(PRIVATE_KEY);
     instrumentsService.findById.mockResolvedValue({
@@ -99,9 +107,9 @@ describe('GatewaySynchronizer', () => {
 
       await gatewaySynchronizer.sync();
 
-      expect(instrumentRecordsService.create).toHaveBeenCalledOnce();
-      expect(instrumentRecordsService.create).toHaveBeenCalledWith(
-        expect.objectContaining({ instrumentId: CURRENT_EDITION_ID })
+      expect(instrumentRecordsService.create).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ instrumentId: CURRENT_EDITION_ID }),
+        { transaction }
       );
       expect(gatewayService.deleteRemoteAssignment).toHaveBeenCalledWith('assignment-1');
     });
@@ -113,11 +121,67 @@ describe('GatewaySynchronizer', () => {
 
       await gatewaySynchronizer.sync();
 
-      expect(assignmentsService.updateStatusById).toHaveBeenCalledExactlyOnceWith('assignment-1', {
-        completedAt: remoteAssignment.completedAt,
-        recordsDate: remoteAssignment.completedAt,
-        status: 'COMPLETE'
+      expect(assignmentsService.updateStatusById).toHaveBeenCalledExactlyOnceWith(
+        'assignment-1',
+        {
+          completedAt: remoteAssignment.completedAt,
+          recordsDate: remoteAssignment.completedAt,
+          status: 'COMPLETE'
+        },
+        { transaction }
+      );
+    });
+
+    it('should store the session, the record and the status in one transaction, so that none is stored without the others', async () => {
+      gatewayService.fetchRemoteAssignments.mockResolvedValue([createRemoteAssignment('assignment-1')]);
+
+      await gatewaySynchronizer.sync();
+
+      expect(sessionsService.create.mock.lastCall?.[1]).toHaveProperty('transaction', transaction);
+      expect(instrumentRecordsService.create.mock.lastCall?.[1]).toHaveProperty('transaction', transaction);
+      expect(assignmentsService.updateStatusById.mock.lastCall?.[2]).toHaveProperty('transaction', transaction);
+    });
+
+    it('should delete the copy on the gateway only once the status is recorded, since until then it is the only one', async () => {
+      gatewayService.fetchRemoteAssignments.mockResolvedValue([createRemoteAssignment('assignment-1')]);
+
+      await gatewaySynchronizer.sync();
+
+      expect(assignmentsService.updateStatusById).toHaveBeenCalledBefore(gatewayService.deleteRemoteAssignment);
+    });
+
+    it('should keep the copy on the gateway when the status cannot be recorded, so the next pass tries again', async () => {
+      gatewayService.fetchRemoteAssignments.mockResolvedValue([createRemoteAssignment('assignment-1')]);
+      assignmentsService.updateStatusById.mockRejectedValue(new Error('Unreachable'));
+
+      await gatewaySynchronizer.sync();
+
+      expect(gatewayService.deleteRemoteAssignment).not.toHaveBeenCalled();
+    });
+
+    it('should keep the copy on the gateway when the transaction fails to commit, which leaves nothing stored here', async () => {
+      gatewayService.fetchRemoteAssignments.mockResolvedValue([createRemoteAssignment('assignment-1')]);
+      $transaction.mockImplementationOnce(async (run) => {
+        await run(transaction);
+        throw new Error('Failed to commit');
       });
+
+      await gatewaySynchronizer.sync();
+
+      expect(assignmentsService.updateStatusById).toHaveBeenCalledOnce();
+      expect(gatewayService.deleteRemoteAssignment).not.toHaveBeenCalled();
+    });
+
+    it('should only log that the gateway did not confirm the deletion, since it may have deleted its copy', async () => {
+      const cause = new Error('socket hang up');
+      gatewayService.fetchRemoteAssignments.mockResolvedValue([createRemoteAssignment('assignment-1')]);
+      gatewayService.deleteRemoteAssignment.mockRejectedValue(cause);
+
+      await gatewaySynchronizer.sync();
+
+      expect(loggingService.error.mock.calls).toEqual([
+        [new Error('Failed to delete remote assignment with ID: assignment-1', { cause })]
+      ]);
     });
 
     it('should decrypt with the private key read for that assignment alone', async () => {
@@ -141,22 +205,16 @@ describe('GatewaySynchronizer', () => {
       expect(assignmentsService.updateStatusById).not.toHaveBeenCalled();
     });
 
-    it('should delete the orphaned session when an assignment fails', async () => {
-      gatewayService.fetchRemoteAssignments.mockResolvedValue([createRemoteAssignment('assignment-1')]);
-      instrumentRecordsService.create.mockRejectedValue(new Error('Unexpected'));
-
-      await gatewaySynchronizer.sync();
-
-      expect(sessionsService.deleteById).toHaveBeenCalledWith('session-1');
-    });
-
     it('should create the session without creating the subject, and leave the assignment pending if it was deleted', async () => {
       gatewayService.fetchRemoteAssignments.mockResolvedValue([createRemoteAssignment('assignment-1')]);
       sessionsService.create.mockRejectedValue(new NotFoundException('subject deleted'));
 
       await gatewaySynchronizer.sync();
 
-      expect(sessionsService.create).toHaveBeenCalledWith(expect.anything(), { requireExistingSubjects: true });
+      expect(sessionsService.create).toHaveBeenCalledWith(expect.anything(), {
+        requireExistingSubjects: true,
+        transaction
+      });
       expect(instrumentRecordsService.create).not.toHaveBeenCalled();
       expect(assignmentsService.updateStatusById).not.toHaveBeenCalled();
     });
@@ -176,55 +234,67 @@ describe('GatewaySynchronizer', () => {
       expect(gatewayService.deleteRemoteAssignment).toHaveBeenCalledExactlyOnceWith('assignment-2');
       expect(assignmentsService.updateStatusById).toHaveBeenCalledExactlyOnceWith(
         'assignment-2',
-        expect.objectContaining({ status: 'COMPLETE' })
+        expect.objectContaining({ status: 'COMPLETE' }),
+        { transaction }
       );
     });
   });
 
-  describe('orphaned remote assignments', () => {
+  describe('remote assignments that are not outstanding here', () => {
     beforeEach(() => {
       gatewayService.fetchRemoteAssignments.mockResolvedValue([
-        createRemoteAssignment('orphaned-1'),
+        createRemoteAssignment('stale-1'),
         createRemoteAssignment('assignment-1')
       ]);
-      assignmentsService.findExistingIds.mockResolvedValue(['assignment-1']);
+      assignmentsService.findOutstandingIds.mockResolvedValue(['assignment-1']);
       instrumentRecordsService.create.mockResolvedValue({ id: 'record-1' });
     });
 
     it('should look up every fetched assignment in one query', async () => {
       await gatewaySynchronizer.sync();
-      expect(assignmentsService.findExistingIds).toHaveBeenCalledExactlyOnceWith(['orphaned-1', 'assignment-1']);
+      expect(assignmentsService.findOutstandingIds).toHaveBeenCalledExactlyOnceWith(['stale-1', 'assignment-1']);
     });
 
-    // The private key its submission is encrypted to was deleted with the row, so it cannot be imported.
-    it('should delete a remote assignment that has no row here from the gateway without importing it', async () => {
+    // Its answers were imported before, discarded by a cancellation, or lost their key with the row.
+    it('should delete one from the gateway without importing it or changing its status', async () => {
       await gatewaySynchronizer.sync();
-      expect(gatewayService.deleteRemoteAssignment).toHaveBeenCalledWith('orphaned-1');
-      expect(assignmentsService.findById).not.toHaveBeenCalledWith('orphaned-1');
-      expect(assignmentsService.updateStatusById).not.toHaveBeenCalledWith('orphaned-1', expect.anything());
+      expect(gatewayService.deleteRemoteAssignment).toHaveBeenCalledWith('stale-1');
+      expect(assignmentsService.findById).not.toHaveBeenCalledWith('stale-1');
+      expect(assignmentsService.updateStatusById.mock.calls.map(([id]) => id)).toEqual(['assignment-1']);
     });
 
-    it('should synchronize a remote assignment that has a row here as before', async () => {
+    it('should delete one the subject has yet to complete, whose answers would never be imported', async () => {
+      gatewayService.fetchRemoteAssignments.mockResolvedValue([
+        { ...createRemoteAssignment('stale-1'), status: 'OUTSTANDING' }
+      ]);
+      await gatewaySynchronizer.sync();
+      expect(gatewayService.deleteRemoteAssignment).toHaveBeenCalledExactlyOnceWith('stale-1');
+    });
+
+    it('should synchronize a remote assignment that is outstanding here as before', async () => {
       await gatewaySynchronizer.sync();
       expect(instrumentRecordsService.create).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ assignmentId: 'assignment-1' })
+        expect.objectContaining({ assignmentId: 'assignment-1' }),
+        { transaction }
       );
       expect(assignmentsService.updateStatusById).toHaveBeenCalledExactlyOnceWith(
         'assignment-1',
-        expect.objectContaining({ status: 'COMPLETE' })
+        expect.objectContaining({ status: 'COMPLETE' }),
+        { transaction }
       );
     });
 
-    it('should still synchronize the other assignments when an orphan cannot be deleted, so it is retried next pass', async () => {
+    it('should still synchronize the other assignments when one cannot be deleted, so it is retried next pass', async () => {
       const cause = new Error('Unreachable');
       gatewayService.deleteRemoteAssignment.mockRejectedValueOnce(cause);
       await gatewaySynchronizer.sync();
       expect(loggingService.error).toHaveBeenCalledWith(
-        new Error('Failed to delete orphaned remote assignment with ID: orphaned-1', { cause })
+        new Error('Failed to delete remote assignment with ID: stale-1', { cause })
       );
       expect(assignmentsService.updateStatusById).toHaveBeenCalledExactlyOnceWith(
         'assignment-1',
-        expect.objectContaining({ status: 'COMPLETE' })
+        expect.objectContaining({ status: 'COMPLETE' }),
+        { transaction }
       );
     });
   });
@@ -254,7 +324,8 @@ describe('GatewaySynchronizer', () => {
       expect(loggingService.error).toHaveBeenCalledWith(new Error('Failed to Update Remote Setup State', { cause }));
       expect(assignmentsService.updateStatusById).toHaveBeenCalledWith(
         'assignment-1',
-        expect.objectContaining({ status: 'CANCELED' })
+        expect.objectContaining({ status: 'CANCELED' }),
+        { transaction }
       );
     });
 
@@ -284,25 +355,39 @@ describe('GatewaySynchronizer', () => {
       expect(gatewayService.deleteRemoteAssignment).toHaveBeenCalledWith('assignment-1');
       expect(assignmentsService.updateStatusById).toHaveBeenCalledWith(
         'assignment-1',
-        expect.objectContaining({ status: 'CANCELED' })
+        expect.objectContaining({ status: 'CANCELED' }),
+        { transaction }
       );
       expect(sessionsService.create).not.toHaveBeenCalled();
     });
   });
 
   describe('expired assignment', () => {
-    it('should delete one nobody answered from the gateway and record that it expired', async () => {
+    beforeEach(() => {
       gatewayService.fetchRemoteAssignments.mockResolvedValue([
         { ...createRemoteAssignment('assignment-1'), completedAt: null, encryptedData: null, status: 'EXPIRED' }
       ]);
+    });
+
+    it('should delete one nobody answered from the gateway and record that it expired', async () => {
       await gatewaySynchronizer.sync();
       expect(sessionsService.create).not.toHaveBeenCalled();
       expect(gatewayService.deleteRemoteAssignment).toHaveBeenCalledExactlyOnceWith('assignment-1');
-      expect(assignmentsService.updateStatusById).toHaveBeenCalledExactlyOnceWith('assignment-1', {
-        completedAt: null,
-        recordsDate: null,
-        status: 'EXPIRED'
-      });
+      expect(assignmentsService.updateStatusById).toHaveBeenCalledExactlyOnceWith(
+        'assignment-1',
+        { completedAt: null, recordsDate: null, status: 'EXPIRED' },
+        { transaction }
+      );
+    });
+
+    it('should record that one nobody answered expired even if deleting it fails, since the gateway may no longer list it', async () => {
+      gatewayService.deleteRemoteAssignment.mockRejectedValue(new Error('socket hang up'));
+      await gatewaySynchronizer.sync();
+      expect(assignmentsService.updateStatusById).toHaveBeenCalledWith(
+        'assignment-1',
+        expect.objectContaining({ status: 'EXPIRED' }),
+        { transaction }
+      );
     });
   });
 
@@ -354,9 +439,9 @@ describe('GatewaySynchronizer', () => {
       });
     });
 
-    it('should delete the session and keep the remote assignment, so the submission is retried', async () => {
+    it('should keep the remote assignment, so the submission is retried', async () => {
       await gatewaySynchronizer.sync();
-      expect(sessionsService.deleteById).toHaveBeenCalledWith('session-1');
+      expect(assignmentsService.updateStatusById).not.toHaveBeenCalled();
       expect(gatewayService.deleteRemoteAssignment).not.toHaveBeenCalled();
     });
   });
@@ -400,11 +485,11 @@ describe('GatewaySynchronizer', () => {
           { date: lastSubmittedAt, instrumentId: 'ITEM_A-1' }
         ]);
         expect(gatewayService.deleteRemoteAssignment).toHaveBeenCalledExactlyOnceWith('assignment-1');
-        expect(assignmentsService.updateStatusById).toHaveBeenCalledExactlyOnceWith('assignment-1', {
-          completedAt: null,
-          recordsDate: lastSubmittedAt,
-          status: 'EXPIRED'
-        });
+        expect(assignmentsService.updateStatusById).toHaveBeenCalledExactlyOnceWith(
+          'assignment-1',
+          { completedAt: null, recordsDate: lastSubmittedAt, status: 'EXPIRED' },
+          { transaction }
+        );
       });
 
       it('should date items submitted before the gateway recorded when by the day the link was created', async () => {
@@ -454,20 +539,10 @@ describe('GatewaySynchronizer', () => {
       await submit('$first$second', '$key1');
       expect(sessionsService.create).not.toHaveBeenCalled();
     });
-
-    it('should delete the records already created when a later item fails, so no partial series remains', async () => {
-      instrumentRecordsService.create.mockReset();
-      instrumentRecordsService.create
-        .mockResolvedValueOnce({ id: 'record-1' })
-        .mockRejectedValueOnce(new Error('Invalid'));
-      await submit('$first$second', '$key1$key2');
-      expect(instrumentRecordsService.deleteById).toHaveBeenCalledExactlyOnceWith('record-1');
-      expect(sessionsService.deleteById).toHaveBeenCalledWith('session-1');
-    });
   });
 
   describe('malformed submission', () => {
-    it('should create no session for a submission shaped for another kind of instrument, since nothing would delete it', async () => {
+    it('should create no session for a submission shaped for another kind of instrument', async () => {
       gatewayService.fetchRemoteAssignments.mockResolvedValue([
         { ...createRemoteAssignment('assignment-1'), encryptedData: '$ciphertext', symmetricKey: '$key' }
       ]);
@@ -596,6 +671,7 @@ describe('GatewaySynchronizer', () => {
       const moduleRef = await Test.createTestingModule({
         providers: [
           GatewaySynchronizer,
+          prismaClientProvider,
           MockFactory.createForService(AssignmentsService),
           { provide: ConfigService, useValue: { get: () => REFRESH_INTERVAL } },
           MockFactory.createForService(GatewayService),

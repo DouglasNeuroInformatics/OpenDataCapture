@@ -3,6 +3,7 @@ import type { Model } from '@douglasneuroinformatics/libnest';
 import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import {
+  ConflictException,
   ForbiddenException,
   InternalServerErrorException,
   NotFoundException,
@@ -12,6 +13,7 @@ import { Test } from '@nestjs/testing';
 import type { BulkAssignmentFailure } from '@opendatacapture/schemas/assignment';
 import type { Permissions } from '@opendatacapture/schemas/core';
 import type { BasePermissionLevel } from '@opendatacapture/schemas/user';
+import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditLogger } from '@/audit/audit.logger';
@@ -23,6 +25,12 @@ import { InstrumentsService } from '@/instruments/instruments.service';
 import { AssignmentsService } from '../assignments.service';
 
 const GROUP_ID = 'group-1';
+
+/** What Prisma throws for a write whose `where` matches no row. */
+const NO_MATCH_ERROR = new Prisma.PrismaClientKnownRequestError('No record was found', {
+  clientVersion: '6',
+  code: 'P2025'
+});
 
 const outstandingAssignment = (expiresAt: Date) => ({
   expiresAt,
@@ -587,6 +595,20 @@ describe('AssignmentsService', () => {
       expect(assignmentModel.delete).toHaveBeenCalledTimes(1);
     });
 
+    it('should delete an assignment only with the status it was read with, so one imported meanwhile keeps its records linked', async () => {
+      assignmentModel.findMany.mockResolvedValueOnce([
+        { id: 'a-1', status: 'OUTSTANDING' },
+        { id: 'a-2', status: 'EXPIRED' }
+      ]);
+      assignmentModel.delete.mockRejectedValueOnce(NO_MATCH_ERROR).mockResolvedValueOnce({});
+      const result = await assignmentsService.deleteBulk(['a-1', 'a-2'], permissiveUser());
+      expect(assignmentModel.delete.mock.calls).toEqual([
+        [{ where: { id: 'a-1', status: 'OUTSTANDING' } }],
+        [{ where: { id: 'a-2', status: 'EXPIRED' } }]
+      ]);
+      expect(result).toEqual({ deletedCount: 1, failedIds: ['a-1'] });
+    });
+
     it('should report a failed assignment without stopping the rest of the batch', async () => {
       assignmentModel.findMany.mockResolvedValueOnce([
         { id: 'a-1', status: 'OUTSTANDING' },
@@ -710,15 +732,15 @@ describe('AssignmentsService', () => {
     });
   });
 
-  describe('findExistingIds', () => {
-    it('should return the given ids that name an assignment, selecting nothing else', async () => {
+  describe('findOutstandingIds', () => {
+    it('should return the given ids that name an outstanding assignment, selecting nothing else', async () => {
       assignmentModel.findMany.mockResolvedValueOnce([{ id: 'assignment-2' }]);
-      await expect(assignmentsService.findExistingIds(['assignment-1', 'assignment-2'])).resolves.toStrictEqual([
+      await expect(assignmentsService.findOutstandingIds(['assignment-1', 'assignment-2'])).resolves.toStrictEqual([
         'assignment-2'
       ]);
       expect(assignmentModel.findMany).toHaveBeenCalledExactlyOnceWith({
         select: { id: true },
-        where: { id: { in: ['assignment-1', 'assignment-2'] } }
+        where: { id: { in: ['assignment-1', 'assignment-2'] }, status: 'OUTSTANDING' }
       });
     });
   });
@@ -736,41 +758,73 @@ describe('AssignmentsService', () => {
   });
 
   describe('updateById', () => {
+    beforeEach(() => {
+      assignmentModel.findFirst.mockResolvedValue({ status: 'OUTSTANDING' });
+    });
+
     it('should refuse an assignment the caller cannot update before deleting it on the gateway, which cannot be undone', async () => {
-      assignmentModel.exists.mockResolvedValueOnce(false);
+      assignmentModel.findFirst.mockResolvedValueOnce(null);
       await expect(
         assignmentsService.updateById('assignment-1', { status: 'CANCELED' }, permissiveUser())
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(gatewayService.deleteRemoteAssignment).not.toHaveBeenCalled();
     });
 
-    it("should scope the existence check to the caller's groups, so a manager outside the group cannot kill its link", async () => {
-      assignmentModel.exists.mockResolvedValueOnce(false);
+    it.each(['CANCELED', 'COMPLETE', 'EXPIRED'])(
+      'should refuse to cancel one that is %s without calling the gateway, since a page loaded earlier still offers to',
+      async (status) => {
+        assignmentModel.findFirst.mockResolvedValueOnce({ status });
+        await expect(
+          assignmentsService.updateById('assignment-1', { status: 'CANCELED' }, permissiveUser())
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(gatewayService.deleteRemoteAssignment).not.toHaveBeenCalled();
+        expect(assignmentModel.update).not.toHaveBeenCalled();
+      }
+    );
+
+    it('should refuse to cancel one whose answers were imported while the gateway deleted its copy, and record no update', async () => {
+      assignmentModel.update.mockRejectedValueOnce(NO_MATCH_ERROR);
+      await expect(
+        assignmentsService.updateById('assignment-1', { status: 'CANCELED' }, permissiveUser())
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(assignmentModel.update).toHaveBeenCalledExactlyOnceWith({
+        data: { status: 'CANCELED' },
+        where: { AND: [{}], id: 'assignment-1', status: 'OUTSTANDING' }
+      });
+      expect(auditLogger.log).not.toHaveBeenCalled();
+    });
+
+    it('should surface any other failure to cancel as it is, so a lost connection is not reported as a conflict', async () => {
+      const failure = new Error('Unreachable');
+      assignmentModel.update.mockRejectedValueOnce(failure);
+      await expect(
+        assignmentsService.updateById('assignment-1', { status: 'CANCELED' }, permissiveUser())
+      ).rejects.toBe(failure);
+    });
+
+    it("should scope the lookup to the caller's groups, so a manager outside the group cannot kill its link", async () => {
+      assignmentModel.findFirst.mockResolvedValueOnce(null);
       await expect(
         assignmentsService.updateById('assignment-1', { status: 'CANCELED' }, userAt('GROUP_MANAGER'))
       ).rejects.toBeInstanceOf(NotFoundException);
-      expect(assignmentModel.exists.mock.lastCall?.[0]).toEqual({
-        AND: [{ OR: [{ groupId: { in: [GROUP_ID] } }] }],
-        id: 'assignment-1'
+      expect(assignmentModel.findFirst.mock.lastCall?.[0]).toMatchObject({
+        where: { AND: [{ OR: [{ groupId: { in: [GROUP_ID] } }] }], id: 'assignment-1' }
       });
     });
 
     it('should delete the gateway copy of an assignment the caller cancels, so its link stops working', async () => {
-      assignmentModel.exists.mockResolvedValueOnce(true);
       assignmentModel.update.mockResolvedValueOnce({ groupId: GROUP_ID, id: 'assignment-1' });
       await assignmentsService.updateById('assignment-1', { status: 'CANCELED' }, permissiveUser());
       expect(gatewayService.deleteRemoteAssignment).toHaveBeenCalledExactlyOnceWith('assignment-1');
     });
 
     it('should leave the gateway copy alone for a status other than canceled, since its link must keep working', async () => {
-      assignmentModel.exists.mockResolvedValueOnce(true);
       assignmentModel.update.mockResolvedValueOnce({ groupId: GROUP_ID, id: 'assignment-1' });
       await assignmentsService.updateById('assignment-1', { status: 'EXPIRED' }, permissiveUser());
       expect(gatewayService.deleteRemoteAssignment).not.toHaveBeenCalled();
     });
 
     it('should record the update in the audit log under the assignment group', async () => {
-      assignmentModel.exists.mockResolvedValueOnce(true);
       assignmentModel.update.mockResolvedValueOnce({ groupId: GROUP_ID, id: 'assignment-1' });
       await assignmentsService.updateById('assignment-1', { status: 'CANCELED' }, permissiveUser());
       expect(auditLogger.log).toHaveBeenCalledExactlyOnceWith('UPDATE', 'ASSIGNMENT', {
@@ -781,7 +835,6 @@ describe('AssignmentsService', () => {
 
     it('should return the updated assignment', async () => {
       const updated = { groupId: GROUP_ID, id: 'assignment-1', status: 'CANCELED' };
-      assignmentModel.exists.mockResolvedValueOnce(true);
       assignmentModel.update.mockResolvedValueOnce(updated);
       await expect(
         assignmentsService.updateById('assignment-1', { status: 'CANCELED' }, permissiveUser())
@@ -790,13 +843,25 @@ describe('AssignmentsService', () => {
   });
 
   describe('updateStatusById', () => {
-    it('should set the status and completion date the gateway reports on the assignment with that id', async () => {
-      const completedAt = new Date('2026-01-01T00:00:00.000Z');
+    const completedAt = new Date('2026-01-01T00:00:00.000Z');
+
+    it('should set what the gateway reports only on an assignment still outstanding, so as not to undo a cancellation', async () => {
       await assignmentsService.updateStatusById('assignment-1', { completedAt, status: 'COMPLETE' });
       expect(assignmentModel.update).toHaveBeenCalledExactlyOnceWith({
         data: { completedAt, status: 'COMPLETE' },
-        where: { id: 'assignment-1' }
+        where: { id: 'assignment-1', status: 'OUTSTANDING' }
       });
+    });
+
+    it('should set it in the transaction it is given, so that it is not set without the records', async () => {
+      const transaction = { assignment: { update: vi.fn() } };
+      await assignmentsService.updateStatusById(
+        'assignment-1',
+        { completedAt, status: 'COMPLETE' },
+        { transaction: transaction as any }
+      );
+      expect(transaction.assignment.update).toHaveBeenCalledOnce();
+      expect(assignmentModel.update).not.toHaveBeenCalled();
     });
   });
 });
