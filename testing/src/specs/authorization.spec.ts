@@ -25,7 +25,7 @@ const ADMIN_ONLY_ROUTES = [
   '/admin/groups',
   '/admin/users',
   '/admin/settings',
-  '/admin/branding',
+  '/admin/branding/login-page',
   '/admin/instrument-repos',
   '/admin/audit/logs'
 ] as const;

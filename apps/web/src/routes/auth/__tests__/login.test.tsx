@@ -152,6 +152,12 @@ describe('Route', () => {
     expect(screen.queryByText('Douglas')).toBeNull();
   });
 
+  it('should leave the plain card unpainted by a gradient saved before branding was turned off', () => {
+    mocks.setupState.branding = { enableBranding: false, rightPanelTheme: 'forest' };
+    renderPage();
+    expect(screen.getByTestId('login-card').parentElement!.getAttribute('style')).toBeNull();
+  });
+
   it('should hide the demo banner on an instance that is not a demo', () => {
     renderPage();
     expect(screen.queryByTestId('demo-login')).toBeNull();

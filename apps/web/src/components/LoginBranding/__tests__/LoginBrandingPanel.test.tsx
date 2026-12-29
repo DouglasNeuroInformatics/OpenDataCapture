@@ -404,11 +404,14 @@ describe('LoginBrandingPanel', () => {
       expect([...contentStack().classList]).toContain(expected);
     });
 
-    it('should leave the footer at the bottom whatever the content alignment, so it reads as a footer', () => {
-      renderPanel({ panelVerticalAlignment: 'center' });
-      const footer = screen.getByText(`© ${new Date().getFullYear()} Douglas Neuroinformatics`).parentElement!;
-      expect(footer.parentElement).toBe(panel());
-    });
+    it.each(['top', 'center', 'bottom'] as const)(
+      'should leave the footer last in the panel with the content aligned %s, so it reads as a footer',
+      (panelVerticalAlignment) => {
+        renderPanel({ panelVerticalAlignment });
+        const footer = screen.getByText(`© ${new Date().getFullYear()} Douglas Neuroinformatics`).parentElement!;
+        expect(footer).toBe(panel().lastElementChild);
+      }
+    );
 
     it('should use the compact padding in preview mode', () => {
       renderPanel(null, { preview: true });
