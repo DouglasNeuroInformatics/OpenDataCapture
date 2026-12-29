@@ -140,7 +140,11 @@ type ResourcesSectionProps = {
 const ResourcesSection = ({ boldResourceLinks, fontSize, lang, links, preview, tc, tl }: ResourcesSectionProps) => (
   <div className="relative z-10 flex flex-col gap-2">
     <p
-      className={cn('font-semibold tracking-wider uppercase', tc('text-slate-100'), preview ? 'text-[9px]' : 'text-xs')}
+      className={cn(
+        'font-semibold tracking-wider uppercase',
+        tc('text-primary-foreground'),
+        preview ? 'text-[9px]' : 'text-xs'
+      )}
       style={fontStyle(fontSize, preview)}
     >
       {tl({ en: 'Resources', es: 'Recursos', fr: 'Ressources' })}
@@ -158,7 +162,7 @@ const ResourcesSection = ({ boldResourceLinks, fontSize, lang, links, preview, t
           <a
             className={cn(
               'inline-flex items-center gap-1.5 underline-offset-4 transition-colors hover:underline',
-              tc('text-slate-200/90 hover:text-white'),
+              tc('text-primary-foreground/90 hover:text-primary-foreground'),
               boldResourceLinks ? 'font-bold' : 'font-medium'
             )}
             href={link.href}
@@ -191,7 +195,7 @@ const PanelFooter = ({ preview, showFooterLinks, tc, tl }: PanelFooterProps) => 
         <a
           className={cn(
             'inline-flex items-center gap-1.5 font-medium underline-offset-4 transition-colors hover:underline',
-            tc('text-slate-200/90 hover:text-white')
+            tc('text-primary-foreground/90 hover:text-primary-foreground')
           )}
           href={config.meta.githubRepoUrl}
           rel="noopener noreferrer"
@@ -203,7 +207,7 @@ const PanelFooter = ({ preview, showFooterLinks, tc, tl }: PanelFooterProps) => 
         <a
           className={cn(
             'inline-flex items-center gap-1.5 font-medium underline-offset-4 transition-colors hover:underline',
-            tc('text-slate-200/90 hover:text-white')
+            tc('text-primary-foreground/90 hover:text-primary-foreground')
           )}
           href={config.meta.docsUrl}
           rel="noopener noreferrer"
@@ -214,7 +218,7 @@ const PanelFooter = ({ preview, showFooterLinks, tc, tl }: PanelFooterProps) => 
         </a>
       </div>
     )}
-    <p className={cn(tc('text-slate-300/70'), preview ? 'text-[9px]' : 'text-xs')}>
+    <p className={cn(tc('text-primary-foreground/70'), preview ? 'text-[9px]' : 'text-xs')}>
       &copy; {CURRENT_YEAR} Douglas Neuroinformatics
     </p>
   </div>
@@ -303,7 +307,7 @@ export const LoginBrandingPanel = ({
         <p
           className={cn(
             'relative z-10 leading-relaxed',
-            tc('text-slate-200/90'),
+            tc('text-primary-foreground/90'),
             preview ? 'text-xs' : 'text-base lg:text-lg',
             boldTagline && 'font-bold'
           )}
@@ -318,7 +322,7 @@ export const LoginBrandingPanel = ({
         <p
           className={cn(
             'relative z-10 leading-relaxed',
-            tc('text-slate-200/80'),
+            tc('text-primary-foreground/80'),
             preview ? 'text-[11px]' : 'text-sm lg:text-base',
             boldDetails && 'font-bold'
           )}
@@ -355,7 +359,7 @@ export const LoginBrandingPanel = ({
     <div
       className={cn(
         'relative flex flex-col overflow-hidden',
-        derived.tc('text-slate-100'),
+        derived.tc('text-primary-foreground'),
         preview ? 'p-5' : 'p-10 lg:p-14',
         className
       )}

@@ -75,5 +75,5 @@ export const ACCEPTED_LOGO_MIME_TYPES = ['image/png', 'image/jpeg', 'image/svg+x
 export const FORM_ID = 'branding-form';
 /** Sentinel Select value representing "no override — use the default font size". */
 export const FONT_SIZE_DEFAULT = 'default';
-/** Seed color for the left-panel text picker — matches the panel's default `text-slate-100`. */
+/** Seed color for the left-panel text picker — the value of the panel's default `text-primary-foreground`. */
 export const DEFAULT_PANEL_TEXT_COLOR = '#f1f5f9';

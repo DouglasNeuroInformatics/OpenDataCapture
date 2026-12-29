@@ -377,17 +377,17 @@ describe('LoginBrandingPanel', () => {
       expect(panel().style.backgroundImage).toBe('linear-gradient(135deg, #10b981 0%, #064e3b 100%)');
     });
 
-    it('should use the default slate text colors when no text color is configured', () => {
+    it("should draw its text in the theme's own foreground color when no text color is configured", () => {
       renderPanel({ instanceTagline: { en: 'Tagline' } });
-      expect([...panel().classList]).toContain('text-slate-100');
-      expect([...screen.getByText('Tagline').classList]).toContain('text-slate-200/90');
+      expect([...panel().classList]).toContain('text-primary-foreground');
+      expect([...screen.getByText('Tagline').classList]).toContain('text-primary-foreground/90');
     });
 
-    it('should color all text with the configured color instead of the slate defaults, so the override is not masked', () => {
+    it('should color all text with the configured color instead of the theme default, so the override is not masked', () => {
       renderPanel({ instanceTagline: { en: 'Tagline' }, panelTextColor: '#ff0000' });
       expect(panel().style.color).toBe('#ff0000');
-      expect([...panel().classList]).not.toContain('text-slate-100');
-      expect([...screen.getByText('Tagline').classList]).not.toContain('text-slate-200/90');
+      expect([...panel().classList]).not.toContain('text-primary-foreground');
+      expect([...screen.getByText('Tagline').classList]).not.toContain('text-primary-foreground/90');
     });
 
     it('should use the compact padding in preview mode', () => {

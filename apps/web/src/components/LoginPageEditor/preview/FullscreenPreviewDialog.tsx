@@ -64,7 +64,7 @@ export const FullscreenPreviewDialog = ({ editor, onOpenChange, open, previewLan
           )}
           style={form.enableBranding && rightGradient ? { backgroundImage: rightGradient } : undefined}
         >
-          <Card className="w-full max-w-sm border-none shadow-none">
+          <Card className="w-full max-w-sm">
             <Card.Header className="flex flex-col items-center justify-center pb-2">
               <Logo className="m-1.5 h-auto w-14" variant="auto" />
               <Heading variant="h2">{auth.login[previewLang]}</Heading>
