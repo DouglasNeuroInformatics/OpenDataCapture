@@ -21,7 +21,7 @@ import { isEqual, isNil, omitBy } from 'lodash-es';
 
 import { AuditLogger } from '@/audit/audit.logger';
 import type { RuntimePrismaClient } from '@/core/prisma';
-import { retryOnWriteConflict } from '@/core/transactions';
+import { MAX_TRANSACTION_DURATION_MILLISECONDS, retryOnWriteConflict } from '@/core/transactions';
 
 import { SubjectNamesService } from './subject-names.service';
 import { SubjectsService } from './subjects.service';
@@ -44,9 +44,6 @@ function isSameFieldList(left: CustomIdentificationField[], right: CustomIdentif
   });
   return isEqual(left.map(toComparable), right.map(toComparable));
 }
-
-/** As long as MongoDB lets a transaction run; Prisma's own limit is five seconds. */
-const NAME_DELETION_TIMEOUT_MILLISECONDS = 60_000;
 
 type SettingsUpdateBasis = { isCustomFieldsLocked: boolean; setupState: SetupState };
 
@@ -201,7 +198,7 @@ export class SubjectIdentificationService {
           // identified by the custom fields may have arrived meanwhile.
           await this.findSettingsUpdateBasis(data);
         },
-        { timeout: NAME_DELETION_TIMEOUT_MILLISECONDS }
+        { timeout: MAX_TRANSACTION_DURATION_MILLISECONDS }
       );
     });
   }

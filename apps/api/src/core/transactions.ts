@@ -7,6 +7,9 @@ const RETRY_WINDOW_MILLISECONDS = 5_000;
 
 const MAX_RETRY_DELAY_MILLISECONDS = 250;
 
+/** As long as MongoDB lets a transaction run; Prisma's own limit is five seconds. */
+export const MAX_TRANSACTION_DURATION_MILLISECONDS = 60_000;
+
 /**
  * Runs a transaction again when MongoDB aborts it because another one wrote the same document first,
  * which is safe because an aborted transaction leaves nothing behind. The wait before each attempt is
