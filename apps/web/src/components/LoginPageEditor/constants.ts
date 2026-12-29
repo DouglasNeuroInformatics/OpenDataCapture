@@ -1,4 +1,10 @@
-import type { LoginTheme, LogoAlignment, LogoSize, PanelSection } from '@opendatacapture/schemas/setup';
+import type {
+  LoginTheme,
+  LogoAlignment,
+  LogoSize,
+  PanelSection,
+  PanelVerticalAlignment
+} from '@opendatacapture/schemas/setup';
 
 /**
  * Options for the right-panel theme picker: 'default' (no override) + a curated
@@ -51,6 +57,14 @@ export const LOGO_ALIGNMENT_LABELS: { [K in LogoAlignment]: { en: string; es: st
   center: { en: 'Center', es: 'Centro', fr: 'Centre' },
   left: { en: 'Left', es: 'Izquierda', fr: 'Gauche' },
   right: { en: 'Right', es: 'Derecha', fr: 'Droite' }
+};
+
+export const PANEL_VERTICAL_ALIGNMENT_LABELS: {
+  [K in PanelVerticalAlignment]: { en: string; es: string; fr: string };
+} = {
+  bottom: { en: 'Bottom', es: 'Abajo', fr: 'Bas' },
+  center: { en: 'Center', es: 'Centro', fr: 'Centre' },
+  top: { en: 'Top', es: 'Arriba', fr: 'Haut' }
 };
 
 export const SECTION_TITLES: { [K in PanelSection]: { en: string; es: string; fr: string } } = {

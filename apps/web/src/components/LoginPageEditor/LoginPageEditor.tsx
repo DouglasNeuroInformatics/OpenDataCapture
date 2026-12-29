@@ -13,6 +13,7 @@ import { FullscreenPreviewDialog } from './preview/FullscreenPreviewDialog';
 import { PreviewColumn } from './preview/PreviewColumn';
 import { EnableBrandingCard } from './sections/EnableBrandingCard';
 import { FooterCard } from './sections/FooterCard';
+import { LeftPanelLayoutCard } from './sections/LeftPanelLayoutCard';
 import { LeftPanelThemeCard } from './sections/LeftPanelThemeCard';
 import { RightPanelThemeCard } from './sections/RightPanelThemeCard';
 import { SectionCard } from './sections/SectionCards';
@@ -72,6 +73,7 @@ export const LoginPageEditor = () => {
             ))}
             <FooterCard editor={editor} />
             <LeftPanelThemeCard editor={editor} />
+            <LeftPanelLayoutCard editor={editor} />
             <TextColorCard editor={editor} />
             <RightPanelThemeCard editor={editor} />
           </form>

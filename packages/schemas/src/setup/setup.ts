@@ -34,6 +34,9 @@ const LOGO_SIZES = ['small', 'medium', 'large', 'xlarge', 'custom'] as const;
 /** Horizontal alignment of the logo within the branding panel. */
 const LOGO_ALIGNMENTS = ['left', 'center', 'right'] as const;
 
+/** Vertical alignment of the content stack within the branding panel. */
+const PANEL_VERTICAL_ALIGNMENTS = ['top', 'center', 'bottom'] as const;
+
 /** Which logo slot is active: an uploaded image (`customLogoSrc`) or an external URL (`customLogoUrl`). */
 const LOGO_SOURCES = ['upload', 'url'] as const;
 
@@ -154,6 +157,8 @@ const $BrandingConfig = z.object({
   nameFontSize: $FontSize.nullish(),
   /** Overrides the color of all text on the branding panel; null/undefined uses the default */
   panelTextColor: $HexColor.nullish(),
+  /** Vertical alignment of the content stack within the branding panel (defaults to the top) */
+  panelVerticalAlignment: z.enum(PANEL_VERTICAL_ALIGNMENTS).nullish(),
   /** Optional user-provided links rendered in the branding panel */
   resourceLinks: z.array($ResourceLink).max(50).optional(),
   /** Font size (px) for the resource links; null/undefined uses the default size */
@@ -263,6 +268,7 @@ export type LogoAlignment = (typeof LOGO_ALIGNMENTS)[number];
 export type LogoSize = (typeof LOGO_SIZES)[number];
 export type LogoSource = (typeof LOGO_SOURCES)[number];
 export type PanelSection = (typeof PANEL_SECTIONS)[number];
+export type PanelVerticalAlignment = (typeof PANEL_VERTICAL_ALIGNMENTS)[number];
 export type ProductionReleaseInfo = z.infer<typeof $ProductionReleaseInfo>;
 export type ReleaseInfo = z.infer<typeof $ReleaseInfo>;
 export type ResourceLink = z.infer<typeof $ResourceLink>;
@@ -287,5 +293,6 @@ export {
   LOGO_ALIGNMENTS,
   LOGO_SIZES,
   MAX_ASSIGNMENT_DURATION_DAYS,
-  PANEL_SECTIONS
+  PANEL_SECTIONS,
+  PANEL_VERTICAL_ALIGNMENTS
 };

@@ -44,6 +44,13 @@ export const WithResources: Story = {
   }
 };
 
+export const CenteredContent: Story = {
+  args: {
+    branding: { ...baseBranding, panelVerticalAlignment: 'center' },
+    className: 'h-screen w-screen'
+  }
+};
+
 export const CustomGradient: Story = {
   args: {
     branding: {

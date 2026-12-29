@@ -10,6 +10,7 @@ import type {
   LogoAlignment,
   LogoSize,
   PanelSection,
+  PanelVerticalAlignment,
   ResourceLink
 } from '@opendatacapture/schemas/setup';
 import { BookOpenIcon, LinkIcon } from 'lucide-react';
@@ -38,6 +39,12 @@ const TEXT_ALIGNMENT_CLASS: { [K in LogoAlignment]: string } = {
   center: 'text-center',
   left: 'text-left',
   right: 'text-right'
+};
+
+const PANEL_VERTICAL_ALIGNMENT_CLASS: { [K in PanelVerticalAlignment]: string } = {
+  bottom: 'justify-end',
+  center: 'justify-center',
+  top: 'justify-start'
 };
 
 const DEFAULT_SECTIONS_ORDER: PanelSection[] = ['logo', 'name', 'tagline', 'details', 'resources'];
@@ -253,6 +260,7 @@ export const LoginBrandingPanel = ({
       logoAlignment: branding?.logoAlignment ?? 'left',
       nameAlignment: branding?.nameAlignment ?? 'left',
       panelTextColor,
+      panelVerticalAlignment: branding?.panelVerticalAlignment ?? 'top',
       sectionsOrder:
         branding?.sectionsOrder?.length === DEFAULT_SECTIONS_ORDER.length
           ? branding.sectionsOrder
@@ -374,7 +382,13 @@ export const LoginBrandingPanel = ({
         className="pointer-events-none absolute inset-0 bg-linear-to-r from-transparent via-transparent to-black/25"
       />
 
-      <div className={cn('flex flex-1 flex-col', preview ? 'gap-4' : 'gap-8')}>
+      <div
+        className={cn(
+          'flex flex-1 flex-col',
+          PANEL_VERTICAL_ALIGNMENT_CLASS[derived.panelVerticalAlignment],
+          preview ? 'gap-4' : 'gap-8'
+        )}
+      >
         {visibleSections.map((section) => (
           <div key={section}>{sectionNodes[section]}</div>
         ))}

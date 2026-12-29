@@ -60,6 +60,7 @@ const buildFormState = (saved: BrandingConfig | null | undefined): FormState => 
     nameAlignment: saved?.nameAlignment ?? 'left',
     nameFontSize: saved?.nameFontSize ?? null,
     panelTextColor: saved?.panelTextColor ?? DEFAULT_PANEL_TEXT_COLOR,
+    panelVerticalAlignment: saved?.panelVerticalAlignment ?? 'top',
     resourceLinks: saved?.resourceLinks?.length
       ? saved.resourceLinks.map((l) => ({ href: l.href, label: toFormText(l.label) }))
       : [],
@@ -347,6 +348,7 @@ export const useBrandingForm = () => {
     nameAlignment: form.nameAlignment,
     nameFontSize: form.nameFontSize,
     panelTextColor: HEX_PATTERN.test(form.panelTextColor) ? form.panelTextColor : null,
+    panelVerticalAlignment: form.panelVerticalAlignment,
     resourceLinks: form.resourceLinks,
     resourceLinksFontSize: form.resourceLinksFontSize,
     rightPanelPrimaryColor: form.rightPanelOption === 'custom' ? form.rightPanelPrimaryColor : null,
@@ -400,6 +402,7 @@ export const useBrandingForm = () => {
           nameAlignment: form.nameAlignment,
           nameFontSize: form.nameFontSize,
           panelTextColor: form.panelTextColor,
+          panelVerticalAlignment: form.panelVerticalAlignment,
           resourceLinks,
           resourceLinksFontSize: form.resourceLinksFontSize,
           rightPanelPrimaryColor: form.rightPanelOption === 'custom' ? form.rightPanelPrimaryColor : null,
