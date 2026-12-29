@@ -1,12 +1,12 @@
 import { InjectModel, LoggingService } from '@douglasneuroinformatics/libnest';
-import type { Model } from '@douglasneuroinformatics/libnest';
+import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import { Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import type { Group } from '@opendatacapture/schemas/group';
 import type { $CreateSessionData } from '@opendatacapture/schemas/session';
 import type { Prisma, Session } from '@prisma/client';
 import { ObjectId } from 'mongodb';
 
-import { accessibleQuery } from '@/auth/ability.utils';
+import { accessibleQuery, forcedAppSubject } from '@/auth/ability.utils';
 import type { RuntimePrismaClient } from '@/core/prisma';
 import type { EntityOperationOptions } from '@/core/types';
 import { GroupsService } from '@/groups/groups.service';
@@ -19,7 +19,9 @@ type SessionOperationOptions = EntityOperationOptions & {
 };
 
 /** The batched form of `$CreateSessionData`: what varies per session, and what the batch shares. */
-type CreateSessionOptions = SessionOperationOptions & {
+type CreateSessionOptions = Pick<SessionOperationOptions, 'transaction'> & {
+  /** Whom the sessions are created for. A caller inside the API leaves it out, and is not restricted. */
+  currentUser?: RequestUser;
   /**
    * Refuse to create a subject. A subject missing from the database is reported as not found rather
    * than created, for a caller that already knows the subject exists and must not bring back one
@@ -72,21 +74,27 @@ export class SessionsService {
    */
   async createMany(
     { entries, groupId, type, username }: CreateManySessionsData,
-    { ability, requireExistingSubjects = false, transaction }: CreateSessionOptions = {}
+    { currentUser, requireExistingSubjects = false, transaction }: CreateSessionOptions = {}
   ): Promise<Session[]> {
     if (entries.length === 0) {
       return [];
     }
     this.loggingService.debug({ message: `Attempting to create ${entries.length} session(s)` });
 
+    const ability = currentUser?.ability;
     const user = username ? await this.usersService.findByUsername(username, { ability }) : null;
     const group: Group | null = groupId ? await this.groupsService.findById(groupId, { ability }) : null;
 
     // The subject writes are left unscoped. A caller's `read Subject` rule covers only its own
     // groups, so a scoped existence check would miss a subject from another group and try to create
-    // it again, and a STANDARD caller holds no `update Subject` rule for the group association.
+    // it again, and a STANDARD caller holds no `update Subject` rule for the group association. A
+    // caller who can identify a person may therefore link them to a group from outside theirs, which
+    // is wanted of a derived id but not of a custom one, so the custom ids are checked first.
+    const subjectIds = Array.from(new Set(entries.map((entry) => entry.subjectData.id)));
+    if (currentUser) {
+      await this.subjectsService.assertCustomIdsUsable(subjectIds, { currentUser, group });
+    }
     if (requireExistingSubjects) {
-      const subjectIds = Array.from(new Set(entries.map((entry) => entry.subjectData.id)));
       const existingCount = await this.subjectsService.count({ id: { in: subjectIds } });
       if (existingCount !== subjectIds.length) {
         throw new NotFoundException('Failed to find every subject to create a session for');
@@ -95,10 +103,7 @@ export class SessionsService {
       await this.subjectsService.createMany(entries.map((entry) => entry.subjectData));
     }
     if (group) {
-      await this.subjectsService.addGroupForSubjects(
-        Array.from(new Set(entries.map((entry) => entry.subjectData.id))),
-        group.id
-      );
+      await this.subjectsService.addGroupForSubjects(subjectIds, group.id);
     }
 
     // Generated up front so the sessions can be read back in the order they were requested;
@@ -170,6 +175,24 @@ export class SessionsService {
       throw new NotFoundException(`Failed to find session with ID: ${id}`);
     }
     return session;
+  }
+
+  /**
+   * The session with this id, when the caller may add a record to it: it is one they can read, one they
+   * started in a group of theirs, or one without a group when they belong to none. The last two are how
+   * the web app works for an account granted no `read Session`, which administering an instrument does
+   * not call for, and for one in no group. Unscoped, since that is wider than `read Session`.
+   */
+  async findRecordableById(id: string, { ability, groups, id: userId }: RequestUser): Promise<null | Session> {
+    const session = await this.sessionModel.findFirst({ where: { id } });
+    if (!session) {
+      return null;
+    } else if (ability.can('read', forcedAppSubject('Session', session))) {
+      return session;
+    } else if (session.groupId === null) {
+      return groups.length === 0 ? session : null;
+    }
+    return session.userId === userId && groups.some((group) => group.id === session.groupId) ? session : null;
   }
 
   private async readBackInOrder(ids: string[], transaction: SessionOperationOptions['transaction']) {

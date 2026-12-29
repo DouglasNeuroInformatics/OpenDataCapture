@@ -1,3 +1,4 @@
+import type { RequestUser } from '@douglasneuroinformatics/libnest';
 import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { Test } from '@nestjs/testing';
@@ -8,7 +9,10 @@ import { createAppAbility } from '@/auth/ability.utils';
 import { StartSessionController } from '../start-session.controller';
 import { StartSessionService } from '../start-session.service';
 
-const ability = createAppAbility([{ action: 'manage', subject: 'Session' }]);
+const currentUser = {
+  ability: createAppAbility([{ action: 'manage', subject: 'Session' }]),
+  groups: [{ id: 'group-1' }]
+} as RequestUser;
 
 describe('StartSessionController', () => {
   let startSessionController: StartSessionController;
@@ -23,7 +27,7 @@ describe('StartSessionController', () => {
     startSessionService = moduleRef.get(StartSessionService);
   });
 
-  it('should start a session with the caller ability, so the group and user are looked up within it', async () => {
+  it('should start a session for the caller, so the group, user and subject are checked against what they may reach', async () => {
     const data = {
       date: new Date('2024-01-01T00:00:00.000Z'),
       groupId: 'group-1',
@@ -32,7 +36,7 @@ describe('StartSessionController', () => {
     };
     startSessionService.start.mockResolvedValue({ id: 'session-1' });
 
-    await expect(startSessionController.create(data, ability)).resolves.toEqual({ id: 'session-1' });
-    expect(startSessionService.start).toHaveBeenCalledWith(data, ability);
+    await expect(startSessionController.create(data, currentUser)).resolves.toEqual({ id: 'session-1' });
+    expect(startSessionService.start).toHaveBeenCalledWith(data, currentUser);
   });
 });

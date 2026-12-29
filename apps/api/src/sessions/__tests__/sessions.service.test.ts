@@ -1,8 +1,8 @@
 import { getModelToken, LoggingService } from '@douglasneuroinformatics/libnest';
-import type { Model } from '@douglasneuroinformatics/libnest';
+import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
-import { InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { ConflictException, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -158,7 +158,7 @@ describe('SessionsService', () => {
 
       await sessionsService.createMany(
         { entries: [entry('subject-1')], groupId: 'group-1', type: 'RETROSPECTIVE' },
-        { ability }
+        { currentUser: { ability } as RequestUser }
       );
 
       expect(groupsService.findById).toHaveBeenCalledWith('group-1', { ability });
@@ -175,13 +175,43 @@ describe('SessionsService', () => {
       expect(sessionModel.createMany).not.toHaveBeenCalled();
     });
 
+    it("should check the batch's subject ids for the caller, and write nothing when one is refused", async () => {
+      const currentUser = { ability: createAppAbility([{ action: 'read', subject: 'Subject' }]) } as RequestUser;
+      subjectsService.assertCustomIdsUsable.mockRejectedValueOnce(new ConflictException());
+
+      await expect(
+        sessionsService.createMany(
+          {
+            entries: [entry('subject-1'), entry('subject-2'), entry('subject-1')],
+            groupId: null,
+            type: 'RETROSPECTIVE'
+          },
+          { currentUser }
+        )
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      expect(subjectsService.assertCustomIdsUsable).toHaveBeenCalledExactlyOnceWith(['subject-1', 'subject-2'], {
+        currentUser,
+        group: null
+      });
+      expect(subjectsService.createMany).not.toHaveBeenCalled();
+      expect(subjectsService.addGroupForSubjects).not.toHaveBeenCalled();
+      expect(sessionModel.createMany).not.toHaveBeenCalled();
+    });
+
+    it('should leave the subject ids of a caller inside the api unchecked, since it acts for no user', async () => {
+      await sessionsService.createMany({ entries: [entry('subject-1')], groupId: null, type: 'REMOTE' });
+      expect(subjectsService.assertCustomIdsUsable).not.toHaveBeenCalled();
+      expect(sessionModel.createMany).toHaveBeenCalledOnce();
+    });
+
     it('should look the user up among the users the caller may read, so a caller cannot name anyone', async () => {
       const ability = createAppAbility([{ action: 'read', conditions: { id: 'user-1' }, subject: 'User' }]);
       usersService.findByUsername.mockResolvedValueOnce({ id: 'user-1', username: 'someone' } as any);
 
       await sessionsService.createMany(
         { entries: [entry('subject-1')], groupId: null, type: 'RETROSPECTIVE', username: 'someone' },
-        { ability }
+        { currentUser: { ability } as RequestUser }
       );
 
       expect(usersService.findByUsername).toHaveBeenCalledWith('someone', { ability });
@@ -375,6 +405,66 @@ describe('SessionsService', () => {
       await expect(sessionsService.findById('missing')).rejects.toThrowError(
         new NotFoundException('Failed to find session with ID: missing')
       );
+    });
+  });
+
+  describe('findRecordableById', () => {
+    const groups = [{ id: 'group-1' }] as RequestUser['groups'];
+    const reader = {
+      ability: createAppAbility([
+        { action: 'create', subject: 'InstrumentRecord' },
+        { action: 'read', conditions: { groupId: { in: ['group-1'] } }, subject: 'Session' }
+      ]),
+      groups,
+      id: 'user-1'
+    } as RequestUser;
+    /** An account granted what administering an instrument calls for, which does not include reading sessions. */
+    const nonReader = {
+      ability: createAppAbility([{ action: 'create', subject: 'InstrumentRecord' }]),
+      groups,
+      id: 'user-1'
+    } as RequestUser;
+
+    const find = (currentUser: RequestUser, session: null | { groupId: null | string; userId: null | string }) => {
+      sessionModel.findFirst.mockResolvedValueOnce(session);
+      return sessionsService.findRecordableById('session-1', currentUser);
+    };
+
+    it('should find a session the caller can read, whoever started it', async () => {
+      const session = { groupId: 'group-1', userId: 'user-2' };
+      await expect(find(reader, session)).resolves.toBe(session);
+    });
+
+    it('should find a session the caller started in their own group, even when they cannot read sessions', async () => {
+      const session = { groupId: 'group-1', userId: 'user-1' };
+      await expect(find(nonReader, session)).resolves.toBe(session);
+    });
+
+    it('should find a session without a group for a caller who belongs to none', async () => {
+      const session = { groupId: null, userId: null };
+      await expect(find({ ...nonReader, groups: [] }, session)).resolves.toBe(session);
+    });
+
+    it.each([
+      { currentUser: reader, session: { groupId: 'group-2', userId: 'user-2' }, what: "another group's session" },
+      {
+        currentUser: reader,
+        session: { groupId: 'group-2', userId: 'user-1' },
+        what: 'a session the caller started in a group they have since left'
+      },
+      {
+        currentUser: reader,
+        session: { groupId: null, userId: 'user-1' },
+        what: 'a session without a group for a caller who belongs to one'
+      },
+      {
+        currentUser: nonReader,
+        session: { groupId: 'group-1', userId: 'user-2' },
+        what: "a colleague's session for a caller who cannot read sessions"
+      },
+      { currentUser: reader, session: null, what: 'a session that does not exist' }
+    ])('should not find $what', async ({ currentUser, session }) => {
+      await expect(find(currentUser, session)).resolves.toBeNull();
     });
   });
 });

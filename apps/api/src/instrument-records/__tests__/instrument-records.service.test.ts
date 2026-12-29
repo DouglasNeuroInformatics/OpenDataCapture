@@ -414,6 +414,69 @@ describe('InstrumentRecordsService', () => {
     });
   });
 
+  describe('createForCaller', () => {
+    const currentUser = {
+      ability: createAppAbility([{ action: 'create', subject: 'InstrumentRecord' }]),
+      groups: [{ id: 'group-1' }]
+    } as RequestUser;
+
+    const data = {
+      data: { answer: 1 },
+      date: new Date(),
+      groupId: 'group-1',
+      instrumentId: 'form-1',
+      sessionId: 'session-1',
+      subjectId: 'subject-1'
+    };
+
+    const session = { groupId: 'group-1', id: 'session-1', subjectId: 'subject-1' };
+
+    beforeEach(() => {
+      instrumentsService.findById.mockResolvedValue({
+        id: 'form-1',
+        kind: 'FORM',
+        measures: null,
+        validationSchema: { safeParse: (value: unknown) => ({ data: value, success: true }) }
+      });
+      instrumentRecordModel.create.mockResolvedValue({ id: 'record-1' });
+    });
+
+    it.each([
+      { groupId: 'group-1', what: "the session's own group" },
+      { groupId: undefined, what: 'no group, as an API client may' }
+    ])("should create a record of the session's own subject, sent with $what", async ({ groupId }) => {
+      sessionsService.findRecordableById.mockResolvedValueOnce(session);
+
+      await expect(instrumentRecordsService.createForCaller({ ...data, groupId }, currentUser)).resolves.toStrictEqual({
+        id: 'record-1'
+      });
+
+      expect(sessionsService.findRecordableById).toHaveBeenCalledExactlyOnceWith('session-1', currentUser);
+      expect(instrumentsService.findById).toHaveBeenCalledWith(
+        'form-1',
+        { ability: currentUser.ability },
+        groupId ? ['group-1'] : undefined
+      );
+    });
+
+    it.each([
+      { found: null, what: 'a session the caller may not add a record to, or that does not exist' },
+      { found: { ...session, subjectId: 'subject-2' }, what: 'a subject other than that of the session' },
+      { found: { ...session, groupId: 'group-2' }, what: 'a group other than that of the session' },
+      { found: { ...session, groupId: null }, what: 'a group for a session that has none' }
+    ])('should refuse $what with the same error, before looking anything else up', async ({ found }) => {
+      sessionsService.findRecordableById.mockResolvedValueOnce(found);
+
+      await expect(instrumentRecordsService.createForCaller(data, currentUser)).rejects.toThrowError(
+        new NotFoundException('Failed to find a session with the given ID, subject and group')
+      );
+
+      expect(groupsService.findById).not.toHaveBeenCalled();
+      expect(instrumentsService.findById).not.toHaveBeenCalled();
+      expect(instrumentRecordModel.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('upload', () => {
     const mockInstrument = {
       id: 'instrument-1',
@@ -432,6 +495,11 @@ describe('InstrumentRecordsService', () => {
       userId: null
     };
 
+    const currentUser = {
+      ability: createAppAbility([{ action: 'create', subject: 'InstrumentRecord' }]),
+      groups: [{ id: 'group-1' }]
+    } as RequestUser;
+
     const baseUploadData = {
       instrumentId: 'instrument-1',
       records: [{ data: { answer: 1 }, date: new Date(), subjectId: 'subject-1' }]
@@ -447,18 +515,16 @@ describe('InstrumentRecordsService', () => {
     });
 
     it('should look the instrument up with the caller ability, so the lookup is scoped like every other read', async () => {
-      const ability = createAppAbility([{ action: 'create', subject: 'InstrumentRecord' }]);
+      await instrumentRecordsService.upload({ ...baseUploadData }, currentUser);
 
-      await instrumentRecordsService.upload({ ...baseUploadData }, { ability });
-
-      expect(instrumentsService.findById).toHaveBeenCalledWith('instrument-1', { ability });
+      expect(instrumentsService.findById).toHaveBeenCalledWith('instrument-1', { ability: currentUser.ability });
     });
 
     it('should return only the records keyed on the sessions it created, so an upload without a group never reads other groups', async () => {
       const foreignRecord = { groupId: 'other-group', id: 'record-2', instrumentId: 'instrument-1' };
       instrumentRecordModel.findMany.mockResolvedValueOnce([foreignRecord] as any);
 
-      const result = await instrumentRecordsService.upload({ ...baseUploadData });
+      const result = await instrumentRecordsService.upload({ ...baseUploadData }, currentUser);
 
       expect(instrumentRecordModel.findMany).toHaveBeenCalledWith({ where: { sessionId: { in: ['session-1'] } } });
       expect(result).toStrictEqual([foreignRecord]);
@@ -467,23 +533,24 @@ describe('InstrumentRecordsService', () => {
     it('should create the sessions in one batched call carrying the provided username', async () => {
       usersService.findByUsername.mockResolvedValueOnce({ groups: [{ id: 'group-1' }], username: 'validuser' } as any);
 
-      await instrumentRecordsService.upload({ ...baseUploadData, groupId: 'group-1', username: 'validuser' });
+      await instrumentRecordsService.upload(
+        { ...baseUploadData, groupId: 'group-1', username: 'validuser' },
+        currentUser
+      );
 
-      expect(usersService.findByUsername).toHaveBeenCalledWith('validuser', undefined);
+      expect(usersService.findByUsername).toHaveBeenCalledWith('validuser', { ability: currentUser.ability });
       expect(sessionsService.create).not.toHaveBeenCalled();
       expect(sessionsService.createMany).toHaveBeenCalledTimes(1);
       expect(sessionsService.createMany).toHaveBeenCalledWith(
         expect.objectContaining({ groupId: 'group-1', type: 'RETROSPECTIVE', username: 'validuser' }),
-        undefined
+        { currentUser }
       );
     });
 
-    it('should create the sessions with the caller ability, so their group and user lookups are scoped', async () => {
-      const ability = createAppAbility([{ action: 'create', subject: 'InstrumentRecord' }]);
+    it('should create the sessions for the caller, so their group, user and subjects are checked against what they may reach', async () => {
+      await instrumentRecordsService.upload({ ...baseUploadData }, currentUser);
 
-      await instrumentRecordsService.upload({ ...baseUploadData }, { ability });
-
-      expect(sessionsService.createMany).toHaveBeenCalledWith(expect.anything(), { ability });
+      expect(sessionsService.createMany).toHaveBeenCalledWith(expect.anything(), { currentUser });
     });
 
     it('should batch every record into a single session creation call', async () => {
@@ -496,7 +563,7 @@ describe('InstrumentRecordsService', () => {
         records.map((_, i) => ({ ...mockSession, id: `session-${i}` })) as any
       );
 
-      await instrumentRecordsService.upload({ ...baseUploadData, records });
+      await instrumentRecordsService.upload({ ...baseUploadData, records }, currentUser);
 
       expect(sessionsService.createMany).toHaveBeenCalledTimes(1);
       const [call] = sessionsService.createMany.mock.lastCall as [{ entries: unknown[] }];
@@ -513,7 +580,7 @@ describe('InstrumentRecordsService', () => {
         { ...mockSession, id: 'session-b' }
       ] as any);
 
-      await instrumentRecordsService.upload({ ...baseUploadData, records });
+      await instrumentRecordsService.upload({ ...baseUploadData, records }, currentUser);
 
       expect(instrumentRecordModel.createMany.mock.lastCall?.[0]).toMatchObject({
         data: [
@@ -530,7 +597,7 @@ describe('InstrumentRecordsService', () => {
       } as any);
 
       await expect(
-        instrumentRecordsService.upload({ ...baseUploadData, username: 'validuser' })
+        instrumentRecordsService.upload({ ...baseUploadData, username: 'validuser' }, currentUser)
       ).rejects.toBeInstanceOf(ForbiddenException);
 
       expect(sessionsService.createMany).not.toHaveBeenCalled();
@@ -543,7 +610,7 @@ describe('InstrumentRecordsService', () => {
       } as any);
 
       await expect(
-        instrumentRecordsService.upload({ ...baseUploadData, groupId: 'group-1', username: 'validuser' })
+        instrumentRecordsService.upload({ ...baseUploadData, groupId: 'group-1', username: 'validuser' }, currentUser)
       ).rejects.toBeInstanceOf(ForbiddenException);
 
       expect(sessionsService.createMany).not.toHaveBeenCalled();
@@ -554,21 +621,20 @@ describe('InstrumentRecordsService', () => {
         new NotFoundException('Failed to find user with username: spoofed')
       );
 
-      await expect(instrumentRecordsService.upload({ ...baseUploadData, username: 'spoofed' })).rejects.toBeInstanceOf(
-        NotFoundException
-      );
+      await expect(
+        instrumentRecordsService.upload({ ...baseUploadData, username: 'spoofed' }, currentUser)
+      ).rejects.toBeInstanceOf(NotFoundException);
 
       expect(sessionsService.createMany).not.toHaveBeenCalled();
     });
 
     it('should create the sessions with username undefined when no username is provided', async () => {
-      await instrumentRecordsService.upload({ ...baseUploadData });
+      await instrumentRecordsService.upload({ ...baseUploadData }, currentUser);
 
       expect(usersService.findByUsername).not.toHaveBeenCalled();
-      expect(sessionsService.createMany).toHaveBeenCalledWith(
-        expect.objectContaining({ username: undefined }),
-        undefined
-      );
+      expect(sessionsService.createMany).toHaveBeenCalledWith(expect.objectContaining({ username: undefined }), {
+        currentUser
+      });
     });
 
     it('should reject an invalid record before creating any sessions', async () => {
@@ -577,7 +643,7 @@ describe('InstrumentRecordsService', () => {
         validationSchema: { safeParse: () => ({ error: { issues: [] }, success: false }) }
       } as any);
 
-      await expect(instrumentRecordsService.upload({ ...baseUploadData })).rejects.toBeInstanceOf(
+      await expect(instrumentRecordsService.upload({ ...baseUploadData }, currentUser)).rejects.toBeInstanceOf(
         UnprocessableEntityException
       );
 
@@ -593,13 +659,16 @@ describe('InstrumentRecordsService', () => {
       });
 
       await expect(
-        instrumentRecordsService.upload({
-          ...baseUploadData,
-          records: [
-            { data: { answer: 1 }, date: new Date(), subjectId: 'subject-1' },
-            { data: { answer: 2 }, date: new Date(), subjectId: 'subject-2' }
-          ]
-        })
+        instrumentRecordsService.upload(
+          {
+            ...baseUploadData,
+            records: [
+              { data: { answer: 1 }, date: new Date(), subjectId: 'subject-1' },
+              { data: { answer: 2 }, date: new Date(), subjectId: 'subject-2' }
+            ]
+          },
+          currentUser
+        )
       ).rejects.toThrow('measure failed');
 
       expect(sessionsService.createMany).not.toHaveBeenCalled();
@@ -617,13 +686,16 @@ describe('InstrumentRecordsService', () => {
       } as any);
 
       await expect(
-        instrumentRecordsService.upload({
-          ...baseUploadData,
-          records: [
-            { data: { answer: 1 }, date: new Date(), subjectId: 'subject-1' },
-            { data: { answer: 2 }, date: new Date(), subjectId: 'subject-2' }
-          ]
-        })
+        instrumentRecordsService.upload(
+          {
+            ...baseUploadData,
+            records: [
+              { data: { answer: 1 }, date: new Date(), subjectId: 'subject-1' },
+              { data: { answer: 2 }, date: new Date(), subjectId: 'subject-2' }
+            ]
+          },
+          currentUser
+        )
       ).rejects.toMatchObject({
         response: { issues, message: expect.stringContaining('at index 1') }
       });
@@ -632,7 +704,9 @@ describe('InstrumentRecordsService', () => {
     it('should roll back the sessions when the record insert fails, so none is left without records', async () => {
       instrumentRecordModel.createMany.mockRejectedValueOnce(new Error('insert failed'));
 
-      await expect(instrumentRecordsService.upload({ ...baseUploadData })).rejects.toThrow('insert failed');
+      await expect(instrumentRecordsService.upload({ ...baseUploadData }, currentUser)).rejects.toThrow(
+        'insert failed'
+      );
 
       expect(sessionsService.deleteByIds).toHaveBeenCalledWith(['session-1']);
     });
@@ -640,7 +714,9 @@ describe('InstrumentRecordsService', () => {
     it('should keep the sessions when only the read-back fails, since the records already reference them', async () => {
       instrumentRecordModel.findMany.mockRejectedValueOnce(new Error('read-back failed'));
 
-      await expect(instrumentRecordsService.upload({ ...baseUploadData })).rejects.toThrow('read-back failed');
+      await expect(instrumentRecordsService.upload({ ...baseUploadData }, currentUser)).rejects.toThrow(
+        'read-back failed'
+      );
 
       expect(sessionsService.deleteByIds).not.toHaveBeenCalled();
     });
@@ -650,7 +726,7 @@ describe('InstrumentRecordsService', () => {
     it('should reject a file instrument rather than write a record its files can never reach', async () => {
       instrumentsService.findById.mockResolvedValue({ ...mockInstrument, kind: 'FILE' } as any);
 
-      await expect(instrumentRecordsService.upload({ ...baseUploadData })).rejects.toBeInstanceOf(
+      await expect(instrumentRecordsService.upload({ ...baseUploadData }, currentUser)).rejects.toBeInstanceOf(
         UnprocessableEntityException
       );
 
@@ -659,21 +735,20 @@ describe('InstrumentRecordsService', () => {
     });
 
     it('should look the group up with the caller ability before writing anything', async () => {
-      const ability = createAppAbility([{ action: 'create', subject: 'InstrumentRecord' }]);
       usersService.findByUsername.mockResolvedValueOnce({ groups: [{ id: 'group-1' }] });
 
       await instrumentRecordsService.upload(
         { ...baseUploadData, groupId: 'group-1', username: 'validuser' },
-        { ability }
+        currentUser
       );
 
-      expect(groupsService.findById).toHaveBeenCalledWith('group-1', { ability });
+      expect(groupsService.findById).toHaveBeenCalledWith('group-1', { ability: currentUser.ability });
     });
 
     it('should reject a series instrument, since only its scalar items hold records', async () => {
       instrumentsService.findById.mockResolvedValue({ ...mockInstrument, kind: 'SERIES' });
 
-      await expect(instrumentRecordsService.upload({ ...baseUploadData })).rejects.toBeInstanceOf(
+      await expect(instrumentRecordsService.upload({ ...baseUploadData }, currentUser)).rejects.toBeInstanceOf(
         UnprocessableEntityException
       );
 
@@ -683,11 +758,11 @@ describe('InstrumentRecordsService', () => {
     it('should let an administrator upload without a group, creating ungrouped sessions', async () => {
       usersService.findByUsername.mockResolvedValueOnce({ basePermissionLevel: 'ADMIN', groups: [] });
 
-      await instrumentRecordsService.upload({ ...baseUploadData, username: 'admin' });
+      await instrumentRecordsService.upload({ ...baseUploadData, username: 'admin' }, currentUser);
 
       expect(sessionsService.createMany).toHaveBeenCalledWith(
         expect.objectContaining({ groupId: null, username: 'admin' }),
-        undefined
+        { currentUser }
       );
     });
 
@@ -696,7 +771,7 @@ describe('InstrumentRecordsService', () => {
       instrumentsService.findById.mockResolvedValue({ ...mockInstrument, measures });
       instrumentMeasuresService.computeMeasures.mockReturnValueOnce({ score: 1 });
 
-      await instrumentRecordsService.upload({ ...baseUploadData });
+      await instrumentRecordsService.upload({ ...baseUploadData }, currentUser);
 
       expect(instrumentMeasuresService.computeMeasures).toHaveBeenCalledWith(measures, { answer: 1 });
       expect(instrumentRecordModel.createMany.mock.lastCall?.[0]).toMatchObject({
@@ -705,7 +780,7 @@ describe('InstrumentRecordsService', () => {
     });
 
     it('should create records via createMany with the processed record data', async () => {
-      await instrumentRecordsService.upload({ ...baseUploadData });
+      await instrumentRecordsService.upload({ ...baseUploadData }, currentUser);
 
       expect(instrumentRecordModel.createMany).toHaveBeenCalledWith({
         data: [expect.objectContaining({ instrumentId: 'instrument-1', subjectId: 'subject-1' })]

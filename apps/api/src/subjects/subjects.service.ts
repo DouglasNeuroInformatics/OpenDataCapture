@@ -1,8 +1,9 @@
 import { RuntimeException } from '@douglasneuroinformatics/libjs';
 import { InjectModel, InjectPrismaClient, LoggingService } from '@douglasneuroinformatics/libnest';
-import type { Model } from '@douglasneuroinformatics/libnest';
+import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
+import type { Group } from '@opendatacapture/schemas/group';
 import { $CreateSubjectData, $SubjectIdentificationMethod } from '@opendatacapture/schemas/subject';
 import type { SubjectIdentificationCounts } from '@opendatacapture/schemas/subject-identification';
 import {
@@ -65,6 +66,48 @@ export class SubjectsService {
         NOT: { groupIds: { has: groupId } }
       }
     });
+  }
+
+  /**
+   * Refuses a custom id that would reach a subject the caller cannot read, or create one in the scope
+   * of a group other than the session's, whose own users could then not use that id. A custom id
+   * identifies a subject only within one group, where a derived id names the same person in every
+   * group and is never refused.
+   *
+   * Unscoped, because it looks for subjects the caller cannot read. One error covers every refusal and
+   * names nothing, or a batch of guesses would report which ids exist.
+   */
+  async assertCustomIdsUsable(
+    ids: string[],
+    { currentUser, group }: { currentUser: RequestUser; group: null | Pick<Group, 'name'> }
+  ) {
+    const customIds = ids.filter((id) => inferSubjectIdentificationMethod(id) === 'CUSTOM_ID');
+    const subjects = await this.subjectModel.findMany({
+      select: { groupIds: true, id: true },
+      where: { id: { in: customIds } }
+    });
+    const sessionScope = encodeScopedSubjectId('', { groupName: group?.name ?? DEFAULT_GROUP_NAME });
+
+    const isAnySubjectRefused = subjects.some(({ groupIds, id }) => {
+      if (currentUser.ability.can('read', forcedAppSubject('Subject', { groupIds }))) {
+        return false;
+      } else if (groupIds.length > 0) {
+        return true;
+      } else if (!group) {
+        // The web app starts a session without a group only for a user who belongs to none.
+        return currentUser.groups.length > 0;
+      }
+      // A request that failed between creating the subject and enrolling it leaves it in no group, and
+      // must work when sent again. The default scope belongs to sessions without a group, so a group
+      // given the same name, which its manager can do, does not own the ids that carry it.
+      return group.name === DEFAULT_GROUP_NAME || !id.startsWith(sessionScope);
+    });
+    const existingIds = new Set(subjects.map(({ id }) => id));
+    const idsOutsideSessionScope = customIds.filter((id) => !existingIds.has(id) && !id.startsWith(sessionScope));
+
+    if (isAnySubjectRefused || (await this.isAnyScopedToGroup(idsOutsideSessionScope))) {
+      throw new ConflictException('A custom ID in this request is not available');
+    }
   }
 
   async count(where: Prisma.SubjectWhereInput = {}, { ability }: EntityOperationOptions = {}) {
@@ -366,6 +409,18 @@ export class SubjectsService {
     await this.subjectModel.updateMany({
       data: { groupIds: { set: groupIdsBefore } },
       where: { groupIds: { equals: [...groupIdsBefore, groupId] }, id: subjectId }
+    });
+  }
+
+  /** Whether any of the ids carries the scope of a group, archived ones included. Only a boolean leaves it. */
+  private async isAnyScopedToGroup(ids: string[]): Promise<boolean> {
+    if (ids.length === 0) {
+      return false;
+    }
+    const groups = await this.prismaClient.group.findMany({ select: { name: true } });
+    return groups.some(({ name }) => {
+      const scope = encodeScopedSubjectId('', { groupName: name });
+      return ids.some((id) => id.startsWith(scope));
     });
   }
 

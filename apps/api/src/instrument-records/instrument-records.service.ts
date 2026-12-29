@@ -211,6 +211,20 @@ export class InstrumentRecordsService {
     });
   }
 
+  /**
+   * Creates a record in a session named by the caller, once the session is one they may add a record to
+   * and the subject and group they sent are its own. `create` looks the ids up unscoped, for a caller
+   * inside the API that made or read the session itself. One error covers every refusal, or it would
+   * report which ids exist.
+   */
+  async createForCaller(data: CreateInstrumentRecordData, currentUser: RequestUser): Promise<InstrumentRecord> {
+    const session = await this.sessionsService.findRecordableById(data.sessionId, currentUser);
+    if (session?.subjectId !== data.subjectId || (data.groupId && data.groupId !== session.groupId)) {
+      throw new NotFoundException('Failed to find a session with the given ID, subject and group');
+    }
+    return this.create(data, { ability: currentUser.ability });
+  }
+
   async deleteById(id: string, { ability }: EntityOperationOptions = {}) {
     const where = { AND: [accessibleQuery(ability, 'delete', 'InstrumentRecord')], id };
     const record = await this.instrumentRecordModel.findFirst({ where });
@@ -589,16 +603,17 @@ export class InstrumentRecordsService {
 
   async upload(
     { groupId, instrumentId, records, username }: UploadInstrumentRecordsData,
-    options?: EntityOperationOptions
+    currentUser: RequestUser
   ): Promise<InstrumentRecord[]> {
+    const { ability } = currentUser;
     if (groupId) {
-      await this.groupsService.findById(groupId, options);
+      await this.groupsService.findById(groupId, { ability });
     }
 
-    const instrument = await this.findUploadableInstrument(instrumentId, options);
+    const instrument = await this.findUploadableInstrument(instrumentId, { ability });
 
     if (username) {
-      const user = await this.usersService.findByUsername(username, options);
+      const user = await this.usersService.findByUsername(username, { ability });
       if (groupId && !user.groups.some((g) => g.id === groupId)) {
         throw new ForbiddenException(`User '${username}' is not a member of group '${groupId}'`);
       }
@@ -633,7 +648,7 @@ export class InstrumentRecordsService {
         type: 'RETROSPECTIVE',
         username: username ?? undefined
       },
-      options
+      { currentUser }
     );
 
     // Only the insert is rolled back on failure. Deleting the sessions after it has succeeded would

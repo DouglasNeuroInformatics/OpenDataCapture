@@ -1,4 +1,5 @@
 import { LoggingService } from '@douglasneuroinformatics/libnest';
+import type { RequestUser } from '@douglasneuroinformatics/libnest';
 import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
 import { ForbiddenException, UnprocessableEntityException } from '@nestjs/common';
@@ -20,6 +21,8 @@ const ability = createAppAbility([
   { action: 'create', subject: 'Session' },
   { action: 'create', subject: 'InstrumentRecord' }
 ]);
+
+const currentUser = { ability, groups: [{ id: 'group-1' }] } as RequestUser;
 
 const sessionDate = new Date('2026-01-01T09:00:00.000Z');
 
@@ -82,7 +85,7 @@ describe('StartSessionService', () => {
       const error = new Error('Changed');
       subjectIdentificationService.assertCurrentCustomFieldsRevision.mockRejectedValueOnce(error);
       await expect(
-        startSessionService.start({ ...customFieldsDetails, customFieldsRevision: 'r1' }, ability)
+        startSessionService.start({ ...customFieldsDetails, customFieldsRevision: 'r1' }, currentUser)
       ).rejects.toBe(error);
       expect(subjectIdentificationService.assertCurrentCustomFieldsRevision).toHaveBeenCalledWith('r1');
       expect(sessionsService.create).not.toHaveBeenCalled();
@@ -90,14 +93,14 @@ describe('StartSessionService', () => {
 
     it('should start the session without storing the revision', async () => {
       groupsService.findById.mockResolvedValueOnce(group(null));
-      await startSessionService.start({ ...customFieldsDetails, customFieldsRevision: 'r1' }, ability);
-      expect(sessionsService.create).toHaveBeenCalledWith(customFieldsDetails, { ability });
+      await startSessionService.start({ ...customFieldsDetails, customFieldsRevision: 'r1' }, currentUser);
+      expect(sessionsService.create).toHaveBeenCalledWith(customFieldsDetails, { currentUser });
     });
   });
 
   it('should not ask for a revision when the subject is identified another way', async () => {
     groupsService.findById.mockResolvedValueOnce(group(null));
-    await startSessionService.start(details, ability);
+    await startSessionService.start(details, currentUser);
     expect(subjectIdentificationService.assertCurrentCustomFieldsRevision).not.toHaveBeenCalled();
   });
 
@@ -107,14 +110,14 @@ describe('StartSessionService', () => {
     });
 
     it("should create the session within the caller's ability", async () => {
-      await expect(startSessionService.start(details, ability)).resolves.toBe(session);
+      await expect(startSessionService.start(details, currentUser)).resolves.toBe(session);
       expect(groupsService.findById).toHaveBeenCalledWith('group-1', { ability });
-      expect(sessionsService.create).toHaveBeenCalledWith(details, { ability });
+      expect(sessionsService.create).toHaveBeenCalledWith(details, { currentUser });
     });
 
     it('should refuse answers to a session instrument rather than drop them, so a misconfigured client is noticed', async () => {
       await expect(
-        startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, ability)
+        startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, currentUser)
       ).rejects.toThrow(UnprocessableEntityException);
       expect(sessionsService.create).not.toHaveBeenCalled();
     });
@@ -122,14 +125,14 @@ describe('StartSessionService', () => {
 
   describe('outside any group', () => {
     it('should create the session without looking up a group', async () => {
-      await startSessionService.start({ ...details, groupId: null }, ability);
+      await startSessionService.start({ ...details, groupId: null }, currentUser);
       expect(groupsService.findById).not.toHaveBeenCalled();
-      expect(sessionsService.create).toHaveBeenCalledWith({ ...details, groupId: null }, { ability });
+      expect(sessionsService.create).toHaveBeenCalledWith({ ...details, groupId: null }, { currentUser });
     });
 
     it('should refuse answers to a session instrument, since no group requires one', async () => {
       await expect(
-        startSessionService.start({ ...details, groupId: null, sessionInstrumentAnswers: answers }, ability)
+        startSessionService.start({ ...details, groupId: null, sessionInstrumentAnswers: answers }, currentUser)
       ).rejects.toThrow(UnprocessableEntityException);
       expect(sessionsService.create).not.toHaveBeenCalled();
     });
@@ -141,7 +144,7 @@ describe('StartSessionService', () => {
     });
 
     it('should refuse to start a session without the answers', async () => {
-      await expect(startSessionService.start(details, ability)).rejects.toThrow(UnprocessableEntityException);
+      await expect(startSessionService.start(details, currentUser)).rejects.toThrow(UnprocessableEntityException);
       expect(sessionsService.create).not.toHaveBeenCalled();
     });
 
@@ -149,7 +152,7 @@ describe('StartSessionService', () => {
       await expect(
         startSessionService.start(
           { ...details, sessionInstrumentAnswers: { ...answers, instrumentId: 'form-2' } },
-          ability
+          currentUser
         )
       ).rejects.toThrow(UnprocessableEntityException);
       expect(sessionsService.create).not.toHaveBeenCalled();
@@ -158,7 +161,10 @@ describe('StartSessionService', () => {
     it('should refuse a caller who may not create records, since the session would bring one with it', async () => {
       const sessionOnly = createAppAbility([{ action: 'create', subject: 'Session' }]);
       await expect(
-        startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, sessionOnly)
+        startSessionService.start(
+          { ...details, sessionInstrumentAnswers: answers },
+          { ...currentUser, ability: sessionOnly }
+        )
       ).rejects.toThrow(ForbiddenException);
       expect(sessionsService.create).not.toHaveBeenCalled();
     });
@@ -169,7 +175,10 @@ describe('StartSessionService', () => {
         { action: 'create', conditions: { groupId: { in: ['group-2'] } }, subject: 'InstrumentRecord' }
       ]);
       await expect(
-        startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, elsewhere)
+        startSessionService.start(
+          { ...details, sessionInstrumentAnswers: answers },
+          { ...currentUser, ability: elsewhere }
+        )
       ).rejects.toThrow(ForbiddenException);
       expect(sessionsService.create).not.toHaveBeenCalled();
     });
@@ -179,22 +188,22 @@ describe('StartSessionService', () => {
       instrumentRecordsService.parseData.mockImplementationOnce(() => {
         throw rejection;
       });
-      await expect(startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, ability)).rejects.toBe(
-        rejection
-      );
+      await expect(
+        startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, currentUser)
+      ).rejects.toBe(rejection);
       expect(sessionsService.create).not.toHaveBeenCalled();
     });
 
     it("should look the instrument up within the caller's ability and the session's group", async () => {
-      await startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, ability);
+      await startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, currentUser);
       expect(instrumentsService.findById).toHaveBeenCalledWith('form-1', { ability }, ['group-1']);
     });
 
     it('should create the record of the answers in the new session, dated as the session is', async () => {
-      await expect(startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, ability)).resolves.toBe(
-        session
-      );
-      expect(sessionsService.create).toHaveBeenCalledWith(details, { ability });
+      await expect(
+        startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, currentUser)
+      ).resolves.toBe(session);
+      expect(sessionsService.create).toHaveBeenCalledWith(details, { currentUser });
       expect(instrumentRecordsService.create).toHaveBeenCalledWith(
         {
           data: answers.data,
@@ -212,9 +221,9 @@ describe('StartSessionService', () => {
       const failure = new Error('write failed');
       subjectsService.findGroupIds.mockResolvedValueOnce(null);
       instrumentRecordsService.create.mockRejectedValueOnce(failure);
-      await expect(startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, ability)).rejects.toBe(
-        failure
-      );
+      await expect(
+        startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, currentUser)
+      ).rejects.toBe(failure);
       expect(sessionsService.deleteById).toHaveBeenCalledWith('session-1');
       expect(subjectsService.deleteById).toHaveBeenCalledWith('subject-1');
     });
@@ -223,9 +232,9 @@ describe('StartSessionService', () => {
       const failure = new Error('write failed');
       subjectsService.findGroupIds.mockResolvedValueOnce(['group-1']);
       instrumentRecordsService.create.mockRejectedValueOnce(failure);
-      await expect(startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, ability)).rejects.toBe(
-        failure
-      );
+      await expect(
+        startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, currentUser)
+      ).rejects.toBe(failure);
       expect(sessionsService.deleteById).toHaveBeenCalledWith('session-1');
       expect(subjectsService.deleteById).not.toHaveBeenCalled();
       expect(subjectsService.removeAddedGroup).not.toHaveBeenCalled();
@@ -237,7 +246,7 @@ describe('StartSessionService', () => {
       sessionsService.count.mockResolvedValueOnce(0);
       instrumentRecordsService.create.mockRejectedValueOnce(new Error('write failed'));
       await expect(
-        startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, ability)
+        startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, currentUser)
       ).rejects.toThrow('write failed');
       expect(subjectsService.deleteById).not.toHaveBeenCalled();
       expect(sessionsService.count).toHaveBeenCalledWith({ groupId: 'group-1', subjectId: 'subject-1' });
@@ -252,14 +261,14 @@ describe('StartSessionService', () => {
       sessionsService.count.mockResolvedValueOnce(1);
       instrumentRecordsService.create.mockRejectedValueOnce(new Error('write failed'));
       await expect(
-        startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, ability)
+        startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, currentUser)
       ).rejects.toThrow('write failed');
       expect(sessionsService.deleteById).toHaveBeenCalledWith('session-1');
       expect(subjectsService.removeAddedGroup).not.toHaveBeenCalled();
     });
 
     it("should read the subject's groups before the session adds to them, so the rollback knows what the session added", async () => {
-      await startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, ability);
+      await startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, currentUser);
       expect(subjectsService.findGroupIds.mock.invocationCallOrder[0]).toBeLessThan(
         sessionsService.create.mock.invocationCallOrder[0]!
       );
@@ -271,9 +280,9 @@ describe('StartSessionService', () => {
       instrumentRecordsService.create.mockRejectedValueOnce(failure);
       const rollbackFailure = new Error('delete failed');
       sessionsService.deleteById.mockRejectedValueOnce(rollbackFailure);
-      await expect(startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, ability)).rejects.toBe(
-        failure
-      );
+      await expect(
+        startSessionService.start({ ...details, sessionInstrumentAnswers: answers }, currentUser)
+      ).rejects.toBe(failure);
       expect(loggingService.error).toHaveBeenCalledExactlyOnceWith(
         new Error("Failed to roll back session 'session-1' after its session instrument record failed", {
           cause: rollbackFailure
