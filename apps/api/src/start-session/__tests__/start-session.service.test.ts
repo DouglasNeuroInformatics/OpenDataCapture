@@ -104,6 +104,23 @@ describe('StartSessionService', () => {
     expect(subjectIdentificationService.assertCurrentCustomFieldsRevision).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { groupId: 'group-1', where: 'in another group' },
+    { groupId: null, where: 'outside any group' }
+  ])(
+    'should refuse to start a session $where for a caller who may create sessions in one group only',
+    async ({ groupId }) => {
+      groupsService.findById.mockResolvedValueOnce(group(null));
+      const elsewhere = createAppAbility([
+        { action: 'create', conditions: { groupId: { in: ['group-2'] } }, subject: 'Session' }
+      ]);
+      await expect(
+        startSessionService.start({ ...details, groupId }, { ...currentUser, ability: elsewhere })
+      ).rejects.toThrow(ForbiddenException);
+      expect(sessionsService.create).not.toHaveBeenCalled();
+    }
+  );
+
   describe('in a group requiring no session instrument', () => {
     beforeEach(() => {
       groupsService.findById.mockResolvedValue(group(null));

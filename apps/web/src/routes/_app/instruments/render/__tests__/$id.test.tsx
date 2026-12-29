@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NavigationBlocker } from '@/components/NavigationBlocker';
 import { Route } from '@/routes/_app/instruments/render/$id';
+import { GroupAccessDeniedError } from '@/utils/group-access';
 
 import '@/services/i18n';
 
@@ -35,7 +36,11 @@ type MockState = {
   locationState: { info?: { clientDetails?: { title?: string }; details: { title: string } } };
   search: { language?: string };
   setupState: { seriesCompletionAnimation: SeriesCompletionAnimation };
-  store: { currentGroup: null | { id: string }; currentSession: null | Session };
+  store: {
+    currentGroup: null | { id: string };
+    currentSession: null | Session;
+    currentUser: null | { ability: { rulesFor: (action: string, subject: string) => { conditions?: object }[] } };
+  };
 };
 
 const mocks = vi.hoisted(() => {
@@ -45,7 +50,7 @@ const mocks = vi.hoisted(() => {
     locationState: {},
     search: {},
     setupState: { seriesCompletionAnimation: 'confetti' },
-    store: { currentGroup: null, currentSession: null }
+    store: { currentGroup: null, currentSession: null, currentUser: null }
   };
   return {
     ...state,
@@ -74,7 +79,9 @@ vi.mock('@/hooks/useInstrumentBundle', () => ({ useInstrumentBundle: () => ({ da
 vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: mocks.setupState }) }));
 vi.mock('@/hooks/useGroupQuery', () => ({ useGroupQuery: mocks.useGroupQuery }));
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (store: typeof mocks.store) => unknown) => selector(mocks.store)
+  useAppStore: Object.assign((selector: (store: typeof mocks.store) => unknown) => selector(mocks.store), {
+    getState: () => mocks.store
+  })
 }));
 
 const subject: Subject = {
@@ -462,6 +469,24 @@ describe('Route', () => {
       answerCompletions(null, 500);
       await expect(rendererProps().onSubmit(context)).rejects.toThrow('Network Error');
       await expect(rendererProps().onSubmit(context)).rejects.toThrow('Request failed with status code 500');
+    });
+  });
+
+  describe('beforeLoad', () => {
+    const beforeLoad = Route.options.beforeLoad as () => void;
+
+    it('should let a user who may create records in the current group open an instrument', () => {
+      mocks.store.currentUser = { ability: { rulesFor: () => [{}] } };
+      expect(() => beforeLoad()).not.toThrow();
+    });
+
+    // The Back button returns here from a session in another group.
+    it('should deny an instrument to a user who may create records only in another group, before they complete it', () => {
+      const rulesFor = (_action: string, subject: string) => {
+        return subject === 'InstrumentRecord' ? [{ conditions: { groupId: { in: ['group-2'] } } }] : [{}];
+      };
+      mocks.store.currentUser = { ability: { rulesFor } };
+      expect(() => beforeLoad()).toThrow(GroupAccessDeniedError);
     });
   });
 });

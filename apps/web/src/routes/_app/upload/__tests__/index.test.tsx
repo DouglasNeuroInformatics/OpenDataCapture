@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Route } from '@/routes/_app/upload/index';
+import { GroupAccessDeniedError } from '@/utils/group-access';
 
 import '@/services/i18n';
 
@@ -9,6 +10,10 @@ const mocks = vi.hoisted(() => ({
   instruments: [] as { details: { title: string }; id: string; kind: string }[],
   loadingRenders: 0,
   navigate: vi.fn(),
+  store: {
+    currentGroup: { id: 'group-1' },
+    currentUser: { ability: { rulesFor: (_action: string, _subject: string): { conditions?: object }[] => [{}] } }
+  },
   useInstrumentInfoQuery: vi.fn()
 }));
 
@@ -17,6 +22,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
   useNavigate: () => mocks.navigate
 }));
 vi.mock('@/hooks/useSetupStateQuery', () => ({ useSetupStateQuery: () => ({ data: { tableColorMode: 'tags' } }) }));
+vi.mock('@/store', () => ({ useAppStore: { getState: () => mocks.store } }));
 vi.mock('@/hooks/useInstrumentInfoQuery', () => ({
   useInstrumentInfoQuery: (options: unknown) => {
     mocks.useInstrumentInfoQuery(options);
@@ -85,5 +91,16 @@ describe('Route', () => {
     renderPage();
     fireEvent.click(screen.getByText('Sleep Diary'));
     expect(mocks.navigate).toHaveBeenCalledWith({ params: { instrumentId: 'sleep' }, to: '/upload/$instrumentId' });
+  });
+
+  it('should let a user who may create records in the current group open the page', () => {
+    expect(() => (Route.options.beforeLoad as () => void)()).not.toThrow();
+  });
+
+  it('should deny a user who may create records only in another group the page, before they choose an instrument', () => {
+    mocks.store.currentUser.ability.rulesFor = (_action, subject) => {
+      return subject === 'InstrumentRecord' ? [{ conditions: { groupId: { in: ['group-2'] } } }] : [{}];
+    };
+    expect(() => (Route.options.beforeLoad as () => void)()).toThrow(GroupAccessDeniedError);
   });
 });

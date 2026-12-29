@@ -904,6 +904,196 @@ export default defineSuite('authorization', function () {
     });
   });
 
+  // The route guard asks only whether the caller may create something of the type, so a rule limited to
+  // one of their groups passes it for all of them.
+  describe('a permission to create limited to some groups', () => {
+    const startSession = (headers: AuthHeaders, groupId: null | string, subjectId: string) => {
+      return requestAsNewClient(headers, {
+        method: 'POST',
+        payload: { date: new Date(), groupId, subjectData: { id: subjectId }, type: 'IN_PERSON' },
+        url: '/v1/sessions'
+      });
+    };
+
+    const uploadRow = (headers: AuthHeaders, groupId: null | string, subjectId: string) => {
+      return requestAsNewClient(headers, {
+        method: 'POST',
+        payload: {
+          groupId: groupId ?? undefined,
+          instrumentId,
+          records: [{ data: { score: 1 }, date: new Date(), subjectId }]
+        },
+        url: '/v1/instrument-records/upload'
+      });
+    };
+
+    const createRecord = (headers: AuthHeaders, groupId: null | string, { id, subjectId }: Session) => {
+      return requestAsNewClient(headers, {
+        method: 'POST',
+        payload: {
+          data: { score: 1 },
+          date: new Date(),
+          groupId: groupId ?? undefined,
+          instrumentId,
+          sessionId: id,
+          subjectId
+        },
+        url: '/v1/instrument-records'
+      });
+    };
+
+    /** A record in a session an administrator started, so that only the record depends on the caller. */
+    const recordInNewSession = async (headers: AuthHeaders, groupId: null | string, subjectId: string) => {
+      const session = await startSession(adminHeaders, groupId, subjectId);
+      expect(session.statusCode).toBe(201);
+      return createRecord(headers, groupId, session.json<Session>());
+    };
+
+    const countRows = async (subjectId: string) => ({
+      records: await prisma.instrumentRecord.count({ where: { subjectId } }),
+      sessions: await prisma.session.count({ where: { subjectId } }),
+      subjects: await prisma.subject.count({ where: { id: subjectId } })
+    });
+
+    /** Derived from an identity rather than custom, so that no group's scope on it decides anything here. */
+    const newSubjectId = () => randomBytes(32).toString('hex');
+
+    /** What the routes call for besides creating, in every group. */
+    const readPermissions = ['Group', 'Instrument', 'Session'].map((subject) => ({ action: 'read', subject }));
+
+    /** A member of both groups who may create sessions and records in their own group only. */
+    let limitedHeaders: AuthHeaders;
+    /** A member of both groups whose permission set lets them create in the groups they belong to. */
+    let setHolderHeaders: AuthHeaders;
+    let standardMemberHeaders: AuthHeaders;
+    let standardInNoGroupHeaders: AuthHeaders;
+
+    beforeAll(async () => {
+      const groupIds = [ownGroup.id, foreignGroup.id];
+
+      const limited = await createUser(null, groupIds);
+      await setPermissions(limited.id, [
+        { action: 'create', groupId: ownGroup.id, subject: 'InstrumentRecord' },
+        { action: 'create', groupId: ownGroup.id, subject: 'Session' },
+        ...readPermissions.map((permission) => ({ ...permission, groupId: null }))
+      ]);
+      limitedHeaders = await login(limited.username);
+
+      const permissionSet = await request(adminHeaders, {
+        method: 'POST',
+        payload: {
+          name: `Authorization ${randomUUID()}`,
+          rules: [
+            { action: 'create', scope: 'HOLDER_GROUPS', subject: 'InstrumentRecord' },
+            { action: 'create', scope: 'HOLDER_GROUPS', subject: 'Session' },
+            ...readPermissions.map((permission) => ({ ...permission, scope: 'ALL_GROUPS' }))
+          ]
+        },
+        url: '/v1/permission-sets'
+      });
+      expect(permissionSet.statusCode).toBe(201);
+      const setHolder = await createUser(null, groupIds);
+      const linked = await request(adminHeaders, {
+        method: 'PUT',
+        payload: { kind: 'permissionSet', permissionSetId: permissionSet.json<{ id: string }>().id },
+        url: `/v1/users/${setHolder.id}/permissions`
+      });
+      expect(linked.statusCode).toBe(200);
+      setHolderHeaders = await login(setHolder.username);
+
+      standardMemberHeaders = await login((await createUser('STANDARD', groupIds)).username);
+      standardInNoGroupHeaders = await login((await createUser('STANDARD', [])).username);
+    });
+
+    describe.each([
+      {
+        kept: { records: 0, sessions: 0, subjects: 0 },
+        refusal: 403,
+        route: 'POST /v1/sessions',
+        submit: startSession
+      },
+      {
+        kept: { records: 0, sessions: 0, subjects: 0 },
+        refusal: 403,
+        route: 'POST /v1/instrument-records/upload',
+        submit: uploadRow
+      },
+      {
+        // The session and subject the administrator made beforehand.
+        kept: { records: 0, sessions: 1, subjects: 1 },
+        refusal: 404,
+        route: 'POST /v1/instrument-records',
+        submit: recordInNewSession
+      }
+    ])('$route', ({ kept, refusal, submit }) => {
+      it('should accept the group that the permission is for', async () => {
+        expect((await submit(limitedHeaders, ownGroup.id, newSubjectId())).statusCode).toBe(201);
+      });
+
+      it("should refuse the caller's other group, writing nothing", async () => {
+        const subjectId = newSubjectId();
+
+        const response = await submit(limitedHeaders, foreignGroup.id, subjectId);
+
+        expect(response.statusCode).toBe(refusal);
+        await expect(countRows(subjectId)).resolves.toStrictEqual(kept);
+      });
+
+      it('should refuse leaving the group out, writing nothing, since the permission is for a group', async () => {
+        const subjectId = newSubjectId();
+
+        const response = await submit(limitedHeaders, null, subjectId);
+
+        expect(response.statusCode).toBe(refusal);
+        await expect(countRows(subjectId)).resolves.toStrictEqual(kept);
+      });
+
+      it('should accept every group of a user whose permission set is for the groups of its holder', async () => {
+        for (const groupId of [ownGroup.id, foreignGroup.id]) {
+          expect((await submit(setHolderHeaders, groupId, newSubjectId())).statusCode).toBe(201);
+        }
+      });
+
+      it('should accept every group of a standard user, whose role is not limited to a group', async () => {
+        for (const groupId of [ownGroup.id, foreignGroup.id]) {
+          expect((await submit(standardMemberHeaders, groupId, newSubjectId())).statusCode).toBe(201);
+        }
+      });
+
+      it('should accept no group from a standard user who belongs to none', async () => {
+        expect((await submit(standardInNoGroupHeaders, null, newSubjectId())).statusCode).toBe(201);
+      });
+    });
+
+    it('should answer that a group does not exist, not that creating is refused, when the caller cannot read it', async () => {
+      const { id, username } = await createUser(null, [ownGroup.id]);
+      await setPermissions(id, [
+        { action: 'create', groupId: ownGroup.id, subject: 'InstrumentRecord' },
+        { action: 'create', groupId: ownGroup.id, subject: 'Session' },
+        { action: 'read', groupId: ownGroup.id, subject: 'Group' },
+        { action: 'read', groupId: null, subject: 'Instrument' }
+      ]);
+      const headers = await login(username);
+
+      const session = await startSession(headers, foreignGroup.id, newSubjectId());
+      const upload = await uploadRow(headers, foreignGroup.id, newSubjectId());
+
+      expect.soft(session.statusCode, 'POST /v1/sessions').toBe(404);
+      expect.soft(upload.statusCode, 'POST /v1/instrument-records/upload').toBe(404);
+    });
+
+    // The record would be saved in no group, though its session is in one that the permission is for.
+    it('should refuse a record that leaves out the group of its session', async () => {
+      const subjectId = newSubjectId();
+      const session = await startSession(adminHeaders, ownGroup.id, subjectId);
+
+      const response = await createRecord(limitedHeaders, null, session.json<Session>());
+
+      expect(response.statusCode).toBe(404);
+      await expect(countRows(subjectId)).resolves.toMatchObject({ records: 0 });
+    });
+  });
+
   // The token a user who must reset their password is issued carries no permission but to read
   // themselves, so a client that ignores the web app's redirect to the reset page still reaches nothing.
   describe('a user who must reset their password', () => {

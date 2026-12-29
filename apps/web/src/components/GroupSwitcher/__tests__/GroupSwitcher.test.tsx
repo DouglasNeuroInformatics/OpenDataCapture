@@ -2,16 +2,26 @@ import type { PropsWithChildren } from 'react';
 
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterContextProvider,
+  RouterProvider
+} from '@tanstack/react-router';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GroupSwitcher, useIsGroupSwitcherVisible } from '@/components/GroupSwitcher/GroupSwitcher';
+import { GroupAccessDeniedError } from '@/utils/group-access';
 
 import '@/services/i18n';
 
 const mockAxios = vi.hoisted(() => ({ get: vi.fn(), isAxiosError: vi.fn(() => false) }));
 const store = vi.hoisted(() => ({
-  changeGroup: vi.fn(),
+  changeGroup: vi.fn<(group: { id: string; name: string }) => void>(),
   currentGroup: null as null | { id: string; name: string },
   currentUser: null as null | {
     ability: { can: (action: string, subject: string) => boolean };
@@ -40,10 +50,18 @@ const platformGroup = {
   userIds: []
 };
 
-const Wrapper = ({ children }: PropsWithChildren) => (
+const Providers = ({ children }: PropsWithChildren) => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     {children}
   </QueryClientProvider>
+);
+
+const Wrapper = ({ children }: PropsWithChildren) => (
+  <Providers>
+    <RouterContextProvider router={createRouter({ history: createMemoryHistory(), routeTree: createRootRoute() })}>
+      {children}
+    </RouterContextProvider>
+  </Providers>
 );
 
 const asUser = ({ groups, isAdmin }: { groups: { id: string; name: string }[]; isAdmin: boolean }) => ({
@@ -114,6 +132,52 @@ describe('GroupSwitcher', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Group B' }));
     expect(store.changeGroup).toHaveBeenCalledWith(groups[1]);
   });
+
+  // What a page may be used for depends on the group, and the page stays open while the group changes.
+  it.each([
+    { from: 'a', shown: 'Denied', to: 'b', why: 'closing one the user may not use there' },
+    { from: 'b', shown: 'Page', to: 'a', why: 'opening one that the group before had denied' }
+  ])(
+    'should have the open page checked for the group switched to ($from to $to), $why',
+    async ({ from, shown, to }) => {
+      const groups = [
+        { id: 'a', name: 'Group a' },
+        { id: 'b', name: 'Group b' }
+      ];
+      store.currentGroup = groups.find(({ id }) => id === from)!;
+      store.currentUser = asUser({ groups, isAdmin: false });
+      store.changeGroup.mockImplementationOnce((group) => {
+        store.currentGroup = group;
+      });
+      const rootRoute = createRootRoute({
+        component: () => (
+          <>
+            <GroupSwitcher surface="sidebar" />
+            <Outlet />
+          </>
+        )
+      });
+      const pageRoute = createRoute({
+        beforeLoad: () => {
+          if (store.currentGroup?.id === 'b') {
+            throw new GroupAccessDeniedError();
+          }
+        },
+        component: () => 'Page',
+        errorComponent: () => 'Denied',
+        getParentRoute: () => rootRoute,
+        path: '/'
+      });
+      const router = createRouter({ history: createMemoryHistory(), routeTree: rootRoute.addChildren([pageRoute]) });
+      await act(() => router.load());
+      render(<RouterProvider router={router} />, { wrapper: Providers });
+
+      fireEvent.click(screen.getByTestId('group-switcher'));
+      fireEvent.click(screen.getByRole('option', { name: `Group ${to}` }));
+
+      expect(await screen.findByText(shown)).toBeTruthy();
+    }
+  );
 
   it('should draw the drawer switcher light with dark variants, so it follows the theme the sidebar ignores', () => {
     const group = { id: 'own', name: 'Own Group' };

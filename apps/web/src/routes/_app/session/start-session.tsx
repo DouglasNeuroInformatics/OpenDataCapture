@@ -23,7 +23,7 @@ import {
   useSubjectIdentificationSettingsQuery
 } from '@/hooks/useSubjectIdentificationSettingsQuery';
 import { useAppStore } from '@/store';
-import { requireGroupAccess } from '@/utils/group-access';
+import { requireStartSessionAccess } from '@/utils/group-access';
 import { isCustomFieldsChangedError } from '@/utils/start-session-refusal';
 import { DEMO_START_SESSION_DATA } from '@/utils/walkthrough';
 
@@ -267,7 +267,7 @@ const RouteComponent = () => {
 
 export const Route = createFileRoute('/_app/session/start-session')({
   beforeLoad: () => {
-    requireGroupAccess(useAppStore.getState());
+    requireStartSessionAccess(useAppStore.getState());
   },
   component: RouteComponent,
   loader: async ({ context }) => {

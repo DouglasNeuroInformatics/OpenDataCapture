@@ -15,6 +15,7 @@ import { useInstrument } from '@/hooks/useInstrument';
 import { useUploadInstrumentRecordsMutation } from '@/hooks/useUploadInstrumentRecordsMutation';
 import { useUsersQuery } from '@/hooks/useUsersQuery';
 import { useAppStore } from '@/store';
+import { requireRecordAccess } from '@/utils/group-access';
 import { getValueForLanguage } from '@/utils/language';
 import {
   createUploadTemplateCSV,
@@ -427,5 +428,8 @@ const RouteComponent = () => {
 };
 
 export const Route = createFileRoute('/_app/upload/$instrumentId')({
+  beforeLoad: () => {
+    requireRecordAccess(useAppStore.getState());
+  },
   component: RouteComponent
 });

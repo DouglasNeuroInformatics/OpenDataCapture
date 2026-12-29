@@ -475,6 +475,22 @@ describe('InstrumentRecordsService', () => {
       expect(instrumentsService.findById).not.toHaveBeenCalled();
       expect(instrumentRecordModel.create).not.toHaveBeenCalled();
     });
+
+    it.each([
+      { confinedTo: 'group-2', groupId: 'group-1', what: 'a group the caller may not create records in' },
+      { confinedTo: 'group-1', groupId: undefined, what: 'no group, when the caller may create them in one group only' }
+    ])('should refuse a record in $what with the same error', async ({ confinedTo, groupId }) => {
+      const ability = createAppAbility([
+        { action: 'create', conditions: { groupId: { in: [confinedTo] } }, subject: 'InstrumentRecord' }
+      ]);
+      sessionsService.findRecordableById.mockResolvedValueOnce(session);
+
+      await expect(
+        instrumentRecordsService.createForCaller({ ...data, groupId }, { ...currentUser, ability })
+      ).rejects.toThrowError(new NotFoundException('Failed to find a session with the given ID, subject and group'));
+
+      expect(instrumentRecordModel.create).not.toHaveBeenCalled();
+    });
   });
 
   describe('upload', () => {
@@ -588,6 +604,21 @@ describe('InstrumentRecordsService', () => {
           { sessionId: 'session-b', subjectId: 'subject-b' }
         ]
       });
+    });
+
+    it.each([
+      { groupId: 'group-1', where: 'to another group' },
+      { groupId: undefined, where: 'without a group' }
+    ])('should refuse an upload $where from a caller who may create records in one group only', async ({ groupId }) => {
+      const ability = createAppAbility([
+        { action: 'create', conditions: { groupId: { in: ['group-2'] } }, subject: 'InstrumentRecord' }
+      ]);
+
+      await expect(
+        instrumentRecordsService.upload({ ...baseUploadData, groupId }, { ...currentUser, ability })
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect(sessionsService.createMany).not.toHaveBeenCalled();
     });
 
     it('should throw a ForbiddenException when a non-admin user uploads without a group', async () => {

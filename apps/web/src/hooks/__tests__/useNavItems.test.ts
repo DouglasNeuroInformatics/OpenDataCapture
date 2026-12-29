@@ -13,11 +13,11 @@ const mocks = vi.hoisted(() => {
   const can = vi.fn((_action: string, _subject: string) => true);
   const rulesFor = vi.fn((_action: string, _subject: string): { conditions?: object }[] => [{}]);
   const store: {
-    currentGroup: null | { id: string };
+    currentGroup: null | { id: string; settings: { sessionInstrumentId?: string } };
     currentSession: null | { subjectId: string };
     currentUser: unknown;
   } = {
-    currentGroup: { id: 'group-1' },
+    currentGroup: { id: 'group-1', settings: {} },
     currentSession: null,
     currentUser: { ability: { can, rulesFor } }
   };
@@ -84,7 +84,7 @@ describe('useNavItems', () => {
     mocks.setupState.isMailEnabled = false;
     mocks.setupState.isBulkRemoteAssignmentsEnabled = true;
     mocks.setupState.isExperimentalFeaturesEnabled = false;
-    mocks.store.currentGroup = { id: 'group-1' };
+    mocks.store.currentGroup = { id: 'group-1', settings: {} };
     mocks.store.currentSession = null;
     mocks.store.currentUser = { ability: { can: mocks.can, rulesFor: mocks.rulesFor } };
   });
@@ -200,7 +200,7 @@ describe('useNavItems', () => {
     mocks.store.currentGroup = null;
     expect(navLabels()).not.toContain('Group Actions');
     expect(navUrls()).not.toContain('/group/remote-assignments');
-    mocks.store.currentGroup = { id: 'group-1' };
+    mocks.store.currentGroup = { id: 'group-1', settings: {} };
   });
 
   it('should still render the group when only bulk assignments is available', () => {
@@ -217,6 +217,43 @@ describe('useNavItems', () => {
   it('should offer the upload page when experimental features are enabled', () => {
     mocks.setupState.isExperimentalFeaturesEnabled = true;
     expect(navUrls()).toContain('/upload');
+  });
+
+  // The API refuses what is created outside the groups the rule is for, once a form has been filled in.
+  describe('for a user who may create sessions and records in one of their groups only', () => {
+    beforeEach(() => {
+      mocks.setupState.isExperimentalFeaturesEnabled = true;
+      mocks.rulesFor.mockImplementation((action) => {
+        return action === 'create' ? [{ conditions: { groupId: { in: ['group-1'] } } }] : [{}];
+      });
+    });
+
+    const createUrls = ['/session/start-session', '/instruments/accessible-instruments', '/upload'];
+
+    it('should offer the pages that create them in that group', () => {
+      expect(navUrls()).toEqual(expect.arrayContaining(createUrls));
+    });
+
+    it.each([{ id: 'group-2', settings: {} }, null])(
+      'should omit those pages in another group and in none',
+      (currentGroup) => {
+        mocks.store.currentGroup = currentGroup;
+        expect(navUrls().filter((url) => createUrls.includes(url!))).toEqual([]);
+      }
+    );
+
+    it('should omit those pages as soon as the user switches to another group', () => {
+      const { rerender, result } = renderHook(() => useNavItems());
+      mocks.store.currentGroup = { id: 'group-2', settings: {} };
+      rerender();
+      expect(result.current.flat().filter(({ url }) => createUrls.includes(url!))).toEqual([]);
+    });
+  });
+
+  it("should omit starting a session from a user who may not create the record of the group's session instrument", () => {
+    mocks.store.currentGroup = { id: 'group-1', settings: { sessionInstrumentId: 'form-1' } };
+    mocks.rulesFor.mockImplementation((_action, subject) => (subject === 'InstrumentRecord' ? [] : [{}]));
+    expect(navUrls()).not.toContain('/session/start-session');
   });
 
   it('should offer the permission sets beside the users to an administrator', () => {
@@ -346,13 +383,14 @@ describe('useNavItems', () => {
   });
 
   it('should offer those pages to a user who cannot read groups while no group is selected, since they then read none', () => {
-    mocks.rulesFor.mockReturnValue([]);
+    mocks.rulesFor.mockImplementation((_action, subject) => (subject === 'Group' ? [] : [{}]));
     mocks.store.currentGroup = null;
     expect(navUrls()).toContain('/session/start-session');
   });
 
   it('should offer no navigation to a user without any permissions', () => {
     mocks.can.mockReturnValue(false);
+    mocks.rulesFor.mockReturnValue([]);
     expect(renderHook(() => useNavItems()).result.current).toEqual([]);
   });
 

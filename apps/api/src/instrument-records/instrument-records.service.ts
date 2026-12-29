@@ -212,17 +212,23 @@ export class InstrumentRecordsService {
   }
 
   /**
-   * Creates a record in a session named by the caller, once the session is one they may add a record to
-   * and the subject and group they sent are its own. `create` looks the ids up unscoped, for a caller
-   * inside the API that made or read the session itself. One error covers every refusal, or it would
-   * report which ids exist.
+   * Creates a record in a session named by the caller, once the session is one they may add a record to,
+   * the subject and group they sent are its own, and they may create records in that group. `create`
+   * looks the ids up unscoped, for a caller inside the API that made or read the session itself. One
+   * error covers every refusal, or it would report which ids exist.
    */
   async createForCaller(data: CreateInstrumentRecordData, currentUser: RequestUser): Promise<InstrumentRecord> {
+    const { ability } = currentUser;
     const session = await this.sessionsService.findRecordableById(data.sessionId, currentUser);
-    if (session?.subjectId !== data.subjectId || (data.groupId && data.groupId !== session.groupId)) {
+    if (
+      session?.subjectId !== data.subjectId ||
+      (data.groupId && data.groupId !== session.groupId) ||
+      // The group sent, not the session's: a record sent without one is saved in none.
+      !ability.can('create', forcedAppSubject('InstrumentRecord', { groupId: data.groupId ?? null }))
+    ) {
       throw new NotFoundException('Failed to find a session with the given ID, subject and group');
     }
-    return this.create(data, { ability: currentUser.ability });
+    return this.create(data, { ability });
   }
 
   async deleteById(id: string, { ability }: EntityOperationOptions = {}) {
@@ -608,6 +614,14 @@ export class InstrumentRecordsService {
     const { ability } = currentUser;
     if (groupId) {
       await this.groupsService.findById(groupId, { ability });
+    }
+    // A create rule confined to other groups passes the route guard, which checks the subject type only.
+    if (!ability.can('create', forcedAppSubject('InstrumentRecord', { groupId: groupId ?? null }))) {
+      throw new ForbiddenException(
+        groupId
+          ? 'Insufficient permissions to create instrument records for this group'
+          : 'Insufficient permissions to create instrument records outside a group'
+      );
     }
 
     const instrument = await this.findUploadableInstrument(instrumentId, { ability });

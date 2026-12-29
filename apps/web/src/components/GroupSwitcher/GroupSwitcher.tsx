@@ -1,6 +1,7 @@
 import { Select } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { cn } from '@douglasneuroinformatics/libui/utils';
+import { useRouter } from '@tanstack/react-router';
 import { StarIcon } from 'lucide-react';
 
 import { useSwitchableGroups } from '@/hooks/useSwitchableGroups';
@@ -51,6 +52,7 @@ export const GroupSwitcher = ({ surface }: GroupSwitcherProps) => {
   const starredGroupId = useAppStore((store) => store.starredGroupId);
   const setStarredGroupId = useAppStore((store) => store.setStarredGroupId);
   const groups = useSwitchableGroups();
+  const router = useRouter();
   const { t } = useTranslation();
   const classes = ACCENT_CLASSES[surface];
 
@@ -97,7 +99,11 @@ export const GroupSwitcher = ({ surface }: GroupSwitcherProps) => {
     <div className="flex w-full items-stretch gap-1">
       <Select
         value={currentGroup?.id ?? ''}
-        onValueChange={(id) => changeGroup(groups.find((group) => group.id === id)!)}
+        onValueChange={(id) => {
+          changeGroup(groups.find((group) => group.id === id)!);
+          // The router checks access as a page opens, and this one stays open in a group it may not be for.
+          void router.invalidate();
+        }}
       >
         <Select.Trigger
           className={cn(

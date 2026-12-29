@@ -26,7 +26,7 @@ const mocks = vi.hoisted(() => {
   const rulesFor = vi.fn((_action: string, _subject: string): { conditions?: object }[] => [{}]);
   const store: {
     activeWalkthrough: ActiveWalkthrough;
-    currentGroup: null | { id: string };
+    currentGroup: null | { id: string; settings: { sessionInstrumentId?: string } };
     currentSession: unknown;
     currentUser: null | {
       ability: {
@@ -42,7 +42,7 @@ const mocks = vi.hoisted(() => {
     startSession: (session: unknown) => void;
   } = {
     activeWalkthrough: 'WELCOME',
-    currentGroup: { id: 'group-1' },
+    currentGroup: { id: 'group-1', settings: {} },
     currentSession: null,
     currentUser: { ability: { can, rulesFor } },
     endSession: vi.fn(() => {
@@ -284,7 +284,7 @@ describe('WalkthroughProvider', () => {
     mocks.setupState.isDemo = false;
     mocks.setupState.isMailEnabled = false;
     mocks.store.activeWalkthrough = 'WELCOME';
-    mocks.store.currentGroup = { id: 'group-1' };
+    mocks.store.currentGroup = { id: 'group-1', settings: {} };
     mocks.store.currentSession = null;
     mocks.rulesFor.mockReturnValue([{}]);
     mocks.store.currentUser = { ability: { can: mocks.can, rulesFor: mocks.rulesFor } };
@@ -436,9 +436,26 @@ describe('WalkthroughProvider', () => {
     });
 
     it('should withhold both assignment tutorials from a user who cannot read the group being worked in', () => {
-      mocks.rulesFor.mockReturnValue([{ conditions: { id: { in: ['group-2'] } } }]);
+      mocks.rulesFor.mockImplementation((_action, subject) => {
+        return subject === 'Group' ? [{ conditions: { id: { in: ['group-2'] } } }] : [{}];
+      });
       renderProvider();
       expect(walkthroughOptions()).toHaveLength(1);
+    });
+
+    it('should withhold the remote assignment tutorial, which starts a session, from a user who may start them only in another group', () => {
+      mocks.rulesFor.mockImplementation((_action, subject) => {
+        return subject === 'Session' ? [{ conditions: { groupId: { in: ['group-2'] } } }] : [{}];
+      });
+      renderProvider();
+      expect(screen.queryByTestId('walkthrough-option-REMOTE_ASSIGNMENT')).toBeNull();
+    });
+
+    it("should withhold the remote assignment tutorial from a user who may not create the record of the group's session instrument", () => {
+      mocks.store.currentGroup = { id: 'group-1', settings: { sessionInstrumentId: 'form-1' } };
+      mocks.rulesFor.mockImplementation((_action, subject) => (subject === 'InstrumentRecord' ? [] : [{}]));
+      renderProvider();
+      expect(screen.queryByTestId('walkthrough-option-REMOTE_ASSIGNMENT')).toBeNull();
     });
 
     it('should withhold both assignment tutorials from a user with no permission over assignments', () => {
