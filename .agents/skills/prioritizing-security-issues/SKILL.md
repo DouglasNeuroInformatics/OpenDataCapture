@@ -27,12 +27,12 @@ Rate the impact and likelihood of each outcome on its own. A finding takes the h
 Two rules override the table:
 
 - **Code execution:** a flaw that lets someone run code on the server is Critical at any likelihood. Creating an instrument, or changing the code of one, without permission is such a flaw, since the API runs instrument code. A series assembled from existing instruments is the exception, since the API writes its code.
-- **Dependencies:** a vulnerability in a dependency is an issue only when it makes Open Data Capture itself vulnerable. It then rates at least Medium.
+- **Dependencies:** a vulnerability in anything a deployment runs (e.g., an npm package, a base image, Caddy) is not an issue when you can show that it is completely unreachable in a documented deployment. Otherwise it rates at least Medium.
 
 ## Impact
 
 - **Catastrophic** covers irreversible harm at the scale of the instance (e.g., exposure of Highly Confidential data to people without an account; permanent and widespread loss or corruption of large amounts of important data across the instance).
-- **Severe** covers irreversible harm (e.g., exposure of its Highly Confidential data to other groups; permanent loss or corruption of large amounts of its important data).
+- **Severe** covers irreversible harm to a group (e.g., exposure of its Highly Confidential data to other groups; permanent loss or corruption of large amounts of its important data).
 - **Significant** covers substantial harm (e.g., an outage across an instance, even one that a person can cause at will).
 - **Moderate** covers a disruption to one account, or a limited one to a group (e.g., a user prevented from logging in for a while).
 - **Minor** covers a limited inconvenience or loss of privacy (e.g., username enumeration).
