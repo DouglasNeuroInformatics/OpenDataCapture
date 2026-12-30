@@ -1,0 +1,3 @@
+interface:
+  display_name: 'Prioritizing Security Issues'
+  short_description: 'Assign the priority of a potential security issue'
