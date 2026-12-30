@@ -2,6 +2,7 @@ import { estimatePasswordStrength } from '@douglasneuroinformatics/libpasswd';
 import { Card, Form, Heading, ThemeToggle } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { LanguageToggle, LoadingPage, Logo } from '@opendatacapture/react-core';
+import { $BaseUserData } from '@opendatacapture/schemas/user';
 import { createFileRoute, Navigate, redirect, useRouter } from '@tanstack/react-router';
 import { z } from 'zod/v4';
 
@@ -121,10 +122,10 @@ const RouteComponent = () => {
                 firstName: z.string().min(1),
                 initDemo: z.boolean(),
                 lastName: z.string().min(1),
-                password: z
-                  .string()
-                  .min(1)
-                  .refine((val) => estimatePasswordStrength(val).success, t('common.insufficientPasswordStrength')),
+                password: $BaseUserData.shape.password.refine(
+                  (val) => estimatePasswordStrength(val).success,
+                  t('common.insufficientPasswordStrength')
+                ),
                 recordsPerSubject: z.number().int().nonnegative().optional(),
                 username: z.string().min(1)
               })

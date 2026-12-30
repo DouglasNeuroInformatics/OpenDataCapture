@@ -1,3 +1,4 @@
+import { MAX_PASSWORD_LENGTH } from '@opendatacapture/schemas/user';
 import { QueryClient } from '@tanstack/react-query';
 import { isRedirect } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -138,6 +139,16 @@ describe('Route', () => {
     chooseInitDemo(false);
     submit();
     await waitFor(() => expect(errorMessages()).toContain('Insufficient password strength'));
+    expect(mocks.mutation.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('should refuse an admin password longer than an account can be given, so the form says why before the API refuses it', async () => {
+    const password = STRONG_PASSWORD.padEnd(MAX_PASSWORD_LENGTH + 1, '-k9Zq');
+    renderPage();
+    fillAdmin({ confirmPassword: password, password });
+    chooseInitDemo(false);
+    submit();
+    await waitFor(() => expect(errorMessages().join()).toContain(`${MAX_PASSWORD_LENGTH} characters`));
     expect(mocks.mutation.mutateAsync).not.toHaveBeenCalled();
   });
 

@@ -7,6 +7,7 @@ import {
   $UpdateUserData,
   $UpdateUserPermissionsData,
   $User,
+  MAX_PASSWORD_LENGTH,
   MIN_PHONE_DIGITS
 } from '../user.js';
 
@@ -109,6 +110,30 @@ describe('$CreateUserData', () => {
   it('should reject a permission set for an administrator, who already holds every permission', () => {
     const result = $CreateUserData.safeParse({ ...data, basePermissionLevel: 'ADMIN', permissionSetId: 'set-1' });
     expect(result.error?.issues[0]?.path).toEqual(['permissionSetId']);
+  });
+});
+
+describe('MAX_PASSWORD_LENGTH', () => {
+  const data = {
+    basePermissionLevel: 'STANDARD',
+    firstName: 'Jane',
+    groupIds: [],
+    lastName: 'Doe',
+    username: 'jane.doe'
+  };
+
+  describe.each([
+    ['$CreateUserData', $CreateUserData],
+    ['$UpdateUserData', $UpdateUserData],
+    ['$SelfUpdateUserData', $SelfUpdateUserData]
+  ])('in %s', (_, $Schema) => {
+    it('should accept a password of that length', () => {
+      expect($Schema.safeParse({ ...data, password: 'a'.repeat(MAX_PASSWORD_LENGTH) }).success).toBe(true);
+    });
+
+    it('should reject a longer password, since the time the API takes to estimate its strength grows with the square of the length', () => {
+      expect($Schema.safeParse({ ...data, password: 'a'.repeat(MAX_PASSWORD_LENGTH + 1) }).success).toBe(false);
+    });
   });
 });
 

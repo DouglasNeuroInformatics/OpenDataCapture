@@ -1,4 +1,5 @@
 import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
+import { MAX_PASSWORD_LENGTH } from '@opendatacapture/schemas/user';
 import { isRedirect } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -117,6 +118,14 @@ describe('Route', () => {
     fillIn('password');
     submit();
     expect(await screen.findByText('Insufficient password strength')).toBeTruthy();
+    expect(mocks.mutate).not.toHaveBeenCalled();
+  });
+
+  it('should reject a password longer than an account can be given before it reaches the server, so the form says why', async () => {
+    renderPage();
+    fillIn(STRONG_PASSWORD.padEnd(MAX_PASSWORD_LENGTH + 1, '-k9Zq'));
+    submit();
+    expect(await screen.findByText(new RegExp(`${MAX_PASSWORD_LENGTH} characters`))).toBeTruthy();
     expect(mocks.mutate).not.toHaveBeenCalled();
   });
 

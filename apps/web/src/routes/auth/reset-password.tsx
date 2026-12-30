@@ -4,6 +4,7 @@ import { estimatePasswordStrength } from '@douglasneuroinformatics/libpasswd';
 import { Button, Card, Form, Heading, ThemeToggle } from '@douglasneuroinformatics/libui/components';
 import { useNotificationsStore, useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { LanguageToggle, Logo } from '@opendatacapture/react-core';
+import { $BaseUserData } from '@opendatacapture/schemas/user';
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
 import { z } from 'zod/v4';
 
@@ -42,7 +43,7 @@ const RouteComponent = () => {
     return z
       .object({
         confirmPassword: z.string().min(1),
-        password: z.string().min(1)
+        password: $BaseUserData.shape.password
       })
       .check((ctx) => {
         if (!estimatePasswordStrength(ctx.value.password).success) {

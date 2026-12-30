@@ -1,5 +1,5 @@
 import type { TranslateFunction, TranslationKey } from '@douglasneuroinformatics/libui/i18n';
-import { MIN_PHONE_DIGITS } from '@opendatacapture/schemas/user';
+import { MAX_PASSWORD_LENGTH, MIN_PHONE_DIGITS } from '@opendatacapture/schemas/user';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod/v4';
 
@@ -81,6 +81,14 @@ describe('$OptionalPassword', () => {
 
   it('should leave a password the user typed untouched', () => {
     expect($OptionalPassword.parse('pilot-cargo-vivid-mural-badge')).toBe('pilot-cargo-vivid-mural-badge');
+  });
+
+  it('should accept a password of the longest length an account can be given', () => {
+    expect($OptionalPassword.safeParse('a'.repeat(MAX_PASSWORD_LENGTH)).success).toBe(true);
+  });
+
+  it('should reject a longer password, so the form says why before the API refuses it without a reason to show', () => {
+    expect($OptionalPassword.safeParse('a'.repeat(MAX_PASSWORD_LENGTH + 1)).success).toBe(false);
   });
 });
 
