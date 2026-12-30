@@ -43,11 +43,6 @@ export abstract class BaseServer {
     this.app = express();
     this.app.use(compression());
     this.app.use(
-      express.json({
-        limit: '50mb'
-      })
-    );
-    this.app.use(
       PinoHttp({
         customLogLevel: (_, res) => {
           return res.statusCode >= 500 ? 'error' : 'info';

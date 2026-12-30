@@ -30,8 +30,8 @@ vi.mock('@/routers/api.router', async () => {
   router.get('/healthcheck', (_, res) => {
     res.json({ ok: true });
   });
-  router.post('/echo', (req, res) => {
-    res.json(req.body);
+  router.get('/assignments', (_, res) => {
+    res.json({ bundle: 'x'.repeat(4096) });
   });
   const submissionRouter = Router();
   submissionRouter.patch('/assignments/:id', (_, res) => {
@@ -105,6 +105,15 @@ async function request(server: TestServer, path: string, init?: RequestInit) {
     throw new Error(`Expected the server to listen on a port, got: ${address}`);
   }
   return fetch(`http://127.0.0.1:${address.port}${path}`, init);
+}
+
+/** Not JSON, so the server answers with an error of its own if anything parses it. */
+function sendUnparsableBody(path: string) {
+  return request(new TestServer(), path, {
+    body: '{',
+    headers: { 'Content-Type': 'application/json' },
+    method: 'POST'
+  });
 }
 
 function readLogEntries(): LogEntry[] {
@@ -188,18 +197,20 @@ describe('BaseServer', () => {
     });
 
     it('should reject an api request without the api key, so only the api can create or update assignments', async () => {
-      const response = await request(new TestServer(), '/api/echo', { body: '{}', method: 'POST' });
+      const response = await request(new TestServer(), '/api/assignments', { body: '{}', method: 'POST' });
+      expect(response.status).toBe(401);
+    });
+  });
+
+  describe('request bodies', () => {
+    it('should reject an api request without the api key before parsing its body, so an anonymous request cannot have megabytes parsed', async () => {
+      const response = await sendUnparsableBody('/api/assignments');
       expect(response.status).toBe(401);
     });
 
-    it('should accept a json body larger than the express default, so a large instrument bundle can be stored', async () => {
-      const bundle = 'x'.repeat(1_000_000);
-      const response = await request(new TestServer(), '/api/echo', {
-        body: JSON.stringify({ bundle }),
-        headers: { Authorization: `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
-        method: 'POST'
-      });
-      expect(await response.json()).toStrictEqual({ bundle });
+    it('should leave the body of a request to the health check unparsed, since that request is let through without the api key', async () => {
+      const response = await sendUnparsableBody('/api/healthcheck');
+      expect(response.status).toBe(404);
     });
   });
 
@@ -211,14 +222,8 @@ describe('BaseServer', () => {
     });
 
     it('should compress an api response, so the api does not download every stored bundle at full size when it syncs', async () => {
-      const response = await request(new TestServer(), '/api/echo', {
-        body: JSON.stringify({ bundle: 'x'.repeat(4096) }),
-        headers: {
-          'Accept-Encoding': 'gzip',
-          Authorization: `Bearer ${API_KEY}`,
-          'Content-Type': 'application/json'
-        },
-        method: 'POST'
+      const response = await request(new TestServer(), '/api/assignments', {
+        headers: { 'Accept-Encoding': 'gzip', Authorization: `Bearer ${API_KEY}` }
       });
       expect(response.headers.get('content-encoding')).toBe('gzip');
     });

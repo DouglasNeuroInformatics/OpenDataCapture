@@ -1,4 +1,5 @@
 import type { Server } from 'node:http';
+import { gzipSync } from 'node:zlib';
 
 import type Cap from '@cap.js/server';
 import express from 'express';
@@ -36,10 +37,13 @@ function post(path: string, body: unknown) {
   });
 }
 
+/** Each is valid but for its size: over the ten kilobytes these routes parse, where the widget sends under one. */
+const oversizedSolution = { solutions: Array.from({ length: 6000 }, () => 0), token: 'token' };
+const oversizedVerification = { id: 'assignment-1', token: 't'.repeat(11_000) };
+
 describe('capRouter', () => {
   beforeAll(async () => {
     const app = express();
-    app.use(express.json());
     app.use('/api/auth', capRouter);
     app.use(errorHandlerMiddleware);
     server = await new Promise<Server>((resolve) => {
@@ -125,6 +129,33 @@ describe('capRouter', () => {
       prisma.remoteAssignmentModel.findFirst.mockResolvedValueOnce(null);
       const response = await post('/verify', { id: 'missing', token: 'good-token' });
       expect(await response.json()).toMatchObject({ code: 'ASSIGNMENT_NOT_FOUND', statusCode: 404 });
+    });
+  });
+
+  describe('request bodies', () => {
+    it.each([
+      ['/redeem', oversizedSolution],
+      ['/verify', oversizedVerification]
+    ])(
+      'should refuse a body sent to %s that is larger than any the widget sends, so an anonymous request cannot have megabytes parsed',
+      async (path, body) => {
+        const response = await post(path, body);
+        expect(response.status).toBe(413);
+        expect(cap.redeemChallenge).not.toHaveBeenCalled();
+        expect(cap.validateToken).not.toHaveBeenCalled();
+      }
+    );
+
+    it('should hold a compressed body to the same size once inflated, so a few bytes cannot expand into megabytes to parse', async () => {
+      const body = gzipSync(JSON.stringify(oversizedSolution));
+      expect(body.byteLength).toBeLessThan(1000);
+      const response = await fetch(`${baseUrl}/redeem`, {
+        body,
+        headers: { 'Content-Encoding': 'gzip', 'Content-Type': 'application/json' },
+        method: 'POST'
+      });
+      expect(response.status).toBe(413);
+      expect(cap.redeemChallenge).not.toHaveBeenCalled();
     });
   });
 });

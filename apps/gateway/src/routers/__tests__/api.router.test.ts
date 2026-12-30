@@ -122,7 +122,6 @@ describe('apiRouter', () => {
   beforeAll(async () => {
     vi.stubGlobal('__RELEASE__', release);
     const app = express();
-    app.use(express.json());
     app.use('/api', submissionRouter);
     app.use('/api', apiKeyMiddleware, apiRouter);
     app.use(errorHandlerMiddleware);
@@ -152,6 +151,42 @@ describe('apiRouter', () => {
   ])('should refuse the token of an assignment for %s %s, so a patient can only submit', async (method, path) => {
     const response = await request(method, path, undefined, generateToken('assignment-1'));
     expect(response.status).toBe(401);
+  });
+
+  describe('request bodies', () => {
+    /** Not JSON, so a route that parses the body before it refuses the request answers 400 in place of the refusal. */
+    const sendUnparsableBody = (method: string, path: string, credential?: string) => {
+      return fetch(`${baseUrl}${path}`, {
+        body: '{',
+        headers: { ...(credential && { Authorization: `Bearer ${credential}` }), 'Content-Type': 'application/json' },
+        method
+      });
+    };
+
+    it('should refuse a submission without the token of its assignment before parsing its body, so only a verified patient can have megabytes parsed', async () => {
+      const response = await sendUnparsableBody('PATCH', '/assignments/own', generateToken('other'));
+      expect(response.status).toBe(401);
+    });
+
+    it('should answer 400 to a submission that is not JSON, since the fault is in the request and not in the gateway', async () => {
+      const response = await sendUnparsableBody('PATCH', '/assignments/own', generateToken('own'));
+      expect(response.status).toBe(400);
+    });
+
+    it('should leave the body of a request to the health check unparsed, since that request is let through without the API key', async () => {
+      const response = await sendUnparsableBody('POST', '/healthcheck');
+      expect(response.status).toBe(404);
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('should accept an assignment larger than the express default, so a large instrument bundle can be stored', async () => {
+      const { instrumentId: _instrumentId, ...remoteAssignment } = assignment;
+      const response = await request('POST', '/assignments', {
+        ...remoteAssignment,
+        instrumentContainer: { ...instrumentContainer, bundle: 'x'.repeat(1_000_000) }
+      });
+      expect(response.status).toBe(201);
+    });
   });
 
   describe('GET /assignments', () => {
