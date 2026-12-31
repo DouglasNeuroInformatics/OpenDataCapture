@@ -38,7 +38,7 @@ catalog:
   '@testing-library/dom': '^10.4.2'
   '@testing-library/react': '^16.3.3'
   astro: '7.4.14'
-  axios: ^1.20.0
+  axios: ^1.22.0
   commander: '~15.0.0'
   esbuild: '0.28.x'
   esbuild-wasm: '0.28.x'
