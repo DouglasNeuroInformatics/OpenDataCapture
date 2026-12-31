@@ -35,7 +35,8 @@ describe('SetupController', () => {
     const options = {
       admin: { firstName: 'Ada', lastName: 'Admin', password: 'Password123!', username: 'admin' },
       enableExperimentalFeatures: false,
-      initDemo: false
+      initDemo: false,
+      setupToken: 'token'
     };
     setupService.initApp.mockResolvedValue({ success: true });
 

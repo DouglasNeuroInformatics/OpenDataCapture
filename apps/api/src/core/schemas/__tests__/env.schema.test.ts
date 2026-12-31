@@ -97,6 +97,15 @@ describe('$Env', () => {
     ]);
   });
 
+  it('should start without a setup token, which an instance set up before it existed does not have', () => {
+    expect($Env.parse(testEnv).SETUP_TOKEN).toBeUndefined();
+  });
+
+  it('should refuse a setup token shorter than 32 characters, since the setup route is public and could be guessed at', () => {
+    expect($Env.safeParse({ ...testEnv, SETUP_TOKEN: 'd'.repeat(31) }).success).toBe(false);
+    expect($Env.parse({ ...testEnv, SETUP_TOKEN: 'd'.repeat(32) }).SETUP_TOKEN).toBe('d'.repeat(32));
+  });
+
   it('should end an interactive sign-in after 15 idle minutes and any sign-in after 12 hours unless told otherwise', () => {
     expect($Env.parse(testEnv)).toMatchObject({ AUTH_ABSOLUTE_TIMEOUT_HOURS: 12, AUTH_IDLE_TIMEOUT_MINUTES: 15 });
   });

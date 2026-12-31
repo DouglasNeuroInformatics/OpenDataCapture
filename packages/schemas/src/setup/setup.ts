@@ -252,8 +252,15 @@ const $InitAppOptions = z.object({
   dummySubjectCount: z.number().int().nonnegative().optional(),
   enableExperimentalFeatures: z.boolean(),
   initDemo: z.boolean(),
-  recordsPerSubject: z.number().int().nonnegative().optional()
+  recordsPerSubject: z.number().int().nonnegative().optional(),
+  setupToken: z.string()
 });
+
+/**
+ * Why the setup token was refused, for the refusal that the setup page explains. Sent in the response
+ * body, beside `message` and `statusCode`.
+ */
+const $SetupTokenRefusal = z.object({ code: z.enum(['SETUP_TOKEN_INCORRECT', 'SETUP_TOKEN_NOT_DEFINED']) });
 
 // ── Exports ──────────────────────────────────────────────────────────────────
 
@@ -273,6 +280,7 @@ export type ProductionReleaseInfo = z.infer<typeof $ProductionReleaseInfo>;
 export type ReleaseInfo = z.infer<typeof $ReleaseInfo>;
 export type ResourceLink = z.infer<typeof $ResourceLink>;
 export type SetupState = z.infer<typeof $SetupState>;
+export type SetupTokenRefusal = z.infer<typeof $SetupTokenRefusal>;
 export type TableColorMode = z.infer<typeof $TableColorMode>;
 export type $UpdateSetupStateData = z.infer<typeof $UpdateSetupStateData>;
 
@@ -284,6 +292,7 @@ export {
   $ProductionReleaseInfo,
   $ReleaseInfo,
   $SetupState,
+  $SetupTokenRefusal,
   $TableColorMode,
   $UpdateSetupStateData,
   DEFAULT_DISPLAY_TIME_ZONE,

@@ -300,6 +300,14 @@ describe('UserPermissionsEditor', () => {
     expect(screen.queryByTestId('user-permissions-table')).toBeNull();
     expect(screen.queryByTestId('add-permission-row')).toBeNull();
     expect(screen.queryByTestId('user-permissions-source')).toBeNull();
+    expect(screen.queryByTestId('code-execution-warning')).toBeNull();
+  });
+
+  it('should warn that instrument permissions can let their holder execute code, for custom grants and a set alike', () => {
+    render(<Editor groups={groups} user={user} />);
+    expect(screen.getByTestId('code-execution-warning')).toBeTruthy();
+    chooseSource('permissionSet');
+    expect(screen.getByTestId('code-execution-warning')).toBeTruthy();
   });
 
   describe('permission source', () => {

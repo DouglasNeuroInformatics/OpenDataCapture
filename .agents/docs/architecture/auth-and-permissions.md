@@ -24,7 +24,7 @@ one; the guard turns a missing one into a 500. Nothing checks the value. Routes 
 | `POST /v1/auth/login`                      | `'public'`                                    | `@ThrottleLoginRequest()`; credentials checked in `AuthService.login`.                                                                                                                                           |
 | `POST /v1/auth/refresh`                    | `[]`                                          | Any login token that has not expired. Which of them is renewed is not a permission; `AuthService.refresh` decides it (below).                                                                                    |
 | `GET /v1/setup`                            | `'public'`                                    | Returns only `SetupState`.                                                                                                                                                                                       |
-| `POST /v1/setup`                           | `'public'`                                    | **`SetupService.initApp` drops the whole database.** It refuses only when `isSetup` is true and `NODE_ENV` is not `development`.                                                                                 |
+| `POST /v1/setup`                           | `'public'`                                    | **`SetupService.initApp` drops the whole database.** It refuses when `isSetup` is true and `NODE_ENV` is not `development`, and otherwise unless `setupToken` is the `SETUP_TOKEN` in `.env`.                    |
 | `DELETE /v1/setup`                         | `{ action: 'delete', subject: 'all' }`        | Also refuses unless `NODE_ENV === 'test'`.                                                                                                                                                                       |
 | `GET /v1/gateway/healthcheck`              | `[]`                                          | Any login token. The module loads only when `GATEWAY_ENABLED`.                                                                                                                                                   |
 | `POST /v1/instruments`                     | `{ action: 'manage', subject: 'Instrument' }` | No base level grants it, so admin-only in practice. The one `@AcceptsInstrumentToken()` route (below).                                                                                                           |
@@ -111,6 +111,7 @@ in**, null included: `ability.can('create', forcedAppSubject('Session', { groupI
 seen only the type, which a rule confined to one group satisfies for every group.
 `StartSessionService.start`, `InstrumentRecordsService.upload` and `AssignmentsService` refuse with 403
 once the group is found readable, so that one the caller cannot read still answers 404;
+`InstrumentReposService.create` refuses a new repository, which is in no group, with 403 before downloading it;
 `InstrumentRecordsService.createForCaller` keeps one 404 for every refusal. The web app asks the same
 before it offers or opens a page that ends in a session or a record (`canStartSession` and
 `canCreateInCurrentGroup` in `apps/web/src/utils/group-access.ts`). An upload creates a session for each

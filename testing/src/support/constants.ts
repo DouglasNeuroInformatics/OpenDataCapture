@@ -1,5 +1,7 @@
 import type { $InitAppOptions } from '@opendatacapture/schemas/setup';
 
+import { setupToken } from './env';
+
 /** The admin account created during global setup; role fixtures log in with these credentials. */
 export const ADMIN = {
   firstName: 'Jane',
@@ -13,7 +15,8 @@ export const INIT_APP_OPTIONS = {
   dummySubjectCount: 10,
   enableExperimentalFeatures: false,
   initDemo: true,
-  recordsPerSubject: 10
+  recordsPerSubject: 10,
+  setupToken
 } satisfies $InitAppOptions;
 
 /** A minimal payload satisfying the seeded happiness questionnaire's validation schema. */

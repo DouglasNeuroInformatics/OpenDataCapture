@@ -8,6 +8,7 @@ import {
   BadGatewayException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   Injectable,
   NotFoundException
@@ -132,6 +133,12 @@ export class InstrumentReposService implements OnModuleInit {
         throw result.error;
       }
       return this.stripSecrets(result.repo);
+    }
+
+    // A new repo belongs to no group, so a grant confined to some passes the route guard, which checks the
+    // type alone, but does not cover it. Refused before the import, which runs the repo's instruments.
+    if (ability && !ability.can('create', forcedAppSubject('InstrumentRepo', { groupIds: [] }))) {
+      throw new ForbiddenException('Insufficient permissions to register an instrument repository outside a group');
     }
 
     let result: RepoImportResult;

@@ -9,7 +9,7 @@ type WarningCalloutProps = {
   'data-testid': string;
 };
 
-/** A warning about what saving the permissions as they stand will do, announced as soon as it appears. */
+/** A warning about the permissions a form grants, announced as soon as it appears. */
 export const WarningCallout = ({ children, className, 'data-testid': testId }: WarningCalloutProps) => (
   <div
     className={cn(

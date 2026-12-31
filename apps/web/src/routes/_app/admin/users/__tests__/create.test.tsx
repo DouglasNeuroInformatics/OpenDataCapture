@@ -155,6 +155,11 @@ describe('Route', () => {
     expect(screen.getByTestId('admin-user-create-back').getAttribute('href')).toBe('/admin/users');
   });
 
+  it('should warn that instrument permissions can let their holder execute code, since a permission set can be granted here', () => {
+    renderPage();
+    expect(screen.getByTestId('code-execution-warning')).toBeTruthy();
+  });
+
   it('should escape the username in the existence check, so a slash cannot change the path', async () => {
     fillAndSubmit({ username: 'j/doe' });
     await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/v1/users/check-username/j%2Fdoe'));

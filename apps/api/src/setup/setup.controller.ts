@@ -30,7 +30,9 @@ export class SetupController {
   @ApiOperation({
     description: [
       'Initialize an instance of the application with a default admin user.',
-      'Although this route is public, this operation may only be performed when there are no users in the database.'
+      'Although this route is public, it requires setupToken to be the value of SETUP_TOKEN on the server,',
+      'and outside of development it is refused once the instance is set up.',
+      'It drops the whole database first.'
     ].join(' '),
     summary: 'Initialize'
   })

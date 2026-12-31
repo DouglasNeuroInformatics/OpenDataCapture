@@ -1,4 +1,4 @@
-import { PRISMA_CLIENT_TOKEN } from '@douglasneuroinformatics/libnest';
+import { ConfigService, PRISMA_CLIENT_TOKEN } from '@douglasneuroinformatics/libnest';
 import type { TokenPayload } from '@opendatacapture/schemas/auth';
 import type { Group } from '@opendatacapture/schemas/group';
 import { $User } from '@opendatacapture/schemas/user';
@@ -78,7 +78,12 @@ export default defineSuite('user permissions', function () {
   beforeAll(async () => {
     const setup = await this.app.inject({
       method: 'POST',
-      payload: { admin: ADMIN, enableExperimentalFeatures: false, initDemo: false },
+      payload: {
+        admin: ADMIN,
+        enableExperimentalFeatures: false,
+        initDemo: false,
+        setupToken: this.app.get<ConfigService>(ConfigService).getOrThrow('SETUP_TOKEN')
+      },
       url: '/v1/setup'
     });
     expect(setup.statusCode).toBe(201);

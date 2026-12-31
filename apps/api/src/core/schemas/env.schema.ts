@@ -21,6 +21,8 @@ export const $Env = $BaseEnv
     GITHUB_TOKEN: z.string().min(1).optional(),
     MONGO_DEV_DATABASE_NAME: z.string().min(1).optional(),
     PASSWORD_BREACH_CHECK_ENABLED: $BooleanLike.default(true),
+    // Optional so that an instance set up before it existed still starts; SetupService refuses setup without it.
+    SETUP_TOKEN: z.string().min(32).optional(),
     STORAGE_ACCESS_KEY: z.string().min(1).optional(),
     STORAGE_BUCKET: z.string().min(1).optional(),
     STORAGE_ENABLED: $BooleanLike.optional(),

@@ -2,12 +2,14 @@ import { estimatePasswordStrength } from '@douglasneuroinformatics/libpasswd';
 import { Card, Form, Heading, ThemeToggle } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { LanguageToggle, LoadingPage, Logo } from '@opendatacapture/react-core';
+import type { SetupTokenRefusal } from '@opendatacapture/schemas/setup';
 import { $BaseUserData } from '@opendatacapture/schemas/user';
 import { createFileRoute, Navigate, redirect, useRouter } from '@tanstack/react-router';
 import { z } from 'zod/v4';
 
 import { useCreateSetupStateMutation } from '@/hooks/useCreateSetupStateMutation';
 import { setupStateQueryOptions, useSetupStateQuery } from '@/hooks/useSetupStateQuery';
+import { getSetupTokenRefusalCode } from '@/utils/setup-token-refusal';
 
 const RouteComponent = () => {
   const router = useRouter();
@@ -15,15 +17,35 @@ const RouteComponent = () => {
   const setupStateQuery = useSetupStateQuery();
   const { t } = useTranslation();
 
-  if (createSetupStateMutation.isPending) {
-    return <LoadingPage subtitle={t('setup.loadingSubtitle')} title={t('setup.loadingTitle')} />;
-  } else if (createSetupStateMutation.isSuccess) {
+  const refusalMessages: { [K in SetupTokenRefusal['code']]: string } = {
+    SETUP_TOKEN_INCORRECT: t({
+      en: "This setup token is incorrect. Enter the value of SETUP_TOKEN in the server's .env file.",
+      es: 'Este token de configuración es incorrecto. Introduzca el valor de SETUP_TOKEN en el archivo .env del servidor.',
+      fr: 'Ce jeton de mise en service est incorrect. Saisissez la valeur de SETUP_TOKEN dans le fichier .env du serveur.'
+    }),
+    SETUP_TOKEN_NOT_DEFINED: t({
+      en: "SETUP_TOKEN is not defined on the server. Add it to the server's .env file with at least 32 random characters, such as the output of “openssl rand -hex 32”, start the application again with “docker compose up -d”, then submit this form again.",
+      es: 'SETUP_TOKEN no está definido en el servidor. Agréguelo al archivo .env del servidor con al menos 32 caracteres aleatorios, como el resultado de «openssl rand -hex 32», vuelva a iniciar la aplicación con «docker compose up -d» y envíe de nuevo este formulario.',
+      fr: "SETUP_TOKEN n'est pas défini sur le serveur. Ajoutez-le au fichier .env du serveur avec au moins 32 caractères aléatoires, comme le résultat de « openssl rand -hex 32 », redémarrez l'application avec « docker compose up -d », puis soumettez de nouveau ce formulaire."
+    })
+  };
+
+  if (createSetupStateMutation.isSuccess) {
     return <Navigate to="/dashboard" />;
   }
 
   return (
     <div className="flex flex-col items-center justify-center">
-      <Card className="w-full grow px-4 sm:m-8 sm:max-w-xl sm:grow-0 md:max-w-2xl">
+      {/* Drawn over the form rather than in its place, so what was entered is still there if the token is refused. */}
+      {createSetupStateMutation.isPending && (
+        <div className="bg-background fixed inset-0 z-50 overflow-hidden">
+          <LoadingPage subtitle={t('setup.loadingSubtitle')} title={t('setup.loadingTitle')} />
+        </div>
+      )}
+      <Card
+        className="w-full grow px-4 sm:m-8 sm:max-w-xl sm:grow-0 md:max-w-2xl"
+        inert={createSetupStateMutation.isPending}
+      >
         <Card.Header className="flex items-center justify-center">
           <Logo className="m-2 h-auto w-16" variant="auto" />
           <Heading variant="h2">{t('setup.pageTitle')}</Heading>
@@ -110,6 +132,21 @@ const RouteComponent = () => {
                   }
                 },
                 title: t('setup.demo.title')
+              },
+              {
+                description: t({
+                  en: "To confirm that you manage this server, enter the value of SETUP_TOKEN in the server's .env file.",
+                  es: 'Para confirmar que administra este servidor, introduzca el valor de SETUP_TOKEN en el archivo .env del servidor.',
+                  fr: 'Pour confirmer que vous gérez ce serveur, saisissez la valeur de SETUP_TOKEN dans le fichier .env du serveur.'
+                }),
+                fields: {
+                  setupToken: {
+                    kind: 'string',
+                    label: t({ en: 'Token', es: 'Token', fr: 'Jeton' }),
+                    variant: 'input'
+                  }
+                },
+                title: t({ en: 'Setup Token', es: 'Token de configuración', fr: 'Jeton de mise en service' })
               }
             ]}
             data-testid="setup-form"
@@ -127,6 +164,7 @@ const RouteComponent = () => {
                   t('common.insufficientPasswordStrength')
                 ),
                 recordsPerSubject: z.number().int().nonnegative().optional(),
+                setupToken: z.string().trim().min(1),
                 username: z.string().min(1)
               })
               .check((ctx) => {
@@ -146,21 +184,32 @@ const RouteComponent = () => {
               lastName,
               password,
               recordsPerSubject,
+              setupToken,
               username
             }) => {
-              await createSetupStateMutation.mutateAsync({
-                admin: {
-                  firstName,
-                  lastName,
-                  password,
-                  username
-                },
-                dummySubjectCount,
-                enableExperimentalFeatures: false,
-                initDemo,
-                recordsPerSubject
-              });
+              try {
+                await createSetupStateMutation.mutateAsync({
+                  admin: {
+                    firstName,
+                    lastName,
+                    password,
+                    username
+                  },
+                  dummySubjectCount,
+                  enableExperimentalFeatures: false,
+                  initDemo,
+                  recordsPerSubject,
+                  setupToken
+                });
+              } catch (err) {
+                const refusalCode = getSetupTokenRefusalCode(err);
+                if (!refusalCode) {
+                  throw err;
+                }
+                return { errorMessage: refusalMessages[refusalCode], success: false };
+              }
               await router.invalidate({});
+              return undefined;
             }}
           />
         </Card.Content>

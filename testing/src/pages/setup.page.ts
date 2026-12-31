@@ -12,7 +12,7 @@ export class SetupPage extends RootPage {
     this.setupForm = page.getByTestId('setup-form');
   }
 
-  async fillSetupForm({ admin, dummySubjectCount, recordsPerSubject }: $InitAppOptions) {
+  async fillSetupForm({ admin, dummySubjectCount, recordsPerSubject, setupToken }: $InitAppOptions) {
     await this.setupForm.locator('input[name="firstName"]').fill(admin.firstName);
     await this.setupForm.locator('input[name="lastName"]').fill(admin.lastName);
     await this.setupForm.locator('input[name="username"]').fill(admin.username);
@@ -21,6 +21,7 @@ export class SetupPage extends RootPage {
     await this.setupForm.locator('#initDemo-true').click();
     await this.setupForm.locator('input[name="dummySubjectCount"]').fill(dummySubjectCount?.toString() ?? '');
     await this.setupForm.locator('input[name="recordsPerSubject"]').fill(recordsPerSubject?.toString() ?? '');
+    await this.setupForm.locator('input[name="setupToken"]').fill(setupToken);
     await this.setupForm.getByRole('button', { name: 'Submit' }).click();
   }
 }
