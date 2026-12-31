@@ -11,6 +11,14 @@ const MAX_PHONE_DIGITS = 15;
 
 const PHONE_NUMBER_FORMAT = /^\+?[\d\s().-]+$/;
 
+/**
+ * The longest password an account can be given. The API estimates the strength of every new password
+ * with zxcvbn, which runs synchronously and takes time quadratic in the length, so this is what bounds
+ * how long one request can hold the API's event loop. A password entered to sign in has no maximum: an
+ * account given a longer one before this limit existed must still be able to sign in and replace it.
+ */
+const MAX_PASSWORD_LENGTH = 128;
+
 const PHONE_NUMBER_ERROR_MESSAGES = {
   INVALID_FORMAT: 'Invalid phone number',
   TOO_FEW_DIGITS: `Phone number must contain at least ${MIN_PHONE_DIGITS} digits`
@@ -111,7 +119,7 @@ export const $BaseUserData = $User
     disabled: z.boolean().optional(),
     email: z.email().optional(),
     mustResetPassword: z.boolean().optional(),
-    password: z.string().min(1),
+    password: z.string().min(1).max(MAX_PASSWORD_LENGTH),
     phoneNumber: $PhoneNumber.optional(),
     sex: $Sex.optional()
   });
@@ -184,5 +192,5 @@ export const $SelfUpdateUserData = $UpdateUserData
   })
   .partial();
 
-export { findPhoneNumberError, MIN_PHONE_DIGITS };
+export { findPhoneNumberError, MAX_PASSWORD_LENGTH, MIN_PHONE_DIGITS };
 export type { PhoneNumberErrorCode };

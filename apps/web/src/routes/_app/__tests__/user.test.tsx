@@ -1,5 +1,6 @@
 import { useNotificationsStore } from '@douglasneuroinformatics/libui/hooks';
 import { i18n } from '@douglasneuroinformatics/libui/i18n';
+import { MAX_PASSWORD_LENGTH } from '@opendatacapture/schemas/user';
 import type { User } from '@opendatacapture/schemas/user';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError, AxiosHeaders } from 'axios';
@@ -168,6 +169,14 @@ describe('Route', () => {
     renderPage();
     submitPasswords(openPasswordDialog(), 'abc', 'abc');
     expect(await screen.findByText('Insufficient password strength')).toBeTruthy();
+    expect(mocks.resetPassword).not.toHaveBeenCalled();
+  });
+
+  it('should reject a password longer than an account can be given without sending it, so the form says why before the API refuses it', async () => {
+    const password = STRONG_PASSWORD.padEnd(MAX_PASSWORD_LENGTH + 1, '-k9Zq');
+    renderPage();
+    submitPasswords(openPasswordDialog(), password, password);
+    expect(await screen.findByText(new RegExp(`${MAX_PASSWORD_LENGTH} characters`))).toBeTruthy();
     expect(mocks.resetPassword).not.toHaveBeenCalled();
   });
 

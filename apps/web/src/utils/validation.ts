@@ -1,7 +1,7 @@
 import type { ZodErrorLike } from '@douglasneuroinformatics/libjs';
 import type { TranslateFunction, TranslationKey } from '@douglasneuroinformatics/libui/i18n';
 import { $AssignmentRedirectUrl } from '@opendatacapture/schemas/assignment';
-import { findPhoneNumberError, MIN_PHONE_DIGITS } from '@opendatacapture/schemas/user';
+import { $BaseUserData, findPhoneNumberError, MIN_PHONE_DIGITS } from '@opendatacapture/schemas/user';
 import type { BasePermissionLevel, PhoneNumberErrorCode } from '@opendatacapture/schemas/user';
 import { z } from 'zod/v4';
 
@@ -35,7 +35,10 @@ function omittedIfBlank(value: string | undefined) {
  * browser filled in rejects the field for being too short, and rejects its confirmation for not
  * matching a value the user can no longer see.
  */
-const $OptionalPassword = z.preprocess((value) => (value === '' ? undefined : value), z.string().min(1).optional());
+const $OptionalPassword = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  $BaseUserData.shape.password.optional()
+);
 
 /**
  * A PATCH carries only what changed, so a value the user never touched is never re-validated by the

@@ -22,6 +22,7 @@ import { countSubmittedSeriesItems } from '@/lib/series-progress';
 import { updateSetupState } from '@/lib/setup-state';
 import { logger } from '@/logger';
 import { assignmentTokenMiddleware } from '@/middleware/assignment-token.middleware';
+import { createJsonBodyMiddleware } from '@/middleware/json-body.middleware';
 import { ah } from '@/utils/async-handler';
 import { HttpException } from '@/utils/http-exception';
 
@@ -29,6 +30,13 @@ const router = Router();
 
 /** What a patient may reach with the token of their assignment, and so mounted ahead of the API key check. */
 const submissionRouter = Router();
+
+/**
+ * Sized for a batch of instrument bundles. Given to each route that reads a body, after the check of its
+ * credential: on a router or the app it would inflate and parse the body of a request that is then
+ * refused, and of one to the health check, which carries no key.
+ */
+const parseJsonBody = createJsonBodyMiddleware({ limit: '50mb' });
 
 /**
  * Stores a submission as though the submissions of an assignment arrived one at a time. When another
@@ -115,6 +123,7 @@ router.get(
 
 router.post(
   '/assignments',
+  parseJsonBody,
   ah(async (req, res) => {
     const result = await $CreateRemoteAssignmentData.safeParseAsync(req.body);
     if (!result.success) {
@@ -137,6 +146,7 @@ router.post(
 // Declared before `/assignments/:id` so `bulk` is not captured as an id by the routes below.
 router.post(
   '/assignments/bulk',
+  parseJsonBody,
   ah(async (req, res) => {
     const result = await $CreateRemoteAssignmentsData.safeParseAsync(req.body);
     if (!result.success) {
@@ -173,6 +183,7 @@ router.post(
 submissionRouter.patch(
   '/assignments/:id',
   assignmentTokenMiddleware,
+  parseJsonBody,
   ah(async (req, res) => {
     const id = req.params.id as string;
     const result = await $UpdateRemoteAssignmentData.safeParseAsync(req.body);
@@ -206,6 +217,7 @@ router.delete(
 // `apps/api` are all the same request.
 router.put(
   '/setup-state',
+  parseJsonBody,
   ah(async (req, res) => {
     const result = await $RemoteSetupState.safeParseAsync(req.body);
     if (!result.success) {
