@@ -3,8 +3,7 @@ import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import type { PermissionSetSummary } from '@opendatacapture/schemas/permission-set';
 
 import { PermissionSetRulesEditor } from '@/components/PermissionSetRulesEditor';
-
-import { WarningCallout } from './WarningCallout';
+import { WarningCallout } from '@/components/WarningCallout';
 
 type PermissionSetChoiceProps = {
   /** Whether the user holds saved custom grants, which assigning a set removes. */

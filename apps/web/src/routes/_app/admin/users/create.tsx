@@ -11,6 +11,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import axios from 'axios';
 import { z } from 'zod/v4';
 
+import { CodeExecutionWarning } from '@/components/CodeExecutionWarning';
 import { LanguageSelect } from '@/components/LanguageSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { ReturnLink } from '@/components/ReturnLink';
@@ -301,6 +302,7 @@ const RouteComponent = () => {
           }
         ]}
         data-testid="create-user-form"
+        fieldsFooter={<CodeExecutionWarning className="my-4" />}
         initialValues={{
           disabled: false
         }}

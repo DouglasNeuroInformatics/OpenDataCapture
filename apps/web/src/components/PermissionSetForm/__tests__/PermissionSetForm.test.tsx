@@ -82,6 +82,11 @@ describe('PermissionSetForm', () => {
     expect(screen.getAllByTestId('permission-set-rule-row')).toHaveLength(1);
   });
 
+  it('should warn that instrument permissions can let their holder execute code on the server', () => {
+    render(<PermissionSetForm submitLabel="Save" onSubmit={onSubmit} />);
+    expect(screen.getByTestId('code-execution-warning')).toBeTruthy();
+  });
+
   it('should render a secondary action beside the submit button', () => {
     render(
       <PermissionSetForm

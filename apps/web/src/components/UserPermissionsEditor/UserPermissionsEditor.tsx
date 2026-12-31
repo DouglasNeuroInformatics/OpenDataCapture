@@ -15,7 +15,9 @@ import { PlusIcon, Trash2Icon } from 'lucide-react';
 
 import { CellSelect } from '@/components/CellSelect';
 import { Chip } from '@/components/Chip';
+import { CodeExecutionWarning } from '@/components/CodeExecutionWarning';
 import { ColorTagCell } from '@/components/ColorTagCell';
+import { WarningCallout } from '@/components/WarningCallout';
 import { usePermissionLabels } from '@/hooks/usePermissionLabels';
 import { resolveTheme } from '@/utils/chart-theme';
 import { ALL_GROUPS, grantableActions, grantableSubjects, isIncompleteDraft, withoutIndex } from '@/utils/permissions';
@@ -23,7 +25,6 @@ import type { PermissionDraft } from '@/utils/permissions';
 import { getAllGroupsScopeColor } from '@/utils/tag-colors';
 
 import { PermissionSetChoice } from './PermissionSetChoice';
-import { WarningCallout } from './WarningCallout';
 
 /** Where the user's permissions beyond their base level come from: a permission set, or their own grants. */
 type PermissionSource = $UpdateUserPermissionsData['kind'];
@@ -331,6 +332,7 @@ export const UserPermissionsEditor = ({
             )}
           </div>
         )}
+        <CodeExecutionWarning className="mt-4" />
       </Card.Content>
     </Card>
   );

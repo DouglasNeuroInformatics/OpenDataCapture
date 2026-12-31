@@ -6,6 +6,7 @@ import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { $CreatePermissionSetData } from '@opendatacapture/schemas/permission-set';
 import type { PermissionSet } from '@opendatacapture/schemas/permission-set';
 
+import { CodeExecutionWarning } from '@/components/CodeExecutionWarning';
 import { PermissionSetRulesEditor } from '@/components/PermissionSetRulesEditor';
 import { createRuleDraft, isIncompleteRuleDraft, withRuleDrafts } from '@/utils/permission-set-rules';
 import type { PermissionSetRuleDraft } from '@/utils/permission-set-rules';
@@ -62,6 +63,7 @@ export const PermissionSetForm = ({
             onDraftsChange={setDrafts}
             onRulesChange={setRules}
           />
+          <CodeExecutionWarning className="mt-2.5" />
         </div>
       }
       initialValues={{ name: initialValues?.name }}
