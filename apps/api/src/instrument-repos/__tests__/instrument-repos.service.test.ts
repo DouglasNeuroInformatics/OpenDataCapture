@@ -10,6 +10,7 @@ import {
   BadGatewayException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
   UnprocessableEntityException
 } from '@nestjs/common';
@@ -311,6 +312,44 @@ describe('InstrumentReposService', () => {
       await service.create({ url: 'https://github.com/owner/repo' });
 
       expect(instrumentRepoModel.update).not.toHaveBeenCalled();
+    });
+
+    describe('registering a new repo as a caller', () => {
+      const url = 'https://github.com/owner/repo';
+
+      const stubImport = () => {
+        instrumentRepoModel.findFirst.mockResolvedValueOnce(null);
+        instrumentRepoModel.create.mockResolvedValueOnce({ id: 'r1', name: 'repo' });
+        return vi
+          .spyOn(internal, 'importInstruments')
+          .mockResolvedValue({ createdIds: [], failures: [], instrumentIds: ['i1'] });
+      };
+
+      it('should refuse one whose create grant is confined to a group before downloading anything, since a new repo is in none', async () => {
+        const ability = createAppAbility([
+          { action: 'create', conditions: { groupIds: { hasSome: ['group-a'] } }, subject: 'InstrumentRepo' }
+        ]);
+        const importSpy = stubImport();
+
+        await expect(service.create({ url }, { ability })).rejects.toBeInstanceOf(ForbiddenException);
+        expect(importSpy).not.toHaveBeenCalled();
+        expect(instrumentRepoModel.create).not.toHaveBeenCalled();
+      });
+
+      it('should import for one whose create grant covers every group', async () => {
+        const ability = createAppAbility([{ action: 'create', subject: 'InstrumentRepo' }]);
+        const importSpy = stubImport();
+
+        await expect(service.create({ url }, { ability })).resolves.toMatchObject({ id: 'r1' });
+        expect(importSpy).toHaveBeenCalledOnce();
+      });
+
+      it('should import without an ability, which is how setup adds the default repo', async () => {
+        const importSpy = stubImport();
+
+        await expect(service.create({ url })).resolves.toMatchObject({ id: 'r1' });
+        expect(importSpy).toHaveBeenCalledOnce();
+      });
     });
 
     describe('re-adding a registered repo as a caller', () => {

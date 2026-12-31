@@ -16,7 +16,7 @@ type AuthHeaders = { authorization: string };
 
 // Registering a repository through the API downloads it from GitHub, so each one these tests re-add is
 // written directly, and every download a re-add would start is answered by a stub.
-export default defineSuite('re-adding a registered instrument repository', function () {
+export default defineSuite('adding an instrument repository', function () {
   let adminHeaders: AuthHeaders;
   let ownGroup: Group;
   let otherGroup: Group;
@@ -120,7 +120,7 @@ export default defineSuite('re-adding a registered instrument repository', funct
     expect(token && decryptSecret(token, secretKey())).toBe('new-token');
   };
 
-  const reAdd = (headers: AuthHeaders, url: string) => {
+  const add = (headers: AuthHeaders, url: string) => {
     return this.app.inject({
       headers,
       method: 'POST',
@@ -143,7 +143,7 @@ export default defineSuite('re-adding a registered instrument repository', funct
     const repo = await registerRepo('scoped-updater-target', [otherGroup.id]);
     const fetchSpy = await stubGitHub();
 
-    const response = await reAdd(headers, repo.url);
+    const response = await add(headers, repo.url);
 
     expect(response.statusCode).toBe(409);
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -157,10 +157,25 @@ export default defineSuite('re-adding a registered instrument repository', funct
     const repo = await registerRepo('scoped-creator-target', [otherGroup.id]);
     await stubGitHub();
 
-    const response = await reAdd(headers, repo.url);
+    const response = await add(headers, repo.url);
 
     expect(response.statusCode).toBe(409);
     expect(await storedToken(repo.id)).toBe(repo.accessToken);
+  });
+
+  it('should refuse to register a new repository for a user whose grants are confined to a group with a 403, downloading nothing', async () => {
+    const headers = await signInGrantee('repo.scoped.registrar', [
+      { action: 'create', groupId: ownGroup.id, subject: 'InstrumentRepo' },
+      { action: 'update', groupId: ownGroup.id, subject: 'InstrumentRepo' }
+    ]);
+    const url = 'https://github.com/odc-test/scoped-registrar-target';
+    const fetchSpy = await stubGitHub();
+
+    const response = await add(headers, url);
+
+    expect(response.statusCode).toBe(403);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(await prisma().instrumentRepo.count({ where: { url } })).toBe(0);
   });
 
   it("should re-sync for a user whose update grant covers the repository's group", async () => {
@@ -171,7 +186,7 @@ export default defineSuite('re-adding a registered instrument repository', funct
     const repo = await registerRepo('own-group-target', [ownGroup.id]);
     const fetchSpy = await stubGitHub({ providesInstrument: true });
 
-    const response = await reAdd(headers, repo.url);
+    const response = await add(headers, repo.url);
 
     expect(response.statusCode).toBe(201);
     await expectSyncedWithNewToken(repo.id, fetchSpy);
@@ -181,7 +196,7 @@ export default defineSuite('re-adding a registered instrument repository', funct
     const repo = await registerRepo('admin-target', [otherGroup.id]);
     const fetchSpy = await stubGitHub({ providesInstrument: true });
 
-    const response = await reAdd(adminHeaders, repo.url);
+    const response = await add(adminHeaders, repo.url);
 
     expect(response.statusCode).toBe(201);
     await expectSyncedWithNewToken(repo.id, fetchSpy);

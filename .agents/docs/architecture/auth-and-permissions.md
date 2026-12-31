@@ -111,6 +111,7 @@ in**, null included: `ability.can('create', forcedAppSubject('Session', { groupI
 seen only the type, which a rule confined to one group satisfies for every group.
 `StartSessionService.start`, `InstrumentRecordsService.upload` and `AssignmentsService` refuse with 403
 once the group is found readable, so that one the caller cannot read still answers 404;
+`InstrumentReposService.create` refuses a new repository, which is in no group, with 403 before downloading it;
 `InstrumentRecordsService.createForCaller` keeps one 404 for every refusal. The web app asks the same
 before it offers or opens a page that ends in a session or a record (`canStartSession` and
 `canCreateInCurrentGroup` in `apps/web/src/utils/group-access.ts`). An upload creates a session for each
