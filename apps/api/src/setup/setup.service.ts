@@ -1,3 +1,5 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+
 import { isPlainObject } from '@douglasneuroinformatics/libjs';
 import { ConfigService, InjectModel, InjectPrismaClient, LoggingService } from '@douglasneuroinformatics/libnest';
 import type { Model } from '@douglasneuroinformatics/libnest';
@@ -14,7 +16,8 @@ import type {
   $InitAppOptions,
   $UpdateSetupStateData,
   CreateAdminData,
-  SetupState
+  SetupState,
+  SetupTokenRefusal
 } from '@opendatacapture/schemas/setup';
 
 import { ensureDatabaseIndexes } from '@/core/prisma';
@@ -26,6 +29,12 @@ import { UsersService } from '@/users/users.service';
 // The shared collection of instruments maintained by the Douglas Neuroinformatics team. It is used by
 // virtually every deployment, so every fresh installation is seeded with it automatically.
 const DEFAULT_INSTRUMENT_REPO_URL = 'https://github.com/DouglasNeuroInformatics/ODC_Instruments';
+
+/** Hashed first because `timingSafeEqual` throws on values of different lengths. */
+function isSameSecret(received: string, expected: string): boolean {
+  const hash = (value: string) => createHash('sha256').update(value).digest();
+  return timingSafeEqual(hash(received), hash(expected));
+}
 
 @Injectable()
 export class SetupService {
@@ -92,13 +101,15 @@ export class SetupService {
     dummySubjectCount,
     enableExperimentalFeatures,
     initDemo,
-    recordsPerSubject
+    recordsPerSubject,
+    setupToken
   }: $InitAppOptions) {
     const isDev = this.configService.get('NODE_ENV') === 'development';
     const savedOptions = await this.getSavedOptions();
     if (savedOptions?.isSetup && !isDev) {
       throw new ForbiddenException();
     }
+    this.assertSetupToken(setupToken);
     await this.resetDatabase();
     await this.createAdmin(admin);
     if (initDemo) {
@@ -138,6 +149,23 @@ export class SetupService {
       }
     });
     return this.getState();
+  }
+
+  private assertSetupToken(received: string): void {
+    const expected = this.configService.get('SETUP_TOKEN');
+    if (expected === undefined) {
+      throw new ServiceUnavailableException({
+        code: 'SETUP_TOKEN_NOT_DEFINED',
+        message:
+          "SETUP_TOKEN is not defined on the server: add it to the .env file with at least 32 random characters, such as the output of 'openssl rand -hex 32', and start the application again"
+      } satisfies SetupTokenRefusal & { message: string });
+    }
+    if (!isSameSecret(received, expected)) {
+      throw new ForbiddenException({
+        code: 'SETUP_TOKEN_INCORRECT',
+        message: "setupToken must be the value of SETUP_TOKEN in the server's .env file"
+      } satisfies SetupTokenRefusal & { message: string });
+    }
   }
 
   private async getSavedOptions() {

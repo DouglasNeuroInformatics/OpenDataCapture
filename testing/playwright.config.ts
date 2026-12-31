@@ -9,6 +9,7 @@ import {
   gatewayPort,
   gatewayRefreshInterval,
   playgroundPort,
+  setupToken,
   webPort,
   workerCount
 } from './src/support/env';
@@ -55,7 +56,7 @@ export default defineConfig({
       ...webServerDefaults,
       command: 'pnpm dev:test',
       cwd: path.resolve(import.meta.dirname, '../apps/api'),
-      env: { GATEWAY_REFRESH_INTERVAL: String(gatewayRefreshInterval) },
+      env: { GATEWAY_REFRESH_INTERVAL: String(gatewayRefreshInterval), SETUP_TOKEN: setupToken },
       url: `http://localhost:${apiPort}/v1/setup`
     },
     {

@@ -465,6 +465,7 @@ class SetupCommands:
         init_demo: bool,
         dummy_subject_count: int | None,
         records_per_subject: int | None,
+        setup_token: str,
     ) -> None:
         payload = {
             'admin': {
@@ -475,6 +476,7 @@ class SetupCommands:
             },
             'enableExperimentalFeatures': enable_experimental_features,
             'initDemo': init_demo,
+            'setupToken': setup_token,
         }
         if dummy_subject_count is not None:
             payload['dummySubjectCount'] = dummy_subject_count
@@ -642,6 +644,11 @@ class CLI:
         )
         
         app_group = init_parser.add_argument_group('General Application Options')
+        app_group.add_argument(
+            '--setup-token',
+            required=True,
+            help="the value of SETUP_TOKEN in the server's .env file",
+        )
         app_group.add_argument(
             '--enable-experimental-features',
             action='store_true',

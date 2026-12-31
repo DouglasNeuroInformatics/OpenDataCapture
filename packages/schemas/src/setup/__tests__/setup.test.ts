@@ -146,11 +146,21 @@ describe('$BrandingConfig', () => {
 });
 
 describe('$InitAppOptions', () => {
+  it('should reject a request without a setup token, since an instance is never set up without one', () => {
+    const result = $InitAppOptions.safeParse({
+      admin: { firstName: 'Ada', lastName: 'Admin', password: 'password', username: 'admin' },
+      enableExperimentalFeatures: false,
+      initDemo: false
+    });
+    expect(result.error?.issues.map(({ path }) => path)).toStrictEqual([['setupToken']]);
+  });
+
   it('should drop a permission set sent for the first administrator, who holds every permission already', () => {
     const result = $InitAppOptions.safeParse({
       admin: { firstName: 'Ada', lastName: 'Admin', password: 'password', permissionSetId: 'set-1', username: 'admin' },
       enableExperimentalFeatures: false,
-      initDemo: false
+      initDemo: false,
+      setupToken: 'token'
     });
     expect(result.data?.admin).not.toHaveProperty('permissionSetId');
   });

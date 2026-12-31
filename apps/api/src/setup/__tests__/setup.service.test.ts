@@ -16,6 +16,8 @@ import { SetupService } from '../setup.service';
 
 const admin: CreateAdminData = { firstName: 'Ada', lastName: 'Admin', password: 'Password123!', username: 'admin' };
 
+const SETUP_TOKEN = 'unit-test-setup-token-not-a-secret';
+
 describe('SetupService', () => {
   let configService: MockedInstance<ConfigService>;
   let demoService: MockedInstance<DemoService>;
@@ -27,8 +29,9 @@ describe('SetupService', () => {
   let setupStateModel: MockedInstance<Model<'SetupState'>>;
 
   /** Answer `ConfigService.get` per key, as the real service does from the environment. */
-  const stubConfig = (env: { GATEWAY_ENABLED?: boolean; NODE_ENV?: string }) => {
-    configService.get.mockImplementation((key: string) => env[key as keyof typeof env]);
+  const stubConfig = (overrides: { GATEWAY_ENABLED?: boolean; NODE_ENV?: string; SETUP_TOKEN?: string }) => {
+    const env: { [key: string]: unknown } = { SETUP_TOKEN, ...overrides };
+    configService.get.mockImplementation((key: string) => env[key]);
   };
 
   beforeEach(async () => {
@@ -260,13 +263,48 @@ describe('SetupService', () => {
   });
 
   describe('initApp', () => {
-    const options = { admin, enableExperimentalFeatures: false, initDemo: false };
+    const options = { admin, enableExperimentalFeatures: false, initDemo: false, setupToken: SETUP_TOKEN };
 
     it('should refuse to initialize an instance that is already set up', async () => {
       stubConfig({ NODE_ENV: 'production' });
       setupStateModel.findFirst.mockResolvedValue({ isSetup: true });
 
       await expect(setupService.initApp(options)).rejects.toThrow(ForbiddenException);
+      expect(prismaClient.$runCommandRaw).not.toHaveBeenCalled();
+    });
+
+    it('should refuse an instance that is already set up before looking for a token, so its answer does not change', async () => {
+      stubConfig({ NODE_ENV: 'production', SETUP_TOKEN: undefined });
+      setupStateModel.findFirst.mockResolvedValue({ isSetup: true });
+
+      const refusal: unknown = await setupService.initApp(options).catch((err: unknown) => err);
+      expect(refusal).toStrictEqual(new ForbiddenException());
+    });
+
+    it.each([
+      ['a wrong token', 'x'.repeat(SETUP_TOKEN.length)],
+      ['a token of another length', SETUP_TOKEN.slice(1)],
+      ['an empty token', '']
+    ])('should refuse %s before touching the database, since the route is public', async (_, setupToken) => {
+      stubConfig({ NODE_ENV: 'production' });
+      setupStateModel.findFirst.mockResolvedValue(null);
+
+      const refusal: unknown = await setupService.initApp({ ...options, setupToken }).catch((err: unknown) => err);
+      expect(refusal).toBeInstanceOf(ForbiddenException);
+      expect(refusal).toMatchObject({ response: { code: 'SETUP_TOKEN_INCORRECT' } });
+      expect(prismaClient.$runCommandRaw).not.toHaveBeenCalled();
+      expect(usersService.create).not.toHaveBeenCalled();
+    });
+
+    it('should refuse to set up a server with no token, naming the variable to add', async () => {
+      stubConfig({ NODE_ENV: 'production', SETUP_TOKEN: undefined });
+      setupStateModel.findFirst.mockResolvedValue(null);
+
+      const refusal: unknown = await setupService.initApp(options).catch((err: unknown) => err);
+      expect(refusal).toBeInstanceOf(ServiceUnavailableException);
+      expect(refusal).toMatchObject({
+        response: { code: 'SETUP_TOKEN_NOT_DEFINED', message: expect.stringContaining('SETUP_TOKEN') }
+      });
       expect(prismaClient.$runCommandRaw).not.toHaveBeenCalled();
     });
 

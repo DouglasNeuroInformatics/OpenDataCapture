@@ -48,6 +48,9 @@ export const workerCount = optionalPositiveInteger('E2E_WORKERS') ?? (process.en
  */
 export const gatewayRefreshInterval = 2_000;
 
+/** The token setup requires. Owned by the suite like the interval above, as a developer's `.env` may predate it. */
+export const setupToken = 'e2e-suite-setup-token-not-a-secret';
+
 // Tests run against the web origin; vite proxies `/api` through to the API server.
 export const baseURL = `http://localhost:${webPort}`;
 

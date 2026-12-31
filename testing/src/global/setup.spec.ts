@@ -12,6 +12,14 @@ test.describe.serial('setup', () => {
     await expect(response.json()).resolves.toMatchObject({ isSetup: false });
   });
 
+  test('should refuse a wrong setup token and keep the form filled in, so it can be corrected', async ({ page }) => {
+    const setupPage = new SetupPage(page);
+    await setupPage.goto('/setup');
+    await setupPage.fillSetupForm({ ...INIT_APP_OPTIONS, setupToken: 'wrong-token' });
+    await expect(setupPage.setupForm.getByTestId('error-message-text')).toBeInViewport();
+    await expect(setupPage.setupForm.locator('input[name="username"]')).toHaveValue(INIT_APP_OPTIONS.admin.username);
+  });
+
   test('should complete setup through the UI', async ({ page }) => {
     const setupPage = new SetupPage(page);
     await setupPage.goto('/setup');

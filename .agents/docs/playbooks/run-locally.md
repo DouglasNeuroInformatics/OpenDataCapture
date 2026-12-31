@@ -18,13 +18,13 @@ one.
    `packageManager`).
 
 3. **`pnpm generate:env`, once per clone.** It writes `.env` wholesale from `.env.template`, minting
-   `SECRET_KEY`, `HASH_PEPPER`, `GATEWAY_API_KEY` and the two storage keys. Never re-run it over a
-   working `.env`: it discards local overrides, the fresh `SECRET_KEY` ends live sessions and
+   `SECRET_KEY`, `HASH_PEPPER`, `SETUP_TOKEN`, `GATEWAY_API_KEY` and the two storage keys. Never
+   re-run it over a working `.env`: it discards local overrides, the fresh `SECRET_KEY` ends live sessions and
    permanently orphans every stored instrument-repo credential (encrypted with it), and the fresh
    `HASH_PEPPER` fails the sign-in of every user whose password was hashed under the old one. To add
    one variable, hand-add the line.
 
-   Done when `.env` exists and none of the five generated keys is empty.
+   Done when `.env` exists and none of the six generated keys is empty.
 
 4. **Set `STORAGE_ENABLED=false` in `.env`** unless an S3-compatible service listens on
    `STORAGE_ENDPOINT`. The generated `.env` enables storage at `http://localhost:9000`, which
@@ -78,10 +78,12 @@ one.
    reload (`apps/gateway/AGENTS.md`).
 
 9. **Complete the setup screen.** The app redirects to `/setup` until setup is done, then to
-   `/auth/login`. The form creates the first admin and can seed demo data. **There is no seed script:**
-   `POST /v1/setup` is the only bulk path, and `SetupService.initApp` drops the database first,
-   refusing only on an already-set-up non-development instance, so re-running setup in development
-   takes every record with it. It also imports a default instrument repository from GitHub, which is
+   `/auth/login`. The form creates the first admin and can seed demo data. It asks for the
+   value of `SETUP_TOKEN` in `.env`. An older `.env` has no such line: add one by hand, of at least 32
+   characters, and restart the api. **There is no seed script:** `POST /v1/setup` is the only bulk path,
+   and `SetupService.initApp` drops the database first. With the right token it refuses only an
+   already-set-up non-development instance, so re-running setup in development takes every record with
+   it. It also imports a default instrument repository from GitHub, which is
    slow and, offline, logs `Failed to import default instrument repository` and finishes anyway.
 
    Done when signing in as the new admin lands on `/dashboard`. `VITE_DEV_BYPASS_AUTH=true` with

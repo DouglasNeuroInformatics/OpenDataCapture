@@ -64,6 +64,7 @@ checkout's database or bucket.
   ```sh
   cd <path>
   api="http://localhost:$(grep '^API_DEV_SERVER_PORT=' .env | cut -d= -f2)"
+  setupToken=$(grep '^SETUP_TOKEN=' .env | cut -d= -f2)
   password=$(openssl rand -hex 12)
   if [ "$(curl -fsS "$api/v1/setup" | jq .isSetup)" = false ]; then
     curl -fsS "$api/v1/setup" -H 'Content-Type: application/json' -d '{
@@ -71,7 +72,8 @@ checkout's database or bucket.
       "enableExperimentalFeatures": false,
       "initDemo": true,
       "dummySubjectCount": 10,
-      "recordsPerSubject": 10
+      "recordsPerSubject": 10,
+      "setupToken": "'"$setupToken"'"
     }' && echo "Sign in as admin with $password"
   else
     echo 'Not sent: setup is already complete here, or the API is not running' >&2
