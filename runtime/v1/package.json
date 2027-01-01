@@ -1,6 +1,6 @@
 {
   "name": "@opendatacapture/runtime-v1",
-  "version": "2.8.0",
+  "version": "2.8.1",
   "homepage": "https://github.com/DouglasNeuroInformatics/OpenDataCapture/#readme",
   "bugs": {
     "url": "https://github.com/DouglasNeuroInformatics/OpenDataCapture/issues"

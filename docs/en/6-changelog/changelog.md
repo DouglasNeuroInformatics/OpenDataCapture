@@ -7,6 +7,12 @@ Every release of Open Data Capture from 2.0.0 onward is recorded here. Each sect
 commit history when the version changes, and becomes the body of the GitHub release. Releases before
 2.0.0 are listed in the [release history](https://github.com/DouglasNeuroinformatics/OpenDataCapture/releases).
 
+## 2.8.1
+
+### Bug Fixes
+
+- **api:** let only administrators assign instrument repositories to a group ([6a75dcf](https://github.com/DouglasNeuroinformatics/OpenDataCapture/commit/6a75dcf25333434112ea08fed7dc26f8b9addf56))
+
 ## 2.8.0
 
 ### Features
