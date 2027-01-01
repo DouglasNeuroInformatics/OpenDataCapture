@@ -40,7 +40,9 @@ conditional rule satisfies a subject-type check. It is used where any narrower g
 holder escalate (every route that writes a user or their permissions, every `/v1/permission-sets`
 route, `POST /v1/groups` per #1468, and `PATCH /v1/groups/:id/archive` and `/unarchive`, which
 replaced a `DELETE /v1/groups/:id` that a group manager's `manage Group` reached; `$UpdateGroupData`
-omits `archivedAt`, so `PATCH /v1/groups/:id` cannot archive either), and where the data crosses
+omits `archivedAt`, so `PATCH /v1/groups/:id` cannot archive either, and `GroupsService.updateById` takes
+`instrumentRepoIds` from an administrator only, because the groups of a repository decide whose grants
+on it apply), and where the data crosses
 groups with nothing to scope it by (audit logs, the instrument series overview, every repository's
 sync log, mail settings, the count of subjects by identification method). Most handlers carry their reason in a comment;
 `grep -rn 'RouteAccess(ADMIN_ONLY)' apps/api/src` lists them. `UsersService` refuses an admin

@@ -45,13 +45,17 @@ export default defineSuite('adding an instrument repository', function () {
     return response.json<Group>();
   };
 
-  /** A standard user in `ownGroup` holding exactly `permissions`, signed in. */
-  const signInGrantee = async (username: string, permissions: Permissions): Promise<AuthHeaders> => {
+  /** A user in `ownGroup`, standard unless stated, holding exactly `permissions`, signed in. */
+  const signInGrantee = async (
+    username: string,
+    permissions: Permissions,
+    basePermissionLevel: 'GROUP_MANAGER' | 'STANDARD' = 'STANDARD'
+  ): Promise<AuthHeaders> => {
     const created = await this.app.inject({
       headers: adminHeaders,
       method: 'POST',
       payload: {
-        basePermissionLevel: 'STANDARD',
+        basePermissionLevel,
         firstName: 'Repo',
         groupIds: [ownGroup.id],
         lastName: 'Grantee',
@@ -118,6 +122,15 @@ export default defineSuite('adding an instrument repository', function () {
     expect(fetchSpy.mock.lastCall?.[1]?.headers).toMatchObject({ Authorization: 'Bearer new-token' });
     const token = await storedToken(repoId);
     expect(token && decryptSecret(token, secretKey())).toBe('new-token');
+  };
+
+  const assignToOwnGroup = (headers: AuthHeaders, repoId: string) => {
+    return this.app.inject({
+      headers,
+      method: 'PATCH',
+      payload: { instrumentRepoIds: [repoId] },
+      url: `/v1/groups/${ownGroup.id}`
+    });
   };
 
   const add = (headers: AuthHeaders, url: string) => {
@@ -190,6 +203,38 @@ export default defineSuite('adding an instrument repository', function () {
 
     expect(response.statusCode).toBe(201);
     await expectSyncedWithNewToken(repo.id, fetchSpy);
+  });
+
+  it("should refuse a group manager who assigns another group's repository to their own first, keeping its token and its groups", async () => {
+    const headers = await signInGrantee(
+      'repo.assigning.manager',
+      [
+        { action: 'create', groupId: ownGroup.id, subject: 'InstrumentRepo' },
+        { action: 'update', groupId: ownGroup.id, subject: 'InstrumentRepo' }
+      ],
+      'GROUP_MANAGER'
+    );
+    const repo = await registerRepo('assigning-manager-target', [otherGroup.id]);
+    const fetchSpy = await stubGitHub();
+
+    expect((await assignToOwnGroup(headers, repo.id)).statusCode).toBe(403);
+    expect((await add(headers, repo.url)).statusCode).toBe(409);
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(await prisma().instrumentRepo.findUniqueOrThrow({ where: { id: repo.id } })).toMatchObject({
+      accessToken: repo.accessToken,
+      groupIds: [otherGroup.id]
+    });
+  });
+
+  it('should let an administrator assign a repository to a group, which gives its members access to it', async () => {
+    const repo = await registerRepo('assigned-target', [otherGroup.id]);
+
+    const response = await assignToOwnGroup(adminHeaders, repo.id);
+
+    expect(response.statusCode).toBe(200);
+    const { groupIds } = await prisma().instrumentRepo.findUniqueOrThrow({ where: { id: repo.id } });
+    expect(groupIds).toContain(ownGroup.id);
   });
 
   it('should let an administrator replace the token and re-sync, which is how an expired one is refreshed', async () => {

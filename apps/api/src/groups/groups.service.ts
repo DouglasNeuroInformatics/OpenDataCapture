@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 
 import { InjectModel, InjectPrismaClient } from '@douglasneuroinformatics/libnest';
 import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException
+} from '@nestjs/common';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import { $CreateGroupData, $UpdateGroupData } from '@opendatacapture/schemas/group';
 import type { GroupEmailTemplate } from '@opendatacapture/schemas/group';
@@ -119,6 +125,11 @@ export class GroupsService {
     const group = await this.groupModel.findFirst({ where });
     if (!group) {
       throw new NotFoundException(`Failed to find group with ID: ${id}`);
+    }
+    // The groups of a repository decide who may read it, sync it or replace its token, so a group manager
+    // who assigned one to their own group would grant themselves access to it.
+    if (instrumentRepoIds && !ability.can('manage', 'all')) {
+      throw new ForbiddenException('Only an administrator may change the instrument repositories of a group');
     }
     if (expectedUpdatedAt && group.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
       throw new ConflictException(`Group with ID '${id}' has been modified since it was loaded`);

@@ -2,7 +2,7 @@ import type { Model, RequestUser } from '@douglasneuroinformatics/libnest';
 import { getModelToken, PRISMA_CLIENT_TOKEN } from '@douglasneuroinformatics/libnest';
 import { MockFactory } from '@douglasneuroinformatics/libnest/testing';
 import type { MockedInstance } from '@douglasneuroinformatics/libnest/testing';
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { DEFAULT_GROUP_NAME } from '@opendatacapture/schemas/core';
 import { Prisma } from '@prisma/client';
@@ -17,6 +17,11 @@ import { GroupsService } from '../groups.service';
 const admin = {
   ability: createAppAbility([{ action: 'manage', subject: 'all' }]),
   id: 'admin-1'
+} as RequestUser;
+
+const manager = {
+  ability: createAppAbility([{ action: 'manage', conditions: { id: { in: ['123'] } }, subject: 'Group' }]),
+  id: 'manager-1'
 } as RequestUser;
 
 /** A minimal template satisfying `$GroupEmailTemplate`, which requires renderable content. */
@@ -283,6 +288,23 @@ describe('GroupsService', () => {
       expect(groupModel.update.mock.lastCall?.[0]).toMatchObject({
         data: { instrumentRepos: { set: [{ id: 'repo-1' }, { id: 'repo-2' }] } }
       });
+    });
+
+    it.each([[['repo-1']], [[]]])(
+      'should refuse the instrumentRepoIds %j from a group manager, who could otherwise grant themselves access to any repository',
+      async (instrumentRepoIds) => {
+        groupModel.findFirst.mockResolvedValueOnce(groupRow({ name: 'Test Group', settings: {} }));
+        await expect(groupsService.updateById('123', { instrumentRepoIds }, manager)).rejects.toBeInstanceOf(
+          ForbiddenException
+        );
+        expect(groupModel.update).not.toHaveBeenCalled();
+      }
+    );
+
+    it('should let a group manager change the rest of their group, since only its repositories are for an administrator', async () => {
+      groupModel.findFirst.mockResolvedValueOnce(groupRow({ name: 'Test Group', settings: {} }));
+      await groupsService.updateById('123', { type: 'RESEARCH' }, manager);
+      expect(groupModel.update).toHaveBeenCalledOnce();
     });
 
     it('should drop accessibleInstrumentIds that no longer exist before setting the relation', async () => {
