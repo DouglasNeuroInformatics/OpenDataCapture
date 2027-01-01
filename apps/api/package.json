@@ -48,7 +48,7 @@
     "hibp": "^15.2.1",
     "jszip": "^3.10.2",
     "lodash-es": "workspace:lodash-es__4.x@*",
-    "mongodb": "^7.6.0",
+    "mongodb": "^7.9.0",
     "msgpackr": "catalog:",
     "neverthrow": "catalog:",
     "nodemailer": "catalog:",
