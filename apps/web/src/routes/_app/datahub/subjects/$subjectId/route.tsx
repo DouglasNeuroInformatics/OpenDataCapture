@@ -3,7 +3,6 @@ import React from 'react';
 import { Heading } from '@douglasneuroinformatics/libui/components';
 import { useTranslation } from '@douglasneuroinformatics/libui/hooks';
 import { ChevronLeftIcon } from '@heroicons/react/24/solid';
-import { removeSubjectIdScope } from '@opendatacapture/subject-utils';
 import { createFileRoute, Link, Outlet, useRouter } from '@tanstack/react-router';
 import { z } from 'zod/v4';
 
@@ -11,7 +10,7 @@ import { LoadingFallback } from '@/components/LoadingFallback';
 import { PageHeader } from '@/components/PageHeader';
 import { TabLink } from '@/components/TabLink';
 import { config } from '@/config';
-import { useAppStore } from '@/store';
+import { useSubjectDisplayId } from '@/hooks/useSubjectDisplayId';
 
 const RouteComponent = () => {
   const params = Route.useParams();
@@ -21,7 +20,7 @@ const RouteComponent = () => {
   const subjectId = params.subjectId;
   // The tabs compare this with the current pathname, which holds the id as the router encodes it
   const basePathname = router.buildLocation({ params: { subjectId }, to: '/datahub/subjects/$subjectId' }).pathname;
-  const subjectIdDisplaySetting = useAppStore((store) => store.currentGroup?.settings.subjectIdDisplayLength);
+  const subjectDisplayId = useSubjectDisplayId(subjectId);
 
   return (
     <React.Fragment>
@@ -34,7 +33,7 @@ const RouteComponent = () => {
               fr: "Dossiers d'instruments pour le sujet {}"
             },
             {
-              args: [removeSubjectIdScope(subjectId).slice(0, subjectIdDisplaySetting ?? 9)]
+              args: [subjectDisplayId]
             }
           )}
         </Heading>
