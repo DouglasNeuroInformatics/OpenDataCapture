@@ -96,6 +96,18 @@ describe('$$ScalarInstrument', () => {
     expect($$ScalarInstrument(['en', 'fr']).safeParse(bilingualFormInstrument.instance).success).toBe(true);
     expect($$ScalarInstrument(['en', 'fr']).safeParse(unilingualFormInstrument.instance).success).toBe(false);
   });
+  it.each(['constructor', 'toString', '__proto__'])(
+    'should reject a measure named %s and say so, since every object inherits a property with this name',
+    (name) => {
+      const result = $$ScalarInstrument().safeParse({
+        ...unilingualFormInstrument.instance,
+        measures: { [name]: unilingualFormInstrument.instance.measures?.hasNegativeFavoriteNumber }
+      });
+      expect(result.error?.issues).toMatchObject([
+        { message: expect.stringContaining(`The name '${name}' cannot be used`), path: ['measures', name] }
+      ]);
+    }
+  );
   it.each([
     [
       'English',

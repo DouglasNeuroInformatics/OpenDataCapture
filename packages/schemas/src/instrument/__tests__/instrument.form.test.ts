@@ -138,6 +138,58 @@ describe('$$FormInstrument', () => {
     });
   });
 
+  describe('names that every object inherits', () => {
+    const parseWithContent = (content: unknown) => {
+      return $$FormInstrument().safeParse({ ...unilingualFormInstrument.instance, content });
+    };
+
+    const field = { kind: 'string', label: 'Name', variant: 'input' };
+    const recordArray = { kind: 'record-array', label: 'People' };
+    const numberRecord = { kind: 'number-record', label: 'Mood', options: { 1: 'Never' }, variant: 'likert' };
+
+    // A computed key, since `{ __proto__: field }` would set the prototype instead of naming a field
+    const sites = [
+      { getContent: (name: string) => ({ [name]: field }), site: 'a field' },
+      { getContent: (name: string) => [{ fields: { [name]: field } }], site: 'a field in a group' },
+      {
+        getContent: (name: string) => ({ people: { ...recordArray, fieldset: { [name]: field } } }),
+        site: 'a field in a record array'
+      },
+      {
+        getContent: (name: string) => ({ mood: { ...numberRecord, items: { [name]: { label: 'Sleep' } } } }),
+        site: 'an item of a number record'
+      }
+    ];
+
+    describe.each(sites)('$site', ({ getContent }) => {
+      it.each(['constructor', 'toString', '__proto__'])(
+        'should reject the name %s and say so, since every object inherits a property with this name',
+        (name) => {
+          const result = parseWithContent(getContent(name));
+          expect(result.success).toBe(false);
+          expect(JSON.stringify(result.error?.issues)).toContain(`The name '${name}' cannot be used`);
+        }
+      );
+
+      it('should accept a name that only resembles an inherited one', () => {
+        expect(parseWithContent(getContent('tostring')).success).toBe(true);
+      });
+    });
+
+    it('should report every inherited name at once, so an author can fix them together', () => {
+      const issues = JSON.stringify(parseWithContent({ toString: field, valueOf: field }).error?.issues);
+      expect(issues).toContain("The name 'toString' cannot be used");
+      expect(issues).toContain("The name 'valueOf' cannot be used");
+    });
+
+    it.each([null, undefined, 'name'])(
+      'should still reject content that is %j, which has no names to check',
+      (content) => {
+        expect(parseWithContent(content).success).toBe(false);
+      }
+    );
+  });
+
   describe('number-record options', () => {
     const parseWithOptions = (options: { [key: string]: string }) => {
       return $$FormInstrument().safeParse({
