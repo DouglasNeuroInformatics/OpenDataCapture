@@ -32,6 +32,7 @@ Some combinations are restricted:
 
 - An Instrument permission has no scope. It always applies to every group.
 - Adding a new instrument repository requires Create on Instrument Repository for every group, since a new repository belongs to none.
+- Only an admin can assign an instrument repository to a group. Managing the group is not enough.
 - On User, only Read has any effect, since only an admin can create, modify or delete users.
 - Manage (All) on All makes the user an admin. A permission set cannot contain it.
 - A custom permission scoped to a group is removed when the user leaves that group.
